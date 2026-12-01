@@ -173,7 +173,8 @@ final class SpotifyMonitor: ObservableObject {
                 title: raw.title,
                 artist: raw.artist,
                 album: raw.album,
-                duration: Double(raw.durationMs) / 1000,
+                // Spotify reports milliseconds; anything under 1000 can only be seconds.
+                duration: raw.durationMs >= 1000 ? Double(raw.durationMs) / 1000 : Double(raw.durationMs),
                 artworkURL: URL(string: raw.artwork),
                 isPlaying: raw.state == "playing",
                 position: Double(raw.positionMs) / 1000,

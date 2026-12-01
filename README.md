@@ -41,11 +41,11 @@ If the lyrics are a beat early or late for one song, nudge them with the hotkeys
 git clone https://github.com/ethanyen-nthu/LyricBar.git
 cd LyricBar
 swift test                   # parser, sync and lookup tests
-scripts/build-app.sh 1.0.0   # builds build/LyricBar.app (universal, ad-hoc signed)
-scripts/make-dmg.sh 1.0.0    # optional: .dmg and .zip
+scripts/build-app.sh 0.1.0   # builds build/LyricBar.app (universal, ad-hoc signed)
+scripts/make-dmg.sh 0.1.0    # optional: .dmg and .zip
 ```
 
-You need Xcode or the Xcode command line tools (Swift 5.9+). Pushing a tag like `v1.0.0` makes GitHub Actions build and publish a release.
+You need Xcode or the Xcode command line tools (Swift 5.9+). Pushing a tag like `v0.1.0` makes GitHub Actions build and publish a release.
 
 ## Roadmap
 
