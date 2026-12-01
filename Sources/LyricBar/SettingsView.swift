@@ -5,18 +5,18 @@ struct SettingsView: View {
     @ObservedObject var store: PreferencesStore
     @ObservedObject var controller: LyricsController
     @ObservedObject var router: SettingsRouter
-    var openSearch: () -> Void
+    var actions: SettingsActions
 
     init(
         store: PreferencesStore,
         controller: LyricsController,
         router: SettingsRouter = .shared,
-        openSearch: @escaping () -> Void
+        actions: SettingsActions = SettingsActions()
     ) {
         self.store = store
         self.controller = controller
         self.router = router
-        self.openSearch = openSearch
+        self.actions = actions
     }
 
     var body: some View {
@@ -37,10 +37,10 @@ struct SettingsView: View {
         switch router.tab {
         case .general: GeneralPage(store: store, controller: controller)
         case .appearance: AppearancePage(store: store)
-        case .position: PositionPage(store: store)
-        case .lyrics: LyricsPage(store: store, controller: controller, openSearch: openSearch)
+        case .position: PositionPage(store: store, editLayout: actions.editLayout)
+        case .lyrics: LyricsPage(store: store, controller: controller, openSearch: actions.openSearch)
         case .hotkeys: HotKeysPage(store: store)
-        case .about: AboutPage()
+        case .about: AboutPage(copyDiagnostics: actions.copyDiagnostics)
         }
     }
 }
@@ -193,10 +193,19 @@ private struct AppearancePage: View {
                 ColorRow(title: "Other lines", selection: store.colorBinding(\.inactiveColor))
             }
 
-            SettingsSection("Window") {
-                ToggleRow(title: "Background", isOn: $store.prefs.showBackground)
-                if store.prefs.showBackground {
-                    ToggleRow(title: "Blur what's behind", isOn: $store.prefs.blurBackground)
+            SettingsSection(
+                "Window",
+                footnote: store.prefs.backgroundMode == .transparent
+                    ? "Only the text shows. The text shadow keeps it readable on any wallpaper."
+                    : nil
+            ) {
+                Row("Background") {
+                    SegmentedPicker(
+                        selection: $store.prefs.backgroundMode,
+                        options: BackgroundMode.allCases.map { (value: $0, title: $0.title) }
+                    )
+                }
+                if store.prefs.backgroundMode != .transparent {
                     ColorRow(title: "Background color", selection: store.colorBinding(\.backgroundColor), opacity: false)
                     SliderRow(title: "Background opacity", value: $store.prefs.backgroundOpacity, range: 0...1, step: 0.01, suffix: "%", scaled: true)
                     SliderRow(title: "Corner radius", value: $store.prefs.cornerRadius, range: 0...50)
@@ -229,11 +238,19 @@ private struct AppearancePage: View {
 
 private struct PositionPage: View {
     @ObservedObject var store: PreferencesStore
+    var editLayout: () -> Void
 
     private var screenNames: [String] { NSScreen.screens.map(\.localizedName) }
 
     var body: some View {
         SettingsPage("Position", "Where the floating lyrics sit on your screen.") {
+            SettingsSection("Edit on screen", footnote: "Settings closes while you edit. Press Done or Esc to finish.") {
+                Row("Drag and resize", detail: "Move the lyrics, pull the edges to resize them, and change the background, all on your screen.") {
+                    Button("Edit layout") { editLayout() }
+                        .buttonStyle(PillButtonStyle(kind: .primary))
+                }
+            }
+
             SettingsSection("Placement", footnote: "You can also drag the lyrics window anywhere while it's unlocked.") {
                 HStack(alignment: .center, spacing: 26) {
                     ScreenPicker(store: store)
@@ -414,6 +431,9 @@ private struct HotKeyRow: View {
 // MARK: - About
 
 private struct AboutPage: View {
+    var copyDiagnostics: () -> Void
+    @State private var copied = false
+
     private var version: String {
         Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "dev"
     }
@@ -447,6 +467,13 @@ private struct AboutPage: View {
                     .buttonStyle(PillButtonStyle())
             }
             .padding(.top, 22)
+
+            Button(copied ? "Copied. Paste it into your message" : "Copy diagnostics") {
+                copyDiagnostics()
+                copied = true
+            }
+            .buttonStyle(PillButtonStyle())
+            .padding(.top, 10)
 
             Text("Lyrics come from LRCLIB, a community database, and belong to their rights holders. LyricBar is MIT licensed and isn't affiliated with Spotify.")
                 .font(.system(size: 11.5))

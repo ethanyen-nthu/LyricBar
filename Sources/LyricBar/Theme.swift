@@ -172,3 +172,42 @@ enum DemoLyrics {
         LyricLine(id: $0.offset, time: Double($0.offset) * 4, text: $0.element)
     }
 }
+
+// MARK: - Background mode
+
+/// One choice instead of two switches: what sits behind the text.
+enum BackgroundMode: String, CaseIterable, Identifiable {
+    case solid, frosted, transparent
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .solid: return "Solid"
+        case .frosted: return "Frosted"
+        case .transparent: return "Transparent"
+        }
+    }
+}
+
+extension Preferences {
+    var backgroundMode: BackgroundMode {
+        get {
+            if !showBackground { return .transparent }
+            return blurBackground ? .frosted : .solid
+        }
+        set {
+            switch newValue {
+            case .solid:
+                showBackground = true
+                blurBackground = false
+            case .frosted:
+                showBackground = true
+                blurBackground = true
+            case .transparent:
+                showBackground = false
+                // With nothing behind it, a soft shadow keeps the text readable.
+                if !textShadow { textShadow = true }
+            }
+        }
+    }
+}

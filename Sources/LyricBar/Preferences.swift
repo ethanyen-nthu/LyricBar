@@ -161,7 +161,7 @@ enum ScreenAnchor: String, Codable, CaseIterable, Identifiable {
 // MARK: - Hotkeys
 
 enum HotKeyAction: String, Codable, CaseIterable, Identifiable {
-    case toggleOverlay, toggleClickThrough, offsetEarlier, offsetLater
+    case toggleOverlay, toggleClickThrough, offsetEarlier, offsetLater, toggleEditLayout
     var id: String { rawValue }
 
     var title: String {
@@ -170,6 +170,7 @@ enum HotKeyAction: String, Codable, CaseIterable, Identifiable {
         case .toggleClickThrough: return "Toggle click-through"
         case .offsetEarlier: return "Lyrics earlier (−0.5 s)"
         case .offsetLater: return "Lyrics later (+0.5 s)"
+        case .toggleEditLayout: return "Edit layout (drag and resize)"
         }
     }
 
@@ -180,6 +181,7 @@ enum HotKeyAction: String, Codable, CaseIterable, Identifiable {
         case .toggleClickThrough: return HotKeyBinding(keyCode: 40, modifiers: mods, label: "K")
         case .offsetEarlier: return HotKeyBinding(keyCode: 33, modifiers: mods, label: "[")
         case .offsetLater: return HotKeyBinding(keyCode: 30, modifiers: mods, label: "]")
+        case .toggleEditLayout: return HotKeyBinding(keyCode: 14, modifiers: mods, label: "E")
         }
     }
 }

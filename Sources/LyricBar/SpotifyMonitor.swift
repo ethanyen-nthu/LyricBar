@@ -37,8 +37,10 @@ private enum FetchResult: Sendable {
     case notPlaying
     case playback(RawPlayback)
     case denied
-    case failed
+    case failed(code: Int, message: String)
 }
+
+private let spotifyBundleID = "com.spotify.client"
 
 // Position is returned in whole milliseconds so no locale-specific number
 // formatting is involved.
@@ -63,17 +65,19 @@ private func runSpotifyScript() -> FetchResult {
     if cachedScript == nil {
         cachedScript = NSAppleScript(source: spotifyScriptSource)
     }
-    guard let script = cachedScript else { return .failed }
+    guard let script = cachedScript else { return .failed(code: 0, message: "The Spotify script could not be created") }
 
     var error: NSDictionary?
     let desc = script.executeAndReturnError(&error)
     if let error {
         let code = (error["NSAppleScriptErrorNumber"] as? Int) ?? 0
-        return code == -1743 ? .denied : .failed
+        if code == -1743 { return .denied }
+        let message = (error["NSAppleScriptErrorMessage"] as? String) ?? "unknown error"
+        return .failed(code: code, message: message)
     }
 
     let count = desc.numberOfItems
-    guard count >= 1 else { return .failed }
+    guard count >= 1 else { return .failed(code: 0, message: "Spotify gave an empty reply") }
     guard count >= 8 else { return .notPlaying }
 
     func string(_ index: Int) -> String { desc.atIndex(index)?.stringValue ?? "" }
@@ -99,6 +103,20 @@ private func fetchPlayback() async -> FetchResult {
     }
 }
 
+/// Asks macOS whether we may control Spotify, showing the permission prompt if the
+/// question hasn't been asked yet. Blocks while the prompt is up, so it runs on
+/// the script queue. Returns noErr when allowed, -1743 when refused, -600 when
+/// Spotify isn't running.
+private func askAutomationPermission() async -> OSStatus {
+    await withCheckedContinuation { (continuation: CheckedContinuation<OSStatus, Never>) in
+        scriptQueue.async {
+            let target = NSAppleEventDescriptor(bundleIdentifier: spotifyBundleID)
+            let status = AEDeterminePermissionToAutomateTarget(target.aeDesc, typeWildCard, typeWildCard, true)
+            continuation.resume(returning: status)
+        }
+    }
+}
+
 // MARK: - Monitor
 
 /// Watches the Spotify desktop app. Playback state comes from AppleScript
@@ -107,14 +125,17 @@ private func fetchPlayback() async -> FetchResult {
 /// less detail (no artwork, no seek tracking).
 @MainActor
 final class SpotifyMonitor: ObservableObject {
-    static let bundleID = "com.spotify.client"
+    static let bundleID = spotifyBundleID
 
     @Published private(set) var snapshot: PlaybackSnapshot?
     @Published private(set) var spotifyRunning = false
     @Published private(set) var automationDenied = false
+    /// The last thing that went wrong talking to Spotify, for the diagnostics report.
+    @Published private(set) var lastError: String?
 
     private var timer: Timer?
     private var inFlight = false
+    private var permissionAsked = false
 
     func start() {
         DistributedNotificationCenter.default().addObserver(
@@ -148,6 +169,17 @@ final class SpotifyMonitor: ObservableObject {
             if snapshot != nil { snapshot = nil }
             return
         }
+
+        // Ask for permission up front, so the macOS prompt appears as soon as Spotify
+        // is open instead of depending on the first script call.
+        if !permissionAsked {
+            permissionAsked = true
+            Task { [weak self] in
+                let status = await askAutomationPermission()
+                self?.applyPermission(status)
+            }
+        }
+
         guard !inFlight else { return }
         inFlight = true
         Task { [weak self] in
@@ -156,18 +188,34 @@ final class SpotifyMonitor: ObservableObject {
         }
     }
 
+    private func applyPermission(_ status: OSStatus) {
+        switch status {
+        case 0:
+            automationDenied = false
+        case -1743:
+            automationDenied = true
+        case -600:
+            permissionAsked = false      // Spotify wasn't ready; ask again on a later poll
+        default:
+            lastError = "Permission check returned \(status)"
+        }
+    }
+
     private func apply(_ result: FetchResult) {
         inFlight = false
         switch result {
         case .denied:
             automationDenied = true
-        case .failed:
-            break
+        case .failed(let code, let message):
+            // -600 just means Spotify quit between our check and the call.
+            if code != -600 { lastError = "AppleScript error \(code): \(message)" }
         case .notPlaying:
             automationDenied = false
+            lastError = nil
             if snapshot != nil { snapshot = nil }
         case .playback(let raw):
             automationDenied = false
+            lastError = nil
             snapshot = PlaybackSnapshot(
                 trackID: raw.trackID,
                 title: raw.title,

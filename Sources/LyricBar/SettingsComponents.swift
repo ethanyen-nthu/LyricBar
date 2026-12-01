@@ -2,6 +2,13 @@ import AppKit
 import LyricBarCore
 import SwiftUI
 
+/// Things the settings pages ask the app to do.
+struct SettingsActions {
+    var openSearch: () -> Void = {}
+    var editLayout: () -> Void = {}
+    var copyDiagnostics: () -> Void = {}
+}
+
 // MARK: - Buttons
 
 struct PillButtonStyle: ButtonStyle {
@@ -403,6 +410,7 @@ struct PreviewStage: View {
                     PreviewBackdrop()
                     LyricsCanvas(
                         prefs: p,
+                        size: CGSize(width: p.overlayWidth, height: p.overlayHeight),
                         lines: DemoLyrics.lines,
                         activeIndex: step,
                         placeholder: nil,

@@ -44,6 +44,9 @@ struct VisualEffectView: NSViewRepresentable {
 /// window and by the live preview in Settings, so the two can't drift apart.
 struct LyricsCanvas: View {
     let prefs: Preferences
+    /// The size to draw at. The real window passes its own size, so it can be
+    /// resized by dragging; the preview passes the size from the settings.
+    let size: CGSize
     let lines: [LyricLine]
     let activeIndex: Int?
     let placeholder: String?
@@ -90,11 +93,11 @@ struct LyricsCanvas: View {
                     .padding(10)
             }
         }
-        .frame(width: p.overlayWidth, height: p.overlayHeight)
+        .frame(width: size.width, height: size.height)
     }
 
     private func artSize(_ p: Preferences) -> CGFloat {
-        min(max(p.overlayHeight - p.padding * 2, 40), 112)
+        min(max(size.height - p.padding * 2, 40), 112)
     }
 
     // MARK: Background
@@ -146,7 +149,9 @@ struct LyricsCanvas: View {
                 Text(placeholder)
                     .font(makeFont(p, size: p.fontSize * 0.8))
                     .foregroundStyle(p.inactiveColor.color)
-                    .lineLimit(1)
+                    .multilineTextAlignment(p.textAlign.textAlignment)
+                    .lineLimit(2)
+                    .minimumScaleFactor(0.55)
             } else {
                 ForEach(visibleIndices(p), id: \.self) { index in
                     lineView(index, p)
@@ -229,15 +234,18 @@ struct OverlayView: View {
     @ObservedObject var store: PreferencesStore
 
     var body: some View {
-        LyricsCanvas(
-            prefs: store.prefs,
-            lines: controller.lines,
-            activeIndex: controller.currentIndex,
-            placeholder: controller.placeholder,
-            header: header,
-            artwork: controller.artwork,
-            toast: controller.toast
-        )
+        GeometryReader { geo in
+            LyricsCanvas(
+                prefs: store.prefs,
+                size: geo.size,
+                lines: controller.lines,
+                activeIndex: controller.currentIndex,
+                placeholder: controller.placeholder,
+                header: header,
+                artwork: controller.artwork,
+                toast: controller.toast
+            )
+        }
     }
 
     private var header: String? {

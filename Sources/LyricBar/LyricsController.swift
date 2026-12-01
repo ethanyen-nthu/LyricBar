@@ -16,7 +16,9 @@ final class LyricsController: ObservableObject {
         case error(String)
     }
 
-    @Published private(set) var status: Status = .idle
+    @Published private(set) var status: Status = .idle {
+        didSet { statusChanged() }
+    }
     @Published private(set) var lines: [LyricLine] = []
     @Published private(set) var currentIndex: Int?
     @Published private(set) var snapshot: PlaybackSnapshot?
@@ -41,12 +43,21 @@ final class LyricsController: ObservableObject {
     private var tickTimer: Timer?
     private var cancellables = Set<AnyCancellable>()
 
+    /// Until this time (system uptime) the window stays up even with nothing to
+    /// show, so a message like "Press play in Spotify" is seen rather than the
+    /// window silently staying hidden.
+    private var noticeUntil: TimeInterval = 0
+    private var noticeExpiryPending = false
+
     init(monitor: SpotifyMonitor, store: PreferencesStore) {
         self.monitor = monitor
         self.store = store
     }
 
     func start() {
+        // Say something for the first moments after launch, even if nothing is playing.
+        showNotice(for: 25)
+
         monitor.$snapshot
             .sink { [weak self] value in self?.handleMonitorSnapshot(value) }
             .store(in: &cancellables)
@@ -85,8 +96,17 @@ final class LyricsController: ObservableObject {
         return text.isEmpty ? "♪" : text
     }
 
+    /// What to tell the person when nothing is playing, or LyricBar can't see Spotify.
+    var setupHint: String? {
+        if automationDenied { return "Allow LyricBar to control Spotify: System Settings, Privacy & Security, Automation" }
+        if !spotifyRunning { return "Open the Spotify app to see lyrics here" }
+        if snapshot == nil { return "Press play in Spotify" }
+        return nil
+    }
+
     /// Text to show instead of lyrics when there are none to show.
     var placeholder: String? {
+        if snapshot == nil, let hint = setupHint { return hint }
         switch status {
         case .loading: return "Loading lyrics…"
         case .instrumental: return "♪ Instrumental"
@@ -113,10 +133,45 @@ final class LyricsController: ObservableObject {
 
     func shouldShowOverlay(prefs: Preferences) -> Bool {
         if demoMode { return true }
-        guard prefs.showOverlay, let snap = snapshot else { return false }
+        guard prefs.showOverlay else { return false }
+        let noticeActive = ProcessInfo.processInfo.systemUptime < noticeUntil
+        guard let snap = snapshot else {
+            // Keep the window up while access to Spotify is missing, and briefly at launch.
+            return (automationDenied && spotifyRunning) || noticeActive
+        }
         if prefs.hideWhenPaused && !snap.isPlaying { return false }
-        if prefs.hideWhenNoLyrics && !hasLyrics { return false }
+        if prefs.hideWhenNoLyrics && !hasLyrics { return noticeActive }
         return true
+    }
+
+    private func showNotice(for seconds: TimeInterval) {
+        noticeUntil = max(noticeUntil, ProcessInfo.processInfo.systemUptime + seconds)
+        noticeExpiryPending = true
+    }
+
+    /// "No lyrics found" and friends stay on screen for a few seconds, then the
+    /// window hides again if that's what the settings say.
+    private func statusChanged() {
+        switch status {
+        case .notFound, .error, .instrumental: showNotice(for: 6)
+        default: break
+        }
+    }
+
+    /// A plain-text summary people can paste into a bug report.
+    func diagnosticLines() -> [String] {
+        var out: [String] = []
+        out.append("Spotify running: \(spotifyRunning ? "yes" : "no")")
+        out.append("Access to Spotify: \(automationDenied ? "DENIED" : "ok or not asked yet")")
+        out.append("Last Spotify error: \(monitor.lastError ?? "none")")
+        if let s = snapshot {
+            out.append("Playing: \(s.title) by \(s.artist) [\(s.trackID)], \(s.isPlaying ? "playing" : "paused"), \(Int(s.duration)) s")
+        } else {
+            out.append("Playing: nothing detected")
+        }
+        out.append("Lyrics: \(statusText), \(lines.count) lines")
+        out.append("Demo mode: \(demoMode ? "on" : "off")")
+        return out
     }
 
     // MARK: Spotify updates
@@ -274,6 +329,11 @@ final class LyricsController: ObservableObject {
     }
 
     @objc private func tick() {
+        let clock = ProcessInfo.processInfo.systemUptime
+        if noticeExpiryPending, clock >= noticeUntil {
+            noticeExpiryPending = false
+            objectWillChange.send()     // lets the window re-check whether to hide
+        }
         guard var snap = snapshot else {
             if currentIndex != nil { currentIndex = nil }
             return

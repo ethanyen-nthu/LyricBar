@@ -34,7 +34,7 @@ final class ScreenshotRunner {
         // Settings at the size people see, and tall enough to show a whole page.
         for (suffix, height) in [("", CGFloat(640)), ("-tall", CGFloat(1500))] {
             let window = AuxWindow(title: "LyricBar Settings", size: CGSize(width: 840, height: height)) {
-                SettingsView(store: store, controller: controller, router: router, openSearch: {})
+                SettingsView(store: store, controller: controller, router: router)
             }
             window.show()
             for tab in SettingsTab.allCases {
@@ -47,7 +47,7 @@ final class ScreenshotRunner {
 
         // The appearance page with each theme applied.
         let themed = AuxWindow(title: "LyricBar Settings", size: CGSize(width: 840, height: 640)) {
-            SettingsView(store: store, controller: controller, router: router, openSearch: {})
+            SettingsView(store: store, controller: controller, router: router)
         }
         themed.show()
         router.tab = .appearance
@@ -57,6 +57,23 @@ final class ScreenshotRunner {
             if let w = themed.nsWindow { snapshot(w, name: "theme-\(theme.id)") }
         }
         themed.close()
+
+        // Edit-layout mode: outline, handles and the palette, solid then transparent.
+        for mode in [BackgroundMode.frosted, BackgroundMode.transparent] {
+            store.prefs.backgroundMode = mode
+            app.layoutEditor.begin()
+            await settle(1.0)
+            if let w = app.overlay?.window { snapshot(w, name: "edit-overlay-\(mode.rawValue)") }
+            if let w = app.overlay?.paletteWindow { snapshot(w, name: "edit-palette-\(mode.rawValue)") }
+            app.layoutEditor.end()
+            await settle(0.6)
+        }
+        store.prefs.backgroundMode = .solid
+
+        // The overlay's hint when Spotify isn't running.
+        controller.setDemo(false)
+        await settle(0.8)
+        if let w = app.overlay?.window { snapshot(w, name: "overlay-hint") }
 
         // Lyric search, empty.
         let search = AuxWindow(title: "Find Lyrics", size: CGSize(width: 600, height: 500)) {

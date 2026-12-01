@@ -68,9 +68,14 @@ final class MenuBarController: NSObject, NSMenuDelegate {
         menu.addItem(item("Lyrics in Menu Bar", #selector(toggleMenuBarLyrics), checked: p.showMenuBarLyrics, symbol: "menubar.rectangle"))
         menu.addItem(item("Click-Through", #selector(toggleClickThrough), checked: p.clickThrough, symbol: "cursorarrow.click"))
         menu.addItem(item("Lock Position", #selector(toggleLock), checked: p.lockPosition, symbol: "lock"))
+        menu.addItem(item(
+            app.layoutEditor.isEditing ? "Done Editing Layout" : "Edit Layout…",
+            #selector(editLayout),
+            symbol: "arrow.up.left.and.arrow.down.right"
+        ))
 
         let move = NSMenuItem(title: "Move To", action: nil, keyEquivalent: "")
-        move.image = Self.symbol("arrow.up.left.and.down.right.and.arrow.up.right.and.down.left")
+        move.image = Self.symbol("arrow.up.and.down.and.arrow.left.and.right")
         let moveMenu = NSMenu()
         for anchor in ScreenAnchor.allCases {
             let entry = item(anchor.title, #selector(moveTo(_:)), checked: p.anchor == anchor)
@@ -96,6 +101,7 @@ final class MenuBarController: NSObject, NSMenuDelegate {
         menu.addItem(item("Find Lyrics…", #selector(findLyrics), symbol: "magnifyingglass"))
         menu.addItem(item("Reload Lyrics", #selector(reloadLyrics), symbol: "arrow.clockwise"))
         menu.addItem(.separator())
+        menu.addItem(item("Copy Diagnostics", #selector(copyDiagnostics), symbol: "doc.on.clipboard"))
         menu.addItem(item("Settings…", #selector(openSettings), key: ",", symbol: "gearshape"))
         menu.addItem(item("Quit LyricBar", #selector(quit), key: "q"))
     }
@@ -161,6 +167,8 @@ final class MenuBarController: NSObject, NSMenuDelegate {
     @objc private func findLyrics() { app.showLyricSearch() }
     @objc private func reloadLyrics() { app.controller.reloadLyrics() }
     @objc private func openSettings() { app.showSettings() }
+    @objc private func editLayout() { app.toggleEditingLayout() }
+    @objc private func copyDiagnostics() { app.copyDiagnostics() }
     @objc private func quit() { NSApp.terminate(nil) }
 
     @objc private func moveTo(_ sender: NSMenuItem) {

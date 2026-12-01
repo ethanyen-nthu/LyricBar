@@ -16,18 +16,26 @@ final class DraggableHostingView<Content: View>: NSHostingView<Content> {
 @MainActor
 final class OverlayWindowController: NSObject {
     private let panel: OverlayPanel
+    private let chrome = EditChromeView()
     private let controller: LyricsController
     private let store: PreferencesStore
+    private let editor: LayoutEditor
+    private var palette: EditPaletteController?
     private var cancellables = Set<AnyCancellable>()
     private var applyingFrame = false
+    private var interacting = false
     private var isShown = false
+    private var isEditing = false
+    private var demoBeforeEditing = false
 
     /// The floating window itself (used by the screenshot runner).
     var window: NSWindow { panel }
+    var paletteWindow: NSWindow? { palette?.window }
 
-    init(controller: LyricsController, store: PreferencesStore) {
+    init(controller: LyricsController, store: PreferencesStore, editor: LayoutEditor) {
         self.controller = controller
         self.store = store
+        self.editor = editor
 
         panel = OverlayPanel(
             contentRect: NSRect(x: 0, y: 0, width: 720, height: 170),
@@ -44,7 +52,23 @@ final class OverlayWindowController: NSObject {
         panel.hidesOnDeactivate = false
         panel.isReleasedWhenClosed = false
         panel.animationBehavior = .none
-        panel.contentView = DraggableHostingView(rootView: OverlayView(controller: controller, store: store))
+
+        // The lyrics fill the window, so resizing the window resizes the lyrics area.
+        let container = NSView(frame: NSRect(origin: .zero, size: panel.frame.size))
+        let hosting = DraggableHostingView(rootView: OverlayView(controller: controller, store: store))
+        hosting.sizingOptions = []
+        hosting.frame = container.bounds
+        hosting.autoresizingMask = [.width, .height]
+        chrome.frame = container.bounds
+        chrome.autoresizingMask = [.width, .height]
+        chrome.isHidden = true
+        chrome.onInteraction = { [weak self] active in
+            self?.interacting = active
+            if !active { self?.commitFrame() }
+        }
+        container.addSubview(hosting)
+        container.addSubview(chrome)
+        panel.contentView = container
 
         // Window attributes follow the settings.
         store.$prefs
@@ -60,11 +84,21 @@ final class OverlayWindowController: NSObject {
             }
             .store(in: &cancellables)
 
+        editor.$isEditing
+            .removeDuplicates()
+            .sink { [weak self] editing in
+                Task { [weak self] in self?.setEditing(editing) }
+            }
+            .store(in: &cancellables)
+
         // Remember where the user dragged the window to.
         NotificationCenter.default.publisher(for: NSWindow.didMoveNotification, object: panel)
             .filter { [weak self] _ in !(self?.applyingFrame ?? true) }
             .debounce(for: .milliseconds(250), scheduler: RunLoop.main)
-            .sink { [weak self] _ in self?.userMovedWindow() }
+            .sink { [weak self] _ in
+                guard let self, !self.interacting else { return }
+                self.commitFrame(includeSize: false)
+            }
             .store(in: &cancellables)
 
         NotificationCenter.default.publisher(for: NSApplication.didChangeScreenParametersNotification)
@@ -78,10 +112,52 @@ final class OverlayWindowController: NSObject {
         updateVisibility()
     }
 
+    // MARK: Edit mode
+
+    private func setEditing(_ editing: Bool) {
+        guard editing != isEditing else { return }
+        isEditing = editing
+
+        if editing {
+            // Show sample lyrics so there's always something to size the box around.
+            demoBeforeEditing = controller.demoMode
+            controller.setDemo(true)
+            chrome.cornerRadius = store.prefs.showBackground ? store.prefs.cornerRadius : 14
+            chrome.isHidden = false
+            chrome.window?.invalidateCursorRects(for: chrome)
+            applyWindowSettings(store.prefs)
+            updateVisibility()
+
+            let palette = EditPaletteController(
+                store: store,
+                overlay: panel,
+                onResetSize: { [weak self] in self?.resetSize() },
+                onDone: { [weak self] in self?.editor.end() }
+            )
+            self.palette = palette
+            palette.show()
+        } else {
+            palette?.close()
+            palette = nil
+            chrome.isHidden = true
+            commitFrame()
+            if !demoBeforeEditing { controller.setDemo(false) }
+            applyWindowSettings(store.prefs)
+            updateVisibility()
+        }
+    }
+
+    private func resetSize() {
+        var p = store.prefs
+        p.overlayWidth = 760
+        p.overlayHeight = 180
+        store.prefs = p
+    }
+
     // MARK: Visibility
 
     private func updateVisibility() {
-        let visible = controller.shouldShowOverlay(prefs: store.prefs)
+        let visible = isEditing || controller.shouldShowOverlay(prefs: store.prefs)
         guard visible != isShown else { return }
         isShown = visible
 
@@ -91,7 +167,7 @@ final class OverlayWindowController: NSObject {
             panel.orderFrontRegardless()
             NSAnimationContext.runAnimationGroup { context in
                 context.duration = 0.25
-                panel.animator().alphaValue = store.prefs.overlayOpacity
+                panel.animator().alphaValue = isEditing ? 1 : store.prefs.overlayOpacity
             }
         } else {
             NSAnimationContext.runAnimationGroup { context in
@@ -115,10 +191,13 @@ final class OverlayWindowController: NSObject {
         if p.showOverFullscreen { behavior.insert(.fullScreenAuxiliary) }
         panel.collectionBehavior = behavior
 
-        panel.ignoresMouseEvents = p.clickThrough
+        // While editing, the window always takes the mouse, whatever click-through says.
+        panel.ignoresMouseEvents = p.clickThrough && !isEditing
         panel.isMovableByWindowBackground = !(p.lockPosition || p.clickThrough)
-        if isShown { panel.alphaValue = p.overlayOpacity }
+        if isShown { panel.alphaValue = isEditing ? 1 : p.overlayOpacity }
 
+        // Leave the frame alone while the user is dragging an edge.
+        guard !interacting else { return }
         let frame = targetFrame(p)
         if !NSEqualRects(frame, panel.frame) {
             applyingFrame = true
@@ -167,18 +246,29 @@ final class OverlayWindowController: NSObject {
         return NSRect(x: x, y: y, width: width, height: height)
     }
 
-    private func userMovedWindow() {
+    /// Saves where the window is (and, after a resize, how big it is) as the
+    /// new custom layout.
+    private func commitFrame(includeSize: Bool = true) {
         let frame = panel.frame
         var p = store.prefs
-        guard p.anchor != .custom || p.customX != frame.origin.x || p.customY != frame.origin.y else { return }
-        p.anchor = .custom
-        p.customX = frame.origin.x
-        p.customY = frame.origin.y
-        if let screen = NSScreen.screens.first(where: { $0.frame.contains(NSPoint(x: frame.midX, y: frame.midY)) }),
-           screen != NSScreen.screens.first {
-            p.displayName = screen.localizedName
-        } else if p.displayName != "" {
-            p.displayName = NSScreen.screens.first?.localizedName ?? ""
+        let sizeChanged = includeSize && (abs(p.overlayWidth - frame.width) > 0.5 || abs(p.overlayHeight - frame.height) > 0.5)
+        let moved = p.anchor != .custom || p.customX != frame.origin.x || p.customY != frame.origin.y
+        guard sizeChanged || moved else { return }
+
+        if sizeChanged {
+            p.overlayWidth = frame.width.rounded()
+            p.overlayHeight = frame.height.rounded()
+        }
+        if moved {
+            p.anchor = .custom
+            p.customX = frame.origin.x
+            p.customY = frame.origin.y
+            if let screen = NSScreen.screens.first(where: { $0.frame.contains(NSPoint(x: frame.midX, y: frame.midY)) }),
+               screen != NSScreen.screens.first {
+                p.displayName = screen.localizedName
+            } else if p.displayName != "" {
+                p.displayName = NSScreen.screens.first?.localizedName ?? ""
+            }
         }
         store.prefs = p
     }
