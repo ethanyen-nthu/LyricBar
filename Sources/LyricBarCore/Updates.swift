@@ -77,3 +77,25 @@ public enum UpdateCheck {
         return release
     }
 }
+
+/// The shell script that swaps one app bundle for another once the running app has quit.
+/// Arguments: the PID to wait for, the new app, the app to replace, and a folder to delete
+/// afterwards (may be empty). The new copy is made beside the old one first, so a failed
+/// copy never leaves the user with nothing installed.
+public enum AppSwap {
+    public static let script = """
+    PID="$1"; SRC="$2"; DST="$3"; TMP="$4"
+    OPEN="${LYRICBAR_OPEN:-/usr/bin/open}"
+    i=0
+    while kill -0 "$PID" 2>/dev/null && [ "$i" -lt 150 ]; do sleep 0.2; i=$((i+1)); done
+    NEW="$DST.new"
+    /bin/rm -rf "$NEW"
+    if /usr/bin/ditto "$SRC" "$NEW"; then
+      /usr/bin/xattr -dr com.apple.quarantine "$NEW" 2>/dev/null
+      /bin/rm -rf "$DST" && /bin/mv "$NEW" "$DST"
+    fi
+    /bin/rm -rf "$NEW"
+    "$OPEN" "$DST"
+    if [ -n "$TMP" ]; then /bin/rm -rf "$TMP"; fi
+    """
+}

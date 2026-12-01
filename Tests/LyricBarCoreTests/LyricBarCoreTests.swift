@@ -170,3 +170,69 @@ final class UpdateTests: XCTestCase {
         XCTAssertNil(UpdateCheck.newer(than: "0.1.0", release: try release(tag: "v9.0.0", assets: "[]")))
     }
 }
+
+
+#if os(macOS)
+final class AppSwapTests: XCTestCase {
+    private func makeApp(at url: URL, marker: String) throws {
+        let contents = url.appendingPathComponent("Contents", isDirectory: true)
+        try FileManager.default.createDirectory(at: contents, withIntermediateDirectories: true)
+        try marker.write(to: contents.appendingPathComponent("marker.txt"), atomically: true, encoding: .utf8)
+    }
+
+    private func marker(of app: URL) -> String? {
+        try? String(contentsOf: app.appendingPathComponent("Contents/marker.txt"), encoding: .utf8)
+    }
+
+    private func runScript(source: URL, destination: URL, cleanup: URL) throws {
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/bin/sh")
+        // PID 999999 doesn't exist, so the script doesn't wait. The opener is stubbed out.
+        process.arguments = ["-c", AppSwap.script, "sh", "999999", source.path, destination.path, cleanup.path]
+        process.environment = ["LYRICBAR_OPEN": "/usr/bin/true", "PATH": "/usr/bin:/bin"]
+        try process.run()
+        process.waitUntilExit()
+        XCTAssertEqual(process.terminationStatus, 0)
+    }
+
+    func testReplacesOldAppAndCleansUp() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("swap-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: root) }
+        let work = root.appendingPathComponent("work")
+        let source = work.appendingPathComponent("LyricBar.app")
+        let destination = root.appendingPathComponent("Applications/LyricBar.app")
+        try makeApp(at: source, marker: "new")
+        try makeApp(at: destination, marker: "old")
+
+        try runScript(source: source, destination: destination, cleanup: work)
+
+        XCTAssertEqual(marker(of: destination), "new")
+        XCTAssertFalse(FileManager.default.fileExists(atPath: destination.path + ".new"))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: work.path))
+    }
+
+    func testInstallsWhenNothingIsThereYet() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("swap-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: root) }
+        let source = root.appendingPathComponent("LyricBar.app")
+        let destination = root.appendingPathComponent("Applications/LyricBar.app")
+        try FileManager.default.createDirectory(at: destination.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try makeApp(at: source, marker: "new")
+
+        try runScript(source: source, destination: destination, cleanup: root.appendingPathComponent("nothing"))
+
+        XCTAssertEqual(marker(of: destination), "new")
+    }
+
+    func testKeepsOldAppWhenTheNewOneCannotBeCopied() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("swap-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: root) }
+        let destination = root.appendingPathComponent("Applications/LyricBar.app")
+        try makeApp(at: destination, marker: "old")
+
+        try runScript(source: root.appendingPathComponent("missing.app"), destination: destination, cleanup: root.appendingPathComponent("nothing"))
+
+        XCTAssertEqual(marker(of: destination), "old")
+    }
+}
+#endif

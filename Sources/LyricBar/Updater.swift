@@ -42,24 +42,9 @@ enum AppReplacer {
         }
         quitOtherCopies()
 
-        // Copy beside the old app first, then swap, so a failed copy never leaves nothing installed.
-        let script = """
-        PID="$1"; SRC="$2"; DST="$3"; TMP="$4"
-        i=0
-        while kill -0 "$PID" 2>/dev/null && [ "$i" -lt 150 ]; do sleep 0.2; i=$((i+1)); done
-        NEW="$DST.new"
-        /bin/rm -rf "$NEW"
-        if /usr/bin/ditto "$SRC" "$NEW"; then
-          /usr/bin/xattr -dr com.apple.quarantine "$NEW" 2>/dev/null
-          /bin/rm -rf "$DST" && /bin/mv "$NEW" "$DST"
-        fi
-        /bin/rm -rf "$NEW"
-        /usr/bin/open "$DST"
-        if [ -n "$TMP" ]; then /bin/rm -rf "$TMP"; fi
-        """
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/bin/sh")
-        process.arguments = ["-c", script, "sh", String(ProcessInfo.processInfo.processIdentifier), source.path, destination.path, cleanup?.path ?? ""]
+        process.arguments = ["-c", AppSwap.script, "sh", String(ProcessInfo.processInfo.processIdentifier), source.path, destination.path, cleanup?.path ?? ""]
         process.standardOutput = FileHandle.nullDevice
         process.standardError = FileHandle.nullDevice
         try process.run()
