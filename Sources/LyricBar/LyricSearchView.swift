@@ -57,7 +57,7 @@ struct LyricSearchView: View {
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(UI.line)
+            .background(results.isEmpty ? UI.surface : UI.line)
             .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Color.white.opacity(0.06), lineWidth: 1))
             .padding(.top, 14)

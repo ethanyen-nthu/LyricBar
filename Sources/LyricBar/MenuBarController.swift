@@ -141,8 +141,8 @@ final class MenuBarController: NSObject, NSMenuDelegate {
             let outline = NSBezierPath(roundedRect: frame.insetBy(dx: 0.5, dy: 0.5), xRadius: 4, yRadius: 4)
             outline.lineWidth = 1.25
             outline.stroke()
-            NSBezierPath(roundedRect: NSRect(x: 4.5, y: 7.2, width: 11, height: 1.7), xRadius: 0.85, yRadius: 0.85).fill()
-            NSBezierPath(roundedRect: NSRect(x: 4.5, y: 4.0, width: 6.5, height: 1.7), xRadius: 0.85, yRadius: 0.85).fill()
+            NSBezierPath(roundedRect: NSRect(x: 4.5, y: 7.6, width: 11, height: 1.7), xRadius: 0.85, yRadius: 0.85).fill()
+            NSBezierPath(roundedRect: NSRect(x: 4.5, y: 4.7, width: 6.5, height: 1.7), xRadius: 0.85, yRadius: 0.85).fill()
             return true
         }
         image.isTemplate = true

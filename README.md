@@ -4,6 +4,10 @@ Synced lyrics for the Spotify desktop app, floating on your Mac. Drag the window
 
 LyricBar lives in the menu bar (no Dock icon). It reads the playing song from Spotify, fetches time-synced lyrics from [LRCLIB](https://lrclib.net), and highlights the current line as the song plays.
 
+<p align="center">
+  <img src="docs/screenshots/champagne.png" alt="LyricBar settings with the Champagne theme" width="640">
+</p>
+
 ## Install
 
 1. Download `LyricBar-x.y.z.dmg` from [Releases](https://github.com/ethanyen-nthu/LyricBar/releases/latest).
@@ -20,10 +24,17 @@ Open **Settings** from the menu bar icon.
 | Tab | Options |
 | --- | --- |
 | **General** | Floating window and/or current line in the menu bar, show over full-screen apps, hide when paused or when a song has no lyrics, launch at login, demo lyrics so you can tune the look without playing anything |
-| **Appearance** | Any installed font, weight, size, alignment, colors for the current and other lines, text shadow, background color, blur and opacity, corner radius, padding, window size and opacity, album art, song title and artist |
+| **Appearance** | Five themes (Noir, Champagne, Frosted, Minimal, Amber) with a live preview, then fine-tune: any installed font, weight, size, alignment, colors for the current and other lines, text shadow, background color, blur and opacity, corner radius, padding, window size and opacity, album art, song title and artist |
 | **Position** | Choose the display, snap to nine screen positions with an adjustable margin, or drag it anywhere. Lock position. Click-through mode |
 | **Lyrics** | Global timing offset, per-song offset, lines shown before and after the current one, ♪ for instrumental gaps, romanization of non-Latin scripts, unsynced fallback, manual lyric search, clear cache |
 | **Hotkeys** | Global shortcuts you can re-record: show/hide, click-through, lyrics earlier/later |
+
+<p align="center">
+  <img src="docs/screenshots/appearance.png" alt="Appearance settings" width="420">
+  <img src="docs/screenshots/position.png" alt="Position settings" width="420">
+</p>
+
+These screenshots are the real settings window, rendered by the build on a Mac. See `scripts/screenshots.sh`.
 
 Default hotkeys: `⌃⌥L` show/hide, `⌃⌥K` click-through, `⌃⌥[` lyrics earlier, `⌃⌥]` lyrics later.
 
@@ -41,11 +52,11 @@ If the lyrics are a beat early or late for one song, nudge them with the hotkeys
 git clone https://github.com/ethanyen-nthu/LyricBar.git
 cd LyricBar
 swift test                   # parser, sync and lookup tests
-scripts/build-app.sh 0.1.0   # builds build/LyricBar.app (universal, ad-hoc signed)
-scripts/make-dmg.sh 0.1.0    # optional: .dmg and .zip
+scripts/build-app.sh 0.2.0   # builds build/LyricBar.app (universal, ad-hoc signed)
+scripts/make-dmg.sh 0.2.0    # optional: .dmg and .zip
 ```
 
-You need Xcode or the Xcode command line tools (Swift 5.9+). Publishing a release on GitHub (with a new tag such as `v0.1.0`) makes GitHub Actions build the app and attach the `.dmg` and `.zip` to it.
+You need Xcode or the Xcode command line tools (Swift 5.9+). Publishing a release on GitHub (with a new tag such as `v0.2.0`) makes GitHub Actions build the app and attach the `.dmg` and `.zip` to it.
 
 ## Roadmap
 
