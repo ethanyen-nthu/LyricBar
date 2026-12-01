@@ -175,8 +175,18 @@ struct SliderRow: View {
     var body: some View {
         Row(title, detail: detail) {
             HStack(spacing: 12) {
-                Slider(value: $value, in: range, step: step)
-                    .tint(UI.accent)
+                // No `step:` here: AppKit draws a tick for every step. Snap by hand.
+                Slider(
+                    value: Binding(
+                        get: { value },
+                        set: { raw in
+                            let snapped = ((raw - range.lowerBound) / step).rounded() * step + range.lowerBound
+                            value = min(max(snapped, range.lowerBound), range.upperBound)
+                        }
+                    ),
+                    in: range
+                )
+                .tint(UI.accent)
                     .frame(width: 180)
                 Text(String(format: format, scaled ? value * 100 : value) + suffix)
                     .font(.system(size: 12.5))
@@ -198,15 +208,37 @@ struct StepperRow: View {
 
     var body: some View {
         Row(title, detail: detail) {
-            HStack(spacing: 10) {
+            HStack(spacing: 12) {
                 Text("\(value)\(unit)")
                     .font(.system(size: 12.5))
                     .monospacedDigit()
                     .foregroundStyle(UI.textSecondary)
-                Stepper("", value: $value, in: range, step: step)
-                    .labelsHidden()
+                HStack(spacing: 0) {
+                    stepButton("minus", enabled: value > range.lowerBound) {
+                        value = max(range.lowerBound, value - step)
+                    }
+                    Rectangle().fill(Color.white.opacity(0.09)).frame(width: 1, height: 14)
+                    stepButton("plus", enabled: value < range.upperBound) {
+                        value = min(range.upperBound, value + step)
+                    }
+                }
+                .background(RoundedRectangle(cornerRadius: 7, style: .continuous).fill(Color.white.opacity(0.07)))
+                .overlay(RoundedRectangle(cornerRadius: 7, style: .continuous).strokeBorder(Color.white.opacity(0.09), lineWidth: 1))
             }
         }
+    }
+
+    private func stepButton(_ symbol: String, enabled: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: symbol)
+                .font(.system(size: 10, weight: .semibold))
+                .foregroundStyle(UI.textPrimary)
+                .frame(width: 28, height: 22)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .opacity(enabled ? 1 : 0.35)
+        .disabled(!enabled)
     }
 }
 
@@ -215,11 +247,105 @@ struct ColorRow: View {
     let selection: Binding<Color>
     var opacity = true
 
+    private var hex: String {
+        let c = RGBAColor(selection.wrappedValue)
+        let code = String(format: "%02X%02X%02X", Int((c.r * 255).rounded()), Int((c.g * 255).rounded()), Int((c.b * 255).rounded()))
+        return opacity && c.a < 0.995 ? "#\(code)  \(Int((c.a * 100).rounded()))%" : "#\(code)"
+    }
+
     var body: some View {
         Row(title) {
-            ColorPicker("", selection: selection, supportsOpacity: opacity)
-                .labelsHidden()
+            HStack(spacing: 12) {
+                Text(hex)
+                    .font(.system(size: 11.5, design: .monospaced))
+                    .foregroundStyle(UI.textTertiary)
+                // The system color well is bright white, so draw our own swatch and lay
+                // the real picker over it, nearly transparent, to keep the panel.
+                ZStack {
+                    RoundedRectangle(cornerRadius: 7, style: .continuous).fill(Color.white.opacity(0.10))
+                    RoundedRectangle(cornerRadius: 7, style: .continuous).fill(selection.wrappedValue)
+                    RoundedRectangle(cornerRadius: 7, style: .continuous).strokeBorder(Color.white.opacity(0.22), lineWidth: 1)
+                    ColorPicker("", selection: selection, supportsOpacity: opacity)
+                        .labelsHidden()
+                        .opacity(0.02)
+                }
+                .frame(width: 46, height: 24)
+            }
         }
+    }
+}
+
+struct MenuPicker<T: Hashable>: View {
+    @Binding var selection: T
+    let options: [(value: T, title: String)]
+    var width: CGFloat = 170
+
+    var body: some View {
+        let current = options.first { $0.value == selection }?.title ?? ""
+        let shape = RoundedRectangle(cornerRadius: 8, style: .continuous)
+        Menu {
+            ForEach(options.indices, id: \.self) { i in
+                Button {
+                    selection = options[i].value
+                } label: {
+                    if options[i].value == selection {
+                        Label(options[i].title, systemImage: "checkmark")
+                    } else {
+                        Text(options[i].title)
+                    }
+                }
+            }
+        } label: {
+            HStack(spacing: 8) {
+                Text(current)
+                    .font(.system(size: 12.5))
+                    .foregroundStyle(UI.textPrimary)
+                    .lineLimit(1)
+                Spacer(minLength: 4)
+                Image(systemName: "chevron.up.chevron.down")
+                    .font(.system(size: 9, weight: .semibold))
+                    .foregroundStyle(UI.textTertiary)
+            }
+            .padding(.horizontal, 11)
+            .padding(.vertical, 6)
+            .frame(width: width)
+            .background(shape.fill(Color.white.opacity(0.07)))
+            .overlay(shape.strokeBorder(Color.white.opacity(0.09), lineWidth: 1))
+            .contentShape(shape)
+        }
+        .menuStyle(.button)
+        .buttonStyle(.plain)
+        .menuIndicator(.hidden)
+        .fixedSize()
+    }
+}
+
+struct SegmentedPicker<T: Hashable>: View {
+    @Binding var selection: T
+    let options: [(value: T, title: String)]
+
+    var body: some View {
+        HStack(spacing: 2) {
+            ForEach(options.indices, id: \.self) { i in
+                let on = options[i].value == selection
+                Button {
+                    selection = options[i].value
+                } label: {
+                    Text(options[i].title)
+                        .font(.system(size: 12, weight: on ? .medium : .regular))
+                        .foregroundStyle(on ? UI.textPrimary : UI.textSecondary)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 5)
+                        .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(on ? Color.white.opacity(0.14) : .clear))
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .padding(2)
+        .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Color.white.opacity(0.06)))
+        .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(Color.white.opacity(0.09), lineWidth: 1))
+        .animation(.easeOut(duration: 0.14), value: selection)
     }
 }
 
@@ -376,6 +502,12 @@ struct ScreenPicker: View {
                     RoundedRectangle(cornerRadius: 6, style: .continuous)
                         .fill(UI.accent)
                         .frame(width: pillW, height: pillH)
+                        .overlay(
+                            VStack(spacing: pillH * 0.16) {
+                                Capsule().fill(UI.accentInk.opacity(0.75)).frame(width: pillW * 0.62, height: max(2, pillH * 0.14))
+                                Capsule().fill(UI.accentInk.opacity(0.35)).frame(width: pillW * 0.40, height: max(2, pillH * 0.14))
+                            }
+                        )
                         .offset(x: x, y: y)
                         .animation(.spring(response: 0.35, dampingFraction: 0.86), value: anchor)
                 }

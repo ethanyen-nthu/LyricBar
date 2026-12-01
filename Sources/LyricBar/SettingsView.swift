@@ -6,19 +6,16 @@ struct SettingsView: View {
     @ObservedObject var controller: LyricsController
     @ObservedObject var router: SettingsRouter
     var openSearch: () -> Void
-    var height: CGFloat
 
     init(
         store: PreferencesStore,
         controller: LyricsController,
         router: SettingsRouter = .shared,
-        height: CGFloat = 640,
         openSearch: @escaping () -> Void
     ) {
         self.store = store
         self.controller = controller
         self.router = router
-        self.height = height
         self.openSearch = openSearch
     }
 
@@ -29,7 +26,7 @@ struct SettingsView: View {
             page
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
-        .frame(width: 840, height: height)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(UI.window)
         .preferredColorScheme(.dark)
         .ignoresSafeArea()
@@ -143,7 +140,8 @@ private struct LaunchAtLoginRow: View {
 
 private struct AppearancePage: View {
     @ObservedObject var store: PreferencesStore
-    private static let families: [String] = NSFontManager.shared.availableFontFamilies
+    private static let fontOptions: [(value: String, title: String)] =
+        [(value: "System", title: "System")] + NSFontManager.shared.availableFontFamilies.map { (value: $0, title: $0) }
 
     var body: some View {
         SettingsPage("Appearance", "How the floating lyrics look.") {
@@ -162,40 +160,29 @@ private struct AppearancePage: View {
 
             SettingsSection("Type") {
                 Row("Font") {
-                    Picker("", selection: $store.prefs.fontFamily) {
-                        Text("System").tag("System")
-                        ForEach(Self.families, id: \.self) { family in
-                            Text(family).tag(family)
-                        }
-                    }
-                    .labelsHidden()
-                    .frame(width: 200)
+                    MenuPicker(selection: $store.prefs.fontFamily, options: Self.fontOptions, width: 200)
                 }
                 if store.prefs.fontFamily == "System" {
                     Row("Style") {
-                        Picker("", selection: $store.prefs.fontDesign) {
-                            ForEach(FontDesignChoice.allCases) { Text($0.title).tag($0) }
-                        }
-                        .pickerStyle(.segmented)
-                        .labelsHidden()
-                        .frame(width: 250)
+                        SegmentedPicker(
+                            selection: $store.prefs.fontDesign,
+                            options: FontDesignChoice.allCases.map { (value: $0, title: $0.title) }
+                        )
                     }
                 }
                 Row("Weight") {
-                    Picker("", selection: $store.prefs.fontWeight) {
-                        ForEach(FontWeightChoice.allCases) { Text($0.title).tag($0) }
-                    }
-                    .labelsHidden()
-                    .frame(width: 140)
+                    MenuPicker(
+                        selection: $store.prefs.fontWeight,
+                        options: FontWeightChoice.allCases.map { (value: $0, title: $0.title) },
+                        width: 140
+                    )
                 }
                 SliderRow(title: "Size", value: $store.prefs.fontSize, range: 14...72, suffix: " pt")
                 Row("Alignment") {
-                    Picker("", selection: $store.prefs.textAlign) {
-                        ForEach(TextAlignChoice.allCases) { Text($0.title).tag($0) }
-                    }
-                    .pickerStyle(.segmented)
-                    .labelsHidden()
-                    .frame(width: 250)
+                    SegmentedPicker(
+                        selection: $store.prefs.textAlign,
+                        options: TextAlignChoice.allCases.map { (value: $0, title: $0.title) }
+                    )
                 }
                 SliderRow(title: "Other lines", detail: "Size relative to the current line.", value: $store.prefs.inactiveScale, range: 0.5...1.0, step: 0.01, suffix: "%", scaled: true)
                 SliderRow(title: "Line spacing", value: $store.prefs.lineSpacing, range: 0...30)
@@ -279,14 +266,11 @@ private struct PositionPage: View {
 
             SettingsSection("Display") {
                 Row("Show on") {
-                    Picker("", selection: $store.prefs.displayName) {
-                        Text("Main display").tag("")
-                        ForEach(screenNames, id: \.self) { name in
-                            Text(name).tag(name)
-                        }
-                    }
-                    .labelsHidden()
-                    .frame(width: 200)
+                    MenuPicker(
+                        selection: $store.prefs.displayName,
+                        options: [(value: "", title: "Main display")] + screenNames.map { (value: $0, title: $0) },
+                        width: 200
+                    )
                 }
             }
 

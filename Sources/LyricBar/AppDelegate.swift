@@ -57,7 +57,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func showSettings() {
         if settingsWindow == nil {
-            let window = AuxWindow(title: "LyricBar Settings") { [weak self] in
+            let window = AuxWindow(title: "LyricBar Settings", size: CGSize(width: 840, height: 640)) { [weak self] in
                 if let self {
                     SettingsView(store: self.store, controller: self.controller, openSearch: { [weak self] in
                         self?.showLyricSearch()
@@ -74,7 +74,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func showLyricSearch() {
         // A fresh window each time so the fields prefill from the current song.
-        let window = AuxWindow(title: "Find Lyrics") { [weak self] in
+        let window = AuxWindow(title: "Find Lyrics", size: CGSize(width: 600, height: 500)) { [weak self] in
             if let self {
                 LyricSearchView(controller: self.controller, onClose: { [weak self] in
                     self?.searchWindow?.close()

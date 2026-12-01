@@ -8,6 +8,7 @@ import SwiftUI
 final class AuxWindow: NSObject, NSWindowDelegate {
     private var window: NSWindow?
     private let title: String
+    private let size: CGSize
     private let makeContent: () -> AnyView
     var onClose: (() -> Void)?
     var nsWindow: NSWindow? { window }
@@ -15,15 +16,16 @@ final class AuxWindow: NSObject, NSWindowDelegate {
     /// Matches `UI.window`.
     static let background = NSColor(red: 0.059, green: 0.055, blue: 0.052, alpha: 1)
 
-    init<V: View>(title: String, @ViewBuilder content: @escaping () -> V) {
+    init<V: View>(title: String, size: CGSize, @ViewBuilder content: @escaping () -> V) {
         self.title = title
+        self.size = size
         self.makeContent = { AnyView(content()) }
     }
 
     func show() {
         if window == nil {
             let w = NSWindow(
-                contentRect: NSRect(x: 0, y: 0, width: 560, height: 420),
+                contentRect: NSRect(origin: .zero, size: size),
                 styleMask: [.titled, .closable, .miniaturizable, .fullSizeContentView],
                 backing: .buffered,
                 defer: false
@@ -35,7 +37,11 @@ final class AuxWindow: NSObject, NSWindowDelegate {
             w.isReleasedWhenClosed = false
             w.appearance = NSAppearance(named: .darkAqua)
             w.backgroundColor = Self.background
-            w.contentViewController = NSHostingController(rootView: makeContent())
+            // The window is a fixed size; the SwiftUI view fills it, title bar included.
+            let hosting = NSHostingView(rootView: makeContent())
+            hosting.sizingOptions = []
+            w.contentView = hosting
+            w.setContentSize(size)
             w.standardWindowButton(.zoomButton)?.isEnabled = false
             w.delegate = self
             w.center()

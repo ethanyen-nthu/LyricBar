@@ -65,7 +65,7 @@ struct LyricSearchView: View {
         .padding(.horizontal, 28)
         .padding(.top, 46)
         .padding(.bottom, 26)
-        .frame(width: 600, height: 500)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(UI.window)
         .preferredColorScheme(.dark)
         .ignoresSafeArea()

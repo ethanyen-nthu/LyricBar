@@ -33,8 +33,8 @@ final class ScreenshotRunner {
 
         // Settings at the size people see, and tall enough to show a whole page.
         for (suffix, height) in [("", CGFloat(640)), ("-tall", CGFloat(1500))] {
-            let window = AuxWindow(title: "LyricBar Settings") {
-                SettingsView(store: store, controller: controller, router: router, height: height, openSearch: {})
+            let window = AuxWindow(title: "LyricBar Settings", size: CGSize(width: 840, height: height)) {
+                SettingsView(store: store, controller: controller, router: router, openSearch: {})
             }
             window.show()
             for tab in SettingsTab.allCases {
@@ -46,7 +46,7 @@ final class ScreenshotRunner {
         }
 
         // The appearance page with each theme applied.
-        let themed = AuxWindow(title: "LyricBar Settings") {
+        let themed = AuxWindow(title: "LyricBar Settings", size: CGSize(width: 840, height: 640)) {
             SettingsView(store: store, controller: controller, router: router, openSearch: {})
         }
         themed.show()
@@ -59,7 +59,7 @@ final class ScreenshotRunner {
         themed.close()
 
         // Lyric search, empty.
-        let search = AuxWindow(title: "Find Lyrics") {
+        let search = AuxWindow(title: "Find Lyrics", size: CGSize(width: 600, height: 500)) {
             LyricSearchView(controller: controller, onClose: {})
         }
         search.show()
