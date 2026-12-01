@@ -24,8 +24,8 @@ Open **Settings** from the menu bar icon.
 | Tab | Options |
 | --- | --- |
 | **General** | Floating window and/or current line in the menu bar, show over full-screen apps, hide when paused or when a song has no lyrics, launch at login, demo lyrics so you can tune the look without playing anything |
-| **Appearance** | Five themes (Noir, Champagne, Frosted, Minimal, Amber) with a live preview, then fine-tune: any installed font, weight, size, alignment, colors for the current and other lines, text shadow, background color, blur and opacity, corner radius, padding, window size and opacity, album art, song title and artist |
-| **Position** | Choose the display, snap to nine screen positions with an adjustable margin, or drag it anywhere. Lock position. Click-through mode |
+| **Appearance** | Five themes (Noir, Champagne, Frosted, Minimal, Amber) with a live preview, then fine-tune: any installed font, weight, size, alignment, colors for the current and other lines, text shadow, background color, blur and opacity, corner radius, padding, window size and opacity, a solid, frosted or fully transparent background, album art, song title and artist |
+| **Position** | **Edit layout** mode: drag the lyrics anywhere and pull an edge or corner to resize them, right on your screen. Or choose the display and snap to nine positions with an adjustable margin. Lock position. Click-through mode |
 | **Lyrics** | Global timing offset, per-song offset, lines shown before and after the current one, ♪ for instrumental gaps, romanization of non-Latin scripts, unsynced fallback, manual lyric search, clear cache |
 | **Hotkeys** | Global shortcuts you can re-record: show/hide, click-through, lyrics earlier/later |
 
@@ -36,9 +36,16 @@ Open **Settings** from the menu bar icon.
 
 These screenshots are the real settings window, rendered by the build on a Mac. See `scripts/screenshots.sh`.
 
-Default hotkeys: `⌃⌥L` show/hide, `⌃⌥K` click-through, `⌃⌥[` lyrics earlier, `⌃⌥]` lyrics later.
+Default hotkeys: `⌃⌥L` show/hide, `⌃⌥K` click-through, `⌃⌥E` edit layout, `⌃⌥[` lyrics earlier, `⌃⌥]` lyrics later.
 
 If the lyrics are a beat early or late for one song, nudge them with the hotkeys. LyricBar remembers the offset for that song.
+
+## Nothing showing?
+
+1. Turn on **Settings → General → Show demo lyrics**. If sample lyrics appear, the app works and the problem is the Spotify connection.
+2. Use the Spotify **desktop app** (not the web player) and press play. For a few seconds after launch, and whenever access is missing, the lyrics window says what it is waiting for.
+3. Check **System Settings → Privacy & Security → Automation** and make sure **LyricBar → Spotify** is on. If it was refused once, switch it on there and reopen LyricBar.
+4. Still stuck? Click the menu bar icon, choose **Copy Diagnostics**, and paste the result into an [issue](https://github.com/ethanyen-nthu/LyricBar/issues).
 
 ## How it works
 

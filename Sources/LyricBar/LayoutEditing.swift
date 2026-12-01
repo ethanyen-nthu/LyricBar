@@ -252,7 +252,7 @@ final class EditPaletteController {
 }
 
 struct EditPaletteView: View {
-    static let size = CGSize(width: 520, height: 150)
+    static let size = CGSize(width: 580, height: 150)
 
     @ObservedObject var store: PreferencesStore
     @ObservedObject var geometry: WindowGeometry
@@ -284,6 +284,7 @@ struct EditPaletteView: View {
                     selection: $store.prefs.backgroundMode,
                     options: BackgroundMode.allCases.map { (value: $0, title: $0.title) }
                 )
+                .fixedSize()
                 Spacer(minLength: 0)
                 if store.prefs.backgroundMode != .transparent {
                     MiniSlider(value: $store.prefs.backgroundOpacity, range: 0...1, label: "\(Int((store.prefs.backgroundOpacity * 100).rounded()))%")
@@ -302,9 +303,11 @@ struct EditPaletteView: View {
                 Spacer(minLength: 0)
                 Button("Reset size", action: onResetSize)
                     .buttonStyle(PillButtonStyle())
+                    .fixedSize()
                 Button("Done", action: onDone)
                     .buttonStyle(PillButtonStyle(kind: .primary))
                     .keyboardShortcut(.defaultAction)
+                    .fixedSize()
                 // Esc also finishes.
                 Button("", action: onDone)
                     .keyboardShortcut(.cancelAction)

@@ -148,7 +148,7 @@ struct LyricsCanvas: View {
             if let placeholder {
                 Text(placeholder)
                     .font(makeFont(p, size: p.fontSize * 0.8))
-                    .foregroundStyle(p.inactiveColor.color)
+                    .foregroundStyle(p.activeColor.color.opacity(0.78))
                     .multilineTextAlignment(p.textAlign.textAlignment)
                     .lineLimit(2)
                     .minimumScaleFactor(0.55)
