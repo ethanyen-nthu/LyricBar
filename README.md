@@ -17,6 +17,14 @@ LyricBar lives in the menu bar (no Dock icon). It reads the playing song from Sp
 
 Requires macOS 13 or later and the Spotify desktop app. Works on Apple silicon and Intel.
 
+## Updating
+
+LyricBar checks this repository's [Releases](https://github.com/ethanyen-nthu/LyricBar/releases) about once a day (turn it off in **Settings → General**). When there's a new version, it asks. **Update and Restart** downloads it, replaces the old copy and relaunches, with no macOS warning. You can also use **Check for Updates…** in the menu bar, or the About page. Nothing but the version check goes to GitHub.
+
+If you download a new version by hand instead, open it from the disk image or Downloads. LyricBar sees it isn't in Applications and offers to replace the old copy there.
+
+The app is signed ad hoc, not with a paid Apple certificate, so after an update macOS may ask once more whether LyricBar can control Spotify. Click **OK**.
+
 ## What you can customize
 
 Open **Settings** from the menu bar icon.
