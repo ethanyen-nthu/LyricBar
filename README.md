@@ -12,7 +12,7 @@ LyricBar lives in the menu bar (no Dock icon). It reads the playing song from Sp
 
 1. Download `LyricBar-x.y.z.dmg` from [Releases](https://github.com/ethanyen-nthu/LyricBar/releases/latest).
 2. Drag **LyricBar** into **Applications**.
-3. The first launch needs one extra step, because the app is not notarized by Apple (that costs $99 a year): right-click **LyricBar** in Applications, choose **Open**, then **Open** again. If macOS still blocks it, run `xattr -dr com.apple.quarantine /Applications/LyricBar.app` in Terminal.
+3. The first launch needs one extra step, because the app is not notarized by Apple (that costs $99 a year). Open LyricBar once and click **Done** when macOS says it "could not verify" it. Then go to **System Settings → Privacy & Security**, scroll to the bottom, click **Open Anyway** next to LyricBar, and enter your password. On macOS 14 and earlier, right-click the app and choose **Open** instead. Or skip all of that by running `xattr -dr com.apple.quarantine /Applications/LyricBar.app` in Terminal.
 4. Play something in Spotify. macOS asks whether LyricBar may control Spotify. Click **OK**. That is how it reads the song and playback position.
 
 Requires macOS 13 or later and the Spotify desktop app. Works on Apple silicon and Intel.
