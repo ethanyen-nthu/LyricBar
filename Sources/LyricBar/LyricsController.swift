@@ -1,0 +1,351 @@
+import AppKit
+import Combine
+import LyricBarCore
+
+/// Ties everything together: watches Spotify, fetches lyrics, and works out
+/// which line is current. The overlay and menu bar only read from this.
+@MainActor
+final class LyricsController: ObservableObject {
+    enum Status: Equatable {
+        case idle
+        case loading
+        case synced
+        case estimated
+        case instrumental
+        case notFound
+        case error(String)
+    }
+
+    @Published private(set) var status: Status = .idle
+    @Published private(set) var lines: [LyricLine] = []
+    @Published private(set) var currentIndex: Int?
+    @Published private(set) var snapshot: PlaybackSnapshot?
+    @Published private(set) var artwork: NSImage?
+    @Published private(set) var demoMode = false
+    @Published private(set) var toast: String?
+    @Published private(set) var automationDenied = false
+    @Published private(set) var spotifyRunning = false
+
+    let monitor: SpotifyMonitor
+    let store: PreferencesStore
+    let provider = LyricsProvider()
+
+    private let cache = LyricsCache()
+    private var loadedTrackID: String?
+    private var currentRecord: LRCLIBRecord?
+    private var fetchTask: Task<Void, Never>?
+    private var artworkTask: Task<Void, Never>?
+    private var toastTask: Task<Void, Never>?
+    private var artworkURL: URL?
+    private var lastLoadAttempt: TimeInterval = 0
+    private var tickTimer: Timer?
+    private var cancellables = Set<AnyCancellable>()
+
+    init(monitor: SpotifyMonitor, store: PreferencesStore) {
+        self.monitor = monitor
+        self.store = store
+    }
+
+    func start() {
+        monitor.$snapshot
+            .sink { [weak self] value in self?.handleMonitorSnapshot(value) }
+            .store(in: &cancellables)
+        monitor.$automationDenied.assign(to: &$automationDenied)
+        monitor.$spotifyRunning.assign(to: &$spotifyRunning)
+
+        store.$prefs
+            .map(\.fallbackUnsynced)
+            .removeDuplicates()
+            .dropFirst()
+            .sink { [weak self] _ in self?.reapplyRecord() }
+            .store(in: &cancellables)
+
+        store.$prefs
+            .map(\.showAlbumArt)
+            .removeDuplicates()
+            .sink { [weak self] _ in
+                // Run after the property has actually changed.
+                Task { [weak self] in self?.refreshArtwork() }
+            }
+            .store(in: &cancellables)
+
+        let timer = Timer(timeInterval: 0.1, target: self, selector: #selector(tick), userInfo: nil, repeats: true)
+        timer.tolerance = 0.03
+        RunLoop.main.add(timer, forMode: .common)
+        tickTimer = timer
+
+        monitor.start()
+    }
+
+    // MARK: Derived state
+
+    var currentText: String? {
+        guard let i = currentIndex, lines.indices.contains(i) else { return nil }
+        let text = lines[i].text
+        return text.isEmpty ? "♪" : text
+    }
+
+    /// Text to show instead of lyrics when there are none to show.
+    var placeholder: String? {
+        switch status {
+        case .loading: return "Loading lyrics…"
+        case .instrumental: return "♪ Instrumental"
+        case .notFound: return "No lyrics found"
+        case .error: return "Couldn't load lyrics"
+        case .idle: return snapshot == nil ? nil : "♪"
+        case .synced, .estimated: return nil
+        }
+    }
+
+    var statusText: String {
+        switch status {
+        case .idle: return snapshot == nil ? "Nothing playing" : "No lyrics for this item"
+        case .loading: return "Loading…"
+        case .synced: return "Synced lyrics"
+        case .estimated: return "Unsynced lyrics (approximate timing)"
+        case .instrumental: return "Instrumental"
+        case .notFound: return "No lyrics found"
+        case .error(let message): return "Error: \(message)"
+        }
+    }
+
+    var hasLyrics: Bool { status == .synced || status == .estimated }
+
+    func shouldShowOverlay(prefs: Preferences) -> Bool {
+        if demoMode { return true }
+        guard prefs.showOverlay, let snap = snapshot else { return false }
+        if prefs.hideWhenPaused && !snap.isPlaying { return false }
+        if prefs.hideWhenNoLyrics && !hasLyrics { return false }
+        return true
+    }
+
+    // MARK: Spotify updates
+
+    private func handleMonitorSnapshot(_ s: PlaybackSnapshot?) {
+        guard !demoMode else { return }
+        snapshot = s
+        guard let s else {
+            resetLyrics()
+            return
+        }
+        if s.trackID != loadedTrackID {
+            loadLyrics(for: s)
+        } else if case .error = status, ProcessInfo.processInfo.systemUptime - lastLoadAttempt > 20 {
+            loadLyrics(for: s)
+        }
+        refreshArtwork()
+    }
+
+    private func resetLyrics() {
+        fetchTask?.cancel()
+        loadedTrackID = nil
+        currentRecord = nil
+        lines = []
+        currentIndex = nil
+        status = .idle
+        artwork = nil
+        artworkURL = nil
+    }
+
+    private func loadLyrics(for snap: PlaybackSnapshot) {
+        fetchTask?.cancel()
+        loadedTrackID = snap.trackID
+        currentRecord = nil
+        lines = []
+        currentIndex = nil
+        artwork = nil
+        artworkURL = nil
+        lastLoadAttempt = ProcessInfo.processInfo.systemUptime
+
+        // Ads and podcast episodes have no lyrics.
+        guard snap.trackID.hasPrefix("spotify:track:") || snap.trackID.hasPrefix("spotify:local:") else {
+            status = .idle
+            return
+        }
+
+        status = .loading
+        let id = snap.trackID
+        let query = TrackQuery(title: snap.title, artist: snap.artist, album: snap.album, duration: snap.duration)
+        let provider = self.provider
+        let cache = self.cache
+
+        fetchTask = Task { [weak self] in
+            if let cached = cache.load(key: id) {
+                self?.apply(record: cached, trackID: id)
+                return
+            }
+            do {
+                let record = try await provider.fetch(query)
+                guard !Task.isCancelled else { return }
+                if let record {
+                    cache.save(record, key: id)
+                    self?.apply(record: record, trackID: id)
+                } else if self?.loadedTrackID == id {
+                    self?.status = .notFound
+                }
+            } catch is CancellationError {
+                return
+            } catch {
+                guard !Task.isCancelled, self?.loadedTrackID == id else { return }
+                self?.status = .error(error.localizedDescription)
+            }
+        }
+    }
+
+    private func apply(record: LRCLIBRecord, trackID: String) {
+        guard trackID == loadedTrackID else { return }
+        currentRecord = record
+        let duration = snapshot?.duration ?? (record.duration ?? 0)
+        if let lyrics = Lyrics.make(from: record, duration: duration, allowUnsynced: store.prefs.fallbackUnsynced) {
+            if lyrics.isInstrumental {
+                lines = []
+                status = .instrumental
+            } else {
+                lines = lyrics.lines
+                status = lyrics.kind == .synced ? .synced : .estimated
+            }
+        } else {
+            lines = []
+            status = .notFound
+        }
+        currentIndex = nil
+        tick()
+    }
+
+    private func reapplyRecord() {
+        guard let record = currentRecord, let id = loadedTrackID else { return }
+        apply(record: record, trackID: id)
+    }
+
+    /// The user picked a different match in the manual search window.
+    func applyManual(record: LRCLIBRecord) {
+        guard let id = loadedTrackID else { return }
+        cache.save(record, key: id)
+        apply(record: record, trackID: id)
+    }
+
+    func reloadLyrics() {
+        guard !demoMode, let snap = snapshot else { return }
+        if let id = loadedTrackID { cache.remove(key: id) }
+        loadLyrics(for: snap)
+    }
+
+    func clearCache() {
+        cache.clear()
+    }
+
+    // MARK: Timing
+
+    func effectiveOffset(for trackID: String) -> Double {
+        store.prefs.globalOffset + (store.prefs.trackOffsets[trackID] ?? 0)
+    }
+
+    var currentTrackOffset: Double {
+        guard let id = snapshot?.trackID else { return 0 }
+        return store.prefs.trackOffsets[id] ?? 0
+    }
+
+    /// Shift this song's lyrics earlier (negative) or later (positive).
+    func nudgeOffset(by delta: Double) {
+        guard let id = snapshot?.trackID, !demoMode else { return }
+        let updated = (((store.prefs.trackOffsets[id] ?? 0) + delta) * 10).rounded() / 10
+        if abs(updated) < 0.05 {
+            store.prefs.trackOffsets.removeValue(forKey: id)
+        } else {
+            store.prefs.trackOffsets[id] = updated
+        }
+        showToast(String(format: "Lyrics offset %+.1f s", updated))
+    }
+
+    func resetTrackOffset() {
+        guard let id = snapshot?.trackID else { return }
+        store.prefs.trackOffsets.removeValue(forKey: id)
+        showToast("Lyrics offset reset")
+    }
+
+    private func showToast(_ message: String) {
+        toast = message
+        toastTask?.cancel()
+        toastTask = Task { [weak self] in
+            try? await Task.sleep(nanoseconds: 1_500_000_000)
+            guard !Task.isCancelled else { return }
+            self?.toast = nil
+        }
+    }
+
+    @objc private func tick() {
+        guard var snap = snapshot else {
+            if currentIndex != nil { currentIndex = nil }
+            return
+        }
+        let now = ProcessInfo.processInfo.systemUptime
+
+        if demoMode, now - snap.sampledAt > 26 {
+            snap = Self.demoSnapshot(at: now)
+            snapshot = snap
+        }
+        guard !lines.isEmpty else {
+            if currentIndex != nil { currentIndex = nil }
+            return
+        }
+        let position = snap.position(at: now) - effectiveOffset(for: snap.trackID)
+        let index = LyricSync.currentIndex(in: lines, at: position)
+        if index != currentIndex { currentIndex = index }
+    }
+
+    // MARK: Album art
+
+    private func refreshArtwork() {
+        guard store.prefs.showAlbumArt else {
+            if artwork != nil { artwork = nil }
+            artworkURL = nil
+            return
+        }
+        guard let url = snapshot?.artworkURL, url != artworkURL else { return }
+        artworkURL = url
+        artworkTask?.cancel()
+        artworkTask = Task { [weak self] in
+            guard let result = try? await URLSession.shared.data(from: url), !Task.isCancelled else { return }
+            if let image = NSImage(data: result.0) {
+                self?.artwork = image
+            }
+        }
+    }
+
+    // MARK: Demo mode (lets people tune the look without Spotify)
+
+    func setDemo(_ on: Bool) {
+        guard on != demoMode else { return }
+        demoMode = on
+        if on {
+            fetchTask?.cancel()
+            lines = Self.demoLines
+            status = .synced
+            currentIndex = nil
+            artwork = nil
+            snapshot = Self.demoSnapshot(at: ProcessInfo.processInfo.systemUptime)
+        } else {
+            resetLyrics()
+            handleMonitorSnapshot(monitor.snapshot)
+        }
+    }
+
+    private static let demoLines: [LyricLine] = {
+        let texts = [
+            "LyricBar is running",
+            "Drag these lyrics anywhere on screen",
+            "Pick fonts and colors in Appearance",
+            "Snap to a corner from the Position tab",
+            "Fix timing in the Lyrics tab or with hotkeys",
+            "",
+        ]
+        return texts.enumerated().map { LyricLine(id: $0.offset, time: Double($0.offset) * 4, text: $0.element) }
+    }()
+
+    private static func demoSnapshot(at uptime: TimeInterval) -> PlaybackSnapshot {
+        PlaybackSnapshot(
+            trackID: "demo", title: "Demo Song", artist: "LyricBar", album: "", duration: 24,
+            artworkURL: nil, isPlaying: true, position: 0, sampledAt: uptime
+        )
+    }
+}

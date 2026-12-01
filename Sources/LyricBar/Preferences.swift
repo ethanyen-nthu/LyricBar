@@ -1,0 +1,365 @@
+import AppKit
+import Carbon.HIToolbox
+import Combine
+import SwiftUI
+
+// MARK: - Value types
+
+struct RGBAColor: Codable, Equatable {
+    var r: Double
+    var g: Double
+    var b: Double
+    var a: Double
+
+    init(_ r: Double, _ g: Double, _ b: Double, _ a: Double = 1) {
+        self.r = r
+        self.g = g
+        self.b = b
+        self.a = a
+    }
+
+    init(_ color: Color) {
+        let ns = NSColor(color).usingColorSpace(.sRGB) ?? NSColor.white
+        self.init(Double(ns.redComponent), Double(ns.greenComponent), Double(ns.blueComponent), Double(ns.alphaComponent))
+    }
+
+    var color: Color { Color(.sRGB, red: r, green: g, blue: b, opacity: a) }
+}
+
+enum TextAlignChoice: String, Codable, CaseIterable, Identifiable {
+    case leading, center, trailing
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .leading: return "Left"
+        case .center: return "Center"
+        case .trailing: return "Right"
+        }
+    }
+    var alignment: Alignment {
+        switch self {
+        case .leading: return .leading
+        case .center: return .center
+        case .trailing: return .trailing
+        }
+    }
+    var horizontal: HorizontalAlignment {
+        switch self {
+        case .leading: return .leading
+        case .center: return .center
+        case .trailing: return .trailing
+        }
+    }
+    var textAlignment: TextAlignment {
+        switch self {
+        case .leading: return .leading
+        case .center: return .center
+        case .trailing: return .trailing
+        }
+    }
+}
+
+enum FontWeightChoice: String, Codable, CaseIterable, Identifiable {
+    case regular, medium, semibold, bold, heavy
+    var id: String { rawValue }
+
+    var title: String { rawValue.capitalized }
+    var weight: Font.Weight {
+        switch self {
+        case .regular: return .regular
+        case .medium: return .medium
+        case .semibold: return .semibold
+        case .bold: return .bold
+        case .heavy: return .heavy
+        }
+    }
+}
+
+enum ScreenAnchor: String, Codable, CaseIterable, Identifiable {
+    case topLeft, topCenter, topRight
+    case middleLeft, middleCenter, middleRight
+    case bottomLeft, bottomCenter, bottomRight
+    case custom
+
+    var id: String { rawValue }
+
+    static let grid: [[ScreenAnchor]] = [
+        [.topLeft, .topCenter, .topRight],
+        [.middleLeft, .middleCenter, .middleRight],
+        [.bottomLeft, .bottomCenter, .bottomRight],
+    ]
+
+    /// 0 = left, 1 = center, 2 = right
+    var column: Int {
+        switch self {
+        case .topLeft, .middleLeft, .bottomLeft: return 0
+        case .topCenter, .middleCenter, .bottomCenter, .custom: return 1
+        case .topRight, .middleRight, .bottomRight: return 2
+        }
+    }
+
+    /// 0 = top, 1 = middle, 2 = bottom
+    var row: Int {
+        switch self {
+        case .topLeft, .topCenter, .topRight: return 0
+        case .middleLeft, .middleCenter, .middleRight, .custom: return 1
+        case .bottomLeft, .bottomCenter, .bottomRight: return 2
+        }
+    }
+
+    var title: String {
+        switch self {
+        case .topLeft: return "Top left"
+        case .topCenter: return "Top center"
+        case .topRight: return "Top right"
+        case .middleLeft: return "Middle left"
+        case .middleCenter: return "Center"
+        case .middleRight: return "Middle right"
+        case .bottomLeft: return "Bottom left"
+        case .bottomCenter: return "Bottom center"
+        case .bottomRight: return "Bottom right"
+        case .custom: return "Custom (dragged)"
+        }
+    }
+}
+
+// MARK: - Hotkeys
+
+enum HotKeyAction: String, Codable, CaseIterable, Identifiable {
+    case toggleOverlay, toggleClickThrough, offsetEarlier, offsetLater
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .toggleOverlay: return "Show / hide floating lyrics"
+        case .toggleClickThrough: return "Toggle click-through"
+        case .offsetEarlier: return "Lyrics earlier (−0.5 s)"
+        case .offsetLater: return "Lyrics later (+0.5 s)"
+        }
+    }
+
+    var defaultBinding: HotKeyBinding {
+        let mods = HotKeyBinding.controlOption
+        switch self {
+        case .toggleOverlay: return HotKeyBinding(keyCode: 37, modifiers: mods, label: "L")
+        case .toggleClickThrough: return HotKeyBinding(keyCode: 40, modifiers: mods, label: "K")
+        case .offsetEarlier: return HotKeyBinding(keyCode: 33, modifiers: mods, label: "[")
+        case .offsetLater: return HotKeyBinding(keyCode: 30, modifiers: mods, label: "]")
+        }
+    }
+}
+
+struct HotKeyBinding: Codable, Equatable {
+    var keyCode: UInt32
+    var modifiers: UInt32   // Carbon modifier mask
+    var label: String
+
+    static let controlOption = UInt32(controlKey | optionKey)
+
+    var display: String {
+        var s = ""
+        if modifiers & UInt32(controlKey) != 0 { s += "⌃" }
+        if modifiers & UInt32(optionKey) != 0 { s += "⌥" }
+        if modifiers & UInt32(shiftKey) != 0 { s += "⇧" }
+        if modifiers & UInt32(cmdKey) != 0 { s += "⌘" }
+        return s + label
+    }
+
+    static func carbonModifiers(from flags: NSEvent.ModifierFlags) -> UInt32 {
+        var m = 0
+        if flags.contains(.command) { m |= cmdKey }
+        if flags.contains(.option) { m |= optionKey }
+        if flags.contains(.control) { m |= controlKey }
+        if flags.contains(.shift) { m |= shiftKey }
+        return UInt32(m)
+    }
+
+    private static let specialKeys: [UInt16: String] = [
+        123: "←", 124: "→", 125: "↓", 126: "↑", 49: "Space", 36: "↩", 48: "⇥", 51: "⌫", 117: "⌦",
+        115: "Home", 119: "End", 116: "PgUp", 121: "PgDn",
+        122: "F1", 120: "F2", 99: "F3", 118: "F4", 96: "F5", 97: "F6",
+        98: "F7", 100: "F8", 101: "F9", 109: "F10", 103: "F11", 111: "F12",
+    ]
+
+    static func label(for event: NSEvent) -> String {
+        if let special = specialKeys[event.keyCode] { return special }
+        return (event.charactersIgnoringModifiers ?? "?").uppercased()
+    }
+}
+
+// MARK: - Preferences
+
+struct Preferences: Codable, Equatable {
+    // General
+    var showOverlay = true
+    var showMenuBarLyrics = false
+    var menuBarMaxChars = 40
+    var hideWhenPaused = false
+    var hideWhenNoLyrics = true
+    var showOverFullscreen = true
+
+    // Appearance
+    var fontFamily = "System"
+    var fontSize = 28.0
+    var fontWeight = FontWeightChoice.bold
+    var textAlign = TextAlignChoice.center
+    var activeColor = RGBAColor(1, 1, 1, 1)
+    var inactiveColor = RGBAColor(1, 1, 1, 0.45)
+    var inactiveScale = 0.78
+    var lineSpacing = 8.0
+    var textShadow = true
+    var showBackground = true
+    var blurBackground = true
+    var backgroundColor = RGBAColor(0, 0, 0, 1)
+    var backgroundOpacity = 0.35
+    var cornerRadius = 18.0
+    var padding = 18.0
+    var overlayOpacity = 1.0
+    var overlayWidth = 720.0
+    var overlayHeight = 170.0
+    var showAlbumArt = false
+    var showTrackHeader = false
+
+    // Position & behavior
+    var anchor = ScreenAnchor.bottomCenter
+    var margin = 60.0
+    var customX = 0.0
+    var customY = 0.0
+    var displayName = ""            // empty = main display
+    var lockPosition = false
+    var clickThrough = false
+
+    // Lyrics
+    var globalOffset = 0.0          // seconds; positive = lyrics later
+    var trackOffsets: [String: Double] = [:]
+    var linesBefore = 1
+    var linesAfter = 1
+    var showRomanization = false
+    var fallbackUnsynced = true
+    var showNoteForGaps = true
+
+    // Hotkeys
+    var hotKeysEnabled = true
+    var hotKeys: [String: HotKeyBinding] = [:]
+
+    func hotKey(for action: HotKeyAction) -> HotKeyBinding {
+        hotKeys[action.rawValue] ?? action.defaultBinding
+    }
+}
+
+private extension KeyedDecodingContainer {
+    /// Missing or malformed keys fall back to the default, so settings saved by
+    /// an older version keep loading after an update adds new options.
+    func value<T: Decodable>(_ key: Key, _ fallback: T) -> T {
+        (try? decodeIfPresent(T.self, forKey: key)) ?? fallback
+    }
+}
+
+extension Preferences {
+    init(from decoder: Decoder) throws {
+        self.init()
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        showOverlay = c.value(.showOverlay, showOverlay)
+        showMenuBarLyrics = c.value(.showMenuBarLyrics, showMenuBarLyrics)
+        menuBarMaxChars = c.value(.menuBarMaxChars, menuBarMaxChars)
+        hideWhenPaused = c.value(.hideWhenPaused, hideWhenPaused)
+        hideWhenNoLyrics = c.value(.hideWhenNoLyrics, hideWhenNoLyrics)
+        showOverFullscreen = c.value(.showOverFullscreen, showOverFullscreen)
+        fontFamily = c.value(.fontFamily, fontFamily)
+        fontSize = c.value(.fontSize, fontSize)
+        fontWeight = c.value(.fontWeight, fontWeight)
+        textAlign = c.value(.textAlign, textAlign)
+        activeColor = c.value(.activeColor, activeColor)
+        inactiveColor = c.value(.inactiveColor, inactiveColor)
+        inactiveScale = c.value(.inactiveScale, inactiveScale)
+        lineSpacing = c.value(.lineSpacing, lineSpacing)
+        textShadow = c.value(.textShadow, textShadow)
+        showBackground = c.value(.showBackground, showBackground)
+        blurBackground = c.value(.blurBackground, blurBackground)
+        backgroundColor = c.value(.backgroundColor, backgroundColor)
+        backgroundOpacity = c.value(.backgroundOpacity, backgroundOpacity)
+        cornerRadius = c.value(.cornerRadius, cornerRadius)
+        padding = c.value(.padding, padding)
+        overlayOpacity = c.value(.overlayOpacity, overlayOpacity)
+        overlayWidth = c.value(.overlayWidth, overlayWidth)
+        overlayHeight = c.value(.overlayHeight, overlayHeight)
+        showAlbumArt = c.value(.showAlbumArt, showAlbumArt)
+        showTrackHeader = c.value(.showTrackHeader, showTrackHeader)
+        anchor = c.value(.anchor, anchor)
+        margin = c.value(.margin, margin)
+        customX = c.value(.customX, customX)
+        customY = c.value(.customY, customY)
+        displayName = c.value(.displayName, displayName)
+        lockPosition = c.value(.lockPosition, lockPosition)
+        clickThrough = c.value(.clickThrough, clickThrough)
+        globalOffset = c.value(.globalOffset, globalOffset)
+        trackOffsets = c.value(.trackOffsets, trackOffsets)
+        linesBefore = c.value(.linesBefore, linesBefore)
+        linesAfter = c.value(.linesAfter, linesAfter)
+        showRomanization = c.value(.showRomanization, showRomanization)
+        fallbackUnsynced = c.value(.fallbackUnsynced, fallbackUnsynced)
+        showNoteForGaps = c.value(.showNoteForGaps, showNoteForGaps)
+        hotKeysEnabled = c.value(.hotKeysEnabled, hotKeysEnabled)
+        hotKeys = c.value(.hotKeys, hotKeys)
+    }
+}
+
+// MARK: - Store
+
+final class PreferencesStore: ObservableObject {
+    static let shared = PreferencesStore()
+
+    @Published var prefs: Preferences {
+        didSet { save() }
+    }
+    let isFirstRun: Bool
+
+    private static let defaultsKey = "LyricBar.preferences.v1"
+
+    private init() {
+        if let data = UserDefaults.standard.data(forKey: Self.defaultsKey),
+           let stored = try? JSONDecoder().decode(Preferences.self, from: data) {
+            prefs = stored
+            isFirstRun = false
+        } else {
+            prefs = Preferences()
+            isFirstRun = true
+        }
+    }
+
+    private func save() {
+        if let data = try? JSONEncoder().encode(prefs) {
+            UserDefaults.standard.set(data, forKey: Self.defaultsKey)
+        }
+    }
+
+    func resetAppearance() {
+        let d = Preferences()
+        prefs.fontFamily = d.fontFamily
+        prefs.fontSize = d.fontSize
+        prefs.fontWeight = d.fontWeight
+        prefs.textAlign = d.textAlign
+        prefs.activeColor = d.activeColor
+        prefs.inactiveColor = d.inactiveColor
+        prefs.inactiveScale = d.inactiveScale
+        prefs.lineSpacing = d.lineSpacing
+        prefs.textShadow = d.textShadow
+        prefs.showBackground = d.showBackground
+        prefs.blurBackground = d.blurBackground
+        prefs.backgroundColor = d.backgroundColor
+        prefs.backgroundOpacity = d.backgroundOpacity
+        prefs.cornerRadius = d.cornerRadius
+        prefs.padding = d.padding
+        prefs.overlayOpacity = d.overlayOpacity
+        prefs.overlayWidth = d.overlayWidth
+        prefs.overlayHeight = d.overlayHeight
+    }
+
+    func colorBinding(_ keyPath: WritableKeyPath<Preferences, RGBAColor>) -> Binding<Color> {
+        Binding(
+            get: { self.prefs[keyPath: keyPath].color },
+            set: { self.prefs[keyPath: keyPath] = RGBAColor($0) }
+        )
+    }
+}

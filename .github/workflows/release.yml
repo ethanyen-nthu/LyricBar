@@ -1,0 +1,36 @@
+name: Release
+
+# Push a tag like v1.0.0 to build the app and publish a GitHub release with
+# a .dmg and .zip attached.
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Test
+        run: swift test
+
+      - name: Build app bundle
+        run: scripts/build-app.sh "${{ github.ref_name }}"
+
+      - name: Package
+        run: scripts/make-dmg.sh "${{ github.ref_name }}"
+
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          VERSION="${GITHUB_REF_NAME#v}"
+          gh release create "$GITHUB_REF_NAME" \
+            "build/LyricBar-${VERSION}.dmg" \
+            "build/LyricBar-${VERSION}.zip" \
+            --title "LyricBar ${GITHUB_REF_NAME}" \
+            --generate-notes
