@@ -62,6 +62,9 @@ final class MenuBarController: NSObject, NSMenuDelegate {
         if c.automationDenied {
             menu.addItem(item("Allow Access to Spotify…", #selector(openAutomationSettings), symbol: "lock.open"))
         }
+        if let version = Updater.shared.availableVersion {
+            menu.addItem(item("Update to \(version)…", #selector(promptForUpdate), symbol: "arrow.down.circle"))
+        }
         menu.addItem(.separator())
 
         menu.addItem(item("Floating Lyrics", #selector(toggleOverlay), checked: p.showOverlay, symbol: "text.alignleft"))
@@ -101,6 +104,7 @@ final class MenuBarController: NSObject, NSMenuDelegate {
         menu.addItem(item("Find Lyrics…", #selector(findLyrics), symbol: "magnifyingglass"))
         menu.addItem(item("Reload Lyrics", #selector(reloadLyrics), symbol: "arrow.clockwise"))
         menu.addItem(.separator())
+        menu.addItem(item("Check for Updates…", #selector(checkForUpdates), symbol: "arrow.triangle.2.circlepath"))
         menu.addItem(item("Copy Diagnostics", #selector(copyDiagnostics), symbol: "doc.on.clipboard"))
         menu.addItem(item("Settings…", #selector(openSettings), key: ",", symbol: "gearshape"))
         menu.addItem(item("Quit LyricBar", #selector(quit), key: "q"))
@@ -169,6 +173,8 @@ final class MenuBarController: NSObject, NSMenuDelegate {
     @objc private func openSettings() { app.showSettings() }
     @objc private func editLayout() { app.toggleEditingLayout() }
     @objc private func copyDiagnostics() { app.copyDiagnostics() }
+    @objc private func checkForUpdates() { app.checkForUpdatesNow() }
+    @objc private func promptForUpdate() { app.promptForUpdate() }
     @objc private func quit() { NSApp.terminate(nil) }
 
     @objc private func moveTo(_ sender: NSMenuItem) {

@@ -129,3 +129,44 @@ final class CacheTests: XCTestCase {
         XCTAssertNil(cache.load(key: "spotify:track:abc123"))
     }
 }
+
+
+final class UpdateTests: XCTestCase {
+    func testVersionsCompareNumerically() throws {
+        XCTAssertLessThan(try XCTUnwrap(AppVersion("0.9.0")), try XCTUnwrap(AppVersion("0.10.0")))
+        XCTAssertLessThan(try XCTUnwrap(AppVersion("0.2.1")), try XCTUnwrap(AppVersion("v0.2.2")))
+        XCTAssertEqual(AppVersion("1.0"), AppVersion("1.0.0"))
+        XCTAssertGreaterThan(try XCTUnwrap(AppVersion("1.0.1")), try XCTUnwrap(AppVersion("1.0")))
+    }
+
+    func testVersionParsingRejectsNonVersions() {
+        XCTAssertNil(AppVersion("dev"))
+        XCTAssertNil(AppVersion(""))
+        XCTAssertNil(AppVersion("1.x"))
+        XCTAssertEqual(AppVersion("v2.3.4-beta")?.description, "2.3.4")
+    }
+
+    private func release(tag: String, assets: String = #"[{"name":"LyricBar-9.9.9.zip","size":10,"browser_download_url":"https://example.com/LyricBar-9.9.9.zip"},{"name":"LyricBar-9.9.9.dmg","size":20,"browser_download_url":"https://example.com/x.dmg"}]"#, extra: String = "") throws -> GitHubRelease {
+        let json = #"{"tag_name":"\#(tag)","name":"x","body":"notes","assets":\#(assets)\#(extra)}"#
+        return try JSONDecoder().decode(GitHubRelease.self, from: Data(json.utf8))
+    }
+
+    func testFindsNewerReleaseAndItsZip() throws {
+        let r = try release(tag: "v0.3.0")
+        let found = UpdateCheck.newer(than: "0.2.1", release: r)
+        XCTAssertNotNil(found)
+        XCTAssertEqual(found?.zipAsset?.name, "LyricBar-9.9.9.zip")
+    }
+
+    func testNoUpdateWhenCurrentOrNewer() throws {
+        XCTAssertNil(UpdateCheck.newer(than: "0.3.0", release: try release(tag: "v0.3.0")))
+        XCTAssertNil(UpdateCheck.newer(than: "1.0.0", release: try release(tag: "v0.3.0")))
+    }
+
+    func testNoUpdateForDevBuildsDraftsPrereleasesOrMissingZip() throws {
+        XCTAssertNil(UpdateCheck.newer(than: "dev", release: try release(tag: "v9.0.0")))
+        XCTAssertNil(UpdateCheck.newer(than: "0.1.0", release: try release(tag: "v9.0.0", extra: #","prerelease":true"#)))
+        XCTAssertNil(UpdateCheck.newer(than: "0.1.0", release: try release(tag: "v9.0.0", extra: #","draft":true"#)))
+        XCTAssertNil(UpdateCheck.newer(than: "0.1.0", release: try release(tag: "v9.0.0", assets: "[]")))
+    }
+}

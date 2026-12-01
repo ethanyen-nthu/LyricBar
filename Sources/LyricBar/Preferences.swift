@@ -234,6 +234,7 @@ struct Preferences: Codable, Equatable {
     var hideWhenPaused = false
     var hideWhenNoLyrics = true
     var showOverFullscreen = true
+    var checkForUpdates = true
 
     // Appearance (defaults are the "Noir" theme)
     var fontFamily = "System"
@@ -306,6 +307,7 @@ extension Preferences {
         hideWhenPaused = c.value(.hideWhenPaused, hideWhenPaused)
         hideWhenNoLyrics = c.value(.hideWhenNoLyrics, hideWhenNoLyrics)
         showOverFullscreen = c.value(.showOverFullscreen, showOverFullscreen)
+        checkForUpdates = c.value(.checkForUpdates, checkForUpdates)
         fontFamily = c.value(.fontFamily, fontFamily)
         fontDesign = c.value(.fontDesign, fontDesign)
         edgeFade = c.value(.edgeFade, edgeFade)

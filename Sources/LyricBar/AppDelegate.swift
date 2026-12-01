@@ -17,6 +17,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(.accessory)
 
+        // Opened from Downloads or a disk image? Offer to replace the copy in Applications.
+        if Self.screenshotFolder() == nil, MoveToApplications.offerIfNeeded() { return }
+
         controller.start()
         overlay = OverlayWindowController(controller: controller, store: store, editor: layoutEditor)
         menuBar = MenuBarController(app: self)
@@ -42,6 +45,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if store.isFirstRun {
             showSettings()
         }
+        scheduleUpdateChecks()
     }
 
     private static func screenshotFolder() -> URL? {
@@ -91,6 +95,62 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             layoutEditor.end()
         } else {
             startEditingLayout()
+        }
+    }
+
+    // MARK: Updates
+
+    /// Looks for a new version shortly after launch and every few hours after that.
+    /// It only talks to this project's GitHub releases, and only if the setting is on.
+    private func scheduleUpdateChecks() {
+        Task { [weak self] in
+            try? await Task.sleep(nanoseconds: 6_000_000_000)
+            while !Task.isCancelled {
+                guard let self else { return }
+                if self.store.prefs.checkForUpdates {
+                    await Updater.shared.checkIfDue()
+                    if Updater.shared.shouldPromptForAvailableVersion() { self.promptForUpdate() }
+                }
+                try? await Task.sleep(nanoseconds: 6 * 3600 * 1_000_000_000)
+            }
+        }
+    }
+
+    func promptForUpdate() {
+        guard let version = Updater.shared.availableVersion else { return }
+        let alert = NSAlert()
+        alert.messageText = "LyricBar \(version) is available"
+        alert.informativeText = "You have \(Updater.shared.currentVersion). LyricBar will download the new version, replace this one and restart."
+        alert.addButton(withTitle: "Update and Restart")
+        alert.addButton(withTitle: "Later")
+        NSApp.activate(ignoringOtherApps: true)
+        if alert.runModal() == .alertFirstButtonReturn {
+            Task { await Updater.shared.installUpdate() }
+        }
+    }
+
+    /// "Check for Updates…" from the menu: always answers, even when there's nothing new.
+    func checkForUpdatesNow() {
+        Task {
+            await Updater.shared.check(userInitiated: true)
+            switch Updater.shared.state {
+            case .available:
+                promptForUpdate()
+            case .upToDate:
+                let alert = NSAlert()
+                alert.messageText = "LyricBar is up to date"
+                alert.informativeText = "You have version \(Updater.shared.currentVersion), the latest one."
+                NSApp.activate(ignoringOtherApps: true)
+                alert.runModal()
+            case .failed(let message):
+                let alert = NSAlert()
+                alert.messageText = "Couldn't check for updates"
+                alert.informativeText = message
+                NSApp.activate(ignoringOtherApps: true)
+                alert.runModal()
+            default:
+                break
+            }
         }
     }
 

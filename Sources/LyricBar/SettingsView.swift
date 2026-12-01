@@ -81,6 +81,11 @@ private struct GeneralPage: View {
 
             SettingsSection("Startup") {
                 LaunchAtLoginRow()
+                ToggleRow(
+                    title: "Check for updates automatically",
+                    detail: "Looks at this project's GitHub releases about once a day. Nothing else is sent.",
+                    isOn: $store.prefs.checkForUpdates
+                )
             }
         }
     }
@@ -453,6 +458,8 @@ private struct AboutPage: View {
                 .font(.system(size: 12.5))
                 .foregroundStyle(UI.textTertiary)
                 .padding(.top, 2)
+            UpdateRow()
+                .padding(.top, 14)
             Text("Synced Spotify lyrics, floating on your desktop.")
                 .font(.system(size: 13.5))
                 .foregroundStyle(UI.textSecondary)
@@ -488,5 +495,69 @@ private struct AboutPage: View {
 
     private func open(_ string: String) {
         if let url = URL(string: string) { NSWorkspace.shared.open(url) }
+    }
+}
+
+/// Update status and the button that goes with it.
+private struct UpdateRow: View {
+    @ObservedObject private var updater = Updater.shared
+
+    var body: some View {
+        VStack(spacing: 8) {
+            if !updater.canUpdate {
+                Text("Updates are available in the released app.")
+                    .font(.system(size: 12))
+                    .foregroundStyle(UI.textTertiary)
+            } else {
+                switch updater.state {
+                case .idle:
+                    Button("Check for updates") { Task { await updater.check(userInitiated: true) } }
+                        .buttonStyle(PillButtonStyle())
+                case .checking:
+                    status("Checking…", busy: true)
+                case .upToDate:
+                    Text("You're up to date")
+                        .font(.system(size: 12.5))
+                        .foregroundStyle(UI.ok)
+                    Button("Check again") { Task { await updater.check(userInitiated: true) } }
+                        .buttonStyle(PillButtonStyle())
+                case .available(let version):
+                    Text("LyricBar \(version) is available")
+                        .font(.system(size: 12.5, weight: .medium))
+                        .foregroundStyle(UI.textPrimary)
+                    Button("Update and restart") { Task { await updater.installUpdate() } }
+                        .buttonStyle(PillButtonStyle(kind: .primary))
+                case .downloading:
+                    status("Downloading…", busy: true)
+                case .installing:
+                    status("Installing. LyricBar will restart.", busy: true)
+                case .failed(let message):
+                    Text(message)
+                        .font(.system(size: 12))
+                        .foregroundStyle(UI.warn)
+                        .multilineTextAlignment(.center)
+                        .frame(maxWidth: 360)
+                    HStack(spacing: 10) {
+                        Button("Try again") { Task { await updater.check(userInitiated: true) } }
+                            .buttonStyle(PillButtonStyle())
+                        Button("Open download page") {
+                            if let url = URL(string: "https://github.com/ethanyen-nthu/LyricBar/releases/latest") {
+                                NSWorkspace.shared.open(url)
+                            }
+                        }
+                        .buttonStyle(PillButtonStyle())
+                    }
+                }
+            }
+        }
+    }
+
+    private func status(_ text: String, busy: Bool) -> some View {
+        HStack(spacing: 8) {
+            if busy { ProgressView().controlSize(.small) }
+            Text(text)
+                .font(.system(size: 12.5))
+                .foregroundStyle(UI.textSecondary)
+        }
     }
 }

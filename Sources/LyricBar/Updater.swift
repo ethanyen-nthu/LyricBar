@@ -1,0 +1,262 @@
+import AppKit
+import LyricBarCore
+
+/// Replaces the app bundle on disk and starts it again. A small shell script does
+/// the swap after this process has quit, because an app can't overwrite itself
+/// while it is running.
+enum AppReplacer {
+    static let bundleID = "io.github.ethanyen-nthu.LyricBar"
+    static let applicationsCopy = URL(fileURLWithPath: "/Applications/LyricBar.app")
+
+    /// Where an update should be installed: the running app, unless it is running from a
+    /// disk image or Gatekeeper's temporary location, in which case the Applications folder.
+    static func installLocation() -> URL {
+        let running = Bundle.main.bundleURL
+        if running.path.contains("/AppTranslocation/") || running.path.hasPrefix("/Volumes/") {
+            return applicationsCopy
+        }
+        return running
+    }
+
+    static var isRealBundle: Bool {
+        Bundle.main.bundleURL.pathExtension == "app" && Bundle.main.bundleIdentifier == bundleID
+    }
+
+    static func version(ofAppAt url: URL) -> String? {
+        Bundle(url: url)?.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String
+    }
+
+    /// Quits any other copy of LyricBar that is running, so two menu bar icons don't stack up.
+    static func quitOtherCopies() {
+        let me = ProcessInfo.processInfo.processIdentifier
+        for app in NSRunningApplication.runningApplications(withBundleIdentifier: bundleID) where app.processIdentifier != me {
+            app.terminate()
+        }
+    }
+
+    /// Starts the swap and returns; the caller should quit the app right after.
+    static func replaceAndRelaunch(destination: URL, with source: URL, cleanup: URL?) throws {
+        let parent = destination.deletingLastPathComponent().path
+        guard FileManager.default.isWritableFile(atPath: parent) else {
+            throw CocoaError(.fileWriteNoPermission, userInfo: [NSLocalizedDescriptionKey: "LyricBar can't write to \(parent)."])
+        }
+        quitOtherCopies()
+
+        // Copy beside the old app first, then swap, so a failed copy never leaves nothing installed.
+        let script = """
+        PID="$1"; SRC="$2"; DST="$3"; TMP="$4"
+        i=0
+        while kill -0 "$PID" 2>/dev/null && [ "$i" -lt 150 ]; do sleep 0.2; i=$((i+1)); done
+        NEW="$DST.new"
+        /bin/rm -rf "$NEW"
+        if /usr/bin/ditto "$SRC" "$NEW"; then
+          /usr/bin/xattr -dr com.apple.quarantine "$NEW" 2>/dev/null
+          /bin/rm -rf "$DST" && /bin/mv "$NEW" "$DST"
+        fi
+        /bin/rm -rf "$NEW"
+        /usr/bin/open "$DST"
+        if [ -n "$TMP" ]; then /bin/rm -rf "$TMP"; fi
+        """
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/bin/sh")
+        process.arguments = ["-c", script, "sh", String(ProcessInfo.processInfo.processIdentifier), source.path, destination.path, cleanup?.path ?? ""]
+        process.standardOutput = FileHandle.nullDevice
+        process.standardError = FileHandle.nullDevice
+        try process.run()
+    }
+}
+
+/// Checks GitHub for a newer release, downloads it, and swaps it in.
+@MainActor
+final class Updater: ObservableObject {
+    static let shared = Updater()
+
+    enum State: Equatable {
+        case idle
+        case checking
+        case upToDate
+        case available(version: String)
+        case downloading
+        case installing
+        case failed(String)
+    }
+
+    @Published private(set) var state: State = .idle
+
+    private var release: GitHubRelease?
+    private let session = URLSession(configuration: .ephemeral)
+    private static let latestURL = URL(string: "https://api.github.com/repos/ethanyen-nthu/LyricBar/releases/latest")!
+    private static let lastCheckKey = "LyricBar.lastUpdateCheck"
+    private static let promptedKey = "LyricBar.lastPromptedVersion"
+
+    private init() {}
+
+    var currentVersion: String {
+        Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "dev"
+    }
+
+    /// Development builds are labelled "dev" and never update themselves.
+    var canUpdate: Bool { AppReplacer.isRealBundle && AppVersion(currentVersion) != nil }
+
+    var availableVersion: String? {
+        if case .available(let version) = state { return version }
+        return nil
+    }
+
+    var releaseNotes: String? { release?.body }
+
+    // MARK: Checking
+
+    /// Looks for an update if it has been a day since the last look.
+    func checkIfDue() async {
+        guard canUpdate else { return }
+        let last = UserDefaults.standard.double(forKey: Self.lastCheckKey)
+        guard Date().timeIntervalSince1970 - last > 24 * 3600 else { return }
+        await check(userInitiated: false)
+    }
+
+    func check(userInitiated: Bool) async {
+        guard canUpdate else {
+            if userInitiated { state = .failed("Updates are only available in the released app.") }
+            return
+        }
+        switch state {
+        case .checking, .downloading, .installing: return
+        default: break
+        }
+        state = .checking
+
+        var request = URLRequest(url: Self.latestURL)
+        request.timeoutInterval = 15
+        request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
+        request.setValue("LyricBar/\(currentVersion)", forHTTPHeaderField: "User-Agent")
+
+        do {
+            let (data, response) = try await session.data(for: request)
+            guard (response as? HTTPURLResponse)?.statusCode == 200 else {
+                throw URLError(.badServerResponse)
+            }
+            let latest = try JSONDecoder().decode(GitHubRelease.self, from: data)
+            UserDefaults.standard.set(Date().timeIntervalSince1970, forKey: Self.lastCheckKey)
+            if let newer = UpdateCheck.newer(than: currentVersion, release: latest), let version = newer.version {
+                release = newer
+                state = .available(version: version.description)
+            } else {
+                release = nil
+                state = .upToDate
+            }
+        } catch {
+            // A background check that fails (offline, rate limited) stays quiet.
+            state = userInitiated ? .failed("Couldn't reach GitHub. Check your connection and try again.") : .idle
+        }
+    }
+
+    /// True the first time a given new version is found, so the automatic prompt
+    /// doesn't repeat itself every day for the same release.
+    func shouldPromptForAvailableVersion() -> Bool {
+        guard let version = availableVersion else { return false }
+        if UserDefaults.standard.string(forKey: Self.promptedKey) == version { return false }
+        UserDefaults.standard.set(version, forKey: Self.promptedKey)
+        return true
+    }
+
+    // MARK: Installing
+
+    func installUpdate() async {
+        guard case .available(let version) = state, let asset = release?.zipAsset else { return }
+        state = .downloading
+
+        let work = FileManager.default.temporaryDirectory.appendingPathComponent("LyricBarUpdate-\(UUID().uuidString)", isDirectory: true)
+        do {
+            try FileManager.default.createDirectory(at: work, withIntermediateDirectories: true)
+            let (downloaded, response) = try await session.download(from: asset.downloadURL)
+            guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw URLError(.badServerResponse) }
+            let zip = work.appendingPathComponent("update.zip")
+            try FileManager.default.moveItem(at: downloaded, to: zip)
+
+            state = .installing
+            let unpacked = work.appendingPathComponent("unpacked", isDirectory: true)
+            try await Self.unzip(zip, to: unpacked)
+
+            // Only install something that really is this app, at the version we were told about.
+            let newApp = unpacked.appendingPathComponent("LyricBar.app")
+            guard Bundle(url: newApp)?.bundleIdentifier == AppReplacer.bundleID,
+                  AppReplacer.version(ofAppAt: newApp) == version
+            else {
+                throw CocoaError(.fileReadCorruptFile, userInfo: [NSLocalizedDescriptionKey: "The download wasn't the LyricBar \(version) app."])
+            }
+
+            try AppReplacer.replaceAndRelaunch(destination: AppReplacer.installLocation(), with: newApp, cleanup: work)
+            NSApp.terminate(nil)
+        } catch {
+            try? FileManager.default.removeItem(at: work)
+            state = .failed(error.localizedDescription)
+        }
+    }
+
+    private static func unzip(_ zip: URL, to folder: URL) async throws {
+        try await Task.detached {
+            let process = Process()
+            process.executableURL = URL(fileURLWithPath: "/usr/bin/ditto")
+            process.arguments = ["-x", "-k", zip.path, folder.path]
+            try process.run()
+            process.waitUntilExit()
+            guard process.terminationStatus == 0 else {
+                throw CocoaError(.fileReadCorruptFile, userInfo: [NSLocalizedDescriptionKey: "The update couldn't be unpacked."])
+            }
+        }.value
+    }
+}
+
+// MARK: - Replace an older copy when this one is opened from Downloads or a disk image
+
+enum MoveToApplications {
+    private static let skipKey = "LyricBar.skipMoveToApplications"
+
+    /// If this copy of LyricBar isn't in an Applications folder, offers to put it
+    /// there, replacing an older copy if one is installed. Returns true if it started
+    /// moving, in which case the app is about to quit.
+    @MainActor
+    static func offerIfNeeded() -> Bool {
+        guard AppReplacer.isRealBundle else { return false }
+        let here = Bundle.main.bundleURL
+        if here.path.contains("/Applications/") { return false }
+        if UserDefaults.standard.bool(forKey: skipKey) { return false }
+
+        let thisVersion = Updater.shared.currentVersion
+        let existing = FileManager.default.fileExists(atPath: AppReplacer.applicationsCopy.path)
+            ? (AppReplacer.version(ofAppAt: AppReplacer.applicationsCopy) ?? "an older version")
+            : nil
+
+        let alert = NSAlert()
+        if let existing {
+            alert.messageText = "Replace LyricBar in Applications?"
+            alert.informativeText = "Version \(existing) is already in your Applications folder. Replace it with version \(thisVersion) and relaunch?"
+            alert.addButton(withTitle: "Replace and Relaunch")
+        } else {
+            alert.messageText = "Move LyricBar to Applications?"
+            alert.informativeText = "LyricBar can keep itself up to date once it lives in your Applications folder."
+            alert.addButton(withTitle: "Move and Relaunch")
+        }
+        alert.addButton(withTitle: "Not Now")
+        alert.showsSuppressionButton = true
+        alert.suppressionButton?.title = "Don't ask again"
+
+        NSApp.activate(ignoringOtherApps: true)
+        let response = alert.runModal()
+        if alert.suppressionButton?.state == .on { UserDefaults.standard.set(true, forKey: skipKey) }
+        guard response == .alertFirstButtonReturn else { return false }
+
+        do {
+            try AppReplacer.replaceAndRelaunch(destination: AppReplacer.applicationsCopy, with: here, cleanup: nil)
+            NSApp.terminate(nil)
+            return true
+        } catch {
+            let failure = NSAlert(error: error)
+            failure.messageText = "Couldn't move LyricBar"
+            failure.informativeText = "Drag LyricBar into your Applications folder yourself. (\(error.localizedDescription))"
+            failure.runModal()
+            return false
+        }
+    }
+}
