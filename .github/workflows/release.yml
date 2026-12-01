@@ -1,17 +1,19 @@
 name: Release
 
-# Push a tag like v1.0.0 to build the app and publish a GitHub release with
-# a .dmg and .zip attached.
+# Publish a release on GitHub (Releases > Draft a new release, with a new tag
+# such as v0.1.0). This builds the app and attaches a .dmg and .zip to it.
 on:
-  push:
-    tags: ["v*"]
+  release:
+    types: [published]
 
 permissions:
   contents: write
 
 jobs:
-  release:
+  build:
     runs-on: macos-15
+    env:
+      TAG: ${{ github.event.release.tag_name }}
     steps:
       - uses: actions/checkout@v4
 
@@ -19,18 +21,17 @@ jobs:
         run: swift test
 
       - name: Build app bundle
-        run: scripts/build-app.sh "${{ github.ref_name }}"
+        run: scripts/build-app.sh "$TAG"
 
       - name: Package
-        run: scripts/make-dmg.sh "${{ github.ref_name }}"
+        run: scripts/make-dmg.sh "$TAG"
 
-      - name: Publish release
+      - name: Attach to release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          VERSION="${GITHUB_REF_NAME#v}"
-          gh release create "$GITHUB_REF_NAME" \
+          VERSION="${TAG#v}"
+          gh release upload "$TAG" \
             "build/LyricBar-${VERSION}.dmg" \
             "build/LyricBar-${VERSION}.zip" \
-            --title "LyricBar ${GITHUB_REF_NAME}" \
-            --generate-notes
+            --clobber

@@ -45,7 +45,7 @@ scripts/build-app.sh 0.1.0   # builds build/LyricBar.app (universal, ad-hoc sign
 scripts/make-dmg.sh 0.1.0    # optional: .dmg and .zip
 ```
 
-You need Xcode or the Xcode command line tools (Swift 5.9+). Pushing a tag like `v0.1.0` makes GitHub Actions build and publish a release.
+You need Xcode or the Xcode command line tools (Swift 5.9+). Publishing a release on GitHub (with a new tag such as `v0.1.0`) makes GitHub Actions build the app and attach the `.dmg` and `.zip` to it.
 
 ## Roadmap
 
