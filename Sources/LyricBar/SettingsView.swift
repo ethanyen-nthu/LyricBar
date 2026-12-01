@@ -4,321 +4,371 @@ import SwiftUI
 struct SettingsView: View {
     @ObservedObject var store: PreferencesStore
     @ObservedObject var controller: LyricsController
+    @ObservedObject var router: SettingsRouter
     var openSearch: () -> Void
+    var height: CGFloat
 
-    var body: some View {
-        TabView {
-            GeneralTab(store: store, controller: controller)
-                .tabItem { Label("General", systemImage: "gearshape") }
-            AppearanceTab(store: store)
-                .tabItem { Label("Appearance", systemImage: "paintbrush") }
-            PositionTab(store: store)
-                .tabItem { Label("Position", systemImage: "rectangle.dashed") }
-            LyricsTab(store: store, controller: controller, openSearch: openSearch)
-                .tabItem { Label("Lyrics", systemImage: "text.quote") }
-            HotKeysTab(store: store)
-                .tabItem { Label("Hotkeys", systemImage: "command") }
-            AboutTab()
-                .tabItem { Label("About", systemImage: "info.circle") }
-        }
-        .frame(width: 600, height: 620)
+    init(
+        store: PreferencesStore,
+        controller: LyricsController,
+        router: SettingsRouter = .shared,
+        height: CGFloat = 640,
+        openSearch: @escaping () -> Void
+    ) {
+        self.store = store
+        self.controller = controller
+        self.router = router
+        self.height = height
+        self.openSearch = openSearch
     }
-}
-
-// MARK: - Reusable rows
-
-private struct SliderRow: View {
-    let title: String
-    @Binding var value: Double
-    let range: ClosedRange<Double>
-    var step: Double = 1
-    var format: String = "%.0f"
-    var suffix: String = ""
 
     var body: some View {
-        LabeledContent(title) {
-            HStack {
-                Slider(value: $value, in: range, step: step)
-                    .frame(width: 210)
-                Text(String(format: format, value) + suffix)
-                    .monospacedDigit()
-                    .frame(width: 64, alignment: .trailing)
-            }
+        HStack(spacing: 0) {
+            SettingsSidebar(router: router, controller: controller)
+            Rectangle().fill(UI.line).frame(width: 1)
+            page
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+        .frame(width: 840, height: height)
+        .background(UI.window)
+        .preferredColorScheme(.dark)
+        .ignoresSafeArea()
+    }
+
+    @ViewBuilder
+    private var page: some View {
+        switch router.tab {
+        case .general: GeneralPage(store: store, controller: controller)
+        case .appearance: AppearancePage(store: store)
+        case .position: PositionPage(store: store)
+        case .lyrics: LyricsPage(store: store, controller: controller, openSearch: openSearch)
+        case .hotkeys: HotKeysPage(store: store)
+        case .about: AboutPage()
         }
     }
 }
 
 // MARK: - General
 
-private struct GeneralTab: View {
+private struct GeneralPage: View {
     @ObservedObject var store: PreferencesStore
     @ObservedObject var controller: LyricsController
-    @State private var launchAtLogin = LaunchAtLogin.isEnabled
-    @State private var launchError: String?
 
     var body: some View {
-        Form {
-            Section("Where lyrics appear") {
-                Toggle("Floating lyrics window", isOn: $store.prefs.showOverlay)
-                Toggle("Current line in the menu bar", isOn: $store.prefs.showMenuBarLyrics)
+        SettingsPage("General", "Where lyrics appear, and when.") {
+            if controller.automationDenied {
+                AccessBanner()
+            }
+
+            SettingsSection("Display") {
+                ToggleRow(title: "Floating lyrics", detail: "A window that stays above your other apps.", isOn: $store.prefs.showOverlay)
+                ToggleRow(title: "Current line in the menu bar", detail: "Shows the line being sung next to the icon.", isOn: $store.prefs.showMenuBarLyrics)
                 if store.prefs.showMenuBarLyrics {
-                    Stepper("Max length: \(store.prefs.menuBarMaxChars) characters",
-                            value: $store.prefs.menuBarMaxChars, in: 15...100, step: 5)
+                    StepperRow(title: "Menu bar length", value: $store.prefs.menuBarMaxChars, range: 15...100, step: 5, unit: " characters")
                 }
-                Toggle("Show over full-screen apps", isOn: $store.prefs.showOverFullscreen)
+                ToggleRow(title: "Over full-screen apps", detail: "Keep the lyrics visible in full-screen windows.", isOn: $store.prefs.showOverFullscreen)
             }
 
-            Section("Visibility") {
-                Toggle("Hide when playback is paused", isOn: $store.prefs.hideWhenPaused)
-                Toggle("Hide when a song has no lyrics", isOn: $store.prefs.hideWhenNoLyrics)
-                Toggle("Preview with demo lyrics (while this window is open)", isOn: Binding(
-                    get: { controller.demoMode },
-                    set: { controller.setDemo($0) }
-                ))
+            SettingsSection("Visibility") {
+                ToggleRow(title: "Hide when paused", isOn: $store.prefs.hideWhenPaused)
+                ToggleRow(title: "Hide when a song has no lyrics", isOn: $store.prefs.hideWhenNoLyrics)
             }
 
-            Section("Startup") {
-                Toggle("Launch at login", isOn: Binding(
-                    get: { launchAtLogin },
-                    set: { newValue in
-                        do {
-                            try LaunchAtLogin.set(newValue)
-                            launchError = nil
-                        } catch {
-                            launchError = "Couldn't change this: \(error.localizedDescription). Try moving LyricBar to your Applications folder first."
-                        }
-                        launchAtLogin = LaunchAtLogin.isEnabled
-                    }
-                ))
-                if let launchError {
-                    Text(launchError).font(.caption).foregroundStyle(.red)
-                }
+            SettingsSection("Try it") {
+                ToggleRow(
+                    title: "Show demo lyrics",
+                    detail: "Test the look and position without playing a song. Drag the window to place it. Turns off when you close Settings.",
+                    isOn: Binding(get: { controller.demoMode }, set: { controller.setDemo($0) })
+                )
             }
 
-            Section("Status") {
-                LabeledContent("Spotify") {
-                    Text(controller.spotifyRunning ? "Running" : "Not running")
-                }
-                if let snap = controller.snapshot, !controller.demoMode {
-                    LabeledContent("Now playing") {
-                        Text(snap.artist.isEmpty ? snap.title : "\(snap.title) — \(snap.artist)")
-                            .lineLimit(1)
-                            .truncationMode(.tail)
-                    }
-                }
-                LabeledContent("Lyrics") { Text(controller.statusText) }
-                if controller.automationDenied {
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text("LyricBar can't talk to Spotify yet. Allow it under Automation to get accurate timing, seeking and album art.")
-                            .font(.callout)
-                        Button("Open Automation Settings") {
-                            if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Automation") {
-                                NSWorkspace.shared.open(url)
-                            }
-                        }
-                    }
-                }
+            SettingsSection("Startup") {
+                LaunchAtLoginRow()
             }
         }
-        .formStyle(.grouped)
+    }
+}
+
+private struct AccessBanner: View {
+    var body: some View {
+        HStack(alignment: .center, spacing: 14) {
+            VStack(alignment: .leading, spacing: 3) {
+                Text("LyricBar can't read Spotify yet")
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(UI.textPrimary)
+                Text("Allow it under Privacy & Security, Automation. Without it, timing is less exact and seeking and album art don't work.")
+                    .font(.system(size: 11.5))
+                    .foregroundStyle(UI.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer(minLength: 8)
+            Button("Open Settings") {
+                if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Automation") {
+                    NSWorkspace.shared.open(url)
+                }
+            }
+            .buttonStyle(PillButtonStyle(kind: .primary))
+        }
+        .padding(16)
+        .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(UI.warn.opacity(0.10)))
+        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(UI.warn.opacity(0.35), lineWidth: 1))
+    }
+}
+
+private struct LaunchAtLoginRow: View {
+    @State private var enabled = LaunchAtLogin.isEnabled
+    @State private var error: String?
+
+    var body: some View {
+        ToggleRow(
+            title: "Open at login",
+            detail: error ?? "Start LyricBar in the menu bar when you log in.",
+            isOn: Binding(
+                get: { enabled },
+                set: { newValue in
+                    do {
+                        try LaunchAtLogin.set(newValue)
+                        error = nil
+                    } catch {
+                        self.error = "Couldn't change this. Move LyricBar to your Applications folder and try again."
+                    }
+                    enabled = LaunchAtLogin.isEnabled
+                }
+            )
+        )
     }
 }
 
 // MARK: - Appearance
 
-private struct AppearanceTab: View {
+private struct AppearancePage: View {
     @ObservedObject var store: PreferencesStore
     private static let families: [String] = NSFontManager.shared.availableFontFamilies
 
     var body: some View {
-        Form {
-            Section("Text") {
-                Picker("Font", selection: $store.prefs.fontFamily) {
-                    Text("System").tag("System")
-                    ForEach(Self.families, id: \.self) { family in
-                        Text(family).tag(family)
+        SettingsPage("Appearance", "How the floating lyrics look.") {
+            PreviewStage(store: store)
+
+            SettingsSection("Theme", card: false) {
+                HStack(spacing: 10) {
+                    ForEach(LyricTheme.all) { theme in
+                        ThemeTile(theme: theme, selected: theme.matches(store.prefs)) {
+                            theme.apply(to: &store.prefs)
+                        }
+                        .frame(maxWidth: .infinity)
                     }
                 }
-                Picker("Weight", selection: $store.prefs.fontWeight) {
-                    ForEach(FontWeightChoice.allCases) { Text($0.title).tag($0) }
+            }
+
+            SettingsSection("Type") {
+                Row("Font") {
+                    Picker("", selection: $store.prefs.fontFamily) {
+                        Text("System").tag("System")
+                        ForEach(Self.families, id: \.self) { family in
+                            Text(family).tag(family)
+                        }
+                    }
+                    .labelsHidden()
+                    .frame(width: 200)
                 }
-                SliderRow(title: "Size", value: $store.prefs.fontSize, range: 12...80, suffix: " pt")
-                Picker("Alignment", selection: $store.prefs.textAlign) {
-                    ForEach(TextAlignChoice.allCases) { Text($0.title).tag($0) }
+                if store.prefs.fontFamily == "System" {
+                    Row("Style") {
+                        Picker("", selection: $store.prefs.fontDesign) {
+                            ForEach(FontDesignChoice.allCases) { Text($0.title).tag($0) }
+                        }
+                        .pickerStyle(.segmented)
+                        .labelsHidden()
+                        .frame(width: 250)
+                    }
                 }
-                .pickerStyle(.segmented)
-                SliderRow(title: "Other lines size", value: $store.prefs.inactiveScale, range: 0.5...1.0, step: 0.01, format: "%.2f", suffix: "×")
+                Row("Weight") {
+                    Picker("", selection: $store.prefs.fontWeight) {
+                        ForEach(FontWeightChoice.allCases) { Text($0.title).tag($0) }
+                    }
+                    .labelsHidden()
+                    .frame(width: 140)
+                }
+                SliderRow(title: "Size", value: $store.prefs.fontSize, range: 14...72, suffix: " pt")
+                Row("Alignment") {
+                    Picker("", selection: $store.prefs.textAlign) {
+                        ForEach(TextAlignChoice.allCases) { Text($0.title).tag($0) }
+                    }
+                    .pickerStyle(.segmented)
+                    .labelsHidden()
+                    .frame(width: 250)
+                }
+                SliderRow(title: "Other lines", detail: "Size relative to the current line.", value: $store.prefs.inactiveScale, range: 0.5...1.0, step: 0.01, suffix: "%", scaled: true)
                 SliderRow(title: "Line spacing", value: $store.prefs.lineSpacing, range: 0...30)
-                Toggle("Text shadow", isOn: $store.prefs.textShadow)
             }
 
-            Section("Colors") {
-                ColorPicker("Current line", selection: store.colorBinding(\.activeColor), supportsOpacity: true)
-                ColorPicker("Other lines", selection: store.colorBinding(\.inactiveColor), supportsOpacity: true)
+            SettingsSection("Color") {
+                ColorRow(title: "Current line", selection: store.colorBinding(\.activeColor))
+                ColorRow(title: "Other lines", selection: store.colorBinding(\.inactiveColor))
             }
 
-            Section("Window") {
-                Toggle("Background", isOn: $store.prefs.showBackground)
+            SettingsSection("Window") {
+                ToggleRow(title: "Background", isOn: $store.prefs.showBackground)
                 if store.prefs.showBackground {
-                    Toggle("Blur what's behind", isOn: $store.prefs.blurBackground)
-                    ColorPicker("Background color", selection: store.colorBinding(\.backgroundColor), supportsOpacity: false)
-                    SliderRow(title: "Background opacity", value: $store.prefs.backgroundOpacity, range: 0...1, step: 0.01, format: "%.2f")
+                    ToggleRow(title: "Blur what's behind", isOn: $store.prefs.blurBackground)
+                    ColorRow(title: "Background color", selection: store.colorBinding(\.backgroundColor), opacity: false)
+                    SliderRow(title: "Background opacity", value: $store.prefs.backgroundOpacity, range: 0...1, step: 0.01, suffix: "%", scaled: true)
                     SliderRow(title: "Corner radius", value: $store.prefs.cornerRadius, range: 0...50)
+                    ToggleRow(title: "Edge highlight", detail: "A thin light edge around the window.", isOn: $store.prefs.showBorder)
+                    if store.prefs.showBorder {
+                        ColorRow(title: "Edge color", selection: store.colorBinding(\.borderColor))
+                    }
                 }
-                SliderRow(title: "Width", value: $store.prefs.overlayWidth, range: 280...1600, step: 10, suffix: " px")
-                SliderRow(title: "Height", value: $store.prefs.overlayHeight, range: 60...500, step: 5, suffix: " px")
                 SliderRow(title: "Padding", value: $store.prefs.padding, range: 0...50)
-                SliderRow(title: "Window opacity", value: $store.prefs.overlayOpacity, range: 0.2...1, step: 0.01, format: "%.2f")
+                SliderRow(title: "Window opacity", value: $store.prefs.overlayOpacity, range: 0.2...1, step: 0.01, suffix: "%", scaled: true)
             }
 
-            Section("Extras") {
-                Toggle("Show album art", isOn: $store.prefs.showAlbumArt)
-                Toggle("Show song title and artist", isOn: $store.prefs.showTrackHeader)
+            SettingsSection("Effects") {
+                ToggleRow(title: "Text shadow", isOn: $store.prefs.textShadow)
+                ToggleRow(title: "Soft fade at top and bottom", isOn: $store.prefs.edgeFade)
+                ToggleRow(title: "Album art", isOn: $store.prefs.showAlbumArt)
+                ToggleRow(title: "Song title and artist", isOn: $store.prefs.showTrackHeader)
             }
 
-            Section {
-                Button("Reset Appearance to Defaults") { store.resetAppearance() }
+            HStack {
+                Button("Reset appearance") { store.resetAppearance() }
+                    .buttonStyle(PillButtonStyle())
+                Spacer()
             }
         }
-        .formStyle(.grouped)
     }
 }
 
 // MARK: - Position
 
-private struct PositionTab: View {
+private struct PositionPage: View {
     @ObservedObject var store: PreferencesStore
 
     private var screenNames: [String] { NSScreen.screens.map(\.localizedName) }
 
     var body: some View {
-        Form {
-            Section("Display") {
-                Picker("Show on", selection: $store.prefs.displayName) {
-                    Text("Main display").tag("")
-                    ForEach(screenNames, id: \.self) { name in
-                        Text(name).tag(name)
+        SettingsPage("Position", "Where the floating lyrics sit on your screen.") {
+            SettingsSection("Placement", footnote: "You can also drag the lyrics window anywhere while it's unlocked.") {
+                HStack(alignment: .center, spacing: 26) {
+                    ScreenPicker(store: store)
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text(store.prefs.anchor.title)
+                            .font(.system(size: 15, weight: .semibold, design: .serif))
+                            .foregroundStyle(UI.textPrimary)
+                        Text(store.prefs.anchor == .custom
+                             ? "You moved the window by hand. Click a spot on the screen to snap it back."
+                             : "Click anywhere on the screen to move the lyrics there.")
+                            .font(.system(size: 12))
+                            .foregroundStyle(UI.textSecondary)
+                            .fixedSize(horizontal: false, vertical: true)
                     }
+                    Spacer(minLength: 0)
                 }
+                .padding(16)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(UI.surface)
+
+                SliderRow(title: "Distance from edge", value: $store.prefs.margin, range: 0...300, step: 5, suffix: " px")
+                    .opacity(store.prefs.anchor == .custom ? 0.4 : 1)
+                    .disabled(store.prefs.anchor == .custom)
             }
 
-            Section("Placement") {
-                LabeledContent("Snap to") {
-                    VStack(spacing: 4) {
-                        ForEach(0..<3, id: \.self) { row in
-                            HStack(spacing: 4) {
-                                ForEach(ScreenAnchor.grid[row]) { anchor in
-                                    Button {
-                                        store.prefs.anchor = anchor
-                                    } label: {
-                                        RoundedRectangle(cornerRadius: 4)
-                                            .fill(store.prefs.anchor == anchor ? Color.accentColor : Color.secondary.opacity(0.25))
-                                            .frame(width: 34, height: 22)
-                                    }
-                                    .buttonStyle(.plain)
-                                    .help(anchor.title)
-                                }
-                            }
+            SettingsSection("Size") {
+                SliderRow(title: "Width", value: $store.prefs.overlayWidth, range: 280...1600, step: 10, suffix: " px")
+                SliderRow(title: "Height", value: $store.prefs.overlayHeight, range: 60...500, step: 5, suffix: " px")
+            }
+
+            SettingsSection("Display") {
+                Row("Show on") {
+                    Picker("", selection: $store.prefs.displayName) {
+                        Text("Main display").tag("")
+                        ForEach(screenNames, id: \.self) { name in
+                            Text(name).tag(name)
                         }
                     }
-                }
-                if store.prefs.anchor == .custom {
-                    Text("Custom position — you dragged the window. Pick a square above to snap it back.")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                } else {
-                    SliderRow(title: "Distance from edge", value: $store.prefs.margin, range: 0...300, step: 5, suffix: " px")
+                    .labelsHidden()
+                    .frame(width: 200)
                 }
             }
 
-            Section("Behavior") {
-                Toggle("Lock position (can't be dragged)", isOn: $store.prefs.lockPosition)
-                Toggle("Click-through (mouse clicks pass through the lyrics)", isOn: $store.prefs.clickThrough)
-                Text("With the window unlocked, drag it anywhere. Click-through turns dragging off, so use the menu bar icon or its hotkey to turn it back on.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+            SettingsSection("Interaction", footnote: "Click-through turns dragging off. Use the menu bar icon or its hotkey to turn it back on.") {
+                ToggleRow(title: "Lock position", detail: "Stop the window from being dragged.", isOn: $store.prefs.lockPosition)
+                ToggleRow(title: "Click-through", detail: "Mouse clicks pass through the lyrics to the app underneath.", isOn: $store.prefs.clickThrough)
             }
         }
-        .formStyle(.grouped)
     }
 }
 
 // MARK: - Lyrics
 
-private struct LyricsTab: View {
+private struct LyricsPage: View {
     @ObservedObject var store: PreferencesStore
     @ObservedObject var controller: LyricsController
     var openSearch: () -> Void
     @State private var cacheCleared = false
 
     var body: some View {
-        Form {
-            Section("Timing") {
-                SliderRow(title: "Global offset", value: $store.prefs.globalOffset, range: -5...5, step: 0.1, format: "%+.1f", suffix: " s")
-                Text("Positive shows lyrics later, negative earlier. Hotkeys and the menu adjust a single song on top of this.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+        SettingsPage("Lyrics", "Timing, language and where lyrics come from.") {
+            SettingsSection("Timing", footnote: "Positive shows lyrics later, negative earlier. The hotkeys and menu fine-tune a single song on top of this.") {
+                SliderRow(title: "Offset for all songs", value: $store.prefs.globalOffset, range: -5...5, step: 0.1, format: "%+.1f", suffix: " s")
                 if controller.currentTrackOffset != 0 {
-                    LabeledContent("This song") {
-                        HStack {
-                            Text(String(format: "%+.1f s", controller.currentTrackOffset)).monospacedDigit()
+                    Row("This song") {
+                        HStack(spacing: 12) {
+                            Text(String(format: "%+.1f s", controller.currentTrackOffset))
+                                .font(.system(size: 12.5))
+                                .monospacedDigit()
+                                .foregroundStyle(UI.textSecondary)
                             Button("Reset") { controller.resetTrackOffset() }
+                                .buttonStyle(PillButtonStyle())
                         }
                     }
                 }
             }
 
-            Section("Lines shown") {
-                Stepper("Previous lines: \(store.prefs.linesBefore)", value: $store.prefs.linesBefore, in: 0...4)
-                Stepper("Upcoming lines: \(store.prefs.linesAfter)", value: $store.prefs.linesAfter, in: 0...4)
-                Toggle("Show ♪ during instrumental breaks", isOn: $store.prefs.showNoteForGaps)
+            SettingsSection("Lines shown") {
+                StepperRow(title: "Previous lines", value: $store.prefs.linesBefore, range: 0...4)
+                StepperRow(title: "Upcoming lines", value: $store.prefs.linesAfter, range: 0...4)
+                ToggleRow(title: "Show ♪ in instrumental breaks", isOn: $store.prefs.showNoteForGaps)
             }
 
-            Section("Language") {
-                Toggle("Show romanization under non-Latin lyrics", isOn: $store.prefs.showRomanization)
-                Text("Transliterates Japanese, Chinese, Korean, Cyrillic and other scripts on your Mac. Translation isn't included yet.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+            SettingsSection("Language", footnote: "Transliterates Japanese, Chinese, Korean, Cyrillic and other scripts on your Mac. Translation isn't included yet.") {
+                ToggleRow(title: "Romanization", detail: "Show a Latin-alphabet line under non-Latin lyrics.", isOn: $store.prefs.showRomanization)
             }
 
-            Section("Sources") {
-                Toggle("Use unsynced lyrics when nothing synced exists", isOn: $store.prefs.fallbackUnsynced)
-                Text("Unsynced lyrics are spread evenly across the song, so timing is only approximate.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                Button("Find Lyrics for This Song…", action: openSearch)
-                    .disabled(controller.snapshot == nil || controller.demoMode)
-                Button(cacheCleared ? "Cache cleared" : "Clear Lyrics Cache") {
-                    controller.clearCache()
-                    cacheCleared = true
+            SettingsSection("Sources", footnote: "Lyrics come from LRCLIB. Unsynced lyrics are spread evenly across the song, so their timing is only approximate.") {
+                ToggleRow(title: "Use unsynced lyrics as a fallback", isOn: $store.prefs.fallbackUnsynced)
+                Row("Wrong lyrics?", detail: "Search LRCLIB and pick the right match for this song.") {
+                    Button("Find lyrics…", action: openSearch)
+                        .buttonStyle(PillButtonStyle())
+                        .disabled(controller.snapshot == nil || controller.demoMode)
+                }
+                Row("Lyrics cache") {
+                    Button(cacheCleared ? "Cleared" : "Clear cache") {
+                        controller.clearCache()
+                        cacheCleared = true
+                    }
+                    .buttonStyle(PillButtonStyle())
                 }
             }
         }
-        .formStyle(.grouped)
     }
 }
 
 // MARK: - Hotkeys
 
-private struct HotKeysTab: View {
+private struct HotKeysPage: View {
     @ObservedObject var store: PreferencesStore
 
     var body: some View {
-        Form {
-            Section {
-                Toggle("Enable global hotkeys", isOn: $store.prefs.hotKeysEnabled)
-            }
-            Section("Shortcuts") {
+        SettingsPage("Hotkeys", "Global shortcuts that work in any app.") {
+            SettingsSection("Shortcuts", footnote: "Click a shortcut, then press the new combination. It needs at least one modifier key. Esc cancels.") {
+                ToggleRow(title: "Enable global hotkeys", isOn: $store.prefs.hotKeysEnabled)
                 ForEach(HotKeyAction.allCases) { action in
                     HotKeyRow(action: action, store: store)
+                        .opacity(store.prefs.hotKeysEnabled ? 1 : 0.4)
+                        .disabled(!store.prefs.hotKeysEnabled)
                 }
-                Text("Click a shortcut, then press the new key combination. Include at least one modifier (⌃ ⌥ ⇧ ⌘). Esc cancels.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
             }
-            .disabled(!store.prefs.hotKeysEnabled)
         }
-        .formStyle(.grouped)
     }
 }
 
@@ -329,15 +379,19 @@ private struct HotKeyRow: View {
     @State private var monitor: Any?
 
     var body: some View {
-        LabeledContent(action.title) {
-            HStack {
-                Button(recording ? "Press keys…" : store.prefs.hotKey(for: action).display) {
+        Row(action.title) {
+            HStack(spacing: 10) {
+                Button {
                     recording ? stopRecording() : startRecording()
+                } label: {
+                    Keycap(text: recording ? "Press keys…" : store.prefs.hotKey(for: action).display, active: recording)
                 }
-                .frame(minWidth: 110)
+                .buttonStyle(.plain)
+
                 Button("Reset") {
                     store.prefs.hotKeys.removeValue(forKey: action.rawValue)
                 }
+                .buttonStyle(PillButtonStyle())
                 .disabled(store.prefs.hotKeys[action.rawValue] == nil)
             }
         }
@@ -375,29 +429,53 @@ private struct HotKeyRow: View {
 
 // MARK: - About
 
-private struct AboutTab: View {
+private struct AboutPage: View {
     private var version: String {
         Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "dev"
     }
 
     var body: some View {
-        VStack(spacing: 14) {
-            Spacer()
+        VStack(spacing: 0) {
+            Spacer(minLength: 0)
             Image(nsImage: NSApp.applicationIconImage)
                 .resizable()
-                .frame(width: 84, height: 84)
-            Text("LyricBar").font(.title.bold())
-            Text("Version \(version)").foregroundStyle(.secondary)
+                .frame(width: 96, height: 96)
+                .shadow(color: .black.opacity(0.45), radius: 16, y: 8)
+            Text("LyricBar")
+                .font(.system(size: 30, weight: .semibold, design: .serif))
+                .foregroundStyle(UI.textPrimary)
+                .padding(.top, 18)
+            Text("Version \(version)")
+                .font(.system(size: 12.5))
+                .foregroundStyle(UI.textTertiary)
+                .padding(.top, 2)
             Text("Synced Spotify lyrics, floating on your desktop.")
-            Link("github.com/ethanyen-nthu/LyricBar", destination: URL(string: "https://github.com/ethanyen-nthu/LyricBar")!)
-            Text("Lyrics come from LRCLIB, a community database, and belong to their rights holders. LyricBar is MIT licensed and is not affiliated with Spotify.")
-                .font(.caption)
-                .foregroundStyle(.secondary)
+                .font(.system(size: 13.5))
+                .foregroundStyle(UI.textSecondary)
+                .padding(.top, 14)
+
+            HStack(spacing: 10) {
+                Button("GitHub") { open("https://github.com/ethanyen-nthu/LyricBar") }
+                    .buttonStyle(PillButtonStyle())
+                Button("Report an issue") { open("https://github.com/ethanyen-nthu/LyricBar/issues") }
+                    .buttonStyle(PillButtonStyle())
+                Button("LRCLIB") { open("https://lrclib.net") }
+                    .buttonStyle(PillButtonStyle())
+            }
+            .padding(.top, 22)
+
+            Text("Lyrics come from LRCLIB, a community database, and belong to their rights holders. LyricBar is MIT licensed and isn't affiliated with Spotify.")
+                .font(.system(size: 11.5))
+                .foregroundStyle(UI.textTertiary)
                 .multilineTextAlignment(.center)
                 .frame(maxWidth: 380)
-            Spacer()
+                .padding(.top, 26)
+            Spacer(minLength: 0)
         }
-        .frame(maxWidth: .infinity)
-        .padding()
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    private func open(_ string: String) {
+        if let url = URL(string: string) { NSWorkspace.shared.open(url) }
     }
 }

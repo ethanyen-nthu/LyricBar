@@ -22,6 +22,9 @@ final class OverlayWindowController: NSObject {
     private var applyingFrame = false
     private var isShown = false
 
+    /// The floating window itself (used by the screenshot runner).
+    var window: NSWindow { panel }
+
     init(controller: LyricsController, store: PreferencesStore) {
         self.controller = controller
         self.store = store

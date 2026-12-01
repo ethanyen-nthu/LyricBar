@@ -1,0 +1,94 @@
+import AppKit
+import SwiftUI
+
+/// Renders the real settings and overlay views to PNG files, then quits.
+/// Started with `LyricBar --screenshots <folder>`; not reachable from the UI.
+@MainActor
+final class ScreenshotRunner {
+    private let app: AppDelegate
+    private let folder: URL
+
+    init(app: AppDelegate, folder: URL) {
+        self.app = app
+        self.folder = folder
+    }
+
+    func run() async {
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let store = app.store
+        let controller = app.controller
+        let router = SettingsRouter.shared
+
+        controller.setDemo(true)
+        store.prefs.showOverlay = true
+        await settle(1.0)
+
+        // The floating window in each theme.
+        for theme in LyricTheme.all {
+            theme.apply(to: &store.prefs)
+            await settle(0.6)
+            if let window = app.overlay?.window { snapshot(window, name: "overlay-\(theme.id)") }
+        }
+        LyricTheme.noir.apply(to: &store.prefs)
+
+        // Settings at the size people see, and tall enough to show a whole page.
+        for (suffix, height) in [("", CGFloat(640)), ("-tall", CGFloat(1500))] {
+            let window = AuxWindow(title: "LyricBar Settings") {
+                SettingsView(store: store, controller: controller, router: router, height: height, openSearch: {})
+            }
+            window.show()
+            for tab in SettingsTab.allCases {
+                router.tab = tab
+                await settle(0.7)
+                if let w = window.nsWindow { snapshot(w, name: "settings-\(tab.rawValue)\(suffix)") }
+            }
+            window.close()
+        }
+
+        // The appearance page with each theme applied.
+        let themed = AuxWindow(title: "LyricBar Settings") {
+            SettingsView(store: store, controller: controller, router: router, openSearch: {})
+        }
+        themed.show()
+        router.tab = .appearance
+        for theme in LyricTheme.all {
+            theme.apply(to: &store.prefs)
+            await settle(0.7)
+            if let w = themed.nsWindow { snapshot(w, name: "theme-\(theme.id)") }
+        }
+        themed.close()
+
+        // Lyric search, empty.
+        let search = AuxWindow(title: "Find Lyrics") {
+            LyricSearchView(controller: controller, onClose: {})
+        }
+        search.show()
+        await settle(0.7)
+        if let w = search.nsWindow { snapshot(w, name: "search") }
+        search.close()
+
+        print("screenshots written to \(folder.path)")
+        NSApp.terminate(nil)
+    }
+
+    private func settle(_ seconds: Double) async {
+        try? await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000))
+    }
+
+    private func snapshot(_ window: NSWindow, name: String) {
+        guard let view = window.contentView else { return }
+        view.layoutSubtreeIfNeeded()
+        guard let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) else {
+            print("could not snapshot \(name)")
+            return
+        }
+        view.cacheDisplay(in: view.bounds, to: rep)
+        guard let data = rep.representation(using: .png, properties: [:]) else { return }
+        do {
+            try data.write(to: folder.appendingPathComponent(name + ".png"))
+            print("wrote \(name).png")
+        } catch {
+            print("failed \(name): \(error.localizedDescription)")
+        }
+    }
+}

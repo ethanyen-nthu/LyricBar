@@ -11,63 +11,123 @@ struct LyricSearchView: View {
     @State private var results: [LRCLIBRecord] = []
     @State private var searching = false
     @State private var message: String?
+    @State private var hovered: Int?
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text("Find lyrics").font(.headline)
-            HStack {
-                TextField("Title", text: $title)
-                TextField("Artist", text: $artist)
+        VStack(alignment: .leading, spacing: 0) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text("Find lyrics")
+                    .font(.system(size: 24, weight: .semibold, design: .serif))
+                    .foregroundStyle(UI.textPrimary)
+                Text("Pick a result to use it for this song. Your choice is remembered.")
+                    .font(.system(size: 12.5))
+                    .foregroundStyle(UI.textSecondary)
+            }
+
+            HStack(spacing: 8) {
+                field("Title", text: $title)
+                field("Artist", text: $artist)
                 Button("Search") { search() }
+                    .buttonStyle(PillButtonStyle(kind: .primary))
                     .keyboardShortcut(.defaultAction)
                     .disabled(searching || (title.isEmpty && artist.isEmpty))
             }
+            .padding(.top, 18)
 
-            if searching {
-                ProgressView().controlSize(.small)
-            } else if let message {
-                Text(message).foregroundStyle(.secondary)
-            }
-
-            List(results) { record in
-                Button {
-                    controller.applyManual(record: record)
-                    onClose()
-                } label: {
-                    HStack {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(record.trackName ?? "Untitled").lineLimit(1)
-                            Text([record.artistName, record.albumName].compactMap { $0 }.joined(separator: " — "))
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                                .lineLimit(1)
+            ZStack {
+                if results.isEmpty {
+                    VStack(spacing: 8) {
+                        if searching {
+                            ProgressView().controlSize(.small)
                         }
-                        Spacer()
-                        Text(record.hasSynced ? "Synced" : (record.instrumental == true ? "Instrumental" : "Text only"))
-                            .font(.caption)
-                            .foregroundStyle(record.hasSynced ? Color.accentColor : Color.secondary)
-                        if let d = record.duration {
-                            Text(Self.format(d)).font(.caption).monospacedDigit().foregroundStyle(.secondary)
+                        Text(message ?? (searching ? "Searching…" : "Search by title and artist."))
+                            .font(.system(size: 12.5))
+                            .foregroundStyle(UI.textSecondary)
+                    }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                } else {
+                    ScrollView {
+                        LazyVStack(spacing: 1) {
+                            ForEach(results) { record in
+                                resultRow(record)
+                            }
                         }
                     }
-                    .contentShape(Rectangle())
+                    .scrollIndicators(.hidden)
                 }
-                .buttonStyle(.plain)
             }
-            .frame(minHeight: 220)
-
-            Text("Pick a result to use it for this song. It's remembered in the lyrics cache.")
-                .font(.caption)
-                .foregroundStyle(.secondary)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(UI.line)
+            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Color.white.opacity(0.06), lineWidth: 1))
+            .padding(.top, 14)
         }
-        .padding(16)
-        .frame(width: 560, height: 420)
+        .padding(.horizontal, 28)
+        .padding(.top, 46)
+        .padding(.bottom, 26)
+        .frame(width: 600, height: 500)
+        .background(UI.window)
+        .preferredColorScheme(.dark)
+        .ignoresSafeArea()
         .onAppear {
             if let snap = controller.snapshot {
                 title = snap.title
                 artist = snap.artist
                 search()
             }
+        }
+    }
+
+    private func field(_ placeholder: String, text: Binding<String>) -> some View {
+        let shape = RoundedRectangle(cornerRadius: 8, style: .continuous)
+        return TextField(placeholder, text: text)
+            .textFieldStyle(.plain)
+            .font(.system(size: 13))
+            .foregroundStyle(UI.textPrimary)
+            .padding(.horizontal, 11)
+            .padding(.vertical, 7)
+            .background(shape.fill(UI.surface))
+            .overlay(shape.strokeBorder(Color.white.opacity(0.09), lineWidth: 1))
+            .onSubmit { search() }
+    }
+
+    private func resultRow(_ record: LRCLIBRecord) -> some View {
+        Button {
+            controller.applyManual(record: record)
+            onClose()
+        } label: {
+            HStack(spacing: 12) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(record.trackName ?? "Untitled")
+                        .font(.system(size: 13, weight: .medium))
+                        .foregroundStyle(UI.textPrimary)
+                        .lineLimit(1)
+                    Text([record.artistName, record.albumName].compactMap { $0 }.joined(separator: " — "))
+                        .font(.system(size: 11.5))
+                        .foregroundStyle(UI.textSecondary)
+                        .lineLimit(1)
+                }
+                Spacer(minLength: 8)
+                Text(record.hasSynced ? "Synced" : (record.instrumental == true ? "Instrumental" : "Text only"))
+                    .font(.system(size: 11.5, weight: .medium))
+                    .foregroundStyle(record.hasSynced ? UI.accent : UI.textTertiary)
+                if let d = record.duration {
+                    Text(Self.format(d))
+                        .font(.system(size: 11.5))
+                        .monospacedDigit()
+                        .foregroundStyle(UI.textTertiary)
+                        .frame(width: 36, alignment: .trailing)
+                }
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 10)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(hovered == record.id ? UI.surfaceHover : UI.surface)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .onHover { inside in
+            if inside { hovered = record.id } else if hovered == record.id { hovered = nil }
         }
     }
 

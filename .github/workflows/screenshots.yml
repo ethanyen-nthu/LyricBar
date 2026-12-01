@@ -1,0 +1,42 @@
+name: Screenshots
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  screenshots:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build app bundle
+        run: scripts/build-app.sh dev
+
+      - name: Render screenshots
+        run: scripts/screenshots.sh build/screenshots
+
+      - name: Upload screenshots
+        uses: actions/upload-artifact@v4
+        with:
+          name: screenshots
+          path: build/screenshots
+
+      # Keeps the latest set on an orphan branch so it can be viewed without
+      # downloading a workflow artifact.
+      - name: Publish to ci-screenshots branch
+        run: |
+          set -euo pipefail
+          rm -rf /tmp/shots && cp -R build/screenshots /tmp/shots
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout --orphan ci-screenshots
+          git rm -rf --quiet . || true
+          cp /tmp/shots/*.png . 2>/dev/null || true
+          git add -A
+          git commit -m "Screenshots for ${GITHUB_SHA}" --allow-empty
+          git push --force origin ci-screenshots

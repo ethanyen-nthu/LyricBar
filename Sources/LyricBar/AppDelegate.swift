@@ -7,7 +7,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     let monitor = SpotifyMonitor()
     private(set) lazy var controller = LyricsController(monitor: monitor, store: store)
 
-    private var overlay: OverlayWindowController?
+    private(set) var overlay: OverlayWindowController?
     private var menuBar: MenuBarController?
     private var settingsWindow: AuxWindow?
     private var searchWindow: AuxWindow?
@@ -31,9 +31,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
             .store(in: &cancellables)
 
+        // `LyricBar --screenshots <folder>` renders each settings page to PNGs and
+        // quits. CI uses it to check the interface without a person at the screen.
+        if let folder = Self.screenshotFolder() {
+            Task { await ScreenshotRunner(app: self, folder: folder).run() }
+            return
+        }
+
         if store.isFirstRun {
             showSettings()
         }
+    }
+
+    private static func screenshotFolder() -> URL? {
+        let args = CommandLine.arguments
+        guard let i = args.firstIndex(of: "--screenshots"), args.indices.contains(i + 1) else { return nil }
+        return URL(fileURLWithPath: args[i + 1], isDirectory: true)
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {

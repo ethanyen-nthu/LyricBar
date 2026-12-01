@@ -1,13 +1,19 @@
 import AppKit
 import SwiftUI
 
-/// A regular titled window hosting a SwiftUI view, for settings and lyric search.
+/// A dark, chromeless-title window hosting a SwiftUI view, for settings and
+/// lyric search. The content runs under the title bar; the traffic lights float
+/// over it.
 @MainActor
 final class AuxWindow: NSObject, NSWindowDelegate {
     private var window: NSWindow?
     private let title: String
     private let makeContent: () -> AnyView
     var onClose: (() -> Void)?
+    var nsWindow: NSWindow? { window }
+
+    /// Matches `UI.window`.
+    static let background = NSColor(red: 0.059, green: 0.055, blue: 0.052, alpha: 1)
 
     init<V: View>(title: String, @ViewBuilder content: @escaping () -> V) {
         self.title = title
@@ -17,14 +23,20 @@ final class AuxWindow: NSObject, NSWindowDelegate {
     func show() {
         if window == nil {
             let w = NSWindow(
-                contentRect: NSRect(x: 0, y: 0, width: 400, height: 300),
-                styleMask: [.titled, .closable, .miniaturizable],
+                contentRect: NSRect(x: 0, y: 0, width: 560, height: 420),
+                styleMask: [.titled, .closable, .miniaturizable, .fullSizeContentView],
                 backing: .buffered,
                 defer: false
             )
-            w.title = title
+            w.title = title                       // kept for Mission Control and VoiceOver
+            w.titleVisibility = .hidden
+            w.titlebarAppearsTransparent = true
+            w.isMovableByWindowBackground = true
             w.isReleasedWhenClosed = false
+            w.appearance = NSAppearance(named: .darkAqua)
+            w.backgroundColor = Self.background
             w.contentViewController = NSHostingController(rootView: makeContent())
+            w.standardWindowButton(.zoomButton)?.isEnabled = false
             w.delegate = self
             w.center()
             window = w

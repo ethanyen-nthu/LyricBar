@@ -1,0 +1,247 @@
+import AppKit
+import LyricBarCore
+import SwiftUI
+
+/// Behind-window blur for the floating lyrics. The blur ignores SwiftUI
+/// clipping, so rounded corners are applied through the view's own mask image.
+struct VisualEffectView: NSViewRepresentable {
+    var cornerRadius: CGFloat
+    var light: Bool
+
+    func makeNSView(context: Context) -> NSVisualEffectView {
+        let view = NSVisualEffectView()
+        view.blendingMode = .behindWindow
+        view.state = .active
+        view.material = .hudWindow
+        configure(view)
+        return view
+    }
+
+    func updateNSView(_ view: NSVisualEffectView, context: Context) {
+        configure(view)
+    }
+
+    private func configure(_ view: NSVisualEffectView) {
+        view.appearance = NSAppearance(named: light ? .aqua : .darkAqua)
+        view.maskImage = Self.maskImage(cornerRadius: cornerRadius)
+    }
+
+    private static func maskImage(cornerRadius: CGFloat) -> NSImage {
+        let radius = max(cornerRadius, 1)
+        let edge = radius * 2 + 1
+        let image = NSImage(size: NSSize(width: edge, height: edge), flipped: false) { rect in
+            NSColor.black.setFill()
+            NSBezierPath(roundedRect: rect, xRadius: radius, yRadius: radius).fill()
+            return true
+        }
+        image.capInsets = NSEdgeInsets(top: radius, left: radius, bottom: radius, right: radius)
+        image.resizingMode = .stretch
+        return image
+    }
+}
+
+/// Draws the lyrics exactly as the floating window shows them. Used by the real
+/// window and by the live preview in Settings, so the two can't drift apart.
+struct LyricsCanvas: View {
+    let prefs: Preferences
+    let lines: [LyricLine]
+    let activeIndex: Int?
+    let placeholder: String?
+    let header: String?
+    let artwork: NSImage?
+    let toast: String?
+    /// The real window uses behind-window blur; the in-app preview can't, so it
+    /// swaps in a SwiftUI material.
+    var systemBlur = true
+
+    var body: some View {
+        let p = prefs
+        ZStack {
+            background(p)
+
+            HStack(spacing: 16) {
+                if p.showAlbumArt, let artwork {
+                    Image(nsImage: artwork)
+                        .resizable()
+                        .aspectRatio(contentMode: .fill)
+                        .frame(width: artSize(p), height: artSize(p))
+                        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                .strokeBorder(Color.white.opacity(0.12), lineWidth: 1)
+                        )
+                        .shadow(color: .black.opacity(0.35), radius: 8, y: 3)
+                }
+                lyricsColumn(p)
+            }
+            .padding(p.padding)
+            .shadow(color: .black.opacity(p.textShadow ? 0.5 : 0), radius: p.textShadow ? 5 : 0, x: 0, y: 1)
+
+            if let toast {
+                Text(toast)
+                    .font(.system(size: 12, weight: .medium))
+                    .monospacedDigit()
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 11)
+                    .padding(.vertical, 5)
+                    .background(Color.black.opacity(0.7), in: Capsule())
+                    .overlay(Capsule().strokeBorder(Color.white.opacity(0.12), lineWidth: 1))
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+                    .padding(10)
+            }
+        }
+        .frame(width: p.overlayWidth, height: p.overlayHeight)
+    }
+
+    private func artSize(_ p: Preferences) -> CGFloat {
+        min(max(p.overlayHeight - p.padding * 2, 40), 112)
+    }
+
+    // MARK: Background
+
+    @ViewBuilder
+    private func background(_ p: Preferences) -> some View {
+        if p.showBackground {
+            let light = p.backgroundColor.luminance > 0.6
+            let shape = RoundedRectangle(cornerRadius: p.cornerRadius, style: .continuous)
+            ZStack {
+                if p.blurBackground {
+                    if systemBlur {
+                        VisualEffectView(cornerRadius: p.cornerRadius, light: light)
+                    } else {
+                        shape.fill(.ultraThinMaterial)
+                            .environment(\.colorScheme, light ? .light : .dark)
+                    }
+                }
+                p.backgroundColor.color.opacity(p.backgroundOpacity)
+            }
+            .clipShape(shape)
+            .overlay {
+                if p.showBorder {
+                    // Brighter along the top edge, like light catching glass.
+                    shape.strokeBorder(
+                        LinearGradient(
+                            colors: [p.borderColor.color, p.borderColor.color.opacity(0.35)],
+                            startPoint: .top,
+                            endPoint: .bottom
+                        ),
+                        lineWidth: 1
+                    )
+                }
+            }
+        }
+    }
+
+    // MARK: Lines
+
+    private func lyricsColumn(_ p: Preferences) -> some View {
+        VStack(alignment: p.textAlign.horizontal, spacing: p.lineSpacing) {
+            if let header {
+                Text(header)
+                    .font(makeFont(p, size: max(11, p.fontSize * 0.42), weight: .medium))
+                    .foregroundStyle(p.inactiveColor.color)
+                    .lineLimit(1)
+            }
+            if let placeholder {
+                Text(placeholder)
+                    .font(makeFont(p, size: p.fontSize * 0.8))
+                    .foregroundStyle(p.inactiveColor.color)
+                    .lineLimit(1)
+            } else {
+                ForEach(visibleIndices(p), id: \.self) { index in
+                    lineView(index, p)
+                        .transition(.opacity)
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: p.textAlign.alignment)
+        .animation(.easeInOut(duration: 0.32), value: activeIndex)
+        .mask {
+            if p.edgeFade {
+                LinearGradient(
+                    stops: [
+                        .init(color: .clear, location: 0),
+                        .init(color: .black, location: 0.12),
+                        .init(color: .black, location: 0.88),
+                        .init(color: .clear, location: 1),
+                    ],
+                    startPoint: .top,
+                    endPoint: .bottom
+                )
+            } else {
+                Rectangle()
+            }
+        }
+    }
+
+    private func visibleIndices(_ p: Preferences) -> [Int] {
+        let count = lines.count
+        guard count > 0 else { return [] }
+        let active = activeIndex ?? -1
+        let lower = max(0, active - p.linesBefore)
+        let upper = min(count - 1, active + p.linesAfter)
+        guard lower <= upper else { return [] }
+        return Array(lower...upper)
+    }
+
+    @ViewBuilder
+    private func lineView(_ index: Int, _ p: Preferences) -> some View {
+        if lines.indices.contains(index) {
+            let line = lines[index]
+            let current = activeIndex ?? -1
+            let isActive = index == current
+            let distance = abs(index - current)
+            let size = isActive ? p.fontSize : p.fontSize * p.inactiveScale
+            let shown = line.text.isEmpty ? (p.showNoteForGaps ? "♪" : " ") : line.text
+
+            VStack(alignment: p.textAlign.horizontal, spacing: 3) {
+                Text(shown)
+                    .font(makeFont(p, size: size))
+                    .foregroundStyle(isActive ? p.activeColor.color : p.inactiveColor.color)
+                    .lineLimit(isActive ? 2 : 1)
+                    .minimumScaleFactor(0.7)
+                if p.showRomanization, let romanized = Romanizer.romanize(line.text) {
+                    Text(romanized)
+                        .font(makeFont(p, size: size * 0.58, weight: .regular))
+                        .foregroundStyle(isActive ? p.activeColor.color.opacity(0.78) : p.inactiveColor.color)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.7)
+                }
+            }
+            .multilineTextAlignment(p.textAlign.textAlignment)
+            .frame(maxWidth: .infinity, alignment: p.textAlign.alignment)
+            .opacity(isActive ? 1 : max(0.45, 1 - 0.2 * Double(max(distance - 1, 0))))
+        }
+    }
+
+    private func makeFont(_ p: Preferences, size: CGFloat, weight: FontWeightChoice? = nil) -> Font {
+        let w = (weight ?? p.fontWeight).weight
+        if p.fontFamily == "System" {
+            return .system(size: size, weight: w, design: p.fontDesign.design)
+        }
+        return Font.custom(p.fontFamily, size: size).weight(w)
+    }
+}
+
+/// The real floating window's content.
+struct OverlayView: View {
+    @ObservedObject var controller: LyricsController
+    @ObservedObject var store: PreferencesStore
+
+    var body: some View {
+        LyricsCanvas(
+            prefs: store.prefs,
+            lines: controller.lines,
+            activeIndex: controller.currentIndex,
+            placeholder: controller.placeholder,
+            header: header,
+            artwork: controller.artwork,
+            toast: controller.toast
+        )
+    }
+
+    private var header: String? {
+        guard store.prefs.showTrackHeader, let snap = controller.snapshot else { return nil }
+        return snap.artist.isEmpty ? snap.title : "\(snap.title) — \(snap.artist)"
+    }
+}

@@ -319,7 +319,7 @@ final class LyricsController: ObservableObject {
         demoMode = on
         if on {
             fetchTask?.cancel()
-            lines = Self.demoLines
+            lines = DemoLyrics.lines
             status = .synced
             currentIndex = nil
             artwork = nil
@@ -329,18 +329,6 @@ final class LyricsController: ObservableObject {
             handleMonitorSnapshot(monitor.snapshot)
         }
     }
-
-    private static let demoLines: [LyricLine] = {
-        let texts = [
-            "LyricBar is running",
-            "Drag these lyrics anywhere on screen",
-            "Pick fonts and colors in Appearance",
-            "Snap to a corner from the Position tab",
-            "Fix timing in the Lyrics tab or with hotkeys",
-            "",
-        ]
-        return texts.enumerated().map { LyricLine(id: $0.offset, time: Double($0.offset) * 4, text: $0.element) }
-    }()
 
     private static func demoSnapshot(at uptime: TimeInterval) -> PlaybackSnapshot {
         PlaybackSnapshot(

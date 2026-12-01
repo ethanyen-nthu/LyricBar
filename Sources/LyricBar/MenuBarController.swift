@@ -13,10 +13,9 @@ final class MenuBarController: NSObject, NSMenuDelegate {
         super.init()
 
         if let button = statusItem.button {
-            let image = NSImage(systemSymbolName: "music.note.list", accessibilityDescription: "LyricBar")
-            image?.isTemplate = true
-            button.image = image
+            button.image = Self.glyph()
             button.imagePosition = .imageLeading
+            button.setAccessibilityLabel("LyricBar")
         }
         let menu = NSMenu()
         menu.delegate = self
@@ -54,24 +53,24 @@ final class MenuBarController: NSObject, NSMenuDelegate {
         let p = app.store.prefs
 
         if let snap = c.snapshot, !c.demoMode {
-            menu.addItem(label(snap.artist.isEmpty ? snap.title : "\(snap.title) — \(snap.artist)"))
-            menu.addItem(label(c.statusText))
+            menu.addItem(header(title: snap.title, subtitle: snap.artist.isEmpty ? c.statusText : "\(snap.artist) · \(c.statusText)"))
         } else if !c.spotifyRunning {
-            menu.addItem(label("Spotify isn't running"))
+            menu.addItem(header(title: "Spotify isn't running", subtitle: "Open Spotify to see lyrics"))
         } else {
-            menu.addItem(label("Nothing playing"))
+            menu.addItem(header(title: "Nothing playing", subtitle: "Press play in Spotify"))
         }
         if c.automationDenied {
-            menu.addItem(item("Allow access to Spotify…", #selector(openAutomationSettings)))
+            menu.addItem(item("Allow Access to Spotify…", #selector(openAutomationSettings), symbol: "lock.open"))
         }
         menu.addItem(.separator())
 
-        menu.addItem(item("Floating Lyrics", #selector(toggleOverlay), checked: p.showOverlay))
-        menu.addItem(item("Lyrics in Menu Bar", #selector(toggleMenuBarLyrics), checked: p.showMenuBarLyrics))
-        menu.addItem(item("Click-Through", #selector(toggleClickThrough), checked: p.clickThrough))
-        menu.addItem(item("Lock Position", #selector(toggleLock), checked: p.lockPosition))
+        menu.addItem(item("Floating Lyrics", #selector(toggleOverlay), checked: p.showOverlay, symbol: "text.alignleft"))
+        menu.addItem(item("Lyrics in Menu Bar", #selector(toggleMenuBarLyrics), checked: p.showMenuBarLyrics, symbol: "menubar.rectangle"))
+        menu.addItem(item("Click-Through", #selector(toggleClickThrough), checked: p.clickThrough, symbol: "cursorarrow.click"))
+        menu.addItem(item("Lock Position", #selector(toggleLock), checked: p.lockPosition, symbol: "lock"))
 
         let move = NSMenuItem(title: "Move To", action: nil, keyEquivalent: "")
+        move.image = Self.symbol("arrow.up.left.and.down.right.and.arrow.up.right.and.down.left")
         let moveMenu = NSMenu()
         for anchor in ScreenAnchor.allCases {
             let entry = item(anchor.title, #selector(moveTo(_:)), checked: p.anchor == anchor)
@@ -86,6 +85,7 @@ final class MenuBarController: NSObject, NSMenuDelegate {
         let offset = c.currentTrackOffset
         let offsetTitle = offset == 0 ? "Lyric Timing" : String(format: "Lyric Timing (%+.1f s)", offset)
         let timing = NSMenuItem(title: offsetTitle, action: nil, keyEquivalent: "")
+        timing.image = Self.symbol("timer")
         let timingMenu = NSMenu()
         timingMenu.addItem(item("Lyrics Earlier (−0.5 s)", #selector(nudgeEarlier)))
         timingMenu.addItem(item("Lyrics Later (+0.5 s)", #selector(nudgeLater)))
@@ -93,24 +93,60 @@ final class MenuBarController: NSObject, NSMenuDelegate {
         timing.submenu = timingMenu
         menu.addItem(timing)
 
-        menu.addItem(item("Find Lyrics…", #selector(findLyrics)))
-        menu.addItem(item("Reload Lyrics", #selector(reloadLyrics)))
+        menu.addItem(item("Find Lyrics…", #selector(findLyrics), symbol: "magnifyingglass"))
+        menu.addItem(item("Reload Lyrics", #selector(reloadLyrics), symbol: "arrow.clockwise"))
         menu.addItem(.separator())
-        menu.addItem(item("Settings…", #selector(openSettings), key: ","))
+        menu.addItem(item("Settings…", #selector(openSettings), key: ",", symbol: "gearshape"))
         menu.addItem(item("Quit LyricBar", #selector(quit), key: "q"))
     }
 
-    private func label(_ title: String) -> NSMenuItem {
-        let entry = NSMenuItem(title: title, action: nil, keyEquivalent: "")
+    /// Now-playing line: the song in the system font, the details dimmer below.
+    private func header(title: String, subtitle: String) -> NSMenuItem {
+        let text = NSMutableAttributedString(
+            string: title,
+            attributes: [.font: NSFont.systemFont(ofSize: 13, weight: .semibold), .foregroundColor: NSColor.labelColor]
+        )
+        text.append(NSAttributedString(
+            string: "\n" + subtitle,
+            attributes: [.font: NSFont.systemFont(ofSize: 11), .foregroundColor: NSColor.secondaryLabelColor]
+        ))
+        let entry = NSMenuItem()
+        entry.attributedTitle = text
         entry.isEnabled = false
         return entry
     }
 
-    private func item(_ title: String, _ action: Selector, key: String = "", checked: Bool = false) -> NSMenuItem {
+    private func item(_ title: String, _ action: Selector, key: String = "", checked: Bool = false, symbol: String? = nil) -> NSMenuItem {
         let entry = NSMenuItem(title: title, action: action, keyEquivalent: key)
         entry.target = self
         entry.state = checked ? .on : .off
+        if let symbol { entry.image = Self.symbol(symbol) }
         return entry
+    }
+
+    private static func symbol(_ name: String) -> NSImage? {
+        let config = NSImage.SymbolConfiguration(pointSize: 12, weight: .regular)
+        return NSImage(systemSymbolName: name, accessibilityDescription: nil)?.withSymbolConfiguration(config)
+    }
+
+    /// The menu bar mark: a rounded bar holding two lines of lyrics, one long and
+    /// one short. Drawn as a template so macOS tints it for light, dark and
+    /// the highlighted state.
+    private static func glyph() -> NSImage {
+        let size = NSSize(width: 20, height: 14)
+        let image = NSImage(size: size, flipped: false) { _ in
+            NSColor.black.setStroke()
+            NSColor.black.setFill()
+            let frame = NSRect(x: 1, y: 1, width: 18, height: 12)
+            let outline = NSBezierPath(roundedRect: frame.insetBy(dx: 0.5, dy: 0.5), xRadius: 4, yRadius: 4)
+            outline.lineWidth = 1.25
+            outline.stroke()
+            NSBezierPath(roundedRect: NSRect(x: 4.5, y: 7.2, width: 11, height: 1.7), xRadius: 0.85, yRadius: 0.85).fill()
+            NSBezierPath(roundedRect: NSRect(x: 4.5, y: 4.0, width: 6.5, height: 1.7), xRadius: 0.85, yRadius: 0.85).fill()
+            return true
+        }
+        image.isTemplate = true
+        return image
     }
 
     // MARK: Actions

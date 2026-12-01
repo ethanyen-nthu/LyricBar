@@ -23,7 +23,19 @@ struct RGBAColor: Codable, Equatable {
         self.init(Double(ns.redComponent), Double(ns.greenComponent), Double(ns.blueComponent), Double(ns.alphaComponent))
     }
 
+    init(hex: UInt32, alpha: Double = 1) {
+        self.init(
+            Double((hex >> 16) & 0xFF) / 255,
+            Double((hex >> 8) & 0xFF) / 255,
+            Double(hex & 0xFF) / 255,
+            alpha
+        )
+    }
+
     var color: Color { Color(.sRGB, red: r, green: g, blue: b, opacity: a) }
+
+    /// Rough perceived brightness, 0...1, ignoring alpha.
+    var luminance: Double { 0.299 * r + 0.587 * g + 0.114 * b }
 }
 
 enum TextAlignChoice: String, Codable, CaseIterable, Identifiable {
@@ -72,6 +84,28 @@ enum FontWeightChoice: String, Codable, CaseIterable, Identifiable {
         case .semibold: return .semibold
         case .bold: return .bold
         case .heavy: return .heavy
+        }
+    }
+}
+
+enum FontDesignChoice: String, Codable, CaseIterable, Identifiable {
+    case standard, rounded, serif, monospaced
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .standard: return "Sans"
+        case .rounded: return "Rounded"
+        case .serif: return "Serif"
+        case .monospaced: return "Mono"
+        }
+    }
+    var design: Font.Design {
+        switch self {
+        case .standard: return .default
+        case .rounded: return .rounded
+        case .serif: return .serif
+        case .monospaced: return .monospaced
         }
     }
 }
@@ -199,25 +233,29 @@ struct Preferences: Codable, Equatable {
     var hideWhenNoLyrics = true
     var showOverFullscreen = true
 
-    // Appearance
+    // Appearance (defaults are the "Noir" theme)
     var fontFamily = "System"
-    var fontSize = 28.0
-    var fontWeight = FontWeightChoice.bold
+    var fontDesign = FontDesignChoice.standard
+    var fontSize = 30.0
+    var fontWeight = FontWeightChoice.semibold
     var textAlign = TextAlignChoice.center
-    var activeColor = RGBAColor(1, 1, 1, 1)
-    var inactiveColor = RGBAColor(1, 1, 1, 0.45)
-    var inactiveScale = 0.78
-    var lineSpacing = 8.0
+    var activeColor = RGBAColor(hex: 0xFFFFFF)
+    var inactiveColor = RGBAColor(hex: 0xFFFFFF, alpha: 0.38)
+    var inactiveScale = 0.74
+    var lineSpacing = 10.0
     var textShadow = true
+    var edgeFade = true
     var showBackground = true
     var blurBackground = true
-    var backgroundColor = RGBAColor(0, 0, 0, 1)
-    var backgroundOpacity = 0.35
-    var cornerRadius = 18.0
-    var padding = 18.0
+    var backgroundColor = RGBAColor(hex: 0x0B0B0D)
+    var backgroundOpacity = 0.42
+    var cornerRadius = 22.0
+    var padding = 22.0
+    var showBorder = true
+    var borderColor = RGBAColor(hex: 0xFFFFFF, alpha: 0.16)
     var overlayOpacity = 1.0
-    var overlayWidth = 720.0
-    var overlayHeight = 170.0
+    var overlayWidth = 760.0
+    var overlayHeight = 180.0
     var showAlbumArt = false
     var showTrackHeader = false
 
@@ -267,6 +305,10 @@ extension Preferences {
         hideWhenNoLyrics = c.value(.hideWhenNoLyrics, hideWhenNoLyrics)
         showOverFullscreen = c.value(.showOverFullscreen, showOverFullscreen)
         fontFamily = c.value(.fontFamily, fontFamily)
+        fontDesign = c.value(.fontDesign, fontDesign)
+        edgeFade = c.value(.edgeFade, edgeFade)
+        showBorder = c.value(.showBorder, showBorder)
+        borderColor = c.value(.borderColor, borderColor)
         fontSize = c.value(.fontSize, fontSize)
         fontWeight = c.value(.fontWeight, fontWeight)
         textAlign = c.value(.textAlign, textAlign)
@@ -335,25 +377,13 @@ final class PreferencesStore: ObservableObject {
     }
 
     func resetAppearance() {
-        let d = Preferences()
-        prefs.fontFamily = d.fontFamily
-        prefs.fontSize = d.fontSize
-        prefs.fontWeight = d.fontWeight
-        prefs.textAlign = d.textAlign
-        prefs.activeColor = d.activeColor
-        prefs.inactiveColor = d.inactiveColor
-        prefs.inactiveScale = d.inactiveScale
-        prefs.lineSpacing = d.lineSpacing
-        prefs.textShadow = d.textShadow
-        prefs.showBackground = d.showBackground
-        prefs.blurBackground = d.blurBackground
-        prefs.backgroundColor = d.backgroundColor
-        prefs.backgroundOpacity = d.backgroundOpacity
-        prefs.cornerRadius = d.cornerRadius
-        prefs.padding = d.padding
-        prefs.overlayOpacity = d.overlayOpacity
-        prefs.overlayWidth = d.overlayWidth
-        prefs.overlayHeight = d.overlayHeight
+        LyricTheme.noir.apply(to: &prefs)
+        prefs.textAlign = .center
+        prefs.edgeFade = true
+        prefs.overlayOpacity = 1
+        prefs.overlayWidth = 760
+        prefs.overlayHeight = 180
+        prefs.padding = 22
     }
 
     func colorBinding(_ keyPath: WritableKeyPath<Preferences, RGBAColor>) -> Binding<Color> {
