@@ -29,6 +29,7 @@ curl -fsSL https://raw.githubusercontent.com/ethanyen-nthu/LyricBar/main/scripts
 - **Lyrics in the menu bar**, next to the icon, if you want something smaller.
 - **Over full-screen apps** and on every Space.
 - **Chinese, Japanese and Korean songs**: Traditional and Simplified Chinese are matched either way, and non-Latin lyrics can show a romanization (pinyin and others) underneath.
+- **In your language**: LyricBar's own menus and settings come in English, 繁體中文 and 简体中文. They follow your Mac's language, or pick one in **Settings → General → Language**.
 - **Per-song timing**: if a song's lyrics run a beat early or late, nudge them with a shortcut. LyricBar remembers.
 - **Private by design**: no account, no tracking. It asks the Spotify app on your Mac what is playing, and fetches lyrics from [LRCLIB](https://lrclib.net), a free community database.
 
@@ -86,11 +87,16 @@ You can re-record all of them in **Settings → Hotkeys**.
 
 | Tab | Options |
 | --- | --- |
-| **General** | Floating window, current line in the menu bar, and/or the **top bar**: a solid strip (black by default, any color you like) with the current line on the left of the notch and the next line on the right. It can keep each line on its side and swing the highlight between them, hides the floating lyrics while it shows, and steps aside when you point at the top so the menu bar can slide down. Also: show over full-screen apps, hide when paused or when a song has no lyrics, launch at login, show in the Dock, demo lyrics to tune the look without playing anything |
+| **General** | **Where do you want lyrics?** Three switches, each with a small picture and what it is doing right now (showing, waiting, off): the **floating window**, the **menu bar**, and the **top bar**, a solid strip (black by default, any color you like) with the current line on the left of the notch and the next line on the right. Turn on as many as you like. The top bar can keep each line on its side and swing the highlight between them, hides the floating window while it shows (your choice), and steps aside when you point at the top so the menu bar can slide down. Also: show over full-screen apps, hide when paused or when a song has no lyrics, demo lyrics to tune the look without playing anything, launch at login, show in the Dock, interface language |
 | **Appearance** | Five themes (Noir, Champagne, Frosted, Minimal, Amber) with a live preview, then fine-tune: any installed font, weight, size, alignment, colors for the current and other lines, text shadow, background color, blur and opacity, corner radius, padding, window size and opacity, a solid, frosted or fully transparent background, album art, song title and artist |
 | **Position** | **Edit layout** mode: drag the lyrics anywhere and pull an edge or corner to resize them, right on your screen. Or choose the display and snap to nine positions with an adjustable margin. Lock position. Click-through mode |
 | **Lyrics** | Global timing offset, per-song offset, lines shown before and after the current one, ♪ for instrumental gaps, romanization of non-Latin scripts, unsynced fallback, manual lyric search, clear cache |
 | **Hotkeys** | Global shortcuts you can re-record |
+
+<p align="center">
+  <img src="docs/screenshots/general.png" alt="LyricBar general settings: choose floating window, menu bar or top bar lyrics" width="420">
+  <img src="docs/screenshots/general-zh-hant.png" alt="LyricBar 一般設定，繁體中文介面" width="420">
+</p>
 
 <p align="center">
   <img src="docs/screenshots/appearance.png" alt="LyricBar appearance settings: themes, fonts and colors" width="420">
@@ -106,6 +112,8 @@ These screenshots are the real settings window, rendered by the build on a Mac. 
 **Does it work with Apple Music, YouTube Music or the Spotify web player?** No. LyricBar reads the Spotify desktop app only.
 
 **Where do the lyrics come from?** [LRCLIB](https://lrclib.net), a free community database of synced lyrics. If a song isn't there, or the match is wrong, use **Find Lyrics…** in the menu.
+
+**Spotify shows lyrics for a song, but LyricBar doesn't. Why?** Spotify's own lyrics are licensed to Spotify and are not available to other apps, so LyricBar can only show what LRCLIB has. Most popular songs are there, many newer, regional or niche ones are not yet. Some songs have several entries, and LyricBar takes the one with timing. If a song only has plain text, LyricBar can spread it evenly across the song (a switch in **Settings → Lyrics**), and it looks again every few days in case a timed copy was added. If you think a song should be found, use **Find Lyrics…**, or [open an issue](https://github.com/ethanyen-nthu/LyricBar/issues) with the song and **Copy Diagnostics**, which now says what each lookup tried.
 
 **Does it log into my Spotify account?** No. LyricBar never signs in to Spotify and never talks to Spotify's servers, except to fetch album art if you turn that on. It only asks the Spotify app on your own Mac what is playing.
 
@@ -129,13 +137,14 @@ The app is signed ad hoc, not with a paid Apple certificate, so after an update 
 2. Use the Spotify **desktop app** (not the web player) and press play. For a few seconds after launch, and whenever access is missing, the lyrics window says what it is waiting for.
 3. Check **System Settings → Privacy & Security → Automation** and make sure **LyricBar → Spotify** is on. If it was refused once, switch it on there and reopen LyricBar.
 4. No permission prompt ever appears, and LyricBar isn't listed under Automation? macOS sometimes loses track of the question. Quit LyricBar, run `tccutil reset AppleEvents io.github.ethanyen-nthu.LyricBar` in Terminal, open LyricBar again with Spotify running, and click **OK** on the prompt. If it still doesn't show, restart your Mac. Meanwhile, LyricBar follows Spotify's own play/pause and track-change notifications, so lyrics appear after you change track or press pause then play.
-5. The top bar isn't showing? It only appears while the menu bar is hidden (full-screen apps, or when macOS is set to auto-hide the menu bar). To check it works at all, turn off **Settings → General → Top bar → Only when the menu bar is hidden**. It also steps aside while your pointer is at the top of the screen. The empty strip it uses exists on Macs with a camera notch; on other Macs a full-screen app fills the whole screen, so the bar sits over the top of the app.
-6. Still stuck? Click the menu bar icon, choose **Copy Diagnostics**, and paste the result into an [issue](https://github.com/ethanyen-nthu/LyricBar/issues). The diagnostics include the title and artist of the song that is playing.
+5. The top bar isn't showing? It only appears while the menu bar is hidden (full-screen apps, or when macOS is set to auto-hide the menu bar). To check it works at all, open **Settings → General → Top bar options** and set **When it appears** to **Always**. It also steps aside while your pointer is at the top of the screen. The empty strip it uses exists on Macs with a camera notch; on other Macs a full-screen app fills the whole screen, so the bar sits over the top of the app.
+6. Lyrics missing for one song only? Click the menu bar icon and try **Find Lyrics…** or **Reload Lyrics**. See the question above about why Spotify can have lyrics that LyricBar can't find.
+7. Still stuck? Click the menu bar icon, choose **Copy Diagnostics**, and paste the result into an [issue](https://github.com/ethanyen-nthu/LyricBar/issues). The diagnostics include the title and artist of the song that is playing.
 
 ## How it works
 
 - **Song info:** AppleScript asks Spotify for the track, position and artwork once a second, and LyricBar interpolates between samples. If you decline the Automation permission, it falls back to Spotify's own playback notifications, which work but can't see seeks or artwork.
-- **Lyrics:** LRCLIB, with no account or API key (Spotify doesn't provide lyrics to other apps). Results are cached on disk. For Chinese songs LyricBar also tries the Traditional and Simplified spelling of the title and artist, since LRCLIB stores whichever the uploader used.
+- **Lyrics:** LRCLIB, with no account or API key (Spotify doesn't provide lyrics to other apps). If a song has several entries, the timed one wins over a plain-text one, and one failed request doesn't end the search. Results are cached on disk; plain-text-only results are looked up again every few days. For Chinese songs LyricBar also tries the Traditional and Simplified spelling of the title and artist, since LRCLIB stores whichever the uploader used.
 - **Nothing is sent anywhere else.** LyricBar sends the song's title, artist, album and duration to lrclib.net, and fetches album art from Spotify's image servers if you turn that on.
 
 ## Build from source
