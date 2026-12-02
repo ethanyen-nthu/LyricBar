@@ -12,6 +12,12 @@
   <a href="https://github.com/ethanyen-nthu/LyricBar/releases/latest"><b>Download LyricBar for Mac</b></a>
 </p>
 
+**Or install it from Terminal in one line.** Paste this into the Terminal app. It installs the latest version into Applications and opens it, with no "could not verify" warning:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/ethanyen-nthu/LyricBar/main/scripts/install.sh | bash
+```
+
 <p align="center">
   <img src="docs/screenshots/champagne.png" alt="LyricBar, a Spotify lyrics app for Mac, with the Champagne theme" width="640">
 </p>
@@ -28,10 +34,29 @@
 
 ## Install
 
+### Option 1: Terminal (no warning)
+
+Open the **Terminal** app (press `⌘ Space`, type "Terminal", press Return), paste this and press Return:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/ethanyen-nthu/LyricBar/main/scripts/install.sh | bash
+```
+
+It looks up the latest release on GitHub, downloads it, puts **LyricBar** in **Applications** and opens it. Files downloaded this way are not flagged by macOS, so the "could not verify" warning never appears. You can [read the script](scripts/install.sh) before you run it; it is short and changes nothing else. Run it again any time to reinstall.
+
+### Option 2: Download the .dmg
+
 1. Download `LyricBar-x.y.z.dmg` from [Releases](https://github.com/ethanyen-nthu/LyricBar/releases/latest).
 2. Drag **LyricBar** into **Applications**.
-3. Open it. On the first launch macOS says it "could not verify" LyricBar, because the app is not notarized by Apple (that needs a paid 99 USD a year developer account). Click **Done**, then open **System Settings → Privacy & Security**, scroll to the bottom, click **Open Anyway** next to LyricBar, and enter your password. This happens once. Updates from inside the app don't show it again. If you prefer Terminal: `xattr -dr com.apple.quarantine /Applications/LyricBar.app`.
-4. Play something in the Spotify app. macOS asks whether LyricBar may control Spotify. Click **OK**. That is how it reads the song and your place in it.
+3. Open it. macOS says it "could not verify" LyricBar, because the app is not notarized by Apple (that needs a paid 99 USD a year developer account). Fix it once, either way:
+   - **In Terminal:** paste `xattr -dr com.apple.quarantine /Applications/LyricBar.app` and press Return, then open LyricBar.
+   - **In Settings:** click **Done**, open **System Settings → Privacy & Security**, scroll to the bottom, click **Open Anyway** next to LyricBar and enter your password.
+
+   Updates from inside the app don't show the warning again.
+
+### First launch
+
+Play something in the Spotify app. macOS asks whether LyricBar may control Spotify. Click **OK**. That is how it reads the song and your place in it.
 
 Requires macOS 13 or later and the Spotify **desktop app** (the web player isn't supported). Works on Apple silicon and Intel. The source is right here, so you can read what it does or [build it yourself](#build-from-source).
 

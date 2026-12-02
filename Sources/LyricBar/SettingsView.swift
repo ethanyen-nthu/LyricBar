@@ -38,7 +38,7 @@ struct SettingsView: View {
     @ViewBuilder
     private var page: some View {
         switch router.tab {
-        case .general: GeneralPage(store: store, controller: controller)
+        case .general: GeneralPage(store: store, controller: controller, topBarOptionsOpen: router.topBarOptionsOpen)
         case .appearance: AppearancePage(store: store)
         case .position: PositionPage(store: store, editLayout: actions.editLayout)
         case .lyrics: LyricsPage(store: store, controller: controller, openSearch: actions.openSearch)
@@ -239,7 +239,7 @@ private struct GeneralPage: View {
                     MenuPicker(
                         selection: $store.prefs.language,
                         options: UILanguage.allCases.map { (value: $0, title: $0.nativeName ?? tr("Same as the system")) },
-                        width: 160
+                        width: 200
                     )
                 }
             }

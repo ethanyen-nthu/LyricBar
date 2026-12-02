@@ -1,5 +1,6 @@
 import AppKit
 import SwiftUI
+import LyricBarCore
 
 /// Renders the real settings and overlay views to PNG files, then quits.
 /// Started with `LyricBar --screenshots <folder>`; not reachable from the UI.
@@ -55,6 +56,46 @@ final class ScreenshotRunner {
             }
             window.close()
         }
+
+        // The General page with the top bar options folded open.
+        let options = AuxWindow(title: "LyricBar Settings", size: CGSize(width: 840, height: 1500)) {
+            SettingsView(store: store, controller: controller, router: router)
+        }
+        router.topBarOptionsOpen = true
+        router.tab = .general
+        options.show()
+        await settle(0.7)
+        if let w = options.nsWindow { snapshot(w, name: "settings-general-topbar-options-tall") }
+        options.close()
+        router.topBarOptionsOpen = false
+
+        // The interface in Chinese: every page in Traditional, two in Simplified.
+        for (language, tabs) in [(UILanguage.traditionalChinese, SettingsTab.allCases),
+                                 (UILanguage.simplifiedChinese, [SettingsTab.general, SettingsTab.lyrics])] {
+            store.prefs.language = language
+            await settle(0.4)
+            let window = AuxWindow(title: tr("LyricBar Settings"), size: CGSize(width: 840, height: 1500)) {
+                SettingsView(store: store, controller: controller, router: router)
+            }
+            window.show()
+            for tab in tabs {
+                router.tab = tab
+                await settle(0.7)
+                if let w = window.nsWindow { snapshot(w, name: "\(language.rawValue)-settings-\(tab.rawValue)-tall") }
+            }
+            window.close()
+            if language == .traditionalChinese {
+                let welcome = AuxWindow(title: tr("Welcome to LyricBar"), size: CGSize(width: 560, height: 700)) {
+                    WelcomeView(store: store, openSettings: {}, close: {})
+                }
+                welcome.show()
+                await settle(0.8)
+                if let w = welcome.nsWindow { snapshot(w, name: "\(language.rawValue)-welcome") }
+                welcome.close()
+            }
+        }
+        store.prefs.language = .english
+        await settle(0.4)
         store.prefs.showTopBar = false
 
         // The appearance page with each theme applied.

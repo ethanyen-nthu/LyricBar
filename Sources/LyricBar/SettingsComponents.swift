@@ -593,6 +593,8 @@ enum SettingsTab: String, CaseIterable, Identifiable {
 final class SettingsRouter: ObservableObject {
     static let shared = SettingsRouter()
     @Published var tab: SettingsTab = .general
+    /// Read when the General page is created. Only the screenshot runner sets it.
+    var topBarOptionsOpen = false
 }
 
 private struct SidebarRow: View {
