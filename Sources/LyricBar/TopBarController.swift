@@ -345,34 +345,48 @@ struct TopBarView: View {
         let p = store.prefs
         let current = controller.currentText ?? controller.placeholder ?? ""
         let next = p.topBarShowNext ? (controller.nextText ?? "") : ""
+        let pair = (p.topBarShowNext && p.topBarAlternate) ? controller.linePair : nil
 
         ZStack {
             if p.topBarShowBackground {
                 Color.black
             }
-            content(p, current: current, next: next)
+            content(p, current: current, next: next, pair: pair)
         }
         .animation(.easeInOut(duration: 0.22), value: current)
         .animation(.easeInOut(duration: 0.22), value: next)
+        .animation(.easeInOut(duration: 0.22), value: pair)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .clipped()
         .ignoresSafeArea()
     }
 
     @ViewBuilder
-    private func content(_ p: Preferences, current: String, next: String) -> some View {
-        if p.topBarShowNext || layout.hasNotch {
+    private func content(_ p: Preferences, current: String, next: String, pair: LinePair?) -> some View {
+        let bright = p.activeColor.color
+        let dim = p.inactiveColor.color
+        if let pair {
+            // Each line keeps its side. Only the bright one changes, so nothing has to be
+            // found again by eye.
+            HStack(spacing: 0) {
+                line(pair.left, p, color: pair.focus == .left ? bright : dim, alignment: .trailing)
+                    .frame(width: layout.leftWidth)
+                Color.clear.frame(width: layout.gap)
+                line(pair.right, p, color: pair.focus == .right ? bright : dim, alignment: .leading)
+                    .frame(maxWidth: .infinity)
+            }
+        } else if p.topBarShowNext || layout.hasNotch {
             // The current line ends at the notch and the next one starts at it, so the
             // eye only has to jump across the notch, not across the screen.
             HStack(spacing: 0) {
-                line(current, p, color: p.activeColor.color, alignment: .trailing)
+                line(current, p, color: bright, alignment: .trailing)
                     .frame(width: layout.leftWidth)
                 Color.clear.frame(width: layout.gap)
-                line(next, p, color: p.inactiveColor.color, alignment: .leading)
+                line(next, p, color: dim, alignment: .leading)
                     .frame(maxWidth: .infinity)
             }
         } else {
-            line(current, p, color: p.activeColor.color, alignment: .center)
+            line(current, p, color: bright, alignment: .center)
         }
     }
 

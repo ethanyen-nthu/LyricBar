@@ -106,6 +106,25 @@ final class LyricsController: ObservableObject {
         return text.isEmpty ? nil : text
     }
 
+    /// Two lines that each keep their own side, for the top bar's "keep lines in place"
+    /// mode: even-numbered lines go left, odd-numbered ones right. Only the highlight
+    /// moves between them. Nil while there are no lyrics to pair up.
+    var linePair: LinePair? {
+        guard hasLyrics, !lines.isEmpty else { return nil }
+        let i = currentIndex ?? -1
+        let currentIsLeft = i % 2 == 0
+        let leftIndex = currentIsLeft ? i : i + 1
+        let rightIndex = currentIsLeft ? i + 1 : i
+
+        func text(_ index: Int) -> String {
+            guard lines.indices.contains(index) else { return "" }
+            let t = lines[index].text
+            return index == i && t.isEmpty ? "♪" : t
+        }
+        let focus: LinePair.Focus = currentIndex == nil ? .neither : (currentIsLeft ? .left : .right)
+        return LinePair(left: text(leftIndex), right: text(rightIndex), focus: focus)
+    }
+
     func setTopBarActive(_ active: Bool) {
         if topBarActive != active { topBarActive = active }
     }
@@ -434,4 +453,12 @@ final class LyricsController: ObservableObject {
             artworkURL: nil, isPlaying: true, position: 0, sampledAt: uptime
         )
     }
+}
+
+/// The two lines shown side by side, and which one is being sung.
+struct LinePair: Equatable {
+    enum Focus: Equatable { case neither, left, right }
+    var left: String
+    var right: String
+    var focus: Focus
 }

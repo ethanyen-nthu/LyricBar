@@ -88,6 +88,13 @@ private struct GeneralPage: View {
                         detail: "On a Mac with a notch it goes on the other side of the notch, so the two lines read across it.",
                         isOn: $store.prefs.topBarShowNext
                     )
+                    if store.prefs.topBarShowNext {
+                        ToggleRow(
+                            title: "Keep each line on its side",
+                            detail: "Lines stay where they are and only the white highlight swings left and right, so your eyes don't have to find a new line.",
+                            isOn: $store.prefs.topBarAlternate
+                        )
+                    }
                     ToggleRow(
                         title: "Hide the floating lyrics while it shows",
                         detail: "So the same lyrics don't appear twice. They come back when the top bar is hidden.",
