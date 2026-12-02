@@ -14,6 +14,9 @@ jobs:
       - name: Swift version
         run: swift --version
 
+      - name: Interface strings are all translated
+        run: python3 scripts/check-strings.py
+
       - name: Test
         run: swift test
 

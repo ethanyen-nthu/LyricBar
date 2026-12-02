@@ -262,10 +262,10 @@ struct EditPaletteView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(alignment: .firstTextBaseline, spacing: 10) {
-                Text("Edit layout")
+                Text(tr("Edit layout"))
                     .font(.system(size: 15, weight: .semibold, design: .serif))
                     .foregroundStyle(UI.textPrimary)
-                Text("Drag to move. Pull an edge or corner to resize.")
+                Text(tr("Drag to move. Pull an edge or corner to resize."))
                     .font(.system(size: 11.5))
                     .foregroundStyle(UI.textSecondary)
                 Spacer(minLength: 8)
@@ -276,7 +276,7 @@ struct EditPaletteView: View {
             }
 
             HStack(spacing: 14) {
-                Text("Background")
+                Text(tr("Background"))
                     .font(.system(size: 12.5))
                     .foregroundStyle(UI.textSecondary)
                     .frame(width: 74, alignment: .leading)
@@ -294,17 +294,17 @@ struct EditPaletteView: View {
             .frame(height: 28)
 
             HStack(spacing: 14) {
-                Text("Text size")
+                Text(tr("Text size"))
                     .font(.system(size: 12.5))
                     .foregroundStyle(UI.textSecondary)
                     .frame(width: 74, alignment: .leading)
                 MiniSlider(value: $store.prefs.fontSize, range: 14...72, label: "\(Int(store.prefs.fontSize.rounded())) pt")
                     .frame(width: 200)
                 Spacer(minLength: 0)
-                Button("Reset size", action: onResetSize)
+                Button(tr("Reset size"), action: onResetSize)
                     .buttonStyle(PillButtonStyle())
                     .fixedSize()
-                Button("Done", action: onDone)
+                Button(tr("Done"), action: onDone)
                     .buttonStyle(PillButtonStyle(kind: .primary))
                     .keyboardShortcut(.defaultAction)
                     .fixedSize()

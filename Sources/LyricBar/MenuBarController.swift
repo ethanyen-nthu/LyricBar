@@ -55,30 +55,30 @@ final class MenuBarController: NSObject, NSMenuDelegate {
         if let snap = c.snapshot, !c.demoMode {
             menu.addItem(header(title: snap.title, subtitle: snap.artist.isEmpty ? c.statusText : "\(snap.artist) · \(c.statusText)"))
         } else if !c.spotifyRunning {
-            menu.addItem(header(title: "Spotify isn't running", subtitle: "Open Spotify to see lyrics"))
+            menu.addItem(header(title: tr("Spotify isn't running"), subtitle: tr("Open Spotify to see lyrics")))
         } else {
-            menu.addItem(header(title: "Nothing playing", subtitle: "Press play in Spotify"))
+            menu.addItem(header(title: tr("Nothing playing"), subtitle: tr("Press play in Spotify")))
         }
         if c.accessMissing && c.spotifyRunning {
-            menu.addItem(item("Allow Access to Spotify…", #selector(allowSpotifyAccess), symbol: "lock.open"))
+            menu.addItem(item(tr("Allow Access to Spotify…"), #selector(allowSpotifyAccess), symbol: "lock.open"))
         }
         if let version = Updater.shared.availableVersion {
-            menu.addItem(item("Update to \(version)…", #selector(promptForUpdate), symbol: "arrow.down.circle"))
+            menu.addItem(item(String(format: tr("Update to %@…"), version), #selector(promptForUpdate), symbol: "arrow.down.circle"))
         }
         menu.addItem(.separator())
 
-        menu.addItem(item("Floating Lyrics", #selector(toggleOverlay), checked: p.showOverlay, symbol: "text.alignleft"))
-        menu.addItem(item("Top Bar Lyrics", #selector(toggleTopBar), checked: p.showTopBar, symbol: "rectangle.topthird.inset.filled"))
-        menu.addItem(item("Lyrics in Menu Bar", #selector(toggleMenuBarLyrics), checked: p.showMenuBarLyrics, symbol: "menubar.rectangle"))
-        menu.addItem(item("Click-Through", #selector(toggleClickThrough), checked: p.clickThrough, symbol: "cursorarrow.click"))
-        menu.addItem(item("Lock Position", #selector(toggleLock), checked: p.lockPosition, symbol: "lock"))
+        menu.addItem(item(tr("Floating Lyrics"), #selector(toggleOverlay), checked: p.showOverlay, symbol: "text.alignleft"))
+        menu.addItem(item(tr("Top Bar Lyrics"), #selector(toggleTopBar), checked: p.showTopBar, symbol: "rectangle.topthird.inset.filled"))
+        menu.addItem(item(tr("Lyrics in Menu Bar"), #selector(toggleMenuBarLyrics), checked: p.showMenuBarLyrics, symbol: "menubar.rectangle"))
+        menu.addItem(item(tr("Click-Through"), #selector(toggleClickThrough), checked: p.clickThrough, symbol: "cursorarrow.click"))
+        menu.addItem(item(tr("Lock Position"), #selector(toggleLock), checked: p.lockPosition, symbol: "lock"))
         menu.addItem(item(
-            app.layoutEditor.isEditing ? "Done Editing Layout" : "Edit Layout…",
+            app.layoutEditor.isEditing ? tr("Done Editing Layout") : tr("Edit Layout…"),
             #selector(editLayout),
             symbol: "arrow.up.left.and.arrow.down.right"
         ))
 
-        let move = NSMenuItem(title: "Move To", action: nil, keyEquivalent: "")
+        let move = NSMenuItem(title: tr("Move To"), action: nil, keyEquivalent: "")
         move.image = Self.symbol("arrow.up.and.down.and.arrow.left.and.right")
         let moveMenu = NSMenu()
         for anchor in ScreenAnchor.allCases {
@@ -92,24 +92,24 @@ final class MenuBarController: NSObject, NSMenuDelegate {
         menu.addItem(.separator())
 
         let offset = c.currentTrackOffset
-        let offsetTitle = offset == 0 ? "Lyric Timing" : String(format: "Lyric Timing (%+.1f s)", offset)
+        let offsetTitle = offset == 0 ? tr("Lyric Timing") : String(format: tr("Lyric Timing (%+.1f s)"), offset)
         let timing = NSMenuItem(title: offsetTitle, action: nil, keyEquivalent: "")
         timing.image = Self.symbol("timer")
         let timingMenu = NSMenu()
-        timingMenu.addItem(item("Lyrics Earlier (−0.5 s)", #selector(nudgeEarlier)))
-        timingMenu.addItem(item("Lyrics Later (+0.5 s)", #selector(nudgeLater)))
-        timingMenu.addItem(item("Reset for This Song", #selector(resetOffset)))
+        timingMenu.addItem(item(tr("Lyrics Earlier (−0.5 s)"), #selector(nudgeEarlier)))
+        timingMenu.addItem(item(tr("Lyrics Later (+0.5 s)"), #selector(nudgeLater)))
+        timingMenu.addItem(item(tr("Reset for This Song"), #selector(resetOffset)))
         timing.submenu = timingMenu
         menu.addItem(timing)
 
-        menu.addItem(item("Find Lyrics…", #selector(findLyrics), symbol: "magnifyingglass"))
-        menu.addItem(item("Reload Lyrics", #selector(reloadLyrics), symbol: "arrow.clockwise"))
+        menu.addItem(item(tr("Find Lyrics…"), #selector(findLyrics), symbol: "magnifyingglass"))
+        menu.addItem(item(tr("Reload Lyrics"), #selector(reloadLyrics), symbol: "arrow.clockwise"))
         menu.addItem(.separator())
-        menu.addItem(item("Check for Updates…", #selector(checkForUpdates), symbol: "arrow.triangle.2.circlepath"))
-        menu.addItem(item("Copy Diagnostics", #selector(copyDiagnostics), symbol: "doc.on.clipboard"))
-        menu.addItem(item("Settings…", #selector(openSettings), key: ",", symbol: "gearshape"))
-        menu.addItem(item("Welcome Guide…", #selector(openWelcome), symbol: "questionmark.circle"))
-        menu.addItem(item("Quit LyricBar", #selector(quit), key: "q"))
+        menu.addItem(item(tr("Check for Updates…"), #selector(checkForUpdates), symbol: "arrow.triangle.2.circlepath"))
+        menu.addItem(item(tr("Copy Diagnostics"), #selector(copyDiagnostics), symbol: "doc.on.clipboard"))
+        menu.addItem(item(tr("Settings…"), #selector(openSettings), key: ",", symbol: "gearshape"))
+        menu.addItem(item(tr("Welcome Guide…"), #selector(openWelcome), symbol: "questionmark.circle"))
+        menu.addItem(item(tr("Quit LyricBar"), #selector(quit), key: "q"))
     }
 
     /// Now-playing line: the song in the system font, the details dimmer below.

@@ -471,3 +471,69 @@ final class CacheStalenessTests: XCTestCase {
         XCTAssertNotNil(cache.load(key: "c"))
     }
 }
+
+final class LocalizationTests: XCTestCase {
+    private func placeholders(_ text: String) -> [String] {
+        let regex = try! NSRegularExpression(pattern: "%[+\\-0-9.]*[@dfs]")
+        let range = NSRange(text.startIndex..., in: text)
+        return regex.matches(in: text, range: range).compactMap { match in
+            Range(match.range, in: text).map { String(text[$0]) }
+        }
+    }
+
+    func testNoEnglishTextIsTranslatedTwice() {
+        let keys = TraditionalChineseStrings.pairs.map { $0.0 }
+        XCTAssertEqual(keys.count, Set(keys).count, "Duplicate keys in the table")
+    }
+
+    func testEveryTranslationKeepsItsPlaceholders() {
+        for (english, chinese) in TraditionalChineseStrings.pairs {
+            XCTAssertEqual(placeholders(english), placeholders(chinese), "Placeholders differ for: \(english)")
+            XCTAssertFalse(chinese.trimmingCharacters(in: .whitespaces).isEmpty, "Empty translation for: \(english)")
+        }
+    }
+
+    func testTranslatorFollowsTheChosenLanguage() {
+        let translator = Translator()
+        translator.setLanguage(.english)
+        XCTAssertEqual(translator.tr("Settings…"), "Settings…")
+        translator.setLanguage(.traditionalChinese)
+        XCTAssertEqual(translator.tr("Settings…"), "設定…")
+        translator.setLanguage(.simplifiedChinese)
+        XCTAssertEqual(translator.tr("Settings…"), "设置…")
+    }
+
+    func testMissingTranslationFallsBackToEnglish() {
+        let translator = Translator()
+        translator.setLanguage(.traditionalChinese)
+        XCTAssertEqual(translator.tr("A sentence nobody has translated"), "A sentence nobody has translated")
+    }
+
+    func testSimplifiedUsesMainlandWords() {
+        XCTAssertEqual(Translator.toSimplified("允許存取 Spotify 的選單列圖示"), "允许访问 Spotify 的菜单栏图标")
+        XCTAssertEqual(Translator.toSimplified("把 LyricBar 移到「應用程式」資料夾"), "把 LyricBar 移到「应用程序」文件夹")
+        XCTAssertEqual(Translator.toSimplified("快速鍵"), "快捷键")
+        XCTAssertEqual(Translator.toSimplified("結束 LyricBar"), "退出 LyricBar")
+    }
+
+    func testSimplifiedKeepsPlaceholdersAndLatinText() {
+        let translator = Translator()
+        translator.setLanguage(.simplifiedChinese)
+        let text = translator.tr("Lyrics offset %+.1f s")
+        XCTAssertTrue(text.contains("%+.1f"))
+        XCTAssertEqual(translator.tr("Finder"), "Finder")
+    }
+
+    func testSystemLanguageResolution() {
+        XCTAssertEqual(UILanguage.resolve(.system, preferred: ["zh-Hant-TW", "en-US"]), .traditionalChinese)
+        XCTAssertEqual(UILanguage.resolve(.system, preferred: ["zh-TW"]), .traditionalChinese)
+        XCTAssertEqual(UILanguage.resolve(.system, preferred: ["zh-HK"]), .traditionalChinese)
+        XCTAssertEqual(UILanguage.resolve(.system, preferred: ["zh-Hans-CN"]), .simplifiedChinese)
+        XCTAssertEqual(UILanguage.resolve(.system, preferred: ["zh-CN"]), .simplifiedChinese)
+        XCTAssertEqual(UILanguage.resolve(.system, preferred: ["ja-JP", "zh-Hant-TW"]), .traditionalChinese)
+        XCTAssertEqual(UILanguage.resolve(.system, preferred: ["ja-JP", "ko-KR"]), .english)
+        XCTAssertEqual(UILanguage.resolve(.system, preferred: ["fr-FR", "en-GB"]), .english)
+        XCTAssertEqual(UILanguage.resolve(.system, preferred: []), .english)
+        XCTAssertEqual(UILanguage.resolve(.simplifiedChinese, preferred: ["en-US"]), .simplifiedChinese)
+    }
+}

@@ -15,11 +15,11 @@ struct WelcomeView: View {
                 .frame(width: 72, height: 72)
                 .shadow(color: .black.opacity(0.45), radius: 14, y: 7)
 
-            Text("Welcome to LyricBar")
+            Text(tr("Welcome to LyricBar"))
                 .font(.system(size: 28, weight: .semibold, design: .serif))
                 .foregroundStyle(UI.textPrimary)
                 .padding(.top, 14)
-            Text("Synced Spotify lyrics, right on your Mac.")
+            Text(tr("Synced Spotify lyrics, right on your Mac."))
                 .font(.system(size: 13.5))
                 .foregroundStyle(UI.textSecondary)
                 .padding(.top, 4)
@@ -30,24 +30,24 @@ struct WelcomeView: View {
             VStack(alignment: .leading, spacing: 15) {
                 WelcomeStep(
                     number: 1,
-                    title: "Play a song in Spotify",
-                    detail: "Use the Spotify desktop app. The web player isn't supported."
+                    title: tr("Play a song in Spotify"),
+                    detail: tr("Use the Spotify desktop app. The web player isn't supported.")
                 )
                 WelcomeStep(
                     number: 2,
-                    title: "Click OK when macOS asks",
-                    detail: "That lets LyricBar read the song and where you are in it. Nothing else."
+                    title: tr("Click OK when macOS asks"),
+                    detail: tr("That lets LyricBar read the song and where you are in it. Nothing else.")
                 )
                 WelcomeStep(
                     number: 3,
-                    title: "Click the icon to change anything",
-                    detail: "Themes, colors, the top bar and shortcuts are all in Settings."
+                    title: tr("Click the icon to change anything"),
+                    detail: tr("Themes, colors, the top bar and shortcuts are all in Settings.")
                 )
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.top, 26)
 
-            Text("Lost it? Open LyricBar again from Applications or Spotlight, or press ⌃⌥, to open Settings. On a Mac with a notch, extra menu bar icons can hide behind it: hold ⌘ and drag icons off the bar to make room.")
+            Text(tr("Lost it? Open LyricBar again from Applications or Spotlight, or press ⌃⌥, to open Settings. On a Mac with a notch, extra menu bar icons can hide behind it: hold ⌘ and drag icons off the bar to make room."))
                 .font(.system(size: 11.5))
                 .foregroundStyle(UI.textTertiary)
                 .fixedSize(horizontal: false, vertical: true)
@@ -56,8 +56,8 @@ struct WelcomeView: View {
 
             SettingsCard {
                 ToggleRow(
-                    title: "Show LyricBar in the Dock",
-                    detail: "Easier to find. Click its Dock icon to open Settings.",
+                    title: tr("Show LyricBar in the Dock"),
+                    detail: tr("Easier to find. Click its Dock icon to open Settings."),
                     isOn: $store.prefs.showInDock
                 )
             }
@@ -66,12 +66,12 @@ struct WelcomeView: View {
             Spacer(minLength: 16)
 
             HStack(spacing: 10) {
-                Button("Open Settings") {
+                Button(tr("Open Settings")) {
                     close()
                     openSettings()
                 }
                 .buttonStyle(PillButtonStyle())
-                Button("Start") { close() }
+                Button(tr("Start")) { close() }
                     .buttonStyle(PillButtonStyle(kind: .primary))
                     .keyboardShortcut(.defaultAction)
             }
@@ -86,6 +86,7 @@ struct WelcomeView: View {
         .background(UI.window)
         .preferredColorScheme(.dark)
         .ignoresSafeArea()
+        .id(store.prefs.language)
     }
 }
 
@@ -121,11 +122,11 @@ private struct MenuBarMock: View {
     var body: some View {
         VStack(spacing: 8) {
             HStack(spacing: 16) {
-                Text("Finder")
+                Text(tr("Finder"))
                     .font(.system(size: 11.5, weight: .semibold))
-                Text("File")
-                Text("Edit")
-                Text("View")
+                Text(tr("File"))
+                Text(tr("Edit"))
+                Text(tr("View"))
                 Spacer(minLength: 0)
                 Image(systemName: "wifi")
                 Image(systemName: "battery.100")
@@ -148,7 +149,7 @@ private struct MenuBarMock: View {
                 Spacer(minLength: 0)
                 Image(systemName: "arrow.up")
                     .font(.system(size: 10, weight: .semibold))
-                Text("This is LyricBar, at the top right of your screen")
+                Text(tr("This is LyricBar, at the top right of your screen"))
                     .font(.system(size: 11.5))
             }
             .foregroundStyle(UI.accent)

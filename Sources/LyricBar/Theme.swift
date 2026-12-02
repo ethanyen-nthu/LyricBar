@@ -182,9 +182,9 @@ enum BackgroundMode: String, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
-        case .solid: return "Solid"
-        case .frosted: return "Frosted"
-        case .transparent: return "Transparent"
+        case .solid: return tr("Solid")
+        case .frosted: return tr("Frosted")
+        case .transparent: return tr("Transparent")
         }
     }
 }

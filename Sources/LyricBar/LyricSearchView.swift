@@ -16,18 +16,18 @@ struct LyricSearchView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             VStack(alignment: .leading, spacing: 4) {
-                Text("Find lyrics")
+                Text(tr("Find lyrics"))
                     .font(.system(size: 24, weight: .semibold, design: .serif))
                     .foregroundStyle(UI.textPrimary)
-                Text("Pick a result to use it for this song. Your choice is remembered.")
+                Text(tr("Pick a result to use it for this song. Your choice is remembered."))
                     .font(.system(size: 12.5))
                     .foregroundStyle(UI.textSecondary)
             }
 
             HStack(spacing: 8) {
-                field("Title", text: $title)
-                field("Artist", text: $artist)
-                Button("Search") { search() }
+                field(tr("Title"), text: $title)
+                field(tr("Artist"), text: $artist)
+                Button(tr("Search")) { search() }
                     .buttonStyle(PillButtonStyle(kind: .primary))
                     .keyboardShortcut(.defaultAction)
                     .disabled(searching || (title.isEmpty && artist.isEmpty))
@@ -40,7 +40,7 @@ struct LyricSearchView: View {
                         if searching {
                             ProgressView().controlSize(.small)
                         }
-                        Text(message ?? (searching ? "Searching…" : "Search by title and artist."))
+                        Text(message ?? (searching ? tr("Searching…") : tr("Search by title and artist.")))
                             .font(.system(size: 12.5))
                             .foregroundStyle(UI.textSecondary)
                     }
@@ -98,7 +98,7 @@ struct LyricSearchView: View {
         } label: {
             HStack(spacing: 12) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(record.trackName ?? "Untitled")
+                    Text(record.trackName ?? tr("Untitled"))
                         .font(.system(size: 13, weight: .medium))
                         .foregroundStyle(UI.textPrimary)
                         .lineLimit(1)
@@ -108,7 +108,7 @@ struct LyricSearchView: View {
                         .lineLimit(1)
                 }
                 Spacer(minLength: 8)
-                Text(record.hasSynced ? "Synced" : (record.instrumental == true ? "Instrumental" : "Text only"))
+                Text(record.hasSynced ? tr("Synced") : (record.instrumental == true ? tr("Instrumental") : tr("Text only")))
                     .font(.system(size: 11.5, weight: .medium))
                     .foregroundStyle(record.hasSynced ? UI.accent : UI.textTertiary)
                 if let d = record.duration {
@@ -141,10 +141,10 @@ struct LyricSearchView: View {
             do {
                 let found = try await provider.client.search(title: t, artist: a, query: nil)
                 results = found.filter { $0.hasContent }
-                message = results.isEmpty ? "No matches. Try a shorter title or drop the artist." : nil
+                message = results.isEmpty ? tr("No matches. Try a shorter title or drop the artist.") : nil
             } catch {
                 results = []
-                message = "Search failed: \(error.localizedDescription)"
+                message = String(format: tr("Search failed: %@"), error.localizedDescription)
             }
             searching = false
         }

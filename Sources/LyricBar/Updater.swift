@@ -38,7 +38,7 @@ enum AppReplacer {
     static func replaceAndRelaunch(destination: URL, with source: URL, cleanup: URL?) throws {
         let parent = destination.deletingLastPathComponent().path
         guard FileManager.default.isWritableFile(atPath: parent) else {
-            throw CocoaError(.fileWriteNoPermission, userInfo: [NSLocalizedDescriptionKey: "LyricBar can't write to \(parent)."])
+            throw CocoaError(.fileWriteNoPermission, userInfo: [NSLocalizedDescriptionKey: String(format: tr("LyricBar can't write to %@."), "\(parent)")])
         }
         quitOtherCopies()
 
@@ -102,7 +102,7 @@ final class Updater: ObservableObject {
 
     func check(userInitiated: Bool) async {
         guard canUpdate else {
-            if userInitiated { state = .failed("Updates are only available in the released app.") }
+            if userInitiated { state = .failed(tr("Updates are only available in the released app.")) }
             return
         }
         switch state {
@@ -132,7 +132,7 @@ final class Updater: ObservableObject {
             }
         } catch {
             // A background check that fails (offline, rate limited) stays quiet.
-            state = userInitiated ? .failed("Couldn't reach GitHub. Check your connection and try again.") : .idle
+            state = userInitiated ? .failed(tr("Couldn't reach GitHub. Check your connection and try again.")) : .idle
         }
     }
 
@@ -168,7 +168,7 @@ final class Updater: ObservableObject {
             guard Bundle(url: newApp)?.bundleIdentifier == AppReplacer.bundleID,
                   AppReplacer.version(ofAppAt: newApp) == version
             else {
-                throw CocoaError(.fileReadCorruptFile, userInfo: [NSLocalizedDescriptionKey: "The download wasn't the LyricBar \(version) app."])
+                throw CocoaError(.fileReadCorruptFile, userInfo: [NSLocalizedDescriptionKey: String(format: tr("The download wasn't the LyricBar %@ app."), "\(version)")])
             }
 
             try AppReplacer.replaceAndRelaunch(destination: AppReplacer.installLocation(), with: newApp, cleanup: work)
@@ -187,7 +187,7 @@ final class Updater: ObservableObject {
             try process.run()
             process.waitUntilExit()
             guard process.terminationStatus == 0 else {
-                throw CocoaError(.fileReadCorruptFile, userInfo: [NSLocalizedDescriptionKey: "The update couldn't be unpacked."])
+                throw CocoaError(.fileReadCorruptFile, userInfo: [NSLocalizedDescriptionKey: tr("The update couldn't be unpacked.")])
             }
         }.value
     }
@@ -215,17 +215,17 @@ enum MoveToApplications {
 
         let alert = NSAlert()
         if let existing {
-            alert.messageText = "Replace LyricBar in Applications?"
-            alert.informativeText = "Version \(existing) is already in your Applications folder. Replace it with version \(thisVersion) and relaunch?"
-            alert.addButton(withTitle: "Replace and Relaunch")
+            alert.messageText = tr("Replace LyricBar in Applications?")
+            alert.informativeText = String(format: tr("Version %@ is already in your Applications folder. Replace it with version %@ and relaunch?"), "\(existing)", "\(thisVersion)")
+            alert.addButton(withTitle: tr("Replace and Relaunch"))
         } else {
-            alert.messageText = "Move LyricBar to Applications?"
-            alert.informativeText = "LyricBar can keep itself up to date once it lives in your Applications folder."
-            alert.addButton(withTitle: "Move and Relaunch")
+            alert.messageText = tr("Move LyricBar to Applications?")
+            alert.informativeText = tr("LyricBar can keep itself up to date once it lives in your Applications folder.")
+            alert.addButton(withTitle: tr("Move and Relaunch"))
         }
-        alert.addButton(withTitle: "Not Now")
+        alert.addButton(withTitle: tr("Not Now"))
         alert.showsSuppressionButton = true
-        alert.suppressionButton?.title = "Don't ask again"
+        alert.suppressionButton?.title = tr("Don't ask again")
 
         NSApp.activate(ignoringOtherApps: true)
         let response = alert.runModal()
@@ -238,8 +238,8 @@ enum MoveToApplications {
             return true
         } catch {
             let failure = NSAlert(error: error)
-            failure.messageText = "Couldn't move LyricBar"
-            failure.informativeText = "Drag LyricBar into your Applications folder yourself. (\(error.localizedDescription))"
+            failure.messageText = tr("Couldn't move LyricBar")
+            failure.informativeText = String(format: tr("Drag LyricBar into your Applications folder yourself. (%@)"), error.localizedDescription)
             failure.runModal()
             return false
         }

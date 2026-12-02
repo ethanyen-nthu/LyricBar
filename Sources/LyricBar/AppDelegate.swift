@@ -50,6 +50,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
             .store(in: &cancellables)
 
+        // A new language: rebuild the main menu and retitle the windows that are open.
+        store.$prefs
+            .map(\.language)
+            .removeDuplicates()
+            .dropFirst()
+            .sink { [weak self] _ in
+                // Wait for the new language to be in place before reading any text.
+                DispatchQueue.main.async {
+                    self?.installMainMenu()
+                    self?.settingsWindow?.nsWindow?.title = tr("LyricBar Settings")
+                    self?.welcomeWindow?.nsWindow?.title = tr("Welcome to LyricBar")
+                    self?.searchWindow?.nsWindow?.title = tr("Find Lyrics")
+                }
+            }
+            .store(in: &cancellables)
+
         // `LyricBar --screenshots <folder>` renders each settings page to PNGs and
         // quits. CI uses it to check the interface without a person at the screen.
         if let folder = Self.screenshotFolder() {
@@ -90,34 +106,34 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let appItem = NSMenuItem()
         main.addItem(appItem)
         let appMenu = NSMenu(title: "LyricBar")
-        appMenu.addItem(withTitle: "About LyricBar", action: #selector(openAbout), keyEquivalent: "").target = self
+        appMenu.addItem(withTitle: tr("About LyricBar"), action: #selector(openAbout), keyEquivalent: "").target = self
         appMenu.addItem(.separator())
-        appMenu.addItem(withTitle: "Settings…", action: #selector(openSettingsFromMenu), keyEquivalent: ",").target = self
-        appMenu.addItem(withTitle: "Welcome Guide…", action: #selector(openWelcomeFromMenu), keyEquivalent: "").target = self
+        appMenu.addItem(withTitle: tr("Settings…"), action: #selector(openSettingsFromMenu), keyEquivalent: ",").target = self
+        appMenu.addItem(withTitle: tr("Welcome Guide…"), action: #selector(openWelcomeFromMenu), keyEquivalent: "").target = self
         appMenu.addItem(.separator())
-        appMenu.addItem(withTitle: "Hide LyricBar", action: #selector(NSApplication.hide(_:)), keyEquivalent: "h")
+        appMenu.addItem(withTitle: tr("Hide LyricBar"), action: #selector(NSApplication.hide(_:)), keyEquivalent: "h")
         appMenu.addItem(.separator())
-        appMenu.addItem(withTitle: "Quit LyricBar", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        appMenu.addItem(withTitle: tr("Quit LyricBar"), action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         appItem.submenu = appMenu
 
         let editItem = NSMenuItem()
         main.addItem(editItem)
-        let edit = NSMenu(title: "Edit")
-        edit.addItem(withTitle: "Undo", action: Selector(("undo:")), keyEquivalent: "z")
-        let redo = edit.addItem(withTitle: "Redo", action: Selector(("redo:")), keyEquivalent: "z")
+        let edit = NSMenu(title: tr("Edit"))
+        edit.addItem(withTitle: tr("Undo"), action: Selector(("undo:")), keyEquivalent: "z")
+        let redo = edit.addItem(withTitle: tr("Redo"), action: Selector(("redo:")), keyEquivalent: "z")
         redo.keyEquivalentModifierMask = [.command, .shift]
         edit.addItem(.separator())
-        edit.addItem(withTitle: "Cut", action: #selector(NSText.cut(_:)), keyEquivalent: "x")
-        edit.addItem(withTitle: "Copy", action: #selector(NSText.copy(_:)), keyEquivalent: "c")
-        edit.addItem(withTitle: "Paste", action: #selector(NSText.paste(_:)), keyEquivalent: "v")
-        edit.addItem(withTitle: "Select All", action: #selector(NSText.selectAll(_:)), keyEquivalent: "a")
+        edit.addItem(withTitle: tr("Cut"), action: #selector(NSText.cut(_:)), keyEquivalent: "x")
+        edit.addItem(withTitle: tr("Copy"), action: #selector(NSText.copy(_:)), keyEquivalent: "c")
+        edit.addItem(withTitle: tr("Paste"), action: #selector(NSText.paste(_:)), keyEquivalent: "v")
+        edit.addItem(withTitle: tr("Select All"), action: #selector(NSText.selectAll(_:)), keyEquivalent: "a")
         editItem.submenu = edit
 
         let windowItem = NSMenuItem()
         main.addItem(windowItem)
-        let window = NSMenu(title: "Window")
-        window.addItem(withTitle: "Minimize", action: #selector(NSWindow.performMiniaturize(_:)), keyEquivalent: "m")
-        window.addItem(withTitle: "Close", action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")
+        let window = NSMenu(title: tr("Window"))
+        window.addItem(withTitle: tr("Minimize"), action: #selector(NSWindow.performMiniaturize(_:)), keyEquivalent: "m")
+        window.addItem(withTitle: tr("Close"), action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")
         windowItem.submenu = window
         NSApp.windowsMenu = window
 
@@ -136,7 +152,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func showSettings() {
         if settingsWindow == nil {
-            let window = AuxWindow(title: "LyricBar Settings", size: CGSize(width: 840, height: 640)) { [weak self] in
+            let window = AuxWindow(title: tr("LyricBar Settings"), size: CGSize(width: 840, height: 640)) { [weak self] in
                 if let self {
                     SettingsView(store: self.store, controller: self.controller, actions: self.settingsActions)
                 }
@@ -153,7 +169,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// The first-run guide: where LyricBar lives and what to do next.
     func showWelcome() {
         if welcomeWindow == nil {
-            let window = AuxWindow(title: "Welcome to LyricBar", size: CGSize(width: 560, height: 700)) { [weak self] in
+            let window = AuxWindow(title: tr("Welcome to LyricBar"), size: CGSize(width: 560, height: 700)) { [weak self] in
                 if let self {
                     WelcomeView(
                         store: self.store,
@@ -211,10 +227,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func promptForUpdate() {
         guard let version = Updater.shared.availableVersion else { return }
         let alert = NSAlert()
-        alert.messageText = "LyricBar \(version) is available"
-        alert.informativeText = "You have \(Updater.shared.currentVersion). LyricBar will download the new version, replace this one and restart."
-        alert.addButton(withTitle: "Update and Restart")
-        alert.addButton(withTitle: "Later")
+        alert.messageText = String(format: tr("LyricBar %@ is available"), version)
+        alert.informativeText = String(format: tr("You have %@. LyricBar will download the new version, replace this one and restart."), Updater.shared.currentVersion)
+        alert.addButton(withTitle: tr("Update and Restart"))
+        alert.addButton(withTitle: tr("Later"))
         NSApp.activate(ignoringOtherApps: true)
         if alert.runModal() == .alertFirstButtonReturn {
             Task { await Updater.shared.installUpdate() }
@@ -230,13 +246,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 promptForUpdate()
             case .upToDate:
                 let alert = NSAlert()
-                alert.messageText = "LyricBar is up to date"
-                alert.informativeText = "You have version \(Updater.shared.currentVersion), the latest one."
+                alert.messageText = tr("LyricBar is up to date")
+                alert.informativeText = String(format: tr("You have version %@, the latest one."), Updater.shared.currentVersion)
                 NSApp.activate(ignoringOtherApps: true)
                 alert.runModal()
             case .failed(let message):
                 let alert = NSAlert()
-                alert.messageText = "Couldn't check for updates"
+                alert.messageText = tr("Couldn't check for updates")
                 alert.informativeText = message
                 NSApp.activate(ignoringOtherApps: true)
                 alert.runModal()
@@ -266,7 +282,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func showLyricSearch() {
         // A fresh window each time so the fields prefill from the current song.
-        let window = AuxWindow(title: "Find Lyrics", size: CGSize(width: 600, height: 500)) { [weak self] in
+        let window = AuxWindow(title: tr("Find Lyrics"), size: CGSize(width: 600, height: 500)) { [weak self] in
             if let self {
                 LyricSearchView(controller: self.controller, onClose: { [weak self] in
                     self?.searchWindow?.close()

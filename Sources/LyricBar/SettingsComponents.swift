@@ -19,7 +19,7 @@ struct MadeByLink: View {
             if let url = URL(string: "https://github.com/ethanyen-nthu") { NSWorkspace.shared.open(url) }
         } label: {
             HStack(spacing: 4) {
-                Text("Made by")
+                Text(tr("Made by"))
                     .foregroundStyle(UI.textTertiary)
                 Text("Ethanyen-nthu")
                     .foregroundStyle(hovering ? UI.accent : UI.textSecondary)
@@ -475,7 +475,7 @@ struct ThemeTile: View {
                                     .strokeBorder(look.borderColor.color, lineWidth: 1)
                             }
                         }
-                        Text("Lyrics")
+                        Text(tr("Lyrics"))
                             .font(.system(size: 15, weight: look.fontWeight.weight, design: look.fontDesign.design))
                             .foregroundStyle(look.activeColor.color)
                             .shadow(color: .black.opacity(look.textShadow ? 0.5 : 0), radius: 3, y: 1)
@@ -485,7 +485,7 @@ struct ThemeTile: View {
                 .frame(height: 64)
                 .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
 
-                Text(theme.name)
+                Text(tr(theme.name))
                     .font(.system(size: 12, weight: selected ? .semibold : .regular))
                     .foregroundStyle(selected ? UI.textPrimary : UI.textSecondary)
             }
@@ -569,12 +569,12 @@ enum SettingsTab: String, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
-        case .general: return "General"
-        case .appearance: return "Appearance"
-        case .position: return "Position"
-        case .lyrics: return "Lyrics"
-        case .hotkeys: return "Hotkeys"
-        case .about: return "About"
+        case .general: return tr("General")
+        case .appearance: return tr("Appearance")
+        case .position: return tr("Position")
+        case .lyrics: return tr("Lyrics")
+        case .hotkeys: return tr("Hotkeys")
+        case .about: return tr("About")
         }
     }
 
@@ -644,7 +644,7 @@ struct SettingsSidebar: View {
                     Text("LyricBar")
                         .font(.system(size: 16, weight: .semibold, design: .serif))
                         .foregroundStyle(UI.textPrimary)
-                    Text("Version \(version)")
+                    Text(String(format: tr("Version %@"), version))
                         .font(.system(size: 11))
                         .foregroundStyle(UI.textTertiary)
                 }
@@ -683,20 +683,20 @@ private struct ConnectionBadge: View {
 
     private var state: (color: Color, title: String, detail: String) {
         if controller.demoMode {
-            return (UI.accent, "Demo lyrics", "Showing sample text")
+            return (UI.accent, tr("Demo lyrics"), tr("Showing sample text"))
         }
         if !controller.spotifyRunning {
-            return (UI.textTertiary, "Waiting for Spotify", "Open the Spotify app")
+            return (UI.textTertiary, tr("Waiting for Spotify"), tr("Open the Spotify app"))
         }
         switch controller.access {
-        case .waiting: return (UI.warn, "Waiting for your OK", "Answer the macOS prompt")
-        case .notAsked, .denied: return (UI.warn, "Access needed", "Allow control of Spotify")
+        case .waiting: return (UI.warn, tr("Waiting for your OK"), tr("Answer the macOS prompt"))
+        case .notAsked, .denied: return (UI.warn, tr("Access needed"), tr("Allow control of Spotify"))
         case .unknown, .granted: break
         }
         if let snap = controller.snapshot {
-            return (UI.ok, "Connected", snap.title)
+            return (UI.ok, tr("Connected"), snap.title)
         }
-        return (UI.ok, "Connected", "Nothing playing")
+        return (UI.ok, tr("Connected"), tr("Nothing playing"))
     }
 
     var body: some View {
@@ -718,5 +718,144 @@ private struct ConnectionBadge: View {
         .padding(.vertical, 10)
         .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Color.white.opacity(0.045)))
         .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(Color.white.opacity(0.06), lineWidth: 1))
+    }
+}
+
+// MARK: - Where lyrics appear
+
+enum ModeState {
+    case off, showing, waiting
+}
+
+/// A tiny picture of a screen with the spot where the lyrics go lit up.
+struct ModePictogram: View {
+    enum Kind { case floating, menuBar, topBar }
+    let kind: Kind
+    var active: Bool
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: 7, style: .continuous)
+        let lit = active ? UI.accent : Color.white.opacity(0.35)
+        ZStack(alignment: .top) {
+            shape.fill(Color.white.opacity(0.04))
+            switch kind {
+            case .floating:
+                VStack(spacing: 3) {
+                    Spacer(minLength: 0)
+                    Capsule().fill(lit).frame(width: 34, height: 4)
+                    Capsule().fill(lit.opacity(0.45)).frame(width: 24, height: 3)
+                }
+                .padding(.bottom, 9)
+                .frame(maxWidth: .infinity)
+            case .menuBar:
+                VStack(spacing: 0) {
+                    ZStack(alignment: .trailing) {
+                        Rectangle().fill(Color.white.opacity(0.10)).frame(height: 8)
+                        Capsule().fill(lit).frame(width: 20, height: 3).padding(.trailing, 9)
+                    }
+                    Spacer(minLength: 0)
+                }
+            case .topBar:
+                VStack(spacing: 0) {
+                    ZStack {
+                        Rectangle().fill(Color.black).frame(height: 12)
+                        HStack(spacing: 0) {
+                            Capsule().fill(lit).frame(width: 15, height: 3).padding(.leading, 7)
+                            Spacer(minLength: 0)
+                            RoundedRectangle(cornerRadius: 3, style: .continuous)
+                                .fill(Color.white.opacity(0.10)).frame(width: 14, height: 9)
+                            Spacer(minLength: 0)
+                            Capsule().fill(lit.opacity(0.45)).frame(width: 15, height: 3).padding(.trailing, 7)
+                        }
+                    }
+                    Spacer(minLength: 0)
+                }
+            }
+        }
+        .frame(width: 78, height: 50)
+        .clipShape(shape)
+        .overlay(shape.strokeBorder(Color.white.opacity(active ? 0.16 : 0.09), lineWidth: 1))
+        .opacity(active ? 1 : 0.7)
+    }
+}
+
+/// One way to show lyrics: a switch, a plain description, and what it is doing right now.
+struct ModeCard: View {
+    let kind: ModePictogram.Kind
+    let title: String
+    let detail: String
+    let state: ModeState
+    let status: String
+    @Binding var isOn: Bool
+
+    private var dot: Color {
+        switch state {
+        case .showing: return UI.ok
+        case .waiting: return UI.accent
+        case .off: return UI.textTertiary
+        }
+    }
+
+    private var statusColor: Color {
+        switch state {
+        case .showing: return UI.ok
+        case .waiting: return UI.textSecondary
+        case .off: return UI.textTertiary
+        }
+    }
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: 12, style: .continuous)
+        HStack(alignment: .center, spacing: 16) {
+            ModePictogram(kind: kind, active: isOn)
+            VStack(alignment: .leading, spacing: 4) {
+                Text(title)
+                    .font(.system(size: 13.5, weight: .medium))
+                    .foregroundStyle(UI.textPrimary)
+                Text(detail)
+                    .font(.system(size: 11.5))
+                    .foregroundStyle(UI.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                HStack(spacing: 6) {
+                    Circle().fill(dot).frame(width: 7, height: 7)
+                    Text(status)
+                        .font(.system(size: 11.5, weight: .medium))
+                        .foregroundStyle(statusColor)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .padding(.top, 2)
+            }
+            Spacer(minLength: 12)
+            Toggle("", isOn: $isOn)
+                .toggleStyle(.switch)
+                .labelsHidden()
+                .tint(UI.accent)
+        }
+        .padding(14)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(shape.fill(UI.surface))
+        .overlay(shape.strokeBorder(isOn ? UI.accent.opacity(0.45) : Color.white.opacity(0.06), lineWidth: 1))
+        .animation(.easeOut(duration: 0.15), value: isOn)
+    }
+}
+
+/// A row that opens and closes the rows under it.
+struct DisclosureRow: View {
+    let title: String
+    var detail: String?
+    @Binding var isOpen: Bool
+
+    var body: some View {
+        Button {
+            withAnimation(.easeOut(duration: 0.16)) { isOpen.toggle() }
+        } label: {
+            Row(title, detail: detail) {
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(UI.textTertiary)
+                    .rotationEffect(.degrees(isOpen ? 90 : 0))
+            }
+        }
+        .buttonStyle(.plain)
     }
 }

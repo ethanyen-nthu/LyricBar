@@ -1,6 +1,7 @@
 import AppKit
 import Carbon.HIToolbox
 import Combine
+import LyricBarCore
 import SwiftUI
 
 // MARK: - Value types
@@ -44,9 +45,9 @@ enum TextAlignChoice: String, Codable, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
-        case .leading: return "Left"
-        case .center: return "Center"
-        case .trailing: return "Right"
+        case .leading: return tr("Left")
+        case .center: return tr("Center")
+        case .trailing: return tr("Right")
         }
     }
     var alignment: Alignment {
@@ -94,10 +95,10 @@ enum FontDesignChoice: String, Codable, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
-        case .standard: return "Sans"
-        case .rounded: return "Rounded"
-        case .serif: return "Serif"
-        case .monospaced: return "Mono"
+        case .standard: return tr("Sans")
+        case .rounded: return tr("Rounded")
+        case .serif: return tr("Serif")
+        case .monospaced: return tr("Mono")
         }
     }
     var design: Font.Design {
@@ -144,16 +145,16 @@ enum ScreenAnchor: String, Codable, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
-        case .topLeft: return "Top left"
-        case .topCenter: return "Top center"
-        case .topRight: return "Top right"
-        case .middleLeft: return "Middle left"
-        case .middleCenter: return "Center"
-        case .middleRight: return "Middle right"
-        case .bottomLeft: return "Bottom left"
-        case .bottomCenter: return "Bottom center"
-        case .bottomRight: return "Bottom right"
-        case .custom: return "Custom (dragged)"
+        case .topLeft: return tr("Top left")
+        case .topCenter: return tr("Top center")
+        case .topRight: return tr("Top right")
+        case .middleLeft: return tr("Middle left")
+        case .middleCenter: return tr("Center")
+        case .middleRight: return tr("Middle right")
+        case .bottomLeft: return tr("Bottom left")
+        case .bottomCenter: return tr("Bottom center")
+        case .bottomRight: return tr("Bottom right")
+        case .custom: return tr("Custom (dragged)")
         }
     }
 }
@@ -166,13 +167,13 @@ enum HotKeyAction: String, Codable, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
-        case .toggleOverlay: return "Show / hide floating lyrics"
-        case .toggleClickThrough: return "Toggle click-through"
-        case .offsetEarlier: return "Lyrics earlier (−0.5 s)"
-        case .offsetLater: return "Lyrics later (+0.5 s)"
-        case .toggleEditLayout: return "Edit layout (drag and resize)"
-        case .openSettings: return "Open Settings"
-        case .toggleTopBar: return "Show / hide top bar lyrics"
+        case .toggleOverlay: return tr("Show / hide floating lyrics")
+        case .toggleClickThrough: return tr("Toggle click-through")
+        case .offsetEarlier: return tr("Lyrics earlier (−0.5 s)")
+        case .offsetLater: return tr("Lyrics later (+0.5 s)")
+        case .toggleEditLayout: return tr("Edit layout (drag and resize)")
+        case .openSettings: return tr("Open Settings")
+        case .toggleTopBar: return tr("Show / hide top bar lyrics")
         }
     }
 
@@ -240,6 +241,7 @@ struct Preferences: Codable, Equatable {
     var showOverFullscreen = true
     var checkForUpdates = true
     var showInDock = false
+    var language: UILanguage = .system
 
     // Top bar: one line of lyrics in the band at the top of the screen
     var showTopBar = false
@@ -338,6 +340,7 @@ extension Preferences {
         topBarTextColor = c.value(.topBarTextColor, topBarTextColor)
         topBarNextColor = c.value(.topBarNextColor, topBarNextColor)
         showInDock = c.value(.showInDock, showInDock)
+        language = c.value(.language, language)
         fontFamily = c.value(.fontFamily, fontFamily)
         fontDesign = c.value(.fontDesign, fontDesign)
         edgeFade = c.value(.edgeFade, edgeFade)
@@ -387,7 +390,10 @@ final class PreferencesStore: ObservableObject {
     static let shared = PreferencesStore()
 
     @Published var prefs: Preferences {
-        didSet { save() }
+        didSet {
+            save()
+            if prefs.language != oldValue.language { Translator.shared.setLanguage(prefs.language) }
+        }
     }
     let isFirstRun: Bool
 
@@ -402,6 +408,7 @@ final class PreferencesStore: ObservableObject {
             prefs = Preferences()
             isFirstRun = true
         }
+        Translator.shared.setLanguage(prefs.language)
     }
 
     private func save() {

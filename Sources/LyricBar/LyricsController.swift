@@ -137,14 +137,14 @@ final class LyricsController: ObservableObject {
 
     /// What to tell the person when nothing is playing, or LyricBar can't see Spotify.
     var setupHint: String? {
-        if !spotifyRunning { return "Open the Spotify app to see lyrics here" }
+        if !spotifyRunning { return tr("Open the Spotify app to see lyrics here") }
         switch access {
-        case .denied: return "Allow LyricBar to control Spotify: System Settings, Privacy & Security, Automation"
-        case .waiting: return "Click OK on the macOS prompt to let LyricBar read Spotify"
-        case .notAsked: return "LyricBar needs your OK to read Spotify. Click the menu bar icon, then Allow Access."
+        case .denied: return tr("Allow LyricBar to control Spotify: System Settings, Privacy & Security, Automation")
+        case .waiting: return tr("Click OK on the macOS prompt to let LyricBar read Spotify")
+        case .notAsked: return tr("LyricBar needs your OK to read Spotify. Click the menu bar icon, then Allow Access.")
         case .unknown, .granted: break
         }
-        if snapshot == nil { return "Press play in Spotify" }
+        if snapshot == nil { return tr("Press play in Spotify") }
         return nil
     }
 
@@ -152,26 +152,29 @@ final class LyricsController: ObservableObject {
     var placeholder: String? {
         if snapshot == nil, let hint = setupHint { return hint }
         switch status {
-        case .loading: return "Loading lyrics…"
-        case .instrumental: return "♪ Instrumental"
-        case .notFound: return "No lyrics found"
-        case .untimed: return "Lyrics found, but not timed"
-        case .error: return "Couldn't load lyrics"
+        case .loading: return tr("Loading lyrics…")
+        case .instrumental: return tr("♪ Instrumental")
+        case .notFound: return tr("No lyrics found")
+        case .untimed: return tr("Lyrics found, but not timed")
+        case .error: return tr("Couldn't load lyrics")
         case .idle: return snapshot == nil ? nil : "♪"
         case .synced, .estimated: return nil
         }
     }
 
-    var statusText: String {
+    var statusText: String { describeStatus(tr) }
+
+    /// The status in words. Diagnostics pass an identity function so they stay in English.
+    private func describeStatus(_ t: (String) -> String) -> String {
         switch status {
-        case .idle: return snapshot == nil ? "Nothing playing" : "No lyrics for this item"
-        case .loading: return "Loading…"
-        case .synced: return "Synced lyrics"
-        case .estimated: return "Unsynced lyrics (approximate timing)"
-        case .instrumental: return "Instrumental"
-        case .notFound: return "No lyrics found"
-        case .untimed: return "Only text-only lyrics exist (turn on unsynced lyrics in Settings → Lyrics)"
-        case .error(let message): return "Error: \(message)"
+        case .idle: return snapshot == nil ? t("Nothing playing") : t("No lyrics for this item")
+        case .loading: return t("Loading…")
+        case .synced: return t("Synced lyrics")
+        case .estimated: return t("Unsynced lyrics (approximate timing)")
+        case .instrumental: return t("Instrumental")
+        case .notFound: return t("No lyrics found")
+        case .untimed: return t("Only text-only lyrics exist (turn on unsynced lyrics in Settings → Lyrics)")
+        case .error(let message): return String(format: t("Error: %@"), message)
         }
     }
 
@@ -231,7 +234,7 @@ final class LyricsController: ObservableObject {
         } else {
             out.append("Playing: nothing detected")
         }
-        out.append("Lyrics: \(statusText), \(lines.count) lines")
+        out.append("Lyrics: \(describeStatus { $0 }), \(lines.count) lines")
         if !lookupTrace.isEmpty {
             out.append("Last lookup:")
             out.append(contentsOf: lookupTrace.prefix(40).map { "  " + $0 })
@@ -383,13 +386,13 @@ final class LyricsController: ObservableObject {
         } else {
             store.prefs.trackOffsets[id] = updated
         }
-        showToast(String(format: "Lyrics offset %+.1f s", updated))
+        showToast(String(format: tr("Lyrics offset %+.1f s"), updated))
     }
 
     func resetTrackOffset() {
         guard let id = snapshot?.trackID else { return }
         store.prefs.trackOffsets.removeValue(forKey: id)
-        showToast("Lyrics offset reset")
+        showToast(tr("Lyrics offset reset"))
     }
 
     private func showToast(_ message: String) {
