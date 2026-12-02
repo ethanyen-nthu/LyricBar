@@ -1,5 +1,6 @@
 import AppKit
 import Combine
+import LyricBarCore
 import SwiftUI
 
 // MARK: - Is the menu bar on screen?
