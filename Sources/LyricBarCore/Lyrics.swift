@@ -92,3 +92,39 @@ public enum Romanizer {
         }
     }
 }
+
+/// Two lyric lines that each keep their own side, with the highlight on the one being
+/// sung. Even-numbered lines go left and odd-numbered ones right, so when the song moves
+/// on only the highlight changes, and the line that was just sung is replaced by the
+/// one after next while the reader is looking at the other side.
+public struct LinePair: Equatable, Sendable {
+    public enum Focus: Equatable, Sendable { case neither, left, right }
+
+    public var left: String
+    public var right: String
+    public var focus: Focus
+
+    public init(left: String, right: String, focus: Focus) {
+        self.left = left
+        self.right = right
+        self.focus = focus
+    }
+
+    /// `current` is the index of the line being sung, or nil before the first one.
+    /// An empty line that is being sung shows as a note. Nil when there are no lines.
+    public static func make(texts: [String], current: Int?) -> LinePair? {
+        guard !texts.isEmpty else { return nil }
+        let i = current ?? -1
+        let currentIsLeft = i % 2 == 0          // -1 (before the first line) counts as the right
+        let leftIndex = currentIsLeft ? i : i + 1
+        let rightIndex = currentIsLeft ? i + 1 : i
+
+        func text(_ index: Int) -> String {
+            guard texts.indices.contains(index) else { return "" }
+            let t = texts[index]
+            return index == i && t.isEmpty ? "\u{266A}" : t
+        }
+        let focus: Focus = current == nil ? .neither : (currentIsLeft ? .left : .right)
+        return LinePair(left: text(leftIndex), right: text(rightIndex), focus: focus)
+    }
+}

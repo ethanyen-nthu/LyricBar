@@ -286,3 +286,52 @@ final class AppSwapTests: XCTestCase {
     }
 }
 #endif
+
+final class LinePairTests: XCTestCase {
+    private let texts = ["one", "two", "three"]
+
+    func testNoLinesGivesNothing() {
+        XCTAssertNil(LinePair.make(texts: [], current: nil))
+        XCTAssertNil(LinePair.make(texts: [], current: 0))
+    }
+
+    func testBeforeTheFirstLineTheFirstWaitsOnTheLeft() {
+        XCTAssertEqual(LinePair.make(texts: texts, current: nil),
+                       LinePair(left: "one", right: "", focus: .neither))
+    }
+
+    func testEvenLinesAreOnTheLeftWithTheNextOnTheRight() {
+        XCTAssertEqual(LinePair.make(texts: texts, current: 0),
+                       LinePair(left: "one", right: "two", focus: .left))
+    }
+
+    func testOddLinesAreOnTheRightAndTheLeftGetsTheLineAfterNext() {
+        XCTAssertEqual(LinePair.make(texts: texts, current: 1),
+                       LinePair(left: "three", right: "two", focus: .right))
+    }
+
+    func testTheLastLineHasNothingAfterIt() {
+        XCTAssertEqual(LinePair.make(texts: texts, current: 2),
+                       LinePair(left: "three", right: "", focus: .left))
+        XCTAssertEqual(LinePair.make(texts: ["a", "b"], current: 1),
+                       LinePair(left: "", right: "b", focus: .right))
+    }
+
+    func testAnEmptyLineBeingSungShowsAsANoteButAnEmptyNextLineStaysEmpty() {
+        XCTAssertEqual(LinePair.make(texts: ["a", "", "c"], current: 1)?.right, "\u{266A}")
+        XCTAssertEqual(LinePair.make(texts: ["a", "", "c"], current: 0)?.right, "")
+    }
+
+    func testTheHighlightAlwaysMovesOntoALineThatWasAlreadyOnScreen() {
+        // Moving on never changes the line the highlight lands on; only the other side
+        // (the one just sung) gets a new line.
+        let all = texts + ["four", "five"]
+        var previous = LinePair.make(texts: all, current: 0)!
+        for index in 1..<all.count {
+            let next = LinePair.make(texts: all, current: index)!
+            if next.focus == .left { XCTAssertEqual(previous.left, next.left, "line \(index)") }
+            if next.focus == .right { XCTAssertEqual(previous.right, next.right, "line \(index)") }
+            previous = next
+        }
+    }
+}
