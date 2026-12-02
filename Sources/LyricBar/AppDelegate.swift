@@ -168,6 +168,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if let frame = overlay?.window.frame {
             out.append("Window: \(Int(frame.width)) x \(Int(frame.height)) at \(Int(frame.origin.x)), \(Int(frame.origin.y)), visible: \(overlay?.window.isVisible == true ? "yes" : "no")")
         }
+        if let topBar { out += topBar.diagnosticLines() }
         out.append("Screens: " + NSScreen.screens.map { "\(Int($0.frame.width))x\(Int($0.frame.height))" }.joined(separator: ", "))
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(out.joined(separator: "\n"), forType: .string)
