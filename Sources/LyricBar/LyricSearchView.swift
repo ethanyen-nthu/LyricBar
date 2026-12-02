@@ -139,7 +139,7 @@ struct LyricSearchView: View {
         let a = artist
         Task {
             do {
-                let found = try await provider.client.search(title: t, artist: a)
+                let found = try await provider.client.search(title: t, artist: a, query: nil)
                 results = found.filter { $0.hasContent }
                 message = results.isEmpty ? "No matches. Try a shorter title or drop the artist." : nil
             } catch {

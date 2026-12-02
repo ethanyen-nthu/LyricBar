@@ -335,3 +335,139 @@ final class LinePairTests: XCTestCase {
         }
     }
 }
+
+// MARK: - Lookup behaviour
+
+private struct StubSource: LyricsSource {
+    var getResult: Result<LRCLIBRecord?, Error> = .success(nil)
+    var searchResult: Result<[LRCLIBRecord], Error> = .success([])
+
+    func get(_ q: TrackQuery) async throws -> LRCLIBRecord? { try getResult.get() }
+    func search(title: String?, artist: String?, query: String?) async throws -> [LRCLIBRecord] { try searchResult.get() }
+}
+
+private func makeRecord(
+    id: Int, duration: Double? = 259, synced: String? = nil, plain: String? = nil, instrumental: Bool = false
+) -> LRCLIBRecord {
+    let json: [String: Any?] = [
+        "id": id, "trackName": "Night Song", "artistName": "Band", "albumName": "Al",
+        "duration": duration, "instrumental": instrumental, "plainLyrics": plain, "syncedLyrics": synced,
+    ]
+    let data = try! JSONSerialization.data(withJSONObject: json.compactMapValues { $0 })
+    return try! JSONDecoder().decode(LRCLIBRecord.self, from: data)
+}
+
+final class LookupTests: XCTestCase {
+    private let query = TrackQuery(title: "Night Song", artist: "Band", album: "Al", duration: 259)
+    private let timed = "[00:01.00]one\n[00:05.00]two"
+
+    func testTimedCopyBeatsTheUntimedOneThatTheExactLookupReturns() async throws {
+        let untimed = makeRecord(id: 1, plain: "one\ntwo")
+        let good = makeRecord(id: 2, synced: timed, plain: "one\ntwo")
+        let farAway = makeRecord(id: 3, duration: 275, synced: timed, plain: "one\ntwo")
+        let source = StubSource(getResult: .success(untimed), searchResult: .success([untimed, good, farAway]))
+        let result = try await LyricsProvider(client: source).lookup(query)
+        XCTAssertEqual(result.record?.id, 2)
+        XCTAssertNil(result.failure)
+    }
+
+    func testKeepsTheUntimedRecordWhenNoTimedCopyExists() async throws {
+        let untimed = makeRecord(id: 1, plain: "one\ntwo")
+        let source = StubSource(getResult: .success(untimed), searchResult: .success([untimed]))
+        let result = try await LyricsProvider(client: source).lookup(query)
+        XCTAssertEqual(result.record?.id, 1)
+        XCTAssertNil(result.failure)
+    }
+
+    func testOneFailedRequestDoesNotEndTheLookup() async throws {
+        let good = makeRecord(id: 2, synced: timed, plain: "x")
+        let source = StubSource(getResult: .failure(LyricsError.http(503)), searchResult: .success([good]))
+        let result = try await LyricsProvider(client: source).lookup(query)
+        XCTAssertEqual(result.record?.id, 2)
+        XCTAssertNil(result.failure)
+        XCTAssertTrue(result.trace.contains { $0.contains("failed") })
+    }
+
+    func testTwoFailuresEndItAndAreReportedAsAFailureNotAMiss() async throws {
+        let source = StubSource(getResult: .failure(LyricsError.http(503)), searchResult: .failure(LyricsError.http(503)))
+        let provider = LyricsProvider(client: source)
+        let result = try await provider.lookup(query)
+        XCTAssertNil(result.record)
+        XCTAssertNotNil(result.failure)
+        do {
+            _ = try await provider.fetch(query)
+            XCTFail("fetch should throw when the server could not be asked")
+        } catch {
+            XCTAssertTrue(error is LyricsError)
+        }
+    }
+
+    func testAnEmptyAnswerIsAMissAndNotAFailure() async throws {
+        let result = try await LyricsProvider(client: StubSource()).lookup(query)
+        XCTAssertNil(result.record)
+        XCTAssertNil(result.failure)
+        XCTAssertFalse(result.trace.isEmpty)
+    }
+
+    func testAnInstrumentalFlagLosesToRealLyrics() async throws {
+        let flagged = makeRecord(id: 1, instrumental: true)
+        let words = makeRecord(id: 2, plain: "one\ntwo")
+        let source = StubSource(getResult: .success(flagged), searchResult: .success([words]))
+        let result = try await LyricsProvider(client: source).lookup(query)
+        XCTAssertEqual(result.record?.id, 2)
+    }
+
+    func testAGenuinelyInstrumentalSongIsKept() async throws {
+        let flagged = makeRecord(id: 1, instrumental: true)
+        let source = StubSource(getResult: .success(flagged), searchResult: .success([]))
+        let result = try await LyricsProvider(client: source).lookup(query)
+        XCTAssertEqual(result.record?.id, 1)
+        XCTAssertEqual(Lyrics.make(from: flagged, duration: 259, allowUnsynced: true)?.isInstrumental, true)
+    }
+
+    func testWordsWinOverAStrayInstrumentalFlag() {
+        let both = makeRecord(id: 1, synced: timed, plain: "one\ntwo", instrumental: true)
+        let lyrics = Lyrics.make(from: both, duration: 259, allowUnsynced: false)
+        XCTAssertEqual(lyrics?.isInstrumental, false)
+        XCTAssertEqual(lyrics?.lines.count, 2)
+    }
+
+    func testColonBeforeTheFractionIsUnderstood() {
+        let lines = LRC.parse("[01:02:50]hello")
+        XCTAssertEqual(lines.count, 1)
+        XCTAssertEqual(lines.first?.time ?? 0, 62.5, accuracy: 0.001)
+        XCTAssertTrue(LRC.parse("[ti:Song: Part 2]\n[ar:Someone]").isEmpty)
+    }
+}
+
+final class CacheStalenessTests: XCTestCase {
+    private func freshCache() -> (LyricsCache, URL) {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("lyricbar-test-\(UUID().uuidString)")
+        return (LyricsCache(directory: dir), dir)
+    }
+
+    func testUntimedRecordsGoStaleButTimedOnesNever() {
+        let (cache, dir) = freshCache()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let untimed = makeRecord(id: 1, plain: "one")
+        let timed = makeRecord(id: 2, synced: "[00:01.00]one", plain: "one")
+        cache.save(untimed, key: "a")
+        cache.save(timed, key: "b")
+        let week: TimeInterval = 7 * 24 * 3600
+        XCTAssertFalse(cache.isStale(key: "a", record: untimed, maxAge: week))
+        XCTAssertTrue(cache.isStale(key: "a", record: untimed, maxAge: week, now: Date().addingTimeInterval(week + 60)))
+        XCTAssertFalse(cache.isStale(key: "b", record: timed, maxAge: week, now: Date().addingTimeInterval(week * 10)))
+    }
+
+    func testRemoveUnsyncedKeepsTimedRecords() {
+        let (cache, dir) = freshCache()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        cache.save(makeRecord(id: 1, plain: "one"), key: "a")
+        cache.save(makeRecord(id: 2, instrumental: true), key: "b")
+        cache.save(makeRecord(id: 3, synced: "[00:01.00]one", plain: "one"), key: "c")
+        XCTAssertEqual(cache.removeUnsynced(), 2)
+        XCTAssertNil(cache.load(key: "a"))
+        XCTAssertNil(cache.load(key: "b"))
+        XCTAssertNotNil(cache.load(key: "c"))
+    }
+}

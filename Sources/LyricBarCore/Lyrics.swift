@@ -13,9 +13,6 @@ public struct Lyrics: Equatable, Sendable {
     /// Turns a raw LRCLIB record into displayable lyrics. Returns nil when the
     /// record has nothing usable under the current settings.
     public static func make(from record: LRCLIBRecord, duration: TimeInterval, allowUnsynced: Bool) -> Lyrics? {
-        if record.instrumental == true {
-            return Lyrics(lines: [], kind: .synced, isInstrumental: true)
-        }
         if let synced = record.syncedLyrics, !synced.isEmpty {
             let lines = LRC.parse(synced)
             if !lines.isEmpty {
@@ -28,6 +25,11 @@ public struct Lyrics: Equatable, Sendable {
             if !lines.isEmpty {
                 return Lyrics(lines: lines, kind: .estimated, isInstrumental: false)
             }
+        }
+        // The flag only counts when the record has no words at all: LRCLIB sometimes
+        // marks a song with lyrics as instrumental.
+        if record.instrumental == true, !record.hasPlainText, !record.hasSynced {
+            return Lyrics(lines: [], kind: .synced, isInstrumental: true)
         }
         return nil
     }
@@ -53,6 +55,31 @@ public struct LyricsCache: Sendable {
     public func load(key: String) -> LRCLIBRecord? {
         guard let data = try? Data(contentsOf: fileURL(key)) else { return nil }
         return try? JSONDecoder().decode(LRCLIBRecord.self, from: data)
+    }
+
+    /// A record with no timing is worth checking again after a while: LRCLIB may have
+    /// gained a timed copy of the song since it was saved.
+    public func isStale(key: String, record: LRCLIBRecord, maxAge: TimeInterval, now: Date = Date()) -> Bool {
+        if record.hasSynced { return false }
+        let attributes = try? FileManager.default.attributesOfItem(atPath: fileURL(key).path)
+        guard let saved = attributes?[.modificationDate] as? Date else { return false }
+        return now.timeIntervalSince(saved) > maxAge
+    }
+
+    /// Drops every saved record that has no timed lyrics, so those songs are looked up
+    /// again. Returns how many were removed.
+    @discardableResult
+    public func removeUnsynced() -> Int {
+        let urls = (try? FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil)) ?? []
+        var removed = 0
+        for url in urls where url.pathExtension == "json" {
+            guard let data = try? Data(contentsOf: url),
+                  let record = try? JSONDecoder().decode(LRCLIBRecord.self, from: data),
+                  !record.hasSynced
+            else { continue }
+            if (try? FileManager.default.removeItem(at: url)) != nil { removed += 1 }
+        }
+        return removed
     }
 
     public func save(_ record: LRCLIBRecord, key: String) {

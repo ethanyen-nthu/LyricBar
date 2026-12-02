@@ -63,7 +63,11 @@ public enum LRC {
     }
 
     static func parseTimestamp(_ tag: Substring) -> TimeInterval? {
-        let parts = tag.split(separator: ":", omittingEmptySubsequences: false)
+        var parts = tag.split(separator: ":", omittingEmptySubsequences: false)
+        // Some files write the fraction after a colon, [mm:ss:xx].
+        if parts.count == 3, parts[2].allSatisfy(\.isNumber), !parts[2].isEmpty {
+            parts = [parts[0], Substring("\(parts[1]).\(parts[2])")]
+        }
         guard parts.count == 2,
               let minutes = Double(parts[0]),
               let seconds = Double(parts[1].replacingOccurrences(of: ",", with: "."))

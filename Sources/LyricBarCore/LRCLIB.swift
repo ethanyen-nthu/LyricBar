@@ -16,16 +16,28 @@ public struct LRCLIBRecord: Codable, Equatable, Sendable, Identifiable {
     public var hasContent: Bool {
         instrumental == true || hasSynced || !(plainLyrics ?? "").isEmpty
     }
+
+    public var hasPlainText: Bool { !(plainLyrics ?? "").isEmpty }
+
+    /// How good a record is to show, lower being better: timed lyrics, then plain
+    /// text, then nothing but an "instrumental" flag (which LRCLIB sometimes sets on
+    /// songs that do have words).
+    var lyricsRank: Double {
+        if hasSynced { return 0 }
+        return hasPlainText ? 10 : 12
+    }
 }
 
 public enum LyricsError: Error, LocalizedError {
     case http(Int)
     case invalidResponse
+    case lookupFailed(String)
 
     public var errorDescription: String? {
         switch self {
         case .http(let code): return "Lyrics server returned HTTP \(code)"
         case .invalidResponse: return "Unexpected response from lyrics server"
+        case .lookupFailed(let reason): return reason
         }
     }
 }
@@ -166,53 +178,64 @@ public struct LRCLIBClient: Sendable {
     }
 }
 
-public struct LyricsProvider: Sendable {
-    public let client: LRCLIBClient
+/// Where lyric records come from. LRCLIB is the real one; tests use a stand-in.
+public protocol LyricsSource: Sendable {
+    func get(_ q: TrackQuery) async throws -> LRCLIBRecord?
+    func search(title: String?, artist: String?, query: String?) async throws -> [LRCLIBRecord]
+}
 
-    public init(client: LRCLIBClient = LRCLIBClient()) {
+extension LRCLIBClient: LyricsSource {}
+
+/// What a lookup found, and what it tried on the way, so a miss can be explained.
+public struct LookupResult: Sendable {
+    public var record: LRCLIBRecord?
+    /// Set only when nothing was found and a request failed, which means "not found"
+    /// can't be trusted and the lookup is worth repeating.
+    public var failure: String?
+    public var trace: [String]
+}
+
+private struct TooManyFailures: Error {}
+
+public struct LyricsProvider: Sendable {
+    public let client: any LyricsSource
+
+    public init(client: any LyricsSource = LRCLIBClient()) {
         self.client = client
     }
 
-    /// Finds the best record for a track. In order: an exact lookup and a search for
-    /// the track as Spotify names it, then with a cleaned-up title and artist, then in
-    /// the other Chinese script; finally searches that ignore the artist, which only
-    /// accept a result that is plainly the same recording.
+    /// Finds the best record for a track, or throws when nothing was found and the
+    /// lyrics server could not be reached properly.
     public func fetch(_ query: TrackQuery) async throws -> LRCLIBRecord? {
-        let cleaned = query.cleaned()
-        var variants: [TrackQuery] = []
-        for candidate in [query, cleaned] + cleaned.scriptVariants() + query.scriptVariants() where !variants.contains(candidate) {
-            variants.append(candidate)
-        }
-
-        for variant in variants {
-            try Task.checkCancellation()
-            if let record = try await client.get(variant), record.hasContent {
-                return record
-            }
-            let results = try await client.search(title: variant.title, artist: variant.artist)
-            if let best = Self.pickBest(results, for: variant) {
-                return best
-            }
-        }
-
-        // Last resort: the artist may be spelled differently ("Eric Chou" and 周興哲), or missing.
-        var looseTried = Set<String>()
-        for variant in variants {
-            let searches: [(title: String?, text: String?)] = [
-                (variant.title, nil),
-                (nil, "\(variant.title) \(variant.artist)"),
-            ]
-            for search in searches {
-                let key = "\(search.title ?? "")|\(search.text ?? "")"
-                guard looseTried.insert(key).inserted else { continue }
-                try Task.checkCancellation()
-                let results = try await client.search(title: search.title, query: search.text)
-                if let best = Self.pickSameRecording(results, for: variant) {
-                    return best
-                }
-            }
-        }
+        let result = try await lookup(query)
+        if let record = result.record { return record }
+        if let failure = result.failure { throw LyricsError.lookupFailed(failure) }
         return nil
+    }
+
+    /// In order: an exact lookup and a search for the track as Spotify names it, then
+    /// with a cleaned-up title and artist, then in the other Chinese script; finally
+    /// searches that ignore the artist, which only accept a result that is plainly the
+    /// same recording.
+    ///
+    /// Timed lyrics always win. A record with only plain text (or a bare "instrumental"
+    /// flag) is kept as a fallback while the search goes on, because LRCLIB often holds
+    /// several copies of one song and the exact lookup can land on the untimed one.
+    /// A single failed request doesn't end the lookup; two do.
+    public func lookup(_ query: TrackQuery) async throws -> LookupResult {
+        var run = LookupRun(source: client)
+        do {
+            if let found = try await run.find(query) {
+                return LookupResult(record: found, failure: nil, trace: run.trace)
+            }
+        } catch is TooManyFailures {
+            // Fall through with whatever was found so far.
+        }
+        return LookupResult(
+            record: run.fallback,
+            failure: run.fallback == nil ? run.firstFailure : nil,
+            trace: run.trace
+        )
     }
 
     /// Accepts a search result only when the title is the same song (in either Chinese
@@ -234,7 +257,7 @@ public struct LyricsProvider: Sendable {
                 && (haveArtist.contains(wantArtist) || wantArtist.contains(haveArtist))
             let diff = abs(duration - q.duration)
             guard diff <= (sameArtist ? 4 : 1.5) else { continue }
-            let score = diff + (record.hasSynced ? 0 : 10) + (sameArtist ? 0 : 2)
+            let score = diff + record.lyricsRank + (sameArtist ? 0 : 2)
             if best == nil || score < best!.score { best = (record, score) }
         }
         return best?.record
@@ -256,8 +279,117 @@ public struct LyricsProvider: Sendable {
                 diff = 3
             }
             guard diff <= tolerance else { continue }
-            scored.append(Scored(record: record, score: diff + (record.hasSynced ? 0 : 10)))
+            scored.append(Scored(record: record, score: diff + record.lyricsRank))
         }
         return scored.min(by: { $0.score < $1.score })?.record
+    }
+}
+
+/// One lookup in progress: the requests made so far, what went wrong, and the best
+/// untimed record seen.
+private struct LookupRun {
+    let source: any LyricsSource
+    var trace: [String] = []
+    var failures = 0
+    var firstFailure: String?
+    var fallback: LRCLIBRecord?
+
+    mutating func find(_ query: TrackQuery) async throws -> LRCLIBRecord? {
+        let cleaned = query.cleaned()
+        var variants: [TrackQuery] = []
+        for candidate in [query, cleaned] + cleaned.scriptVariants() + query.scriptVariants() where !variants.contains(candidate) {
+            variants.append(candidate)
+        }
+
+        for variant in variants {
+            if let record = try await get(variant), record.hasContent, let done = settle(record) {
+                return done
+            }
+            let results = try await search(title: variant.title, artist: variant.artist, query: nil)
+            let best = LyricsProvider.pickBest(results, for: variant)
+            trace.append(best.map { "  best: \(Self.describe($0)) (playing: \(Int(variant.duration)) s)" }
+                ?? "  nothing within 4 s of \(Int(variant.duration)) s")
+            if let best, let done = settle(best) { return done }
+        }
+
+        // Text-only lyrics for the right song are already in hand; a differently spelled
+        // copy with timing is unlikely enough that it isn't worth another dozen requests.
+        if let fallback, fallback.hasPlainText { return nil }
+
+        // Last resort: the artist may be spelled differently ("Eric Chou" and 周興哲), or missing.
+        var tried = Set<String>()
+        for variant in variants {
+            let searches: [(title: String?, text: String?)] = [
+                (variant.title, nil),
+                (nil, "\(variant.title) \(variant.artist)"),
+            ]
+            for entry in searches {
+                guard tried.insert("\(entry.title ?? "")|\(entry.text ?? "")").inserted else { continue }
+                let results = try await search(title: entry.title, artist: nil, query: entry.text)
+                let best = LyricsProvider.pickSameRecording(results, for: variant)
+                trace.append(best.map { "  same recording: \(Self.describe($0))" } ?? "  no same recording")
+                if let best, let done = settle(best) { return done }
+            }
+        }
+        return nil
+    }
+
+    /// Timed lyrics end the search. Anything else is remembered, the better kept.
+    private mutating func settle(_ record: LRCLIBRecord) -> LRCLIBRecord? {
+        if record.hasSynced { return record }
+        if let current = fallback, current.lyricsRank <= record.lyricsRank { return nil }
+        fallback = record
+        return nil
+    }
+
+    private mutating func get(_ q: TrackQuery) async throws -> LRCLIBRecord? {
+        try Task.checkCancellation()
+        let what = "get \(Self.label(title: q.title, artist: q.artist))"
+        do {
+            let record = try await source.get(q)
+            trace.append("\(what): \(record.map(Self.describe) ?? "not found")")
+            return record
+        } catch {
+            try failed(error, what)
+            return nil
+        }
+    }
+
+    private mutating func search(title: String?, artist: String?, query: String?) async throws -> [LRCLIBRecord] {
+        try Task.checkCancellation()
+        let what: String
+        if let query {
+            what = "search text \"\(query)\""
+        } else {
+            what = "search \(Self.label(title: title ?? "", artist: artist))"
+        }
+        do {
+            let records = try await source.search(title: title, artist: artist, query: query)
+            trace.append("\(what): \(records.count) result\(records.count == 1 ? "" : "s")")
+            return records
+        } catch {
+            try failed(error, what)
+            return []
+        }
+    }
+
+    private mutating func failed(_ error: Error, _ what: String) throws {
+        if Task.isCancelled || error is CancellationError { throw CancellationError() }
+        failures += 1
+        let message = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+        if firstFailure == nil { firstFailure = message }
+        trace.append("\(what): failed (\(message))")
+        if failures >= 2 { throw TooManyFailures() }
+    }
+
+    private static func label(title: String, artist: String?) -> String {
+        guard let artist, !artist.isEmpty else { return "\"\(title)\"" }
+        return "\"\(title)\" by \"\(artist)\""
+    }
+
+    static func describe(_ r: LRCLIBRecord) -> String {
+        let kind = r.hasSynced ? "timed" : (r.hasPlainText ? "text only" : "instrumental flag only")
+        let length = r.duration.map { "\(Int($0.rounded())) s" } ?? "unknown length"
+        return "#\(r.id) \"\(r.trackName ?? "?")\" by \"\(r.artistName ?? "?")\", \(kind), \(length)"
     }
 }

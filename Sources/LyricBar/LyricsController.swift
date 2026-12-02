@@ -13,6 +13,8 @@ final class LyricsController: ObservableObject {
         case estimated
         case instrumental
         case notFound
+        /// Words exist for this song, but without timing and "unsynced lyrics" is off.
+        case untimed
         case error(String)
     }
 
@@ -42,6 +44,8 @@ final class LyricsController: ObservableObject {
     private var toastTask: Task<Void, Never>?
     private var artworkURL: URL?
     private var lastLoadAttempt: TimeInterval = 0
+    /// What the last lookup tried, for "Copy Diagnostics".
+    private var lookupTrace: [String] = []
     private var tickTimer: Timer?
     private var cancellables = Set<AnyCancellable>()
 
@@ -56,9 +60,20 @@ final class LyricsController: ObservableObject {
         self.store = store
     }
 
+    /// Songs saved without timing are looked up again after this long.
+    static let untimedRecheckInterval: TimeInterval = 3 * 24 * 3600
+
     func start() {
         // Say something for the first moments after launch, even if nothing is playing.
         showNotice(for: 25)
+
+        // Earlier versions kept the first untimed copy of a song forever, even when a
+        // timed one exists. Look those songs up again, once.
+        let purgeKey = "LyricBar.purgedUntimedLyrics.1"
+        if !UserDefaults.standard.bool(forKey: purgeKey) {
+            cache.removeUnsynced()
+            UserDefaults.standard.set(true, forKey: purgeKey)
+        }
 
         monitor.$snapshot
             .sink { [weak self] value in self?.handleMonitorSnapshot(value) }
@@ -140,6 +155,7 @@ final class LyricsController: ObservableObject {
         case .loading: return "Loading lyrics…"
         case .instrumental: return "♪ Instrumental"
         case .notFound: return "No lyrics found"
+        case .untimed: return "Lyrics found, but not timed"
         case .error: return "Couldn't load lyrics"
         case .idle: return snapshot == nil ? nil : "♪"
         case .synced, .estimated: return nil
@@ -154,6 +170,7 @@ final class LyricsController: ObservableObject {
         case .estimated: return "Unsynced lyrics (approximate timing)"
         case .instrumental: return "Instrumental"
         case .notFound: return "No lyrics found"
+        case .untimed: return "Only text-only lyrics exist (turn on unsynced lyrics in Settings → Lyrics)"
         case .error(let message): return "Error: \(message)"
         }
     }
@@ -190,7 +207,7 @@ final class LyricsController: ObservableObject {
     /// window hides again if that's what the settings say.
     private func statusChanged() {
         switch status {
-        case .notFound, .error, .instrumental: showNotice(for: 6)
+        case .notFound, .untimed, .error, .instrumental: showNotice(for: 6)
         default: break
         }
     }
@@ -215,6 +232,10 @@ final class LyricsController: ObservableObject {
             out.append("Playing: nothing detected")
         }
         out.append("Lyrics: \(statusText), \(lines.count) lines")
+        if !lookupTrace.isEmpty {
+            out.append("Last lookup:")
+            out.append(contentsOf: lookupTrace.prefix(40).map { "  " + $0 })
+        }
         out.append("Demo mode: \(demoMode ? "on" : "off")")
         return out
     }
@@ -269,24 +290,32 @@ final class LyricsController: ObservableObject {
         let provider = self.provider
         let cache = self.cache
 
+        let staleAfter = Self.untimedRecheckInterval
         fetchTask = Task { [weak self] in
-            if let cached = cache.load(key: id) {
+            let cached = cache.load(key: id)
+            if let cached {
                 self?.apply(record: cached, trackID: id)
-                return
+                if !cache.isStale(key: id, record: cached, maxAge: staleAfter) { return }
+                // Saved without timing a while ago: show it, but look again in case a timed copy exists now.
             }
             do {
-                let record = try await provider.fetch(query)
-                guard !Task.isCancelled else { return }
-                if let record {
+                let result = try await provider.lookup(query)
+                guard !Task.isCancelled, self?.loadedTrackID == id else { return }
+                self?.lookupTrace = result.trace
+                if let record = result.record {
                     cache.save(record, key: id)
                     self?.apply(record: record, trackID: id)
-                } else if self?.loadedTrackID == id {
+                } else if let cached {
+                    cache.save(cached, key: id)    // nothing better; check again in a few days
+                } else if let failure = result.failure {
+                    self?.status = .error(failure)
+                } else {
                     self?.status = .notFound
                 }
             } catch is CancellationError {
                 return
             } catch {
-                guard !Task.isCancelled, self?.loadedTrackID == id else { return }
+                guard !Task.isCancelled, self?.loadedTrackID == id, cached == nil else { return }
                 self?.status = .error(error.localizedDescription)
             }
         }
@@ -306,7 +335,7 @@ final class LyricsController: ObservableObject {
             }
         } else {
             lines = []
-            status = .notFound
+            status = record.hasPlainText ? .untimed : .notFound
         }
         currentIndex = nil
         tick()
