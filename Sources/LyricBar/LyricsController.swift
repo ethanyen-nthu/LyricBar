@@ -142,6 +142,12 @@ final class LyricsController: ObservableObject {
     func shouldShowOverlay(prefs: Preferences) -> Bool {
         if demoMode { return true }
         guard prefs.showOverlay else { return false }
+        return hasSomethingToShow(prefs: prefs)
+    }
+
+    /// Whether lyrics (or a hint about why there are none) are worth putting on screen
+    /// right now, whichever window shows them.
+    func hasSomethingToShow(prefs: Preferences) -> Bool {
         let noticeActive = ProcessInfo.processInfo.systemUptime < noticeUntil
         guard let snap = snapshot else {
             // Keep the window up while access to Spotify is missing, and briefly at launch.

@@ -1,6 +1,6 @@
 # LyricBar
 
-Synced lyrics for the Spotify desktop app, floating on your Mac. Drag the window anywhere, restyle it, or show the current line in the menu bar instead.
+Synced lyrics for the Spotify desktop app, floating on your Mac. Drag the window anywhere, restyle it, show the current line in the menu bar, or put one line in the empty strip at the top of full-screen apps.
 
 LyricBar lives in the menu bar (no Dock icon). It reads the playing song from Spotify, fetches time-synced lyrics from [LRCLIB](https://lrclib.net), and highlights the current line as the song plays.
 
@@ -31,7 +31,7 @@ Open **Settings** from the menu bar icon.
 
 | Tab | Options |
 | --- | --- |
-| **General** | Floating window and/or current line in the menu bar, show over full-screen apps, hide when paused or when a song has no lyrics, launch at login, demo lyrics so you can tune the look without playing anything |
+| **General** | Floating window, current line in the menu bar, and/or a one-line **top bar** that uses the empty space above full-screen apps (it steps aside when you point at the top, so the menu bar can slide down), show over full-screen apps, hide when paused or when a song has no lyrics, launch at login, demo lyrics so you can tune the look without playing anything |
 | **Appearance** | Five themes (Noir, Champagne, Frosted, Minimal, Amber) with a live preview, then fine-tune: any installed font, weight, size, alignment, colors for the current and other lines, text shadow, background color, blur and opacity, corner radius, padding, window size and opacity, a solid, frosted or fully transparent background, album art, song title and artist |
 | **Position** | **Edit layout** mode: drag the lyrics anywhere and pull an edge or corner to resize them, right on your screen. Or choose the display and snap to nine positions with an adjustable margin. Lock position. Click-through mode |
 | **Lyrics** | Global timing offset, per-song offset, lines shown before and after the current one, ♪ for instrumental gaps, romanization of non-Latin scripts, unsynced fallback, manual lyric search, clear cache |
@@ -44,7 +44,7 @@ Open **Settings** from the menu bar icon.
 
 These screenshots are the real settings window, rendered by the build on a Mac. See `scripts/screenshots.sh`.
 
-Default hotkeys: `⌃⌥L` show/hide, `⌃⌥K` click-through, `⌃⌥E` edit layout, `⌃⌥[` lyrics earlier, `⌃⌥]` lyrics later.
+Default hotkeys: `⌃⌥L` show/hide, `⌃⌥T` top bar, `⌃⌥,` open Settings, `⌃⌥K` click-through, `⌃⌥E` edit layout, `⌃⌥[` lyrics earlier, `⌃⌥]` lyrics later.
 
 If the lyrics are a beat early or late for one song, nudge them with the hotkeys. LyricBar remembers the offset for that song.
 
@@ -59,7 +59,7 @@ If the lyrics are a beat early or late for one song, nudge them with the hotkeys
 ## How it works
 
 - **Song info:** AppleScript asks Spotify for the track, position and artwork once a second, and LyricBar interpolates between samples. If you decline the Automation permission, it falls back to Spotify's own playback notifications, which work but can't see seeks or artwork.
-- **Lyrics:** LRCLIB, a free community database, with no account or API key. Results are cached on disk. If the automatic match is wrong, use **Find Lyrics…** in the menu.
+- **Lyrics:** LRCLIB, a free community database, with no account or API key (Spotify doesn't provide lyrics to other apps). Results are cached on disk. For Chinese songs LyricBar also tries the Traditional and Simplified spelling of the title and artist, since LRCLIB stores whichever the uploader used. If a song isn't in LRCLIB, or the match is wrong, use **Find Lyrics…** in the menu.
 - **Nothing is sent anywhere else.** LyricBar sends the song's title, artist, album and duration to lrclib.net, and fetches album art from Spotify's image servers if you turn that on.
 
 ## Build from source

@@ -66,6 +66,28 @@ private struct GeneralPage: View {
                 ToggleRow(title: "Over full-screen apps", detail: "Keep the lyrics visible in full-screen windows.", isOn: $store.prefs.showOverFullscreen)
             }
 
+            SettingsSection("Top bar") {
+                ToggleRow(
+                    title: "Lyrics in the top bar",
+                    detail: "One line across the top of the screen, in the space full-screen apps leave empty.",
+                    isOn: $store.prefs.showTopBar
+                )
+                if store.prefs.showTopBar {
+                    ToggleRow(
+                        title: "Only when the menu bar is hidden",
+                        detail: "Turn off to show it over the menu bar all the time.",
+                        isOn: $store.prefs.topBarOnlyWhenMenuBarHidden
+                    )
+                    ToggleRow(
+                        title: "Step aside when I point at the top",
+                        detail: "Hides the lyrics so the menu bar can slide down.",
+                        isOn: $store.prefs.topBarHideOnHover
+                    )
+                    ToggleRow(title: "Dark bar behind the text", isOn: $store.prefs.topBarShowBackground)
+                    StepperRow(title: "Text size", value: $store.prefs.topBarFontSize, range: 11...28, unit: " pt")
+                }
+            }
+
             SettingsSection("Visibility") {
                 ToggleRow(title: "Hide when paused", isOn: $store.prefs.hideWhenPaused)
                 ToggleRow(title: "Hide when a song has no lyrics", isOn: $store.prefs.hideWhenNoLyrics)

@@ -161,7 +161,7 @@ enum ScreenAnchor: String, Codable, CaseIterable, Identifiable {
 // MARK: - Hotkeys
 
 enum HotKeyAction: String, Codable, CaseIterable, Identifiable {
-    case toggleOverlay, toggleClickThrough, offsetEarlier, offsetLater, toggleEditLayout
+    case toggleOverlay, toggleClickThrough, offsetEarlier, offsetLater, toggleEditLayout, openSettings, toggleTopBar
     var id: String { rawValue }
 
     var title: String {
@@ -171,6 +171,8 @@ enum HotKeyAction: String, Codable, CaseIterable, Identifiable {
         case .offsetEarlier: return "Lyrics earlier (−0.5 s)"
         case .offsetLater: return "Lyrics later (+0.5 s)"
         case .toggleEditLayout: return "Edit layout (drag and resize)"
+        case .openSettings: return "Open Settings"
+        case .toggleTopBar: return "Show / hide top bar lyrics"
         }
     }
 
@@ -182,6 +184,8 @@ enum HotKeyAction: String, Codable, CaseIterable, Identifiable {
         case .offsetEarlier: return HotKeyBinding(keyCode: 33, modifiers: mods, label: "[")
         case .offsetLater: return HotKeyBinding(keyCode: 30, modifiers: mods, label: "]")
         case .toggleEditLayout: return HotKeyBinding(keyCode: 14, modifiers: mods, label: "E")
+        case .openSettings: return HotKeyBinding(keyCode: 43, modifiers: mods, label: ",")
+        case .toggleTopBar: return HotKeyBinding(keyCode: 17, modifiers: mods, label: "T")
         }
     }
 }
@@ -235,6 +239,13 @@ struct Preferences: Codable, Equatable {
     var hideWhenNoLyrics = true
     var showOverFullscreen = true
     var checkForUpdates = true
+
+    // Top bar: one line of lyrics in the band at the top of the screen
+    var showTopBar = false
+    var topBarOnlyWhenMenuBarHidden = true
+    var topBarHideOnHover = true
+    var topBarFontSize = 15
+    var topBarShowBackground = true
 
     // Appearance (defaults are the "Noir" theme)
     var fontFamily = "System"
@@ -308,6 +319,11 @@ extension Preferences {
         hideWhenNoLyrics = c.value(.hideWhenNoLyrics, hideWhenNoLyrics)
         showOverFullscreen = c.value(.showOverFullscreen, showOverFullscreen)
         checkForUpdates = c.value(.checkForUpdates, checkForUpdates)
+        showTopBar = c.value(.showTopBar, showTopBar)
+        topBarOnlyWhenMenuBarHidden = c.value(.topBarOnlyWhenMenuBarHidden, topBarOnlyWhenMenuBarHidden)
+        topBarHideOnHover = c.value(.topBarHideOnHover, topBarHideOnHover)
+        topBarFontSize = c.value(.topBarFontSize, topBarFontSize)
+        topBarShowBackground = c.value(.topBarShowBackground, topBarShowBackground)
         fontFamily = c.value(.fontFamily, fontFamily)
         fontDesign = c.value(.fontDesign, fontDesign)
         edgeFade = c.value(.edgeFade, edgeFade)

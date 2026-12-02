@@ -68,6 +68,7 @@ final class MenuBarController: NSObject, NSMenuDelegate {
         menu.addItem(.separator())
 
         menu.addItem(item("Floating Lyrics", #selector(toggleOverlay), checked: p.showOverlay, symbol: "text.alignleft"))
+        menu.addItem(item("Top Bar Lyrics", #selector(toggleTopBar), checked: p.showTopBar, symbol: "rectangle.topthird.inset.filled"))
         menu.addItem(item("Lyrics in Menu Bar", #selector(toggleMenuBarLyrics), checked: p.showMenuBarLyrics, symbol: "menubar.rectangle"))
         menu.addItem(item("Click-Through", #selector(toggleClickThrough), checked: p.clickThrough, symbol: "cursorarrow.click"))
         menu.addItem(item("Lock Position", #selector(toggleLock), checked: p.lockPosition, symbol: "lock"))
@@ -162,6 +163,7 @@ final class MenuBarController: NSObject, NSMenuDelegate {
     // MARK: Actions
 
     @objc private func toggleOverlay() { app.store.prefs.showOverlay.toggle() }
+    @objc private func toggleTopBar() { app.store.prefs.showTopBar.toggle() }
     @objc private func toggleMenuBarLyrics() { app.store.prefs.showMenuBarLyrics.toggle() }
     @objc private func toggleClickThrough() { app.store.prefs.clickThrough.toggle() }
     @objc private func toggleLock() { app.store.prefs.lockPosition.toggle() }

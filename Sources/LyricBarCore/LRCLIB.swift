@@ -45,25 +45,71 @@ public struct TrackQuery: Sendable, Hashable {
     }
 
     /// Spotify titles often carry "(feat. X)" or "- Remastered 2011" and
-    /// artists are comma-joined; lyric databases usually don't.
+    /// artists are comma-joined; lyric databases usually don't. Chinese and Japanese
+    /// titles use full-width brackets, and artists can be joined with 、 or /.
     public func cleaned() -> TrackQuery {
         var t = title
-        t = t.replacingOccurrences(of: "\\s*[\\(\\[][^\\)\\]]*[\\)\\]]", with: "", options: .regularExpression)
+        t = t.replacingOccurrences(of: "\\s*[\\(\\[（【][^\\)\\]）】]*[\\)\\]）】]", with: "", options: .regularExpression)
         t = t.replacingOccurrences(of: "\\s+-\\s+.*$", with: "", options: .regularExpression)
         t = t.trimmingCharacters(in: .whitespaces)
         if t.isEmpty { t = title }
 
         var a = artist
-        if let first = a.components(separatedBy: ",").first {
-            a = first
-        }
-        if let first = a.components(separatedBy: " & ").first {
-            a = first
+        for separator in [",", "，", "、", " & ", " / ", ";", "；", " feat. ", " ft. "] {
+            if let first = a.components(separatedBy: separator).first, first != a {
+                a = first
+            }
         }
         a = a.trimmingCharacters(in: .whitespaces)
         if a.isEmpty { a = artist }
 
         return TrackQuery(title: t, artist: a, album: album, duration: duration)
+    }
+
+    /// The same song with its title and artist converted between Traditional and
+    /// Simplified Chinese. LRCLIB stores whatever script the uploader used, and its
+    /// search needs an exact script match, so Spotify's 說好不哭 never finds 说好不哭.
+    /// Empty when the text has no Chinese characters.
+    public func scriptVariants() -> [TrackQuery] {
+        guard ChineseScript.containsHan(title) || ChineseScript.containsHan(artist) else { return [] }
+        var out: [TrackQuery] = []
+        for direction in [ChineseScript.Direction.toSimplified, .toTraditional] {
+            let variant = TrackQuery(
+                title: ChineseScript.convert(title, direction),
+                artist: ChineseScript.convert(artist, direction),
+                album: ChineseScript.convert(album, direction),
+                duration: duration
+            )
+            if variant != self { out.append(variant) }
+        }
+        return out
+    }
+}
+
+/// Traditional/Simplified Chinese conversion, character by character (ICU's
+/// Hant-Hans transforms). Good enough for looking a song up; not for display.
+public enum ChineseScript {
+    public enum Direction: Sendable {
+        case toSimplified, toTraditional
+    }
+
+    public static func containsHan(_ text: String) -> Bool {
+        text.unicodeScalars.contains { (0x3400...0x9FFF).contains($0.value) || (0xF900...0xFAFF).contains($0.value) }
+    }
+
+    public static func convert(_ text: String, _ direction: Direction) -> String {
+        guard containsHan(text) else { return text }
+        let id = direction == .toSimplified ? "Hant-Hans" : "Hans-Hant"
+        return text.applyingTransform(StringTransform(id), reverse: false) ?? text
+    }
+
+    /// A key that is the same for the Traditional and Simplified spelling of a title or
+    /// artist, ignoring case, spaces, punctuation and anything in brackets.
+    public static func matchKey(_ text: String) -> String {
+        var t = text.replacingOccurrences(
+            of: "\\s*[\\(\\[（【][^\\)\\]）】]*[\\)\\]）】]", with: "", options: .regularExpression)
+        t = convert(t, .toSimplified).lowercased()
+        return String(t.unicodeScalars.filter { CharacterSet.alphanumerics.contains($0) })
     }
 }
 
@@ -127,12 +173,18 @@ public struct LyricsProvider: Sendable {
         self.client = client
     }
 
-    /// Finds the best record for a track: exact lookup first, then search,
-    /// then the same again with a cleaned-up title/artist.
+    /// Finds the best record for a track. In order: an exact lookup and a search for
+    /// the track as Spotify names it, then with a cleaned-up title and artist, then in
+    /// the other Chinese script; finally searches that ignore the artist, which only
+    /// accept a result that is plainly the same recording.
     public func fetch(_ query: TrackQuery) async throws -> LRCLIBRecord? {
-        var tried = Set<TrackQuery>()
-        for variant in [query, query.cleaned()] {
-            guard tried.insert(variant).inserted else { continue }
+        let cleaned = query.cleaned()
+        var variants: [TrackQuery] = []
+        for candidate in [query, cleaned] + cleaned.scriptVariants() + query.scriptVariants() where !variants.contains(candidate) {
+            variants.append(candidate)
+        }
+
+        for variant in variants {
             try Task.checkCancellation()
             if let record = try await client.get(variant), record.hasContent {
                 return record
@@ -142,7 +194,50 @@ public struct LyricsProvider: Sendable {
                 return best
             }
         }
+
+        // Last resort: the artist may be spelled differently ("Eric Chou" and 周興哲), or missing.
+        var looseTried = Set<String>()
+        for variant in variants {
+            let searches: [(title: String?, text: String?)] = [
+                (variant.title, nil),
+                (nil, "\(variant.title) \(variant.artist)"),
+            ]
+            for search in searches {
+                let key = "\(search.title ?? "")|\(search.text ?? "")"
+                guard looseTried.insert(key).inserted else { continue }
+                try Task.checkCancellation()
+                let results = try await client.search(title: search.title, query: search.text)
+                if let best = Self.pickSameRecording(results, for: variant) {
+                    return best
+                }
+            }
+        }
         return nil
+    }
+
+    /// Accepts a search result only when the title is the same song (in either Chinese
+    /// script, ignoring brackets) and the length agrees: within 4 s when the artist also
+    /// matches, within 1.5 s when it doesn't. Wrong lyrics are worse than none.
+    static func pickSameRecording(_ records: [LRCLIBRecord], for q: TrackQuery) -> LRCLIBRecord? {
+        guard q.duration > 0 else { return nil }
+        let wantTitle = ChineseScript.matchKey(q.title)
+        let wantArtist = ChineseScript.matchKey(q.artist)
+        guard !wantTitle.isEmpty else { return nil }
+
+        var best: (record: LRCLIBRecord, score: Double)?
+        for record in records where record.hasContent {
+            guard let duration = record.duration else { continue }
+            let haveTitle = ChineseScript.matchKey(record.trackName ?? "")
+            guard haveTitle == wantTitle else { continue }
+            let haveArtist = ChineseScript.matchKey(record.artistName ?? "")
+            let sameArtist = !wantArtist.isEmpty && !haveArtist.isEmpty
+                && (haveArtist.contains(wantArtist) || wantArtist.contains(haveArtist))
+            let diff = abs(duration - q.duration)
+            guard diff <= (sameArtist ? 4 : 1.5) else { continue }
+            let score = diff + (record.hasSynced ? 0 : 10) + (sameArtist ? 0 : 2)
+            if best == nil || score < best!.score { best = (record, score) }
+        }
+        return best?.record
     }
 
     private struct Scored {

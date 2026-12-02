@@ -9,6 +9,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private(set) lazy var controller = LyricsController(monitor: monitor, store: store)
 
     private(set) var overlay: OverlayWindowController?
+    private var topBar: TopBarController?
     private var menuBar: MenuBarController?
     private var settingsWindow: AuxWindow?
     private var searchWindow: AuxWindow?
@@ -22,6 +23,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         controller.start()
         overlay = OverlayWindowController(controller: controller, store: store, editor: layoutEditor)
+        topBar = TopBarController(controller: controller, store: store)
         menuBar = MenuBarController(app: self)
 
         HotKeyCenter.shared.onAction = { [weak self] action in
@@ -194,6 +196,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         case .offsetEarlier: controller.nudgeOffset(by: -0.5)
         case .offsetLater: controller.nudgeOffset(by: 0.5)
         case .toggleEditLayout: toggleEditingLayout()
+        case .openSettings: showSettings()
+        case .toggleTopBar: store.prefs.showTopBar.toggle()
         }
     }
 }

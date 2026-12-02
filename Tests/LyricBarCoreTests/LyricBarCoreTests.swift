@@ -67,9 +67,12 @@ final class LyricSyncTests: XCTestCase {
 }
 
 final class LyricsProviderTests: XCTestCase {
-    private func record(id: Int, duration: Double?, synced: String?, plain: String? = "x") -> LRCLIBRecord {
+    private func record(
+        id: Int, duration: Double?, synced: String?, plain: String? = "x",
+        title: String = "t", artist: String = "a"
+    ) -> LRCLIBRecord {
         let json: [String: Any?] = [
-            "id": id, "trackName": "t", "artistName": "a", "albumName": "al",
+            "id": id, "trackName": title, "artistName": artist, "albumName": "al",
             "duration": duration, "instrumental": false, "plainLyrics": plain, "syncedLyrics": synced,
         ]
         let data = try! JSONSerialization.data(withJSONObject: json.compactMapValues { $0 })
@@ -83,6 +86,53 @@ final class LyricsProviderTests: XCTestCase {
         XCTAssertEqual(c.artist, "Main")
         XCTAssertEqual(TrackQuery(title: "A & B", artist: "X & Y", album: "", duration: 1).cleaned().artist, "X")
     }
+
+    func testCleanedQueryHandlesFullWidthBracketsAndSeparators() {
+        let zh = TrackQuery(title: "愛很簡單（電視劇《某劇》插曲）", artist: "周杰倫、阿信", album: "", duration: 200).cleaned()
+        XCTAssertEqual(zh.title, "愛很簡單")
+        XCTAssertEqual(zh.artist, "周杰倫")
+        XCTAssertEqual(TrackQuery(title: "x", artist: "AC/DC", album: "", duration: 1).cleaned().artist, "AC/DC")
+        XCTAssertEqual(TrackQuery(title: "x", artist: "A feat. B", album: "", duration: 1).cleaned().artist, "A")
+    }
+
+    func testScriptVariantsAreEmptyForLatinText() {
+        XCTAssertTrue(TrackQuery(title: "Hello", artist: "Adele", album: "", duration: 200).scriptVariants().isEmpty)
+    }
+
+    func testMatchKeyIgnoresCaseSpacesPunctuationAndBrackets() {
+        XCTAssertEqual(ChineseScript.matchKey("Song (Live)!"), ChineseScript.matchKey("  song "))
+        XCTAssertNotEqual(ChineseScript.matchKey("Song"), ChineseScript.matchKey("Other"))
+    }
+
+    func testSameRecordingNeedsMatchingTitleAndLength() {
+        let q = TrackQuery(title: "Song", artist: "Main", album: "", duration: 200)
+        let sameArtist = record(id: 1, duration: 202, synced: "[00:01.00]x", title: "Song (Live)", artist: "Main")
+        let otherArtistClose = record(id: 2, duration: 200.5, synced: "[00:01.00]x", title: "Song", artist: "Someone Else")
+        let otherArtistFar = record(id: 3, duration: 203, synced: "[00:01.00]x", title: "Song", artist: "Someone Else")
+        let otherTitle = record(id: 4, duration: 200, synced: "[00:01.00]x", title: "Different", artist: "Main")
+
+        XCTAssertEqual(LyricsProvider.pickSameRecording([otherTitle, sameArtist], for: q)?.id, 1)
+        // A different artist is only trusted when the length agrees almost exactly.
+        XCTAssertEqual(LyricsProvider.pickSameRecording([otherArtistClose], for: q)?.id, 2)
+        XCTAssertNil(LyricsProvider.pickSameRecording([otherArtistFar, otherTitle], for: q))
+        XCTAssertNil(LyricsProvider.pickSameRecording([sameArtist], for: TrackQuery(title: "Song", artist: "Main", album: "", duration: 0)))
+    }
+
+#if os(macOS)
+    func testTraditionalAndSimplifiedTitlesMatch() {
+        XCTAssertEqual(ChineseScript.matchKey("說好不哭 (with 五月天阿信)"), ChineseScript.matchKey("说好不哭"))
+        XCTAssertEqual(ChineseScript.convert("說好不哭", .toSimplified), "说好不哭")
+        XCTAssertEqual(ChineseScript.convert("说好不哭", .toTraditional), "說好不哭")
+        let variants = TrackQuery(title: "說好不哭", artist: "周杰倫", album: "", duration: 222).scriptVariants()
+        XCTAssertTrue(variants.contains { $0.title == "说好不哭" && $0.artist == "周杰伦" })
+    }
+
+    func testSameRecordingAcceptsTheOtherScript() {
+        let q = TrackQuery(title: "說好不哭", artist: "周杰倫", album: "", duration: 222)
+        let simplified = record(id: 1, duration: 221, synced: "[00:01.00]x", title: "说好不哭 (with 五月天阿信)", artist: "周杰伦")
+        XCTAssertEqual(LyricsProvider.pickSameRecording([simplified], for: q)?.id, 1)
+    }
+#endif
 
     func testPickBestPrefersSyncedWithinTolerance() {
         let q = TrackQuery(title: "t", artist: "a", album: "", duration: 200)
