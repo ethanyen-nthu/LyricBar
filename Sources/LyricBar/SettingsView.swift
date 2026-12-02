@@ -69,7 +69,7 @@ private struct GeneralPage: View {
             SettingsSection("Top bar") {
                 ToggleRow(
                     title: "Lyrics in the top bar",
-                    detail: "One line across the top of the screen, in the space full-screen apps leave empty.",
+                    detail: "Lyrics across the top of the screen, in the space full-screen apps leave empty.",
                     isOn: $store.prefs.showTopBar
                 )
                 if store.prefs.showTopBar {
@@ -83,7 +83,21 @@ private struct GeneralPage: View {
                         detail: "Hides the lyrics so the menu bar can slide down.",
                         isOn: $store.prefs.topBarHideOnHover
                     )
-                    ToggleRow(title: "Dark bar behind the text", isOn: $store.prefs.topBarShowBackground)
+                    ToggleRow(
+                        title: "Show the next line",
+                        detail: "On a Mac with a notch it goes on the other side of the notch, so the two lines read across it.",
+                        isOn: $store.prefs.topBarShowNext
+                    )
+                    ToggleRow(
+                        title: "Hide the floating lyrics while it shows",
+                        detail: "So the same lyrics don't appear twice. They come back when the top bar is hidden.",
+                        isOn: $store.prefs.topBarHidesOverlay
+                    )
+                    ToggleRow(
+                        title: "Black bar across the top",
+                        detail: "Pure black, so it blends with the notch.",
+                        isOn: $store.prefs.topBarShowBackground
+                    )
                     StepperRow(title: "Text size", value: $store.prefs.topBarFontSize, range: 11...28, unit: " pt")
                 }
             }

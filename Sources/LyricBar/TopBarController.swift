@@ -79,9 +79,19 @@ final class FlatHostingView<Content: View>: NSHostingView<Content> {
     override var safeAreaRect: NSRect { bounds }
 }
 
-/// One line of lyrics in the band at the top of the screen. It is click-through, so it
-/// never gets in the way, and it steps aside when the pointer reaches the top edge so
-/// the real menu bar can slide down.
+/// Where the camera notch is within the bar, so the lines can sit on either side of it.
+@MainActor
+final class TopBarLayout: ObservableObject {
+    /// Width of the part left of the notch (half the bar when there is no notch).
+    @Published var leftWidth: CGFloat = 0
+    /// Width of the notch itself; 0 on a Mac without one.
+    @Published var gap: CGFloat = 0
+    @Published var hasNotch = false
+}
+
+/// The band at the top of the screen: the current line on the left of the notch, the next
+/// line on the right of it. It is click-through, so it never gets in the way, and it steps
+/// aside when the pointer reaches the top edge so the real menu bar can slide down.
 @MainActor
 final class TopBarController: NSObject {
     private let panel: TopBarPanel
@@ -91,6 +101,8 @@ final class TopBarController: NSObject {
     private var timer: Timer?
     private var isShown = false
     private var pointerAtTop = false
+    private var lastWanted = false
+    private let layoutModel = TopBarLayout()
     private var probe: (time: TimeInterval, reading: MenuBarReading) = (0, .unchecked)
     // What the last look found while the pointer was away from the top edge. Reaching
     // for the menu bar icon moves the pointer up, which changes the picture.
@@ -123,7 +135,7 @@ final class TopBarController: NSObject {
         panel.level = NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.mainMenuWindow)) + 3)
         panel.collectionBehavior = [.canJoinAllSpaces, .stationary, .ignoresCycle, .fullScreenAuxiliary]
 
-        let hosting = FlatHostingView(rootView: TopBarView(controller: controller, store: store))
+        let hosting = FlatHostingView(rootView: TopBarView(controller: controller, store: store, layout: layoutModel))
         hosting.sizingOptions = []
         hosting.frame = NSRect(origin: .zero, size: panel.frame.size)
         hosting.autoresizingMask = [.width, .height]
@@ -152,30 +164,39 @@ final class TopBarController: NSObject {
         let p = store.prefs
         guard p.showTopBar, let screen = targetScreen(p) else {
             stopTimer()
+            lastWanted = false
+            controller.setTopBarActive(false)
             setShown(false)
             return
         }
         startTimer()
 
         let wasAtTop = pointerAtTop
+        let atTop = p.topBarHideOnHover ? updatePointerAtTop(on: screen) : false
+        if !p.topBarHideOnHover { pointerAtTop = false }
+
         let hasContent = controller.demoMode || controller.hasSomethingToShow(prefs: p)
-        var visible = hasContent
+        var wanted = hasContent
         var menuText = "not checked"
-        var pointerText = "not checked"
-
-        if hasContent && p.topBarOnlyWhenMenuBarHidden {
-            let hidden = menuBarHidden(on: screen)
-            menuText = hidden ? "hidden" : "showing"
-            visible = visible && hidden
+        if atTop {
+            // Pointing at the top slides the menu bar down, which would fool the check.
+            wanted = lastWanted
+            menuText = "not checked while the pointer is at the top"
+        } else {
+            if hasContent && p.topBarOnlyWhenMenuBarHidden {
+                let hidden = menuBarHidden(on: screen)
+                menuText = hidden ? "hidden" : "showing"
+                wanted = hidden
+            }
+            lastWanted = wanted
         }
-        if p.topBarHideOnHover {
-            let atTop = updatePointerAtTop(on: screen)
-            pointerText = atTop ? "at the top" : "away"
-            visible = visible && !atTop
-        }
+        // The floating lyrics step aside while the top bar is the one in use, and stay
+        // aside while the pointer is only passing the top edge.
+        controller.setTopBarActive(wanted)
+        let visible = wanted && !atTop
 
-        decision = "lyrics to show: \(hasContent ? "yes" : "no"), menu bar: \(menuText), pointer: \(pointerText), so \(visible ? "show" : "hide")"
-        if !wasAtTop && !pointerAtTop {
+        decision = "lyrics to show: \(hasContent ? "yes" : "no"), menu bar: \(menuText), pointer: \(atTop ? "at the top" : "away"), so \(visible ? "show" : "hide")"
+        if !wasAtTop && !atTop {
             awayDecision = decision
             awayReading = probe.reading
         }
@@ -232,24 +253,28 @@ final class TopBarController: NSObject {
         max(NSStatusBar.system.thickness, screen.safeAreaInsets.top)
     }
 
-    /// Across the whole top edge, or on a Mac with a camera notch, the wider side of it.
+    /// Across the whole top edge, split at the camera notch if there is one.
     private func layout(on screen: NSScreen) {
         let height = barHeight(on: screen)
         let frame = screen.frame
-        var rect = NSRect(x: frame.minX, y: frame.maxY - height, width: frame.width, height: height)
-
-        if screen.safeAreaInsets.top > 0,
-           let left = screen.auxiliaryTopLeftArea,
-           let right = screen.auxiliaryTopRightArea {
-            if left.width >= right.width {
-                rect = NSRect(x: frame.minX, y: frame.maxY - height, width: left.width, height: height)
-            } else {
-                rect = NSRect(x: frame.maxX - right.width, y: frame.maxY - height, width: right.width, height: height)
-            }
-        }
+        let rect = NSRect(x: frame.minX, y: frame.maxY - height, width: frame.width, height: height)
         if !NSEqualRects(rect, panel.frame) {
             panel.setFrame(rect, display: true)
         }
+
+        var left = frame.width / 2
+        var gap: CGFloat = 0
+        var hasNotch = false
+        if screen.safeAreaInsets.top > 0,
+           let leftArea = screen.auxiliaryTopLeftArea,
+           let rightArea = screen.auxiliaryTopRightArea {
+            left = leftArea.maxX - frame.minX
+            gap = max(0, rightArea.minX - leftArea.maxX)
+            hasNotch = true
+        }
+        if layoutModel.leftWidth != left { layoutModel.leftWidth = left }
+        if layoutModel.gap != gap { layoutModel.gap = gap }
+        if layoutModel.hasNotch != hasNotch { layoutModel.hasNotch = hasNotch }
     }
 
     // MARK: Diagnostics
@@ -314,18 +339,49 @@ final class TopBarController: NSObject {
 struct TopBarView: View {
     @ObservedObject var controller: LyricsController
     @ObservedObject var store: PreferencesStore
+    @ObservedObject var layout: TopBarLayout
 
     var body: some View {
         let p = store.prefs
-        let text = controller.currentText ?? controller.placeholder ?? ""
+        let current = controller.currentText ?? controller.placeholder ?? ""
+        let next = p.topBarShowNext ? (controller.nextText ?? "") : ""
 
         ZStack {
             if p.topBarShowBackground {
-                p.backgroundColor.color.opacity(0.92)
+                Color.black
             }
+            content(p, current: current, next: next)
+        }
+        .animation(.easeInOut(duration: 0.22), value: current)
+        .animation(.easeInOut(duration: 0.22), value: next)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .clipped()
+        .ignoresSafeArea()
+    }
+
+    @ViewBuilder
+    private func content(_ p: Preferences, current: String, next: String) -> some View {
+        if p.topBarShowNext || layout.hasNotch {
+            // The current line ends at the notch and the next one starts at it, so the
+            // eye only has to jump across the notch, not across the screen.
+            HStack(spacing: 0) {
+                line(current, p, color: p.activeColor.color, alignment: .trailing)
+                    .frame(width: layout.leftWidth)
+                Color.clear.frame(width: layout.gap)
+                line(next, p, color: p.inactiveColor.color, alignment: .leading)
+                    .frame(maxWidth: .infinity)
+            }
+        } else {
+            line(current, p, color: p.activeColor.color, alignment: .center)
+        }
+    }
+
+    private func line(_ text: String, _ p: Preferences, color: Color, alignment: Alignment) -> some View {
+        ZStack(alignment: alignment) {
+            Color.clear
             Text(text.isEmpty ? " " : text)
                 .font(font(p))
-                .foregroundStyle(p.activeColor.color)
+                .foregroundStyle(color)
                 .lineLimit(1)
                 .minimumScaleFactor(0.6)
                 .padding(.horizontal, 14)
@@ -333,10 +389,8 @@ struct TopBarView: View {
                 .id(text)
                 .transition(.opacity)
         }
-        .animation(.easeInOut(duration: 0.22), value: text)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .clipped()
-        .ignoresSafeArea()
     }
 
     private func font(_ p: Preferences) -> Font {

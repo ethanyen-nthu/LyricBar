@@ -246,6 +246,8 @@ struct Preferences: Codable, Equatable {
     var topBarHideOnHover = true
     var topBarFontSize = 15
     var topBarShowBackground = true
+    var topBarShowNext = true
+    var topBarHidesOverlay = true
 
     // Appearance (defaults are the "Noir" theme)
     var fontFamily = "System"
@@ -324,6 +326,8 @@ extension Preferences {
         topBarHideOnHover = c.value(.topBarHideOnHover, topBarHideOnHover)
         topBarFontSize = c.value(.topBarFontSize, topBarFontSize)
         topBarShowBackground = c.value(.topBarShowBackground, topBarShowBackground)
+        topBarShowNext = c.value(.topBarShowNext, topBarShowNext)
+        topBarHidesOverlay = c.value(.topBarHidesOverlay, topBarHidesOverlay)
         fontFamily = c.value(.fontFamily, fontFamily)
         fontDesign = c.value(.fontDesign, fontDesign)
         edgeFade = c.value(.edgeFade, edgeFade)

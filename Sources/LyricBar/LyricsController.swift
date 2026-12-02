@@ -27,6 +27,8 @@ final class LyricsController: ObservableObject {
     @Published private(set) var toast: String?
     @Published private(set) var access: SpotifyAccess = .unknown
     @Published private(set) var spotifyRunning = false
+    /// True while the top bar is the one showing the lyrics.
+    @Published private(set) var topBarActive = false
 
     let monitor: SpotifyMonitor
     let store: PreferencesStore
@@ -96,6 +98,18 @@ final class LyricsController: ObservableObject {
         return text.isEmpty ? "♪" : text
     }
 
+    /// The line after the current one. Before the first line, that is the first line.
+    var nextText: String? {
+        let next = (currentIndex ?? -1) + 1
+        guard lines.indices.contains(next) else { return nil }
+        let text = lines[next].text
+        return text.isEmpty ? nil : text
+    }
+
+    func setTopBarActive(_ active: Bool) {
+        if topBarActive != active { topBarActive = active }
+    }
+
     /// True while macOS hasn't (yet) let LyricBar control Spotify.
     var accessMissing: Bool { access.isMissing }
 
@@ -140,6 +154,8 @@ final class LyricsController: ObservableObject {
     var hasLyrics: Bool { status == .synced || status == .estimated }
 
     func shouldShowOverlay(prefs: Preferences) -> Bool {
+        // One set of lyrics at a time: the top bar takes over while it is showing.
+        if prefs.showTopBar && prefs.topBarHidesOverlay && topBarActive { return false }
         if demoMode { return true }
         guard prefs.showOverlay else { return false }
         return hasSomethingToShow(prefs: prefs)
