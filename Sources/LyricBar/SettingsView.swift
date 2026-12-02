@@ -162,7 +162,7 @@ private struct GeneralPage: View {
                         isOpen: $topBarOptionsOpen
                     )
                     if topBarOptionsOpen {
-                        Row(tr("Show the top bar"), detail: tr("The menu bar hides in full-screen apps.")) {
+                        Row(tr("When it appears"), detail: tr("The menu bar hides in full-screen apps.")) {
                             SegmentedPicker(
                                 selection: $store.prefs.topBarOnlyWhenMenuBarHidden,
                                 options: [(value: true, title: tr("When the menu bar is hidden")), (value: false, title: tr("Always"))]

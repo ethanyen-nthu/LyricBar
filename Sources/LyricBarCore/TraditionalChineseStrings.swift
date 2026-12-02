@@ -153,7 +153,7 @@ enum TraditionalChineseStrings {
         (" characters", " 個字"),
         ("Top bar options", "頂部列選項"),
         ("When it shows, the next line, colors and text size.", "何時顯示、下一句、顏色與文字大小。"),
-        ("Show the top bar", "顯示頂部列"),
+        ("When it appears", "出現時機"),
         ("The menu bar hides in full-screen apps.", "全螢幕 App 中選單列會自動隱藏。"),
         ("When the menu bar is hidden", "選單列隱藏時"),
         ("Always", "一律顯示"),

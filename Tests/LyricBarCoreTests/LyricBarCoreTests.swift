@@ -514,6 +514,8 @@ final class LocalizationTests: XCTestCase {
         XCTAssertEqual(Translator.toSimplified("把 LyricBar 移到「應用程式」資料夾"), "把 LyricBar 移到「应用程序」文件夹")
         XCTAssertEqual(Translator.toSimplified("快速鍵"), "快捷键")
         XCTAssertEqual(Translator.toSimplified("結束 LyricBar"), "退出 LyricBar")
+        XCTAssertEqual(Translator.toSimplified("螢幕頂端的瀏海"), "屏幕顶端的刘海")
+        XCTAssertEqual(Translator.toSimplified("清除快取"), "清除缓存")
     }
 
     func testSimplifiedKeepsPlaceholdersAndLatinText() {
