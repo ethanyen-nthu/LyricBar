@@ -25,7 +25,7 @@ final class LyricsController: ObservableObject {
     @Published private(set) var artwork: NSImage?
     @Published private(set) var demoMode = false
     @Published private(set) var toast: String?
-    @Published private(set) var automationDenied = false
+    @Published private(set) var access: SpotifyAccess = .unknown
     @Published private(set) var spotifyRunning = false
 
     let monitor: SpotifyMonitor
@@ -61,7 +61,7 @@ final class LyricsController: ObservableObject {
         monitor.$snapshot
             .sink { [weak self] value in self?.handleMonitorSnapshot(value) }
             .store(in: &cancellables)
-        monitor.$automationDenied.assign(to: &$automationDenied)
+        monitor.$access.assign(to: &$access)
         monitor.$spotifyRunning.assign(to: &$spotifyRunning)
 
         store.$prefs
@@ -96,10 +96,18 @@ final class LyricsController: ObservableObject {
         return text.isEmpty ? "♪" : text
     }
 
+    /// True while macOS hasn't (yet) let LyricBar control Spotify.
+    var accessMissing: Bool { access.isMissing }
+
     /// What to tell the person when nothing is playing, or LyricBar can't see Spotify.
     var setupHint: String? {
-        if automationDenied { return "Allow LyricBar to control Spotify: System Settings, Privacy & Security, Automation" }
         if !spotifyRunning { return "Open the Spotify app to see lyrics here" }
+        switch access {
+        case .denied: return "Allow LyricBar to control Spotify: System Settings, Privacy & Security, Automation"
+        case .waiting: return "Click OK on the macOS prompt to let LyricBar read Spotify"
+        case .notAsked: return "LyricBar needs your OK to read Spotify. Click the menu bar icon, then Allow Access."
+        case .unknown, .granted: break
+        }
         if snapshot == nil { return "Press play in Spotify" }
         return nil
     }
@@ -137,7 +145,7 @@ final class LyricsController: ObservableObject {
         let noticeActive = ProcessInfo.processInfo.systemUptime < noticeUntil
         guard let snap = snapshot else {
             // Keep the window up while access to Spotify is missing, and briefly at launch.
-            return (automationDenied && spotifyRunning) || noticeActive
+            return (accessMissing && spotifyRunning) || noticeActive
         }
         if prefs.hideWhenPaused && !snap.isPlaying { return false }
         if prefs.hideWhenNoLyrics && !hasLyrics { return noticeActive }
@@ -162,7 +170,15 @@ final class LyricsController: ObservableObject {
     func diagnosticLines() -> [String] {
         var out: [String] = []
         out.append("Spotify running: \(spotifyRunning ? "yes" : "no")")
-        out.append("Access to Spotify: \(automationDenied ? "DENIED" : "ok or not asked yet")")
+        let accessText: String
+        switch access {
+        case .unknown: accessText = "not checked yet"
+        case .granted: accessText = "allowed"
+        case .notAsked: accessText = "NOT ASKED YET (macOS hasn't been asked)"
+        case .waiting: accessText = "WAITING for the macOS prompt to be answered"
+        case .denied: accessText = "DENIED"
+        }
+        out.append("Access to Spotify: \(accessText)")
         out.append("Last Spotify error: \(monitor.lastError ?? "none")")
         if let s = snapshot {
             out.append("Playing: \(s.title) by \(s.artist) [\(s.trackID)], \(s.isPlaying ? "playing" : "paused"), \(Int(s.duration)) s")

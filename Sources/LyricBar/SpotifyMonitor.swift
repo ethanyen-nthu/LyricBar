@@ -103,16 +103,36 @@ private func fetchPlayback() async -> FetchResult {
     }
 }
 
-/// Asks macOS whether we may control Spotify, showing the permission prompt if the
-/// question hasn't been asked yet. Blocks while the prompt is up, so it runs on
-/// the script queue. Returns noErr when allowed, -1743 when refused, -600 when
-/// Spotify isn't running.
-private func askAutomationPermission() async -> OSStatus {
+/// Permission questions get their own queue. The "ask" form blocks for as long as the
+/// macOS prompt is on screen, and it must never hold up the queue that reads playback.
+private let permissionQueue = DispatchQueue(label: "app.lyricbar.permission", qos: .userInitiated)
+
+/// Asks macOS whether we may control Spotify. With `ask` false it only looks up the
+/// answer (noErr allowed, -1743 refused, -1744 not asked yet, -600 Spotify not
+/// running). With `ask` true it shows the permission prompt if the question hasn't
+/// been answered yet, and blocks until it is.
+private func automationStatus(ask: Bool) async -> OSStatus {
     await withCheckedContinuation { (continuation: CheckedContinuation<OSStatus, Never>) in
-        scriptQueue.async {
+        permissionQueue.async {
             let target = NSAppleEventDescriptor(bundleIdentifier: spotifyBundleID)
-            let status = AEDeterminePermissionToAutomateTarget(target.aeDesc, typeWildCard, typeWildCard, true)
+            let status = AEDeterminePermissionToAutomateTarget(target.aeDesc, typeWildCard, typeWildCard, ask)
             continuation.resume(returning: status)
+        }
+    }
+}
+
+/// Where LyricBar stands with the macOS "control Spotify" permission.
+enum SpotifyAccess: Equatable, Sendable {
+    case unknown      // not checked yet
+    case granted
+    case notAsked     // macOS hasn't been asked yet
+    case waiting      // the prompt has been requested and has no answer yet
+    case denied
+
+    var isMissing: Bool {
+        switch self {
+        case .notAsked, .waiting, .denied: return true
+        case .unknown, .granted: return false
         }
     }
 }
@@ -129,13 +149,15 @@ final class SpotifyMonitor: ObservableObject {
 
     @Published private(set) var snapshot: PlaybackSnapshot?
     @Published private(set) var spotifyRunning = false
-    @Published private(set) var automationDenied = false
+    @Published private(set) var access: SpotifyAccess = .unknown
     /// The last thing that went wrong talking to Spotify, for the diagnostics report.
     @Published private(set) var lastError: String?
 
     private var timer: Timer?
     private var inFlight = false
-    private var permissionAsked = false
+    private var accessBusy = false          // a permission check or prompt is in progress
+    private var askedThisLaunch = false
+    private var nextAccessCheck: TimeInterval = 0
 
     func start() {
         DistributedNotificationCenter.default().addObserver(
@@ -155,10 +177,10 @@ final class SpotifyMonitor: ObservableObject {
     @objc private func pollTimerFired() { poll() }
 
     @objc private func playbackChanged(_ note: Notification) {
-        if automationDenied {
-            applyNotification(note.userInfo)
-        } else {
+        if access == .granted {
             poll()
+        } else {
+            applyNotification(note.userInfo)
         }
     }
 
@@ -167,17 +189,16 @@ final class SpotifyMonitor: ObservableObject {
         if spotifyRunning != running { spotifyRunning = running }
         guard running else {
             if snapshot != nil { snapshot = nil }
+            nextAccessCheck = 0
             return
         }
 
-        // Ask for permission up front, so the macOS prompt appears as soon as Spotify
-        // is open instead of depending on the first script call.
-        if !permissionAsked {
-            permissionAsked = true
-            Task { [weak self] in
-                let status = await askAutomationPermission()
-                self?.applyPermission(status)
-            }
+        // Only talk to Spotify through AppleScript once macOS has said yes. Until then
+        // we look up the answer without prompting, ask once, and meanwhile follow
+        // Spotify's own notifications.
+        guard access == .granted else {
+            refreshAccessIfDue()
+            return
         }
 
         guard !inFlight else { return }
@@ -188,15 +209,57 @@ final class SpotifyMonitor: ObservableObject {
         }
     }
 
-    private func applyPermission(_ status: OSStatus) {
+    /// Looks up the permission state (no prompt) every couple of seconds, so a change made
+    /// in System Settings is picked up without restarting. The first time macOS reports
+    /// that it hasn't been asked, this asks.
+    private func refreshAccessIfDue() {
+        guard !accessBusy else { return }
+        let now = ProcessInfo.processInfo.systemUptime
+        guard now >= nextAccessCheck else { return }
+        nextAccessCheck = now + 2
+        accessBusy = true
+        Task { [weak self] in
+            let status = await automationStatus(ask: false)
+            self?.applyAccess(status, asked: false)
+        }
+    }
+
+    /// Shows the macOS permission prompt (if it hasn't been answered yet).
+    func requestAccess() {
+        guard !accessBusy, spotifyRunning else { return }
+        askedThisLaunch = true
+        accessBusy = true
+        access = .waiting
+        // An agent app has no windows of its own to bring forward; activating makes
+        // sure the system prompt comes up in front instead of behind other apps.
+        if #available(macOS 14.0, *) {
+            NSApp.activate()
+        } else {
+            NSApp.activate(ignoringOtherApps: true)
+        }
+        Task { [weak self] in
+            let status = await automationStatus(ask: true)
+            self?.applyAccess(status, asked: true)
+        }
+    }
+
+    private func applyAccess(_ status: OSStatus, asked: Bool) {
+        accessBusy = false
         switch status {
         case 0:
-            automationDenied = false
+            access = .granted
+            lastError = nil
+            inFlight = false
+            poll()
         case -1743:
-            automationDenied = true
+            access = .denied
+        case -1744:
+            access = .notAsked
+            if !askedThisLaunch { requestAccess() }
         case -600:
-            permissionAsked = false      // Spotify wasn't ready; ask again on a later poll
+            if access == .waiting { access = .notAsked }   // Spotify wasn't ready; try again shortly
         default:
+            if access == .waiting { access = .notAsked }
             lastError = "Permission check returned \(status)"
         }
     }
@@ -205,16 +268,19 @@ final class SpotifyMonitor: ObservableObject {
         inFlight = false
         switch result {
         case .denied:
-            automationDenied = true
+            // Permission was taken away (or refused) after we had it.
+            access = .denied
         case .failed(let code, let message):
-            // -600 just means Spotify quit between our check and the call.
-            if code != -600 { lastError = "AppleScript error \(code): \(message)" }
+            if code == -1744 {
+                access = .notAsked
+            } else if code != -600 {
+                // -600 just means Spotify quit between our check and the call.
+                lastError = "AppleScript error \(code): \(message)"
+            }
         case .notPlaying:
-            automationDenied = false
             lastError = nil
             if snapshot != nil { snapshot = nil }
         case .playback(let raw):
-            automationDenied = false
             lastError = nil
             snapshot = PlaybackSnapshot(
                 trackID: raw.trackID,

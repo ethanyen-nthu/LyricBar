@@ -59,8 +59,8 @@ final class MenuBarController: NSObject, NSMenuDelegate {
         } else {
             menu.addItem(header(title: "Nothing playing", subtitle: "Press play in Spotify"))
         }
-        if c.automationDenied {
-            menu.addItem(item("Allow Access to Spotify…", #selector(openAutomationSettings), symbol: "lock.open"))
+        if c.accessMissing && c.spotifyRunning {
+            menu.addItem(item("Allow Access to Spotify…", #selector(allowSpotifyAccess), symbol: "lock.open"))
         }
         if let version = Updater.shared.availableVersion {
             menu.addItem(item("Update to \(version)…", #selector(promptForUpdate), symbol: "arrow.down.circle"))
@@ -180,6 +180,21 @@ final class MenuBarController: NSObject, NSMenuDelegate {
     @objc private func moveTo(_ sender: NSMenuItem) {
         guard let raw = sender.representedObject as? String, let anchor = ScreenAnchor(rawValue: raw) else { return }
         app.store.prefs.anchor = anchor
+    }
+
+    /// Brings up the macOS prompt when it hasn't been shown, otherwise opens the settings pane.
+    @objc private func allowSpotifyAccess() {
+        let monitor = app.monitor
+        switch app.controller.access {
+        case .notAsked:
+            monitor.requestAccess()
+        case .waiting:
+            // The prompt is already up; make sure it isn't hidden behind another window.
+            if #available(macOS 14.0, *) { NSApp.activate() } else { NSApp.activate(ignoringOtherApps: true) }
+            openAutomationSettings()
+        default:
+            openAutomationSettings()
+        }
     }
 
     @objc private func openAutomationSettings() {

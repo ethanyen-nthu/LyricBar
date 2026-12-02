@@ -654,11 +654,13 @@ private struct ConnectionBadge: View {
         if controller.demoMode {
             return (UI.accent, "Demo lyrics", "Showing sample text")
         }
-        if controller.automationDenied {
-            return (UI.warn, "Access needed", "Allow control of Spotify")
-        }
         if !controller.spotifyRunning {
             return (UI.textTertiary, "Waiting for Spotify", "Open the Spotify app")
+        }
+        switch controller.access {
+        case .waiting: return (UI.warn, "Waiting for your OK", "Answer the macOS prompt")
+        case .notAsked, .denied: return (UI.warn, "Access needed", "Allow control of Spotify")
+        case .unknown, .granted: break
         }
         if let snap = controller.snapshot {
             return (UI.ok, "Connected", snap.title)

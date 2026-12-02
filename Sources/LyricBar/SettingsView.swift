@@ -53,8 +53,8 @@ private struct GeneralPage: View {
 
     var body: some View {
         SettingsPage("General", "Where lyrics appear, and when.") {
-            if controller.automationDenied {
-                AccessBanner()
+            if controller.accessMissing && controller.spotifyRunning {
+                AccessBanner(controller: controller)
             }
 
             SettingsSection("Display") {
@@ -92,20 +92,42 @@ private struct GeneralPage: View {
 }
 
 private struct AccessBanner: View {
+    @ObservedObject var controller: LyricsController
+
+    private var copy: (title: String, detail: String, button: String) {
+        switch controller.access {
+        case .waiting:
+            return ("Waiting for your OK",
+                    "macOS is asking whether LyricBar may control Spotify. Click OK on that prompt. If you don't see it, open the settings pane below.",
+                    "Open Settings")
+        case .notAsked:
+            return ("LyricBar needs your OK to read Spotify",
+                    "macOS will ask once. Click OK on the prompt that appears.",
+                    "Allow Access")
+        default:
+            return ("LyricBar can't read Spotify yet",
+                    "Allow it under Privacy & Security, Automation. Without it, timing is less exact and seeking and album art don't work.",
+                    "Open Settings")
+        }
+    }
+
     var body: some View {
+        let c = copy
         HStack(alignment: .center, spacing: 14) {
             VStack(alignment: .leading, spacing: 3) {
-                Text("LyricBar can't read Spotify yet")
+                Text(c.title)
                     .font(.system(size: 13, weight: .semibold))
                     .foregroundStyle(UI.textPrimary)
-                Text("Allow it under Privacy & Security, Automation. Without it, timing is less exact and seeking and album art don't work.")
+                Text(c.detail)
                     .font(.system(size: 11.5))
                     .foregroundStyle(UI.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
             Spacer(minLength: 8)
-            Button("Open Settings") {
-                if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Automation") {
+            Button(c.button) {
+                if controller.access == .notAsked {
+                    controller.monitor.requestAccess()
+                } else if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Automation") {
                     NSWorkspace.shared.open(url)
                 }
             }
