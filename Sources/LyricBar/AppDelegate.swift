@@ -12,6 +12,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var topBar: TopBarController?
     private var menuBar: MenuBarController?
     private var settingsWindow: AuxWindow?
+    private var welcomeWindow: AuxWindow?
     private var searchWindow: AuxWindow?
     private var cancellables = Set<AnyCancellable>()
 
@@ -21,6 +22,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // Opened from Downloads or a disk image? Offer to replace the copy in Applications.
         if Self.screenshotFolder() == nil, MoveToApplications.offerIfNeeded() { return }
 
+        installMainMenu()
         controller.start()
         overlay = OverlayWindowController(controller: controller, store: store, editor: layoutEditor)
         topBar = TopBarController(controller: controller, store: store)
@@ -37,6 +39,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
             .store(in: &cancellables)
 
+        // The Dock icon is optional: LyricBar starts as a menu bar app and only becomes a
+        // regular app, with a Dock icon, if the person asks.
+        store.$prefs
+            .map(\.showInDock)
+            .removeDuplicates()
+            .sink { show in
+                let policy: NSApplication.ActivationPolicy = show ? .regular : .accessory
+                if NSApp.activationPolicy() != policy { NSApp.setActivationPolicy(policy) }
+            }
+            .store(in: &cancellables)
+
         // `LyricBar --screenshots <folder>` renders each settings page to PNGs and
         // quits. CI uses it to check the interface without a person at the screen.
         if let folder = Self.screenshotFolder() {
@@ -45,7 +58,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
 
         if store.isFirstRun {
-            showSettings()
+            showWelcome()
         }
         scheduleUpdateChecks()
     }
@@ -59,6 +72,65 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
         false
     }
+
+    /// Opening LyricBar again (from Finder, Spotlight, Launchpad or its Dock icon) while it
+    /// is running brings up Settings, so there is always a way in without knowing a shortcut.
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        showSettings()
+        return true
+    }
+
+    // MARK: Main menu
+
+    /// LyricBar has no menu bar of its own, but a main menu still gives windows the usual
+    /// shortcuts: ⌘V in the lyric search box, ⌘, for Settings, ⌘W, ⌘Q.
+    private func installMainMenu() {
+        let main = NSMenu()
+
+        let appItem = NSMenuItem()
+        main.addItem(appItem)
+        let appMenu = NSMenu(title: "LyricBar")
+        appMenu.addItem(withTitle: "About LyricBar", action: #selector(openAbout), keyEquivalent: "").target = self
+        appMenu.addItem(.separator())
+        appMenu.addItem(withTitle: "Settings…", action: #selector(openSettingsFromMenu), keyEquivalent: ",").target = self
+        appMenu.addItem(withTitle: "Welcome Guide…", action: #selector(openWelcomeFromMenu), keyEquivalent: "").target = self
+        appMenu.addItem(.separator())
+        appMenu.addItem(withTitle: "Hide LyricBar", action: #selector(NSApplication.hide(_:)), keyEquivalent: "h")
+        appMenu.addItem(.separator())
+        appMenu.addItem(withTitle: "Quit LyricBar", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        appItem.submenu = appMenu
+
+        let editItem = NSMenuItem()
+        main.addItem(editItem)
+        let edit = NSMenu(title: "Edit")
+        edit.addItem(withTitle: "Undo", action: Selector(("undo:")), keyEquivalent: "z")
+        let redo = edit.addItem(withTitle: "Redo", action: Selector(("redo:")), keyEquivalent: "z")
+        redo.keyEquivalentModifierMask = [.command, .shift]
+        edit.addItem(.separator())
+        edit.addItem(withTitle: "Cut", action: #selector(NSText.cut(_:)), keyEquivalent: "x")
+        edit.addItem(withTitle: "Copy", action: #selector(NSText.copy(_:)), keyEquivalent: "c")
+        edit.addItem(withTitle: "Paste", action: #selector(NSText.paste(_:)), keyEquivalent: "v")
+        edit.addItem(withTitle: "Select All", action: #selector(NSText.selectAll(_:)), keyEquivalent: "a")
+        editItem.submenu = edit
+
+        let windowItem = NSMenuItem()
+        main.addItem(windowItem)
+        let window = NSMenu(title: "Window")
+        window.addItem(withTitle: "Minimize", action: #selector(NSWindow.performMiniaturize(_:)), keyEquivalent: "m")
+        window.addItem(withTitle: "Close", action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")
+        windowItem.submenu = window
+        NSApp.windowsMenu = window
+
+        NSApp.mainMenu = main
+    }
+
+    @objc private func openAbout() {
+        SettingsRouter.shared.tab = .about
+        showSettings()
+    }
+
+    @objc private func openSettingsFromMenu() { showSettings() }
+    @objc private func openWelcomeFromMenu() { showWelcome() }
 
     // MARK: Windows
 
@@ -78,11 +150,29 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         settingsWindow?.show()
     }
 
+    /// The first-run guide: where LyricBar lives and what to do next.
+    func showWelcome() {
+        if welcomeWindow == nil {
+            let window = AuxWindow(title: "Welcome to LyricBar", size: CGSize(width: 560, height: 700)) { [weak self] in
+                if let self {
+                    WelcomeView(
+                        store: self.store,
+                        openSettings: { [weak self] in self?.showSettings() },
+                        close: { [weak self] in self?.welcomeWindow?.close() }
+                    )
+                }
+            }
+            welcomeWindow = window
+        }
+        welcomeWindow?.show()
+    }
+
     private var settingsActions: SettingsActions {
         SettingsActions(
             openSearch: { [weak self] in self?.showLyricSearch() },
             editLayout: { [weak self] in self?.startEditingLayout() },
-            copyDiagnostics: { [weak self] in self?.copyDiagnostics() }
+            copyDiagnostics: { [weak self] in self?.copyDiagnostics() },
+            showWelcome: { [weak self] in self?.showWelcome() }
         )
     }
 

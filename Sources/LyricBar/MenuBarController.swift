@@ -108,6 +108,7 @@ final class MenuBarController: NSObject, NSMenuDelegate {
         menu.addItem(item("Check for Updates…", #selector(checkForUpdates), symbol: "arrow.triangle.2.circlepath"))
         menu.addItem(item("Copy Diagnostics", #selector(copyDiagnostics), symbol: "doc.on.clipboard"))
         menu.addItem(item("Settings…", #selector(openSettings), key: ",", symbol: "gearshape"))
+        menu.addItem(item("Welcome Guide…", #selector(openWelcome), symbol: "questionmark.circle"))
         menu.addItem(item("Quit LyricBar", #selector(quit), key: "q"))
     }
 
@@ -173,6 +174,7 @@ final class MenuBarController: NSObject, NSMenuDelegate {
     @objc private func findLyrics() { app.showLyricSearch() }
     @objc private func reloadLyrics() { app.controller.reloadLyrics() }
     @objc private func openSettings() { app.showSettings() }
+    @objc private func openWelcome() { app.showWelcome() }
     @objc private func editLayout() { app.toggleEditingLayout() }
     @objc private func copyDiagnostics() { app.copyDiagnostics() }
     @objc private func checkForUpdates() { app.checkForUpdatesNow() }

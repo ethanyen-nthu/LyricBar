@@ -1,0 +1,175 @@
+import AppKit
+import SwiftUI
+
+/// The first thing a new person sees. LyricBar lives in the menu bar and has no window of
+/// its own, so this says where it went and what to do next.
+struct WelcomeView: View {
+    @ObservedObject var store: PreferencesStore
+    var openSettings: () -> Void
+    var close: () -> Void
+
+    var body: some View {
+        VStack(spacing: 0) {
+            Image(nsImage: NSApp.applicationIconImage)
+                .resizable()
+                .frame(width: 72, height: 72)
+                .shadow(color: .black.opacity(0.45), radius: 14, y: 7)
+
+            Text("Welcome to LyricBar")
+                .font(.system(size: 28, weight: .semibold, design: .serif))
+                .foregroundStyle(UI.textPrimary)
+                .padding(.top, 14)
+            Text("Synced Spotify lyrics, right on your Mac.")
+                .font(.system(size: 13.5))
+                .foregroundStyle(UI.textSecondary)
+                .padding(.top, 4)
+
+            MenuBarMock()
+                .padding(.top, 24)
+
+            VStack(alignment: .leading, spacing: 15) {
+                WelcomeStep(
+                    number: 1,
+                    title: "Play a song in Spotify",
+                    detail: "Use the Spotify desktop app. The web player isn't supported."
+                )
+                WelcomeStep(
+                    number: 2,
+                    title: "Click OK when macOS asks",
+                    detail: "That lets LyricBar read the song and where you are in it. Nothing else."
+                )
+                WelcomeStep(
+                    number: 3,
+                    title: "Click the icon to change anything",
+                    detail: "Themes, colors, the top bar and shortcuts are all in Settings."
+                )
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.top, 26)
+
+            Text("Lost it? Open LyricBar again from Applications or Spotlight, or press ⌃⌥, to open Settings. On a Mac with a notch, extra menu bar icons can hide behind it: hold ⌘ and drag icons off the bar to make room.")
+                .font(.system(size: 11.5))
+                .foregroundStyle(UI.textTertiary)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.top, 18)
+
+            SettingsCard {
+                ToggleRow(
+                    title: "Show LyricBar in the Dock",
+                    detail: "Easier to find. Click its Dock icon to open Settings.",
+                    isOn: $store.prefs.showInDock
+                )
+            }
+            .padding(.top, 18)
+
+            Spacer(minLength: 16)
+
+            HStack(spacing: 10) {
+                Button("Open Settings") {
+                    close()
+                    openSettings()
+                }
+                .buttonStyle(PillButtonStyle())
+                Button("Start") { close() }
+                    .buttonStyle(PillButtonStyle(kind: .primary))
+                    .keyboardShortcut(.defaultAction)
+            }
+
+            MadeByLink()
+                .padding(.top, 16)
+        }
+        .padding(.horizontal, 44)
+        .padding(.top, 46)
+        .padding(.bottom, 22)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(UI.window)
+        .preferredColorScheme(.dark)
+        .ignoresSafeArea()
+    }
+}
+
+/// A numbered step.
+private struct WelcomeStep: View {
+    let number: Int
+    let title: String
+    let detail: String
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 14) {
+            Text("\(number)")
+                .font(.system(size: 12.5, weight: .semibold))
+                .foregroundStyle(UI.accent)
+                .frame(width: 24, height: 24)
+                .background(Circle().fill(UI.accent.opacity(0.12)))
+                .overlay(Circle().strokeBorder(UI.accent.opacity(0.35), lineWidth: 1))
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title)
+                    .font(.system(size: 13.5, weight: .medium))
+                    .foregroundStyle(UI.textPrimary)
+                Text(detail)
+                    .font(.system(size: 12))
+                    .foregroundStyle(UI.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+    }
+}
+
+/// A small picture of the right-hand end of the menu bar, with LyricBar's icon picked out.
+private struct MenuBarMock: View {
+    var body: some View {
+        VStack(spacing: 8) {
+            HStack(spacing: 16) {
+                Text("Finder")
+                    .font(.system(size: 11.5, weight: .semibold))
+                Text("File")
+                Text("Edit")
+                Text("View")
+                Spacer(minLength: 0)
+                Image(systemName: "wifi")
+                Image(systemName: "battery.100")
+                LyricBarGlyph()
+                    .padding(.horizontal, 7)
+                    .padding(.vertical, 4)
+                    .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(UI.accent.opacity(0.18)))
+                    .overlay(RoundedRectangle(cornerRadius: 6, style: .continuous).strokeBorder(UI.accent.opacity(0.7), lineWidth: 1))
+                Text("9:41")
+                    .font(.system(size: 11.5, weight: .medium))
+            }
+            .font(.system(size: 11.5))
+            .foregroundStyle(UI.textSecondary)
+            .padding(.horizontal, 14)
+            .frame(height: 34)
+            .background(RoundedRectangle(cornerRadius: 9, style: .continuous).fill(Color.white.opacity(0.05)))
+            .overlay(RoundedRectangle(cornerRadius: 9, style: .continuous).strokeBorder(Color.white.opacity(0.07), lineWidth: 1))
+
+            HStack(spacing: 6) {
+                Spacer(minLength: 0)
+                Image(systemName: "arrow.up")
+                    .font(.system(size: 10, weight: .semibold))
+                Text("This is LyricBar, at the top right of your screen")
+                    .font(.system(size: 11.5))
+            }
+            .foregroundStyle(UI.accent)
+            .padding(.trailing, 44)
+        }
+    }
+}
+
+/// The same mark as the menu bar icon.
+private struct LyricBarGlyph: View {
+    var body: some View {
+        ZStack {
+            RoundedRectangle(cornerRadius: 4, style: .continuous)
+                .strokeBorder(UI.accent, lineWidth: 1.25)
+            VStack(alignment: .leading, spacing: 3) {
+                Capsule().frame(width: 11, height: 1.7)
+                Capsule().frame(width: 6.5, height: 1.7)
+            }
+            .foregroundStyle(UI.accent)
+            .frame(width: 11, alignment: .leading)
+        }
+        .frame(width: 18, height: 12)
+    }
+}

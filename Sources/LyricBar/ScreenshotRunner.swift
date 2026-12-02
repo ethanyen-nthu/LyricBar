@@ -31,7 +31,18 @@ final class ScreenshotRunner {
         }
         LyricTheme.noir.apply(to: &store.prefs)
 
-        // Settings at the size people see, and tall enough to show a whole page.
+        // The welcome window.
+        let welcome = AuxWindow(title: "Welcome to LyricBar", size: CGSize(width: 560, height: 700)) {
+            WelcomeView(store: store, openSettings: {}, close: {})
+        }
+        welcome.show()
+        await settle(0.8)
+        if let w = welcome.nsWindow { snapshot(w, name: "welcome") }
+        welcome.close()
+
+        // Settings at the size people see, and tall enough to show a whole page. The top bar
+        // is on while these are taken, so its options show.
+        store.prefs.showTopBar = true
         for (suffix, height) in [("", CGFloat(640)), ("-tall", CGFloat(1500))] {
             let window = AuxWindow(title: "LyricBar Settings", size: CGSize(width: 840, height: height)) {
                 SettingsView(store: store, controller: controller, router: router)
@@ -44,6 +55,7 @@ final class ScreenshotRunner {
             }
             window.close()
         }
+        store.prefs.showTopBar = false
 
         // The appearance page with each theme applied.
         let themed = AuxWindow(title: "LyricBar Settings", size: CGSize(width: 840, height: 640)) {

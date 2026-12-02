@@ -350,7 +350,7 @@ struct TopBarView: View {
 
         ZStack {
             if p.topBarShowBackground {
-                Color.black
+                p.topBarBackgroundColor.color
             }
             content(p, current: current, next: next, pair: pair)
         }
@@ -364,8 +364,8 @@ struct TopBarView: View {
 
     @ViewBuilder
     private func content(_ p: Preferences, current: String, next: String, pair: LinePair?) -> some View {
-        let bright = p.activeColor.color
-        let dim = p.inactiveColor.color
+        let bright = p.topBarTextColor.color
+        let dim = p.topBarNextColor.color
         if let pair {
             // Each line keeps its side. Only the bright one changes, so nothing has to be
             // found again by eye.

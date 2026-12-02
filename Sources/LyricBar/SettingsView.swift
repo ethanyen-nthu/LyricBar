@@ -40,7 +40,7 @@ struct SettingsView: View {
         case .position: PositionPage(store: store, editLayout: actions.editLayout)
         case .lyrics: LyricsPage(store: store, controller: controller, openSearch: actions.openSearch)
         case .hotkeys: HotKeysPage(store: store)
-        case .about: AboutPage(copyDiagnostics: actions.copyDiagnostics)
+        case .about: AboutPage(copyDiagnostics: actions.copyDiagnostics, showWelcome: actions.showWelcome)
         }
     }
 }
@@ -101,10 +101,25 @@ private struct GeneralPage: View {
                         isOn: $store.prefs.topBarHidesOverlay
                     )
                     ToggleRow(
-                        title: "Black bar across the top",
-                        detail: "Pure black, so it blends with the notch.",
+                        title: "Solid bar across the top",
+                        detail: "Pure black by default, so it blends with the notch.",
                         isOn: $store.prefs.topBarShowBackground
                     )
+                    if store.prefs.topBarShowBackground {
+                        ColorRow(title: "Bar color", selection: store.colorBinding(\.topBarBackgroundColor))
+                    }
+                    ColorRow(title: "Current line", selection: store.colorBinding(\.topBarTextColor), opacity: false)
+                    if store.prefs.topBarShowNext {
+                        ColorRow(title: "Next line", selection: store.colorBinding(\.topBarNextColor))
+                    }
+                    Row("Colors") {
+                        Button("Reset to black and white") {
+                            store.prefs.topBarBackgroundColor = RGBAColor(hex: 0x000000)
+                            store.prefs.topBarTextColor = RGBAColor(hex: 0xFFFFFF)
+                            store.prefs.topBarNextColor = RGBAColor(hex: 0xFFFFFF, alpha: 0.45)
+                        }
+                        .buttonStyle(PillButtonStyle())
+                    }
                     StepperRow(title: "Text size", value: $store.prefs.topBarFontSize, range: 11...28, unit: " pt")
                 }
             }
@@ -124,6 +139,11 @@ private struct GeneralPage: View {
 
             SettingsSection("Startup") {
                 LaunchAtLoginRow()
+                ToggleRow(
+                    title: "Show LyricBar in the Dock",
+                    detail: "Makes it easy to find. Click its Dock icon to open Settings.",
+                    isOn: $store.prefs.showInDock
+                )
                 ToggleRow(
                     title: "Check for updates automatically",
                     detail: "Looks at this project's GitHub releases about once a day. Nothing else is sent.",
@@ -502,6 +522,7 @@ private struct HotKeyRow: View {
 
 private struct AboutPage: View {
     var copyDiagnostics: () -> Void
+    var showWelcome: () -> Void
     @State private var copied = false
 
     private var version: String {
@@ -540,6 +561,10 @@ private struct AboutPage: View {
             }
             .padding(.top, 22)
 
+            Button("Welcome guide") { showWelcome() }
+                .buttonStyle(PillButtonStyle())
+                .padding(.top, 10)
+
             Button(copied ? "Copied. Paste it into your message" : "Copy diagnostics") {
                 copyDiagnostics()
                 copied = true
@@ -553,6 +578,8 @@ private struct AboutPage: View {
                 .multilineTextAlignment(.center)
                 .frame(maxWidth: 380)
                 .padding(.top, 26)
+            MadeByLink()
+                .padding(.top, 14)
             Spacer(minLength: 0)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)

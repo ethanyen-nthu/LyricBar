@@ -7,6 +7,31 @@ struct SettingsActions {
     var openSearch: () -> Void = {}
     var editLayout: () -> Void = {}
     var copyDiagnostics: () -> Void = {}
+    var showWelcome: () -> Void = {}
+}
+
+/// "Made by Ethanyen-nthu", linking to the author's GitHub page.
+struct MadeByLink: View {
+    @State private var hovering = false
+
+    var body: some View {
+        Button {
+            if let url = URL(string: "https://github.com/ethanyen-nthu") { NSWorkspace.shared.open(url) }
+        } label: {
+            HStack(spacing: 4) {
+                Text("Made by")
+                    .foregroundStyle(UI.textTertiary)
+                Text("Ethanyen-nthu")
+                    .foregroundStyle(hovering ? UI.accent : UI.textSecondary)
+                    .underline(hovering)
+            }
+            .font(.system(size: 11.5))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .onHover { hovering = $0 }
+        .help("github.com/ethanyen-nthu")
+    }
 }
 
 // MARK: - Buttons
@@ -638,7 +663,13 @@ struct SettingsSidebar: View {
             Spacer(minLength: 0)
 
             ConnectionBadge(controller: controller)
-                .padding(12)
+                .padding(.horizontal, 12)
+                .padding(.top, 12)
+
+            MadeByLink()
+                .padding(.horizontal, 18)
+                .padding(.top, 12)
+                .padding(.bottom, 16)
         }
         .frame(width: 208)
         .frame(maxHeight: .infinity)

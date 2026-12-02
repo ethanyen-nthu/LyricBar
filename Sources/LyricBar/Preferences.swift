@@ -239,6 +239,7 @@ struct Preferences: Codable, Equatable {
     var hideWhenNoLyrics = true
     var showOverFullscreen = true
     var checkForUpdates = true
+    var showInDock = false
 
     // Top bar: one line of lyrics in the band at the top of the screen
     var showTopBar = false
@@ -249,6 +250,9 @@ struct Preferences: Codable, Equatable {
     var topBarShowNext = true
     var topBarAlternate = false
     var topBarHidesOverlay = true
+    var topBarBackgroundColor = RGBAColor(hex: 0x000000)
+    var topBarTextColor = RGBAColor(hex: 0xFFFFFF)
+    var topBarNextColor = RGBAColor(hex: 0xFFFFFF, alpha: 0.45)
 
     // Appearance (defaults are the "Noir" theme)
     var fontFamily = "System"
@@ -330,6 +334,10 @@ extension Preferences {
         topBarShowNext = c.value(.topBarShowNext, topBarShowNext)
         topBarAlternate = c.value(.topBarAlternate, topBarAlternate)
         topBarHidesOverlay = c.value(.topBarHidesOverlay, topBarHidesOverlay)
+        topBarBackgroundColor = c.value(.topBarBackgroundColor, topBarBackgroundColor)
+        topBarTextColor = c.value(.topBarTextColor, topBarTextColor)
+        topBarNextColor = c.value(.topBarNextColor, topBarNextColor)
+        showInDock = c.value(.showInDock, showInDock)
         fontFamily = c.value(.fontFamily, fontFamily)
         fontDesign = c.value(.fontDesign, fontDesign)
         edgeFade = c.value(.edgeFade, edgeFade)
