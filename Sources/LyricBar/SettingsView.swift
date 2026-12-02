@@ -578,8 +578,6 @@ private struct AboutPage: View {
                 .multilineTextAlignment(.center)
                 .frame(maxWidth: 380)
                 .padding(.top, 26)
-            MadeByLink()
-                .padding(.top, 14)
             Spacer(minLength: 0)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
