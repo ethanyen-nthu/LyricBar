@@ -231,6 +231,7 @@ final class LyricsController: ObservableObject {
         case .denied: accessText = "DENIED"
         }
         out.append("Access to Spotify: \(accessText)")
+        out.append("Permission check: \(monitor.lastAccessStatus.map { "returned \($0)" } ?? "no answer yet")")
         out.append("Last Spotify error: \(monitor.lastError ?? "none")")
         if let s = snapshot {
             out.append("Playing: \(s.title) by \(s.artist) [\(s.trackID)], \(s.isPlaying ? "playing" : "paused"), \(Int(s.duration)) s")

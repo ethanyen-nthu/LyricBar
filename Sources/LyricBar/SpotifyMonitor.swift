@@ -156,14 +156,19 @@ final class SpotifyMonitor: ObservableObject {
     @Published private(set) var access: SpotifyAccess = .unknown
     /// The last thing that went wrong talking to Spotify, for the diagnostics report.
     @Published private(set) var lastError: String?
+    /// What the last quiet permission check returned, for the diagnostics report. Nil
+    /// means it has not answered, which is itself worth knowing.
+    private(set) var lastAccessStatus: OSStatus?
 
     private var timer: Timer?
     private var inFlight = false
     private var accessBusy = false          // a permission check or prompt is in progress
     private var askedThisLaunch = false
     private var nextAccessCheck: TimeInterval = 0
+    private var startedAt: TimeInterval = 0
 
     func start() {
+        startedAt = ProcessInfo.processInfo.systemUptime
         DistributedNotificationCenter.default().addObserver(
             self,
             selector: #selector(playbackChanged(_:)),
@@ -203,10 +208,17 @@ final class SpotifyMonitor: ObservableObject {
         // Only talk to Spotify through AppleScript once macOS has said yes. Until then
         // we look up the answer without prompting, ask once, and meanwhile follow
         // Spotify's own notifications.
-        guard access == .granted else {
+        //
+        // The quiet check normally answers in a few milliseconds. If it has not answered
+        // after a few seconds (seen after an update, when it stayed silent for good), ask
+        // Spotify directly. A reply proves we may read it, and an error says why not.
+        let waitedLongEnough = ProcessInfo.processInfo.systemUptime - startedAt > 3
+        let askDirectly = access == .unknown && waitedLongEnough
+        guard access == .granted || askDirectly else {
             refreshAccessIfDue()
             return
         }
+        if askDirectly { refreshAccessIfDue() }
 
         guard !inFlight else { return }
         inFlight = true
@@ -252,6 +264,7 @@ final class SpotifyMonitor: ObservableObject {
 
     private func applyAccess(_ status: OSStatus, asked: Bool) {
         accessBusy = false
+        lastAccessStatus = status
         switch status {
         case 0:
             access = .granted
@@ -286,9 +299,11 @@ final class SpotifyMonitor: ObservableObject {
             }
         case .notPlaying:
             lastError = nil
+            if access != .granted { access = .granted }     // an answer proves we may read Spotify
             if snapshot != nil { snapshot = nil }
         case .playback(let raw):
             lastError = nil
+            if access != .granted { access = .granted }
             snapshot = PlaybackSnapshot(
                 trackID: raw.trackID,
                 title: raw.title,
