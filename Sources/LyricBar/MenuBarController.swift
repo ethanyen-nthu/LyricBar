@@ -1,5 +1,6 @@
 import AppKit
 import Combine
+import LyricBarCore
 
 @MainActor
 final class MenuBarController: NSObject, NSMenuDelegate {
