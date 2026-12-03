@@ -38,8 +38,9 @@ struct SettingsView: View {
     @ViewBuilder
     private var page: some View {
         switch router.tab {
-        case .general: GeneralPage(store: store, controller: controller, topBarOptionsOpen: router.topBarOptionsOpen)
+        case .general: GeneralPage(store: store, controller: controller, openTopBarSettings: { router.tab = .topBar })
         case .appearance: AppearancePage(store: store)
+        case .topBar: TopBarPage(store: store, controller: controller)
         case .position: PositionPage(store: store, editLayout: actions.editLayout)
         case .lyrics: LyricsPage(store: store, controller: controller, openSearch: actions.openSearch)
         case .hotkeys: HotKeysPage(store: store)
@@ -53,20 +54,14 @@ struct SettingsView: View {
 private struct GeneralPage: View {
     @ObservedObject var store: PreferencesStore
     @ObservedObject var controller: LyricsController
-    @State private var topBarOptionsOpen: Bool
-
-    init(store: PreferencesStore, controller: LyricsController, topBarOptionsOpen: Bool = false) {
-        self.store = store
-        self.controller = controller
-        _topBarOptionsOpen = State(initialValue: topBarOptionsOpen)
-    }
+    var openTopBarSettings: () -> Void
 
     // What each way of showing lyrics is doing right now, in words.
 
     private var floatingStatus: (ModeState, String) {
         let p = store.prefs
         guard p.showOverlay else { return (.off, tr("Off")) }
-        if p.showTopBar && p.topBarHidesOverlay && controller.topBarActive {
+        if p.showTopBar && p.hideFloatingBehindTopBar && controller.topBarActive {
             return (.waiting, tr("Hidden while the top bar is showing"))
         }
         if controller.shouldShowOverlay(prefs: p) { return (.showing, tr("Showing now")) }
@@ -76,7 +71,12 @@ private struct GeneralPage: View {
     }
 
     private var menuBarStatus: (ModeState, String) {
-        guard store.prefs.showMenuBarLyrics else { return (.off, tr("Off")) }
+        let p = store.prefs
+        guard p.showMenuBarLyrics else { return (.off, tr("Off")) }
+        if controller.topBarActive && !p.topBarOnlyWhenMenuBarHidden {
+            return (.waiting, tr("Covered by the top bar. Set the top bar to appear only when the menu bar is hidden."))
+        }
+        if controller.menuBarCrowded { return (.waiting, tr("macOS hid it: there is no room in the menu bar")) }
         return controller.currentText != nil ? (.showing, tr("Showing now")) : (.waiting, tr("Waiting for lyrics"))
     }
 
@@ -128,13 +128,11 @@ private struct GeneralPage: View {
             }
 
             if store.prefs.showOverlay && store.prefs.showTopBar {
-                SettingsSection(tr("When both are on"), footnote: tr("So the same lyrics don't show twice. The window comes back when the top bar goes away.")) {
-                    Row(tr("Floating window while the top bar shows")) {
-                        SegmentedPicker(
-                            selection: $store.prefs.topBarHidesOverlay,
-                            options: [(value: true, title: tr("Hide")), (value: false, title: tr("Stay"))]
-                        )
-                    }
+                SettingsSection(tr("When both are on"), footnote: tr("Both show lyrics. Turn this on if you only want the top bar while it is showing.")) {
+                    ToggleRow(
+                        title: tr("Hide the floating window while the top bar shows"),
+                        isOn: $store.prefs.hideFloatingBehindTopBar
+                    )
                 }
             }
 
@@ -149,63 +147,22 @@ private struct GeneralPage: View {
             }
 
             if store.prefs.showMenuBarLyrics {
-                SettingsSection(tr("Menu bar")) {
+                SettingsSection(tr("Menu bar"), footnote: tr("macOS hides menu bar icons that don't fit. If that happens, LyricBar shortens the lyrics until the icon is back.")) {
                     StepperRow(title: tr("Length"), value: $store.prefs.menuBarMaxChars, range: 15...100, step: 5, unit: tr(" characters"))
                 }
             }
 
             if store.prefs.showTopBar {
-                SettingsSection(tr("Top bar")) {
-                    DisclosureRow(
-                        title: tr("Top bar options"),
-                        detail: tr("When it shows, the next line, colors and text size."),
-                        isOpen: $topBarOptionsOpen
-                    )
-                    if topBarOptionsOpen {
-                        Row(tr("When it appears"), detail: tr("The menu bar hides in full-screen apps.")) {
-                            SegmentedPicker(
-                                selection: $store.prefs.topBarOnlyWhenMenuBarHidden,
-                                options: [(value: true, title: tr("When the menu bar is hidden")), (value: false, title: tr("Always"))]
-                            )
-                        }
-                        ToggleRow(
-                            title: tr("Step aside when I point at the top"),
-                            detail: tr("Hides the lyrics so the menu bar can slide down."),
-                            isOn: $store.prefs.topBarHideOnHover
+                SettingsSection(tr("Top bar"), footnote: store.prefs.topBarOnlyWhenMenuBarHidden ? nil : tr("Always: the bar covers the menu bar and its icons. Point at the top edge to see them.")) {
+                    Row(tr("When it appears"), detail: tr("The menu bar hides in full-screen apps.")) {
+                        SegmentedPicker(
+                            selection: $store.prefs.topBarOnlyWhenMenuBarHidden,
+                            options: [(value: true, title: tr("When the menu bar is hidden")), (value: false, title: tr("Always"))]
                         )
-                        ToggleRow(
-                            title: tr("Show the next line"),
-                            detail: tr("On a Mac with a notch it goes on the other side of the notch, so the two lines read across it."),
-                            isOn: $store.prefs.topBarShowNext
-                        )
-                        if store.prefs.topBarShowNext {
-                            ToggleRow(
-                                title: tr("Keep each line on its side"),
-                                detail: tr("Lines stay where they are and only the white highlight swings left and right, so your eyes don't have to find a new line."),
-                                isOn: $store.prefs.topBarAlternate
-                            )
-                        }
-                        ToggleRow(
-                            title: tr("Solid bar across the top"),
-                            detail: tr("Pure black by default, so it blends with the notch."),
-                            isOn: $store.prefs.topBarShowBackground
-                        )
-                        if store.prefs.topBarShowBackground {
-                            ColorRow(title: tr("Bar color"), selection: store.colorBinding(\.topBarBackgroundColor))
-                        }
-                        ColorRow(title: tr("Current line"), selection: store.colorBinding(\.topBarTextColor), opacity: false)
-                        if store.prefs.topBarShowNext {
-                            ColorRow(title: tr("Next line"), selection: store.colorBinding(\.topBarNextColor))
-                        }
-                        Row(tr("Colors")) {
-                            Button(tr("Reset to black and white")) {
-                                store.prefs.topBarBackgroundColor = RGBAColor(hex: 0x000000)
-                                store.prefs.topBarTextColor = RGBAColor(hex: 0xFFFFFF)
-                                store.prefs.topBarNextColor = RGBAColor(hex: 0xFFFFFF, alpha: 0.45)
-                            }
+                    }
+                    Row(tr("Look and layout"), detail: tr("Next line, colors, font, size and position of the bar.")) {
+                        Button(tr("Customize…"), action: openTopBarSettings)
                             .buttonStyle(PillButtonStyle())
-                        }
-                        StepperRow(title: tr("Text size"), value: $store.prefs.topBarFontSize, range: 11...28, unit: tr(" pt"))
                     }
                 }
             }
@@ -227,7 +184,7 @@ private struct GeneralPage: View {
                 LaunchAtLoginRow()
                 ToggleRow(
                     title: tr("Show LyricBar in the Dock"),
-                    detail: tr("Makes it easy to find. Click its Dock icon to open Settings."),
+                    detail: tr("Makes it easy to find. Click its Dock icon to open Settings. It steps aside in full-screen apps so lyrics can show."),
                     isOn: $store.prefs.showInDock
                 )
                 ToggleRow(
@@ -419,6 +376,220 @@ private struct AppearancePage: View {
     }
 }
 
+// MARK: - Top bar
+
+private struct TopBarPage: View {
+    @ObservedObject var store: PreferencesStore
+    @ObservedObject var controller: LyricsController
+    private static let fontFamilies = NSFontManager.shared.availableFontFamilies
+    private static var fontOptions: [(value: String, title: String)] {
+        [(value: "System", title: tr("System"))] + fontFamilies.map { (value: $0, title: $0) }
+    }
+
+    var body: some View {
+        let p = store.prefs
+        SettingsPage(tr("Top bar"), tr("One or two lines of lyrics across the top of the screen.")) {
+            TopBarPreview(store: store)
+
+            SettingsSection(tr("Show")) {
+                ToggleRow(
+                    title: tr("Show lyrics in the top bar"),
+                    detail: controller.topBarActive ? tr("Showing now") : nil,
+                    isOn: $store.prefs.showTopBar
+                )
+                Row(tr("When it appears"), detail: tr("The menu bar hides in full-screen apps.")) {
+                    SegmentedPicker(
+                        selection: $store.prefs.topBarOnlyWhenMenuBarHidden,
+                        options: [(value: true, title: tr("When the menu bar is hidden")), (value: false, title: tr("Always"))]
+                    )
+                }
+                ToggleRow(
+                    title: tr("Step aside when I point at the top"),
+                    detail: tr("Hides the lyrics so the menu bar can slide down."),
+                    isOn: $store.prefs.topBarHideOnHover
+                )
+            }
+
+            SettingsSection(tr("Lines")) {
+                ToggleRow(
+                    title: tr("Show the next line"),
+                    detail: tr("On a Mac with a notch it goes on the other side of the notch, so the two lines read across it."),
+                    isOn: $store.prefs.topBarShowNext
+                )
+                if p.topBarShowNext {
+                    ToggleRow(
+                        title: tr("Keep each line on its side"),
+                        detail: tr("Lines stay where they are and only the white highlight swings left and right, so your eyes don't have to find a new line."),
+                        isOn: $store.prefs.topBarAlternate
+                    )
+                }
+                if p.topBarShowNext || Self.screenHasNotch {
+                    Row(tr("Lines sit"), detail: tr("Next to the notch, or out toward the screen edges.")) {
+                        SegmentedPicker(
+                            selection: $store.prefs.topBarHugNotch,
+                            options: [(value: true, title: tr("Next to the notch")), (value: false, title: tr("At the edges"))]
+                        )
+                    }
+                } else {
+                    Row(tr("Text position")) {
+                        SegmentedPicker(
+                            selection: $store.prefs.topBarAlign,
+                            options: TextAlignChoice.allCases.map { (value: $0, title: $0.title) }
+                        )
+                    }
+                }
+                ToggleRow(
+                    title: tr("Show ♪ in instrumental breaks"),
+                    detail: tr("Shared with the floating window."),
+                    isOn: $store.prefs.showNoteForGaps
+                )
+                ToggleRow(
+                    title: tr("Romanization"),
+                    detail: tr("A small Latin line under non-Latin lyrics. Needs a bar about 32 pt tall. Shared with the floating window."),
+                    isOn: $store.prefs.showRomanization
+                )
+            }
+
+            SettingsSection(tr("Text")) {
+                StepperRow(title: tr("Size"), value: $store.prefs.topBarFontSize, range: 9...32, unit: tr(" pt"))
+                ToggleRow(
+                    title: tr("Use a different font here"),
+                    detail: p.topBarOwnFont ? nil : tr("The top bar uses the font from Appearance."),
+                    isOn: $store.prefs.topBarOwnFont
+                )
+                if p.topBarOwnFont {
+                    Row(tr("Font")) {
+                        MenuPicker(selection: $store.prefs.topBarFontFamily, options: Self.fontOptions, width: 200)
+                    }
+                    if p.topBarFontFamily == "System" {
+                        Row(tr("Style")) {
+                            SegmentedPicker(
+                                selection: $store.prefs.topBarFontDesign,
+                                options: FontDesignChoice.allCases.map { (value: $0, title: $0.title) }
+                            )
+                        }
+                    }
+                    Row(tr("Weight")) {
+                        MenuPicker(
+                            selection: $store.prefs.topBarFontWeight,
+                            options: FontWeightChoice.allCases.map { (value: $0, title: $0.title) },
+                            width: 140
+                        )
+                    }
+                }
+                ToggleRow(
+                    title: tr("Text shadow"),
+                    detail: tr("Only used when the bar has no solid color. Shared with the floating window."),
+                    isOn: $store.prefs.textShadow
+                )
+                ToggleRow(title: tr("Fade between lines"), isOn: $store.prefs.topBarAnimate)
+            }
+
+            SettingsSection(tr("Colors")) {
+                ToggleRow(
+                    title: tr("Solid bar across the top"),
+                    detail: tr("Pure black by default, so it blends with the notch."),
+                    isOn: $store.prefs.topBarShowBackground
+                )
+                if p.topBarShowBackground {
+                    ColorRow(title: tr("Bar color"), selection: store.colorBinding(\.topBarBackgroundColor))
+                }
+                ColorRow(title: tr("Current line"), selection: store.colorBinding(\.topBarTextColor), opacity: false)
+                if p.topBarShowNext {
+                    ColorRow(title: tr("Next line"), selection: store.colorBinding(\.topBarNextColor))
+                }
+                SliderRow(title: tr("Opacity"), value: $store.prefs.topBarOpacity, range: 0.2...1, step: 0.05, suffix: "%", scaled: true)
+                Row(tr("Colors")) {
+                    Button(tr("Reset to black and white")) {
+                        store.prefs.topBarBackgroundColor = RGBAColor(hex: 0x000000)
+                        store.prefs.topBarTextColor = RGBAColor(hex: 0xFFFFFF)
+                        store.prefs.topBarNextColor = RGBAColor(hex: 0xFFFFFF, alpha: 0.45)
+                        store.prefs.topBarOpacity = 1
+                    }
+                    .buttonStyle(PillButtonStyle())
+                }
+            }
+
+            SettingsSection(tr("Size and position")) {
+                Row(tr("Bar height")) {
+                    SegmentedPicker(
+                        selection: $store.prefs.topBarAutoHeight,
+                        options: [(value: true, title: tr("Match the menu bar")), (value: false, title: tr("Custom"))]
+                    )
+                }
+                if !p.topBarAutoHeight {
+                    SliderRow(title: tr("Height"), value: $store.prefs.topBarHeight, range: 14...60, suffix: " pt")
+                }
+                SliderRow(title: tr("Text height"), detail: tr("Moves the text up or down inside the bar."), value: $store.prefs.topBarTextOffset, range: -12...12, format: "%+.0f", suffix: " pt")
+                SliderRow(title: tr("Distance from the notch and edges"), value: $store.prefs.topBarSideInset, range: 0...80, suffix: " pt")
+                Row(tr("Layout")) {
+                    Button(tr("Reset size and position")) {
+                        store.prefs.topBarAutoHeight = true
+                        store.prefs.topBarHeight = 32
+                        store.prefs.topBarTextOffset = 0
+                        store.prefs.topBarSideInset = 14
+                        store.prefs.topBarAlign = .center
+                        store.prefs.topBarHugNotch = true
+                    }
+                    .buttonStyle(PillButtonStyle())
+                }
+            }
+        }
+    }
+
+    static var screenHasNotch: Bool { (NSScreen.screens.first?.safeAreaInsets.top ?? 0) > 0 }
+}
+
+/// The top of a screen with the bar on it, drawn live from the current settings and
+/// stepping through sample lines. It shows a notch when this Mac has one.
+private struct TopBarPreview: View {
+    @ObservedObject var store: PreferencesStore
+    private let interval = 3.2
+
+    var body: some View {
+        TimelineView(.periodic(from: .now, by: interval)) { context in
+            let step = Int(context.date.timeIntervalSinceReferenceDate / interval) % 3
+            preview(step: step)
+        }
+        .frame(height: 112)
+        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Color.white.opacity(0.07), lineWidth: 1))
+    }
+
+    private func preview(step: Int) -> some View {
+        let p = store.prefs
+        let notch = TopBarPage.screenHasNotch
+        let height = CGFloat(p.topBarAutoHeight ? (notch ? 32 : 24) : p.topBarHeight)
+        let notchWidth: CGFloat = notch ? 120 : 0
+        let texts = Array(DemoLyrics.texts.prefix(4))
+        let current = texts[step]
+        let next = p.topBarShowNext ? texts[step + 1] : ""
+        let pair = (p.topBarShowNext && p.topBarAlternate) ? LinePair.make(texts: texts, current: step) : nil
+
+        return GeometryReader { geo in
+            let width = geo.size.width
+            let metrics = TopBarMetrics(leftWidth: (width - notchWidth) / 2, gap: notchWidth, hasNotch: notch, height: height)
+            ZStack(alignment: .top) {
+                PreviewBackdrop()
+                // The menu bar underneath, for the case where the bar has no solid color.
+                Rectangle()
+                    .fill(Color.white.opacity(0.10))
+                    .frame(height: height)
+                TopBarBar(p: p, current: current, next: next, pair: pair, metrics: metrics)
+                    .frame(width: width, height: height)
+                if notch {
+                    // Drawn taller and moved up, so only the bottom corners show.
+                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                        .fill(Color.black)
+                        .frame(width: notchWidth - 14, height: min(height, 30) + 12)
+                        .offset(y: -12)
+                }
+            }
+            .frame(width: width, height: geo.size.height, alignment: .top)
+        }
+    }
+}
+
 // MARK: - Position
 
 private struct PositionPage: View {
@@ -495,6 +666,11 @@ private struct LyricsPage: View {
     var body: some View {
         SettingsPage(tr("Lyrics"), tr("Timing, language and where lyrics come from.")) {
             SettingsSection(tr("Timing"), footnote: tr("Positive shows lyrics later, negative earlier. The hotkeys and menu fine-tune a single song on top of this.")) {
+                SliderRow(
+                    title: tr("Show lines early"),
+                    detail: tr("Reading takes a moment, so each line appears a little before it is sung."),
+                    value: $store.prefs.lyricLead, range: 0...1.5, step: 0.05, format: "%.2f", suffix: " s"
+                )
                 SliderRow(title: tr("Offset for all songs"), value: $store.prefs.globalOffset, range: -5...5, step: 0.1, format: "%+.1f", suffix: " s")
                 if controller.currentTrackOffset != 0 {
                     Row(tr("This song")) {

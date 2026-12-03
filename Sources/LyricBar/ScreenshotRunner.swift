@@ -57,18 +57,6 @@ final class ScreenshotRunner {
             window.close()
         }
 
-        // The General page with the top bar options folded open.
-        let options = AuxWindow(title: "LyricBar Settings", size: CGSize(width: 840, height: 1500)) {
-            SettingsView(store: store, controller: controller, router: router)
-        }
-        router.topBarOptionsOpen = true
-        router.tab = .general
-        options.show()
-        await settle(0.7)
-        if let w = options.nsWindow { snapshot(w, name: "settings-general-topbar-options-tall") }
-        options.close()
-        router.topBarOptionsOpen = false
-
         // The interface in Chinese: every page in Traditional, two in Simplified.
         for (language, tabs) in [(UILanguage.traditionalChinese, SettingsTab.allCases),
                                  (UILanguage.simplifiedChinese, [SettingsTab.general, SettingsTab.lyrics])] {

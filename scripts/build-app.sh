@@ -35,7 +35,13 @@ rm -rf "$ICONSET"
 # signed for notarization (hardened runtime and a secure timestamp). See docs/SIGNING.md.
 SIGN_IDENTITY="${SIGN_IDENTITY:--}"
 if [ "$SIGN_IDENTITY" = "-" ]; then
-  codesign --force --deep --sign - "$APP"
+  # An ad-hoc signature's usual designated requirement names this exact build, so macOS
+  # treats every update as a different app and asks for the Automation permission (and
+  # forgets the one it was given) again. Naming the bundle identifier instead lets the
+  # permission carry over from one version to the next.
+  codesign --force --deep --sign - \
+    -r='designated => identifier "io.github.ethanyen-nthu.LyricBar"' "$APP"
+  codesign --verify --strict --verbose=2 "$APP"
 else
   codesign --force --options runtime --timestamp \
     --entitlements Resources/LyricBar.entitlements --sign "$SIGN_IDENTITY" "$APP"

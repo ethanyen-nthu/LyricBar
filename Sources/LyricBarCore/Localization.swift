@@ -93,6 +93,10 @@ public final class Translator: @unchecked Sendable {
     /// entries come first so that they win over the shorter ones inside them.
     static let simplifiedWordFixes: [(String, String)] = [
         ("选单列", "菜单栏"),
+        ("顶部列", "顶部栏"),
+        ("版面配置", "布局"),
+        ("自订", "自定义"),
+        ("共用", "共享"),
         ("结束 LyricBar", "退出 LyricBar"),
         ("应用程式", "应用程序"),
         ("内距", "内边距"),

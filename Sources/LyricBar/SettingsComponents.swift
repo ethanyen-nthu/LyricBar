@@ -564,13 +564,14 @@ struct ScreenPicker: View {
 // MARK: - Sidebar
 
 enum SettingsTab: String, CaseIterable, Identifiable {
-    case general, appearance, position, lyrics, hotkeys, about
+    case general, appearance, topBar, position, lyrics, hotkeys, about
     var id: String { rawValue }
 
     var title: String {
         switch self {
         case .general: return tr("General")
         case .appearance: return tr("Appearance")
+        case .topBar: return tr("Top bar")
         case .position: return tr("Position")
         case .lyrics: return tr("Lyrics")
         case .hotkeys: return tr("Hotkeys")
@@ -582,6 +583,7 @@ enum SettingsTab: String, CaseIterable, Identifiable {
         switch self {
         case .general: return "slider.horizontal.3"
         case .appearance: return "paintpalette"
+        case .topBar: return "rectangle.topthird.inset.filled"
         case .position: return "rectangle.dashed"
         case .lyrics: return "text.quote"
         case .hotkeys: return "command"
@@ -593,8 +595,6 @@ enum SettingsTab: String, CaseIterable, Identifiable {
 final class SettingsRouter: ObservableObject {
     static let shared = SettingsRouter()
     @Published var tab: SettingsTab = .general
-    /// Read when the General page is created. Only the screenshot runner sets it.
-    var topBarOptionsOpen = false
 }
 
 private struct SidebarRow: View {

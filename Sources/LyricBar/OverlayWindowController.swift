@@ -30,6 +30,18 @@ final class OverlayWindowController: NSObject {
 
     /// The floating window itself (used by the screenshot runner).
     var window: NSWindow { panel }
+
+    /// Lines for the diagnostics report: where the window is and whether it can be seen.
+    func diagnosticLines() -> [String] {
+        let p = store.prefs
+        let f = panel.frame
+        let level = panel.level.rawValue
+        let onScreen = panel.isVisible ? (WindowProbe.isOnScreen(panel) ? "yes" : "NO") : "not shown"
+        return [
+            "Floating window: \(isShown ? "showing" : "hidden"), \(Int(f.width)) x \(Int(f.height)) at \(Int(f.origin.x)), \(Int(f.origin.y)), level \(level), drawn by the system: \(onScreen)",
+            "Floating window settings: over full-screen apps \(p.showOverFullscreen ? "on" : "off"), anchor \(p.anchor.rawValue)",
+        ]
+    }
     var paletteWindow: NSWindow? { palette?.window }
 
     init(controller: LyricsController, store: PreferencesStore, editor: LayoutEditor) {
@@ -185,11 +197,8 @@ final class OverlayWindowController: NSObject {
     // MARK: Window attributes and placement
 
     private func applyWindowSettings(_ p: Preferences) {
-        panel.level = p.showOverFullscreen ? .statusBar : .floating
-
-        var behavior: NSWindow.CollectionBehavior = [.canJoinAllSpaces, .stationary, .ignoresCycle]
-        if p.showOverFullscreen { behavior.insert(.fullScreenAuxiliary) }
-        panel.collectionBehavior = behavior
+        panel.level = p.showOverFullscreen ? .lyricsOverFullscreen : .floating
+        panel.collectionBehavior = .lyricPanel(overFullscreen: p.showOverFullscreen)
 
         // While editing, the window always takes the mouse, whatever click-through says.
         panel.ignoresMouseEvents = p.clickThrough && !isEditing

@@ -11,6 +11,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private(set) var overlay: OverlayWindowController?
     private var topBar: TopBarController?
     private var menuBar: MenuBarController?
+    private var spaceGuard: SpaceGuard?
     private var settingsWindow: AuxWindow?
     private var welcomeWindow: AuxWindow?
     private var searchWindow: AuxWindow?
@@ -28,6 +29,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         topBar = TopBarController(controller: controller, store: store)
         menuBar = MenuBarController(app: self)
 
+        // Lyrics over other apps' full-screen windows, even with the Dock icon on.
+        let guardian = SpaceGuard(
+            lyricWindows: { [weak self] in
+                [self?.overlay?.window, self?.topBar?.window].compactMap { $0 }
+            },
+            wantsDockIcon: { [weak self] in self?.store.prefs.showInDock == true }
+        )
+        guardian.start()
+        spaceGuard = guardian
+
         HotKeyCenter.shared.onAction = { [weak self] action in
             self?.perform(action)
         }
@@ -44,9 +55,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         store.$prefs
             .map(\.showInDock)
             .removeDuplicates()
-            .sink { show in
+            .sink { [weak self] show in
                 let policy: NSApplication.ActivationPolicy = show ? .regular : .accessory
                 if NSApp.activationPolicy() != policy { NSApp.setActivationPolicy(policy) }
+                self?.spaceGuard?.settingsChanged()
             }
             .store(in: &cancellables)
 
@@ -270,11 +282,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         var out = ["LyricBar \(version)", "macOS \(ProcessInfo.processInfo.operatingSystemVersionString)"]
         out += controller.diagnosticLines()
         let p = store.prefs
-        out.append("Floating lyrics: \(p.showOverlay ? "on" : "off"), hide when no lyrics: \(p.hideWhenNoLyrics ? "yes" : "no")")
-        if let frame = overlay?.window.frame {
-            out.append("Window: \(Int(frame.width)) x \(Int(frame.height)) at \(Int(frame.origin.x)), \(Int(frame.origin.y)), visible: \(overlay?.window.isVisible == true ? "yes" : "no")")
-        }
+        let policy = NSApp.activationPolicy() == .regular ? "regular (Dock icon)" : "accessory (no Dock icon)"
+        out.append("App type: \(policy); Dock icon setting: \(p.showInDock ? "on" : "off"); Dock icon stepped aside for a full-screen Space: \(spaceGuard?.dockIconSuspended == true ? "yes" : "no")")
+        out.append("Full-screen check: \(spaceGuard?.lastCheck ?? "not running")")
+        out.append("Frontmost app: \(NSWorkspace.shared.frontmostApplication?.localizedName ?? "unknown")")
+        out.append("Floating lyrics: \(p.showOverlay ? "on" : "off"), hide when no lyrics: \(p.hideWhenNoLyrics ? "yes" : "no"), step aside for the top bar: \(p.hideFloatingBehindTopBar ? "yes" : "no")")
+        if let overlay { out += overlay.diagnosticLines() }
+        out.append("Menu bar lyrics: \(p.showMenuBarLyrics ? "on" : "off")")
+        if let menuBar { out += menuBar.diagnosticLines() }
         if let topBar { out += topBar.diagnosticLines() }
+        out.append("Timing: lead \(String(format: "%.2f", p.lyricLead)) s, offset for all songs \(String(format: "%+.1f", p.globalOffset)) s")
         out.append("Screens: " + NSScreen.screens.map { "\(Int($0.frame.width))x\(Int($0.frame.height))" }.joined(separator: ", "))
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(out.joined(separator: "\n"), forType: .string)

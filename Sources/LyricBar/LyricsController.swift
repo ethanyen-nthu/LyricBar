@@ -33,6 +33,8 @@ final class LyricsController: ObservableObject {
     @Published private(set) var spotifyReadFailed = false
     /// True while the top bar is the one showing the lyrics.
     @Published private(set) var topBarActive = false
+    /// True while macOS has no room for the lyrics in the menu bar and hides the icon.
+    @Published private(set) var menuBarCrowded = false
 
     let monitor: SpotifyMonitor
     let store: PreferencesStore
@@ -100,8 +102,8 @@ final class LyricsController: ObservableObject {
             }
             .store(in: &cancellables)
 
-        let timer = Timer(timeInterval: 0.1, target: self, selector: #selector(tick), userInfo: nil, repeats: true)
-        timer.tolerance = 0.03
+        let timer = Timer(timeInterval: 0.05, target: self, selector: #selector(tick), userInfo: nil, repeats: true)
+        timer.tolerance = 0.01
         RunLoop.main.add(timer, forMode: .common)
         tickTimer = timer
 
@@ -113,7 +115,8 @@ final class LyricsController: ObservableObject {
     var currentText: String? {
         guard let i = currentIndex, lines.indices.contains(i) else { return nil }
         let text = lines[i].text
-        return text.isEmpty ? "♪" : text
+        if text.isEmpty { return store.prefs.showNoteForGaps ? "♪" : nil }
+        return text
     }
 
     /// The line after the current one. Before the first line, that is the first line.
@@ -133,6 +136,10 @@ final class LyricsController: ObservableObject {
 
     func setTopBarActive(_ active: Bool) {
         if topBarActive != active { topBarActive = active }
+    }
+
+    func setMenuBarCrowded(_ crowded: Bool) {
+        if menuBarCrowded != crowded { menuBarCrowded = crowded }
     }
 
     /// True while macOS hasn't (yet) let LyricBar control Spotify.
@@ -185,7 +192,7 @@ final class LyricsController: ObservableObject {
 
     func shouldShowOverlay(prefs: Preferences) -> Bool {
         // One set of lyrics at a time: the top bar takes over while it is showing.
-        if prefs.showTopBar && prefs.topBarHidesOverlay && topBarActive { return false }
+        if prefs.showTopBar && prefs.hideFloatingBehindTopBar && topBarActive { return false }
         if demoMode { return true }
         guard prefs.showOverlay else { return false }
         return hasSomethingToShow(prefs: prefs)
@@ -372,8 +379,10 @@ final class LyricsController: ObservableObject {
 
     // MARK: Timing
 
+    /// How far to shift the clock the lyrics follow: positive shows lines later. The lead
+    /// pulls every line a little earlier, on top of the offsets people set themselves.
     func effectiveOffset(for trackID: String) -> Double {
-        store.prefs.globalOffset + (store.prefs.trackOffsets[trackID] ?? 0)
+        LyricSync.offset(global: store.prefs.globalOffset, track: store.prefs.trackOffsets[trackID] ?? 0, lead: store.prefs.lyricLead)
     }
 
     var currentTrackOffset: Double {

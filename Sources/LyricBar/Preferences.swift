@@ -251,10 +251,24 @@ struct Preferences: Codable, Equatable {
     var topBarShowBackground = true
     var topBarShowNext = true
     var topBarAlternate = false
-    var topBarHidesOverlay = true
     var topBarBackgroundColor = RGBAColor(hex: 0x000000)
     var topBarTextColor = RGBAColor(hex: 0xFFFFFF)
     var topBarNextColor = RGBAColor(hex: 0xFFFFFF, alpha: 0.45)
+    var topBarOpacity = 1.0
+    var topBarAutoHeight = true
+    var topBarHeight = 32.0
+    var topBarTextOffset = 0.0          // points; positive moves the text up
+    var topBarSideInset = 14.0          // space between the text and the notch or screen edge
+    var topBarAlign = TextAlignChoice.center
+    var topBarHugNotch = true           // lines end and start at the notch, not at the screen edges
+    var topBarOwnFont = false           // false: the font comes from Appearance
+    var topBarFontFamily = "System"
+    var topBarFontDesign = FontDesignChoice.standard
+    var topBarFontWeight = FontWeightChoice.semibold
+    var topBarAnimate = true
+    /// Keep the floating window out of the way while the top bar shows. Off by default:
+    /// turning on a way of showing lyrics should show them.
+    var hideFloatingBehindTopBar = false
 
     // Appearance (defaults are the "Noir" theme)
     var fontFamily = "System"
@@ -293,6 +307,9 @@ struct Preferences: Codable, Equatable {
 
     // Lyrics
     var globalOffset = 0.0          // seconds; positive = lyrics later
+    /// Lines appear this long before their timestamp. Reading takes a moment, and the
+    /// fade-in and Spotify's own reporting add a little more.
+    var lyricLead = 0.3
     var trackOffsets: [String: Double] = [:]
     var linesBefore = 1
     var linesAfter = 1
@@ -335,7 +352,19 @@ extension Preferences {
         topBarShowBackground = c.value(.topBarShowBackground, topBarShowBackground)
         topBarShowNext = c.value(.topBarShowNext, topBarShowNext)
         topBarAlternate = c.value(.topBarAlternate, topBarAlternate)
-        topBarHidesOverlay = c.value(.topBarHidesOverlay, topBarHidesOverlay)
+        hideFloatingBehindTopBar = c.value(.hideFloatingBehindTopBar, hideFloatingBehindTopBar)
+        topBarOpacity = c.value(.topBarOpacity, topBarOpacity)
+        topBarAutoHeight = c.value(.topBarAutoHeight, topBarAutoHeight)
+        topBarHeight = c.value(.topBarHeight, topBarHeight)
+        topBarTextOffset = c.value(.topBarTextOffset, topBarTextOffset)
+        topBarSideInset = c.value(.topBarSideInset, topBarSideInset)
+        topBarAlign = c.value(.topBarAlign, topBarAlign)
+        topBarHugNotch = c.value(.topBarHugNotch, topBarHugNotch)
+        topBarOwnFont = c.value(.topBarOwnFont, topBarOwnFont)
+        topBarFontFamily = c.value(.topBarFontFamily, topBarFontFamily)
+        topBarFontDesign = c.value(.topBarFontDesign, topBarFontDesign)
+        topBarFontWeight = c.value(.topBarFontWeight, topBarFontWeight)
+        topBarAnimate = c.value(.topBarAnimate, topBarAnimate)
         topBarBackgroundColor = c.value(.topBarBackgroundColor, topBarBackgroundColor)
         topBarTextColor = c.value(.topBarTextColor, topBarTextColor)
         topBarNextColor = c.value(.topBarNextColor, topBarNextColor)
@@ -373,6 +402,7 @@ extension Preferences {
         lockPosition = c.value(.lockPosition, lockPosition)
         clickThrough = c.value(.clickThrough, clickThrough)
         globalOffset = c.value(.globalOffset, globalOffset)
+        lyricLead = c.value(.lyricLead, lyricLead)
         trackOffsets = c.value(.trackOffsets, trackOffsets)
         linesBefore = c.value(.linesBefore, linesBefore)
         linesAfter = c.value(.linesAfter, linesAfter)

@@ -7,6 +7,14 @@ final class MenuBarController: NSObject, NSMenuDelegate {
     private unowned let app: AppDelegate
     private var cancellables = Set<AnyCancellable>()
 
+    // macOS drops menu bar icons that don't fit, which on a Mac with a camera notch happens
+    // early. When that happens to ours, the lyrics get shorter until the icon fits again.
+    private var fitTimer: Timer?
+    private var autoLimit: Int?
+    private var misses = 0
+    private var fitSummary = "not checked yet"
+    private var lastConfiguredLimit = 0
+
     init(app: AppDelegate) {
         self.app = app
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
@@ -28,6 +36,11 @@ final class MenuBarController: NSObject, NSMenuDelegate {
             }
             .store(in: &cancellables)
         refreshTitle()
+
+        let timer = Timer(timeInterval: 2, target: self, selector: #selector(checkFit), userInfo: nil, repeats: true)
+        timer.tolerance = 0.5
+        RunLoop.main.add(timer, forMode: .common)
+        fitTimer = timer
     }
 
     // MARK: Title (current line in the menu bar)
@@ -35,14 +48,74 @@ final class MenuBarController: NSObject, NSMenuDelegate {
     private func refreshTitle() {
         guard let button = statusItem.button else { return }
         let prefs = app.store.prefs
+        let configured = max(10, prefs.menuBarMaxChars)
+        if configured != lastConfiguredLimit {
+            lastConfiguredLimit = configured
+            autoLimit = nil         // a new length is worth trying in full
+            misses = 0
+        }
         if prefs.showMenuBarLyrics, app.controller.snapshot != nil, let text = app.controller.currentText {
-            let limit = max(10, prefs.menuBarMaxChars)
-            let shown = text.count > limit ? String(text.prefix(limit - 1)) + "…" : text
+            let limit = min(configured, autoLimit ?? configured)
+            let shown = MenuTitle.shorten(text, to: limit)
             let title = " " + shown
             if button.title != title { button.title = title }
         } else if !button.title.isEmpty {
             button.title = ""
         }
+    }
+
+    // MARK: Does the icon fit?
+
+    @objc private func checkFit() {
+        let p = app.store.prefs
+        guard p.showMenuBarLyrics, let button = statusItem.button, !button.title.isEmpty, let window = button.window else {
+            misses = 0
+            fitSummary = "no lyrics in the menu bar right now"
+            app.controller.setMenuBarCrowded(false)
+            return
+        }
+        // In "Always" mode the top bar sits over the menu bar, icon included.
+        if app.controller.topBarActive && !p.topBarOnlyWhenMenuBarHidden {
+            misses = 0
+            fitSummary = "covered by the top bar"
+            app.controller.setMenuBarCrowded(false)
+            return
+        }
+
+        let frame = window.frame
+        let screen = window.screen ?? NSScreen.screens.first(where: { $0.frame.intersects(frame) })
+        var fits = window.isVisible && screen != nil
+        var notch = "no notch"
+        if let screen {
+            fits = fits && frame.minX >= screen.frame.minX - 1 && frame.maxX <= screen.frame.maxX + 1
+            if screen.safeAreaInsets.top > 0, let right = screen.auxiliaryTopRightArea {
+                notch = "notch ends at \(Int(right.minX))"
+                fits = fits && frame.minX >= right.minX - 1
+            }
+        }
+        fitSummary = "icon \(Int(frame.width)) pt wide at x \(Int(frame.minX)), \(notch), \(fits ? "fits" : "does NOT fit"), length limit \(autoLimit.map(String.init) ?? "as set")"
+
+        if fits {
+            misses = 0
+            app.controller.setMenuBarCrowded(false)
+            return
+        }
+        // Wait for a second miss before acting, so one odd reading doesn't shorten the lyrics.
+        misses += 1
+        guard misses >= 2 else { return }
+        misses = 0
+        let current = min(max(10, p.menuBarMaxChars), autoLimit ?? .max)
+        if current > 12 {
+            autoLimit = max(12, Int(Double(current) * 0.7))
+            refreshTitle()
+            app.controller.setMenuBarCrowded(false)
+        } else {
+            app.controller.setMenuBarCrowded(true)     // even a short line has no room
+        }
+    }
+
+    func diagnosticLines() -> [String] {
+        ["Menu bar icon: \(fitSummary)"]
     }
 
     // MARK: Menu

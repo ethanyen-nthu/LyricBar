@@ -23,6 +23,11 @@ jobs:
       - name: Build app bundle
         run: scripts/build-app.sh dev
 
+      - name: The signature keeps one identity across versions
+        run: |
+          codesign -d -r- build/LyricBar.app 2>&1 | tee dr.txt
+          grep -q 'designated => identifier "io.github.ethanyen-nthu.LyricBar"' dr.txt
+
       - name: Upload app
         uses: actions/upload-artifact@v4
         with:

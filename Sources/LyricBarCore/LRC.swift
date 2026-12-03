@@ -82,6 +82,12 @@ public enum LRC {
 }
 
 public enum LyricSync {
+    /// How far the clock the lyrics follow is shifted: positive shows lines later. The lead
+    /// pulls every line a little earlier on top of the offsets people set themselves.
+    public static func offset(global: Double, track: Double, lead: Double) -> Double {
+        global + track - lead
+    }
+
     /// Index of the last line whose time is <= `position`, or nil before the first line.
     public static func currentIndex(in lines: [LyricLine], at position: TimeInterval) -> Int? {
         guard let first = lines.first, position >= first.time else { return nil }

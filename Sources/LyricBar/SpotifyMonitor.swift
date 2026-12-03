@@ -31,6 +31,8 @@ private struct RawPlayback: Sendable {
     var durationMs: Int
     var positionMs: Int
     var artwork: String
+    /// ProcessInfo.systemUptime at the moment Spotify answered with the position.
+    var sampledAt: TimeInterval
 }
 
 private enum FetchResult: Sendable {
@@ -53,12 +55,18 @@ tell application "Spotify"
     if player state is stopped then return {"stopped"}
     set lbTrack to current track
     set lbPlayerState to (player state as string)
-    set lbPositionMs to (round ((player position) * 1000))
+    set lbTrackID to id of lbTrack
+    set lbName to name of lbTrack
+    set lbArtist to artist of lbTrack
+    set lbAlbum to album of lbTrack
+    set lbDuration to duration of lbTrack
     set lbArtworkURL to ""
     try
         set lbArtworkURL to artwork url of lbTrack
     end try
-    return {lbPlayerState, id of lbTrack, name of lbTrack, artist of lbTrack, album of lbTrack, duration of lbTrack, lbPositionMs, lbArtworkURL}
+    -- The position goes last, so it is as fresh as possible when the script returns.
+    set lbPositionMs to (round ((player position) * 1000))
+    return {lbPlayerState, lbTrackID, lbName, lbArtist, lbAlbum, lbDuration, lbPositionMs, lbArtworkURL}
 end tell
 """
 
@@ -72,7 +80,9 @@ private func runSpotifyScript() -> FetchResult {
     guard let script = cachedScript else { return .failed(code: 0, message: "The Spotify script could not be created") }
 
     var error: NSDictionary?
+    let started = ProcessInfo.processInfo.systemUptime
     let desc = script.executeAndReturnError(&error)
+    let finished = ProcessInfo.processInfo.systemUptime
     if let error {
         let code = (error["NSAppleScriptErrorNumber"] as? Int) ?? 0
         if code == -1743 { return .denied }
@@ -87,6 +97,11 @@ private func runSpotifyScript() -> FetchResult {
     func string(_ index: Int) -> String { desc.atIndex(index)?.stringValue ?? "" }
     func integer(_ index: Int) -> Int { Int(desc.atIndex(index)?.int32Value ?? 0) }
 
+    // The position was read by the last of about ten requests to Spotify, so it is from
+    // shortly before the answer arrived, not from when the answer was handled.
+    let roundTrip = max(0, finished - started)
+    let sampledAt = finished - min(0.08, roundTrip / 12)
+
     return .playback(RawPlayback(
         state: string(1),
         trackID: string(2),
@@ -95,7 +110,8 @@ private func runSpotifyScript() -> FetchResult {
         album: string(5),
         durationMs: integer(6),
         positionMs: integer(7),
-        artwork: string(8)
+        artwork: string(8),
+        sampledAt: sampledAt
     ))
 }
 
@@ -314,7 +330,7 @@ final class SpotifyMonitor: ObservableObject {
                 artworkURL: URL(string: raw.artwork),
                 isPlaying: raw.state == "playing",
                 position: Double(raw.positionMs) / 1000,
-                sampledAt: ProcessInfo.processInfo.systemUptime
+                sampledAt: raw.sampledAt
             )
         }
     }

@@ -193,7 +193,7 @@ final class EditPaletteController {
         panel.becomesKeyOnlyIfNeeded = true
         panel.animationBehavior = .none
         panel.level = NSWindow.Level(rawValue: overlay.level.rawValue + 1)
-        panel.collectionBehavior = [.canJoinAllSpaces, .stationary, .ignoresCycle, .fullScreenAuxiliary]
+        panel.collectionBehavior = .lyricPanel(overFullscreen: true)
 
         let hosting = NSHostingView(rootView: EditPaletteView(
             store: store,

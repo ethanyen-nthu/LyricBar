@@ -555,6 +555,9 @@ final class LocalizationTests: XCTestCase {
         XCTAssertEqual(Translator.toSimplified("結束 LyricBar"), "退出 LyricBar")
         XCTAssertEqual(Translator.toSimplified("螢幕頂端的瀏海"), "屏幕顶端的刘海")
         XCTAssertEqual(Translator.toSimplified("清除快取"), "清除缓存")
+        XCTAssertEqual(Translator.toSimplified("頂部列的版面配置"), "顶部栏的布局")
+        XCTAssertEqual(Translator.toSimplified("自訂"), "自定义")
+        XCTAssertEqual(Translator.toSimplified("與浮動視窗共用"), "与浮动窗口共享")
     }
 
     func testSimplifiedKeepsPlaceholdersAndLatinText() {
@@ -576,5 +579,55 @@ final class LocalizationTests: XCTestCase {
         XCTAssertEqual(UILanguage.resolve(.system, preferred: ["fr-FR", "en-GB"]), .english)
         XCTAssertEqual(UILanguage.resolve(.system, preferred: []), .english)
         XCTAssertEqual(UILanguage.resolve(.simplifiedChinese, preferred: ["en-US"]), .simplifiedChinese)
+    }
+}
+
+final class MenuTitleTests: XCTestCase {
+    func testShortTextIsLeftAlone() {
+        XCTAssertEqual(MenuTitle.shorten("Hello", to: 10), "Hello")
+        XCTAssertEqual(MenuTitle.shorten("Hello", to: 5), "Hello")
+    }
+
+    func testLongTextEndsInAnEllipsisWithinTheLimit() {
+        let shown = MenuTitle.shorten("Every light along the avenue", to: 12)
+        XCTAssertEqual(shown, "Every light…")
+        XCTAssertLessThanOrEqual(shown.count, 12)
+    }
+
+    func testTrailingSpaceIsNotLeftBeforeTheEllipsis() {
+        XCTAssertEqual(MenuTitle.shorten("Hello world", to: 7), "Hello…")
+    }
+
+    func testWholeCharactersAreKept() {
+        // Each of these is one character, whatever its size in bytes.
+        let shown = MenuTitle.shorten("天色烏陰驚惶孤單強欲喘袂過氣", to: 6)
+        XCTAssertEqual(shown, "天色烏陰驚…")
+    }
+
+    func testTinyLimits() {
+        XCTAssertEqual(MenuTitle.shorten("Hello", to: 1), "…")
+        XCTAssertEqual(MenuTitle.shorten("Hello", to: 0), "")
+    }
+}
+
+final class LyricLeadTests: XCTestCase {
+    private let lines = [
+        LyricLine(id: 0, time: 10, text: "a"),
+        LyricLine(id: 1, time: 20, text: "b"),
+    ]
+
+    func testTheLeadIsPartOfTheOffsetAndPullsLinesEarlier() {
+        XCTAssertEqual(LyricSync.offset(global: 0, track: 0, lead: 0.3), -0.3, accuracy: 0.0001)
+        XCTAssertEqual(LyricSync.offset(global: 0.5, track: 0.2, lead: 0.3), 0.4, accuracy: 0.0001)
+        XCTAssertEqual(LyricSync.offset(global: 0, track: 0, lead: 0), 0, accuracy: 0.0001)
+    }
+
+    func testALeadStartsALineSooner() {
+        let offset = LyricSync.offset(global: 0, track: 0, lead: 0.3)
+        // The controller looks up `position - offset`.
+        XCTAssertEqual(LyricSync.currentIndex(in: lines, at: 9.8 - offset), 0)
+        XCTAssertNil(LyricSync.currentIndex(in: lines, at: 9.6 - offset))
+        // With no lead the same moment is still before the first line.
+        XCTAssertNil(LyricSync.currentIndex(in: lines, at: 9.8))
     }
 }
