@@ -64,6 +64,8 @@ enum TraditionalChineseStrings {
         ("Lyrics offset reset", "已重設歌詞時間偏移"),
         ("Spotify isn't running", "Spotify 尚未開啟"),
         ("Open Spotify to see lyrics", "開啟 Spotify 來看歌詞"),
+        ("Can't read Spotify", "無法讀取 Spotify"),
+        ("Copy diagnostics in About", "請到「關於」拷貝診斷資訊"),
         ("Nothing playing", "目前沒有播放"),
         ("Allow Access to Spotify…", "允許存取 Spotify…"),
         ("Update to %@…", "更新到 %@…"),

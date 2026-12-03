@@ -29,6 +29,8 @@ final class LyricsController: ObservableObject {
     @Published private(set) var toast: String?
     @Published private(set) var access: SpotifyAccess = .unknown
     @Published private(set) var spotifyRunning = false
+    /// True while LyricBar has permission but Spotify's answers keep failing.
+    @Published private(set) var spotifyReadFailed = false
     /// True while the top bar is the one showing the lyrics.
     @Published private(set) var topBarActive = false
 
@@ -80,6 +82,7 @@ final class LyricsController: ObservableObject {
             .store(in: &cancellables)
         monitor.$access.assign(to: &$access)
         monitor.$spotifyRunning.assign(to: &$spotifyRunning)
+        monitor.$lastError.map { $0 != nil }.removeDuplicates().assign(to: &$spotifyReadFailed)
 
         store.$prefs
             .map(\.fallbackUnsynced)

@@ -44,17 +44,21 @@ private let spotifyBundleID = "com.spotify.client"
 
 // Position is returned in whole milliseconds so no locale-specific number
 // formatting is involved.
+// Variable names are long and start with "lb" on purpose. Inside a `tell` block,
+// AppleScript reads names it knows from Spotify's dictionary or its own vocabulary as
+// terminology, and a short name like `st` can stop the whole script from compiling
+// (error -2741) on some macOS and Spotify versions.
 private let spotifyScriptSource = """
 tell application "Spotify"
     if player state is stopped then return {"stopped"}
-    set t to current track
-    set st to (player state as string)
-    set pos to (round ((player position) * 1000))
-    set art to ""
+    set lbTrack to current track
+    set lbPlayerState to (player state as string)
+    set lbPositionMs to (round ((player position) * 1000))
+    set lbArtworkURL to ""
     try
-        set art to artwork url of t
+        set lbArtworkURL to artwork url of lbTrack
     end try
-    return {st, id of t, name of t, artist of t, album of t, duration of t, pos, art}
+    return {lbPlayerState, id of lbTrack, name of lbTrack, artist of lbTrack, album of lbTrack, duration of lbTrack, lbPositionMs, lbArtworkURL}
 end tell
 """
 
@@ -179,7 +183,10 @@ final class SpotifyMonitor: ObservableObject {
     @objc private func playbackChanged(_ note: Notification) {
         if access == .granted {
             poll()
-        } else {
+        }
+        // Without permission, or when asking Spotify keeps failing, Spotify's own
+        // notification still says what is playing, so lyrics keep working.
+        if access != .granted || lastError != nil {
             applyNotification(note.userInfo)
         }
     }

@@ -56,6 +56,8 @@ final class MenuBarController: NSObject, NSMenuDelegate {
             menu.addItem(header(title: snap.title, subtitle: snap.artist.isEmpty ? c.statusText : "\(snap.artist) · \(c.statusText)"))
         } else if !c.spotifyRunning {
             menu.addItem(header(title: tr("Spotify isn't running"), subtitle: tr("Open Spotify to see lyrics")))
+        } else if c.spotifyReadFailed {
+            menu.addItem(header(title: tr("Can't read Spotify"), subtitle: tr("Copy diagnostics in About")))
         } else {
             menu.addItem(header(title: tr("Nothing playing"), subtitle: tr("Press play in Spotify")))
         }

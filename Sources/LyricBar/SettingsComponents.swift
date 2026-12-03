@@ -698,6 +698,9 @@ private struct ConnectionBadge: View {
         if let snap = controller.snapshot {
             return (UI.ok, tr("Connected"), snap.title)
         }
+        if controller.spotifyReadFailed {
+            return (UI.warn, tr("Can't read Spotify"), tr("Copy diagnostics in About"))
+        }
         return (UI.ok, tr("Connected"), tr("Nothing playing"))
     }
 
