@@ -263,6 +263,31 @@ public struct LyricsProvider: Sendable {
         return best?.record
     }
 
+    /// The same song by the same artist whose length is a few seconds off. Services cut
+    /// silence differently, so Spotify can call a song 248 s while the lyrics were timed
+    /// against a 253 s copy. Timed lyrics only, closest length wins, and the allowance
+    /// stays small (4 % of the song, at most 10 s) so an extended or live version, which
+    /// would drift, is still turned away.
+    static func pickLoose(_ records: [LRCLIBRecord], for q: TrackQuery) -> LRCLIBRecord? {
+        guard q.duration > 0 else { return nil }
+        let wantTitle = ChineseScript.matchKey(q.title)
+        let wantArtist = ChineseScript.matchKey(q.artist)
+        guard !wantTitle.isEmpty, !wantArtist.isEmpty else { return nil }
+        let allowance = max(4, min(10, q.duration * 0.04))
+
+        var best: (record: LRCLIBRecord, diff: Double)?
+        for record in records where record.hasSynced {
+            guard let duration = record.duration else { continue }
+            guard ChineseScript.matchKey(record.trackName ?? "") == wantTitle else { continue }
+            let haveArtist = ChineseScript.matchKey(record.artistName ?? "")
+            guard !haveArtist.isEmpty, haveArtist.contains(wantArtist) || wantArtist.contains(haveArtist) else { continue }
+            let diff = abs(duration - q.duration)
+            guard diff <= allowance else { continue }
+            if best == nil || diff < best!.diff { best = (record, diff) }
+        }
+        return best?.record
+    }
+
     private struct Scored {
         let record: LRCLIBRecord
         let score: Double
@@ -293,6 +318,8 @@ private struct LookupRun {
     var failures = 0
     var firstFailure: String?
     var fallback: LRCLIBRecord?
+    /// Every search result so far, for the final look at near matches.
+    var seen: [LRCLIBRecord] = []
 
     mutating func find(_ query: TrackQuery) async throws -> LRCLIBRecord? {
         let cleaned = query.cleaned()
@@ -314,7 +341,7 @@ private struct LookupRun {
 
         // Text-only lyrics for the right song are already in hand; a differently spelled
         // copy with timing is unlikely enough that it isn't worth another dozen requests.
-        if let fallback, fallback.hasPlainText { return nil }
+        if let fallback, fallback.hasPlainText { return nearMatch(variants) }
 
         // Last resort: the artist may be spelled differently ("Eric Chou" and 周興哲), or missing.
         var tried = Set<String>()
@@ -329,6 +356,19 @@ private struct LookupRun {
                 let best = LyricsProvider.pickSameRecording(results, for: variant)
                 trace.append(best.map { "  same recording: \(Self.describe($0))" } ?? "  no same recording")
                 if let best, let done = settle(best) { return done }
+            }
+        }
+        return nearMatch(variants)
+    }
+
+    /// Last choice before giving up on timed lyrics: the right song whose length is a few
+    /// seconds off.
+    private mutating func nearMatch(_ variants: [TrackQuery]) -> LRCLIBRecord? {
+        for variant in variants {
+            if let record = LyricsProvider.pickLoose(seen, for: variant) {
+                let off = abs((record.duration ?? variant.duration) - variant.duration)
+                trace.append("  near match: \(Self.describe(record)), \(String(format: "%.0f", off)) s off (playing: \(Int(variant.duration)) s)")
+                return record
             }
         }
         return nil
@@ -365,6 +405,7 @@ private struct LookupRun {
         }
         do {
             let records = try await source.search(title: title, artist: artist, query: query)
+            seen.append(contentsOf: records)
             trace.append("\(what): \(records.count) result\(records.count == 1 ? "" : "s")")
             return records
         } catch {

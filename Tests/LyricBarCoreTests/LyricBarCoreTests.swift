@@ -347,10 +347,11 @@ private struct StubSource: LyricsSource {
 }
 
 private func makeRecord(
-    id: Int, duration: Double? = 259, synced: String? = nil, plain: String? = nil, instrumental: Bool = false
+    id: Int, duration: Double? = 259, synced: String? = nil, plain: String? = nil, instrumental: Bool = false,
+    artist: String = "Band"
 ) -> LRCLIBRecord {
     let json: [String: Any?] = [
-        "id": id, "trackName": "Night Song", "artistName": "Band", "albumName": "Al",
+        "id": id, "trackName": "Night Song", "artistName": artist, "albumName": "Al",
         "duration": duration, "instrumental": instrumental, "plainLyrics": plain, "syncedLyrics": synced,
     ]
     let data = try! JSONSerialization.data(withJSONObject: json.compactMapValues { $0 })
@@ -360,6 +361,44 @@ private func makeRecord(
 final class LookupTests: XCTestCase {
     private let query = TrackQuery(title: "Night Song", artist: "Band", album: "Al", duration: 259)
     private let timed = "[00:01.00]one\n[00:05.00]two"
+
+    func testSameSongSixSecondsLongerIsAcceptedAsANearMatch() async throws {
+        let longer = makeRecord(id: 7, duration: 265, synced: timed)
+        let source = StubSource(searchResult: .success([longer]))
+        let result = try await LyricsProvider(client: source).lookup(query)
+        XCTAssertEqual(result.record?.id, 7)
+        XCTAssertTrue(result.trace.contains { $0.contains("near match") })
+    }
+
+    func testAnExtendedOrLiveVersionIsNotAcceptedAsANearMatch() async throws {
+        let extended = makeRecord(id: 8, duration: 375, synced: timed)
+        let sixteenOff = makeRecord(id: 9, duration: 275, synced: timed)
+        let source = StubSource(searchResult: .success([extended, sixteenOff]))
+        let result = try await LyricsProvider(client: source).lookup(query)
+        XCTAssertNil(result.record)
+    }
+
+    func testNearMatchNeedsTheSameArtist() async throws {
+        let other = makeRecord(id: 10, duration: 265, synced: timed, artist: "Someone Else")
+        let source = StubSource(searchResult: .success([other]))
+        let result = try await LyricsProvider(client: source).lookup(query)
+        XCTAssertNil(result.record)
+    }
+
+    func testClosestNearMatchWins() async throws {
+        let six = makeRecord(id: 11, duration: 265, synced: timed)
+        let three = makeRecord(id: 12, duration: 262, synced: timed)
+        let picked = LyricsProvider.pickLoose([six, three], for: query)
+        XCTAssertEqual(picked?.id, 12)
+    }
+
+    func testTimedNearMatchBeatsTextOnlyCopyOfTheRightLength() async throws {
+        let plain = makeRecord(id: 13, plain: "one\ntwo")
+        let longer = makeRecord(id: 14, duration: 265, synced: timed)
+        let source = StubSource(getResult: .success(plain), searchResult: .success([plain, longer]))
+        let result = try await LyricsProvider(client: source).lookup(query)
+        XCTAssertEqual(result.record?.id, 14)
+    }
 
     func testTimedCopyBeatsTheUntimedOneThatTheExactLookupReturns() async throws {
         let untimed = makeRecord(id: 1, plain: "one\ntwo")
