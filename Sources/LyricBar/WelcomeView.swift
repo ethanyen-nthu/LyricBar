@@ -101,8 +101,7 @@ private struct WelcomeStep: View {
         HStack(alignment: .top, spacing: 14) {
             Text("\(number)")
                 .font(.system(size: 12.5, weight: .semibold))
-                .foregroundStyle(UI.accent)
-                .accentShade()
+                .accentForeground()
                 .frame(width: 24, height: 24)
                 .background(Circle().fill(UI.accent.opacity(0.12)))
                 .overlay(Circle().strokeBorder(UI.accent.opacity(0.35), lineWidth: 1))
@@ -154,8 +153,7 @@ private struct MenuBarMock: View {
                 Text(tr("This is LyricBar, at the top right of your screen"))
                     .font(.system(size: 11.5))
             }
-            .foregroundStyle(UI.accent)
-            .accentShade()
+            .accentForeground()
             .padding(.trailing, 44)
         }
     }
@@ -173,8 +171,7 @@ private struct LyricBarGlyph: View {
                 .offset(x: 2, y: 5.4)
             Capsule().frame(width: 1.2, height: 5).offset(x: 9.2, y: 4)
         }
-        .foregroundStyle(UI.accent)
-        .accentShade()
+        .accentForeground()
         .frame(width: 20, height: 14, alignment: .topLeading)
     }
 }

@@ -116,8 +116,7 @@ struct LyricSearchView: View {
                 Spacer(minLength: 8)
                 Text(record.hasSynced ? tr("Synced") : (record.instrumental == true ? tr("Instrumental") : tr("Text only")))
                     .font(.system(size: 11.5, weight: .medium))
-                    .foregroundStyle(record.hasSynced ? UI.accent : UI.textTertiary)
-                    .accentShade(record.hasSynced)
+                    .accentForeground(record.hasSynced, otherwise: UI.textTertiary)
                 if let d = record.duration {
                     Text(Self.format(d))
                         .font(.system(size: 11.5))

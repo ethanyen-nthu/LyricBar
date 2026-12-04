@@ -81,10 +81,39 @@ extension View {
         modifier(AppThemeModifier(appearance: prefs.uiAppearance, accent: prefs.uiAccent))
     }
 
-    /// The accent as text or an icon: a shade darker on a light window, where the light
-    /// accent colors would not be readable.
-    func accentShade(_ active: Bool = true) -> some View {
-        modifier(AccentShade(active: active))
+    /// Colors this view with the accent when `active`, otherwise with `otherwise`. On a light
+    /// window the accent is taken a shade darker, because the presets are light enough to
+    /// vanish against white. For text and icons; fills use `UI.accent` directly.
+    func accentForeground(_ active: Bool = true, otherwise: Color = UI.textSecondary) -> some View {
+        modifier(AccentForeground(active: active, otherwise: otherwise))
+    }
+}
+
+private struct AccentKey: EnvironmentKey {
+    static let defaultValue = AccentPalette.gold
+}
+
+extension EnvironmentValues {
+    /// The accent chosen in Settings, as a value (`Color.accentColor` can't be read back).
+    var lbAccent: RGBAColor {
+        get { self[AccentKey.self] }
+        set { self[AccentKey.self] = newValue }
+    }
+}
+
+extension RGBAColor {
+    /// The same hue, darker and a little richer, for text on a light background.
+    var forLightBackground: Color {
+        let base = NSColor(srgbRed: r, green: g, blue: b, alpha: 1)
+        var hue: CGFloat = 0, saturation: CGFloat = 0, brightness: CGFloat = 0, alpha: CGFloat = 0
+        base.usingColorSpace(.sRGB)?.getHue(&hue, saturation: &saturation, brightness: &brightness, alpha: &alpha)
+        let darker = NSColor(
+            hue: hue,
+            saturation: min(1, saturation * 1.15 + (saturation < 0.12 ? 0 : 0.05)),
+            brightness: brightness * 0.58,
+            alpha: 1
+        )
+        return Color(nsColor: darker)
     }
 }
 
@@ -96,17 +125,20 @@ private struct AppThemeModifier: ViewModifier {
         content
             .accentColor(accent.color)
             .tint(accent.color)
+            .environment(\.lbAccent, accent)
             .preferredColorScheme(appearance.colorScheme)
             .background(WindowAppearance(choice: appearance))
     }
 }
 
-private struct AccentShade: ViewModifier {
+private struct AccentForeground: ViewModifier {
     let active: Bool
+    let otherwise: Color
     @Environment(\.colorScheme) private var scheme
+    @Environment(\.lbAccent) private var accent
 
     func body(content: Content) -> some View {
-        content.brightness(active && scheme == .light ? -0.32 : 0)
+        content.foregroundStyle(active ? (scheme == .light ? accent.forLightBackground : accent.color) : otherwise)
     }
 }
 

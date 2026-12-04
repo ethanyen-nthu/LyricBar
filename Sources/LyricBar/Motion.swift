@@ -68,7 +68,7 @@ private struct LBSwitchButtonStyle: ButtonStyle {
         let knobWidth: CGFloat = pressed ? 22 : 18
         let travel = width - inset * 2 - knobWidth
         let track: Color = isOn ? UI.accent : UI.ink.opacity(hovering && isEnabled ? 0.22 : 0.16)
-        let knob: Color = isOn ? UI.accentInk : Color.white.opacity(0.95)
+        let knob = Color.white
 
         return ZStack(alignment: .leading) {
             Capsule().fill(track)
@@ -77,7 +77,7 @@ private struct LBSwitchButtonStyle: ButtonStyle {
             Capsule()
                 .fill(knob)
                 .frame(width: knobWidth, height: height - inset * 2)
-                .shadow(color: .black.opacity(isOn ? 0 : 0.35), radius: 1.5, y: 1)
+                .shadow(color: .black.opacity(0.28), radius: 1.5, y: 1)
                 .offset(x: inset + (isOn ? travel : 0))
         }
         .frame(width: width, height: height)
