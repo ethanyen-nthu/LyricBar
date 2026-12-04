@@ -30,7 +30,7 @@ curl -fsSL https://raw.githubusercontent.com/ethanyen-nthu/LyricBar/main/scripts
 - **Lyrics in the menu bar**, next to the icon, if you want something smaller.
 - **Over full-screen apps** and on every Space.
 - **Chinese, Japanese and Korean songs**: Traditional and Simplified Chinese are matched either way, and non-Latin lyrics can show a romanization (pinyin and others) underneath.
-- **In your language**: LyricBar's own menus and settings come in English, 繁體中文 and 简体中文. They follow your Mac's language, or pick one in **Settings → General → Language**.
+- **In your language**: LyricBar's own menus and settings come in English, 繁體中文 and 简体中文. They follow your Mac's language, or pick one in **Settings → App → Language**.
 - **Per-song timing**: if a song's lyrics run a beat early or late, nudge them with a shortcut. LyricBar remembers.
 - **Private by design**: no account, no tracking. It asks the Spotify app on your Mac what is playing, and fetches lyrics from [LRCLIB](https://lrclib.net), a free community database.
 
@@ -64,28 +64,27 @@ Requires macOS 13 or later and the Spotify **desktop app** (the web player isn't
 
 ## How to use it
 
-LyricBar lives in the **menu bar** (the icon at the top right of your screen, a small rounded bar with two lines in it). A welcome window shows you where on first launch.
+LyricBar lives in the **menu bar** (the icon at the top right of your screen, three short lines of lyrics, the middle one half lit). A welcome window shows you where on first launch.
 
 1. **Play a song in Spotify.** The lyrics appear on their own.
 2. **Click the LyricBar icon** to turn the floating lyrics, top bar or menu bar lyrics on and off, move the lyrics, fix the timing or find lyrics by hand.
-3. **Open Settings** from that menu (or press `⌃⌘,`) to pick a theme, fonts, colors and layout.
-4. **Can't find the icon?** Open LyricBar again from Applications or Spotlight and Settings opens. You can also turn on **Settings → General → Show LyricBar in the Dock** (the icon steps out of the Dock while a full-screen app is showing, because macOS won't draw lyrics over full-screen apps otherwise). On a Mac with a notch, extra menu bar icons can hide behind it: hold `⌘` and drag icons off the bar to make room.
+3. **Open Settings** from that menu (or press `⌘,`) to pick a theme, fonts, colors and layout.
+4. **Can't find the icon?** Open LyricBar again from Applications or Spotlight and Settings opens. You can also turn on **Settings → App → Show LyricBar in the Dock** (the icon steps out of the Dock while a full-screen app is showing, because macOS won't draw lyrics over full-screen apps otherwise). On a Mac with a notch, extra menu bar icons can hide behind it: hold `⌘` and drag icons off the bar to make room.
 
 ### Keyboard shortcuts
 
 | Shortcut | Does |
 | --- | --- |
-| `⌃⌘L` | Show or hide the lyrics |
-| `⌃⌘T` | Turn the top bar on or off |
-| `⌃⌘R` | Reload the lyrics for this song (look for them again) |
-| `⌃⌘I` | Copy diagnostics to the clipboard (works over a full-screen app; you hear a pop) |
-| `⌃⌘,` | Open Settings |
-| `⌃⌘E` | Edit layout: drag and resize the lyrics on screen |
-| `⌃⌘K` | Click-through mode |
-| `⌃⌘[` and `⌃⌘]` | Lyrics earlier or later for this song |
-| `⌘R` | Reload the lyrics, while LyricBar's own window or menu is in front |
+| `⌘L` | Show or hide the lyrics |
+| `⌘T` | Turn the top bar on or off |
+| `⌘R` | Reload the lyrics for this song (look for them again) |
+| `⌘I` | Copy diagnostics to the clipboard (works over a full-screen app; you hear a pop) |
+| `⌘,` | Open Settings |
+| `⌘E` | Edit layout: drag and resize the lyrics on screen |
+| `⌘K` | Click-through mode |
+| `⌘[` and `⌘]` | Lyrics earlier or later for this song |
 
-The shortcuts that work from any app use `⌃⌘` (Control and Command) so they don't take `⌘L`, `⌘T`, `⌘R` and the like away from the app you're in. There is also a **Reload** button at the bottom left of Settings and in **Settings → Lyrics**.
+These work from any app, so they replace the same shortcut in whatever is in front (`⌘R` in a browser, for example). If you'd rather keep those, turn on **Settings → Hotkeys → Only when Spotify or LyricBar is in front**. Each shortcut has a line under it in Settings that says what it does with the keys it is currently set to. There is also a **Reload** button at the bottom left of Settings and in **Settings → Lyrics**.
 
 You can re-record all of them in **Settings → Hotkeys**.
 
@@ -138,7 +137,7 @@ These screenshots are the real settings window, rendered by the build on a Mac. 
 
 ## Updating
 
-LyricBar checks this repository's [Releases](https://github.com/ethanyen-nthu/LyricBar/releases) about once a day (turn it off in **Settings → General**). When there's a new version, it asks. **Update and Restart** downloads it, replaces the old copy and relaunches, with no macOS warning. You can also use **Check for Updates…** in the menu bar, or the About page. Nothing but the version check goes to GitHub.
+LyricBar checks this repository's [Releases](https://github.com/ethanyen-nthu/LyricBar/releases) about once a day (turn it off in **Settings → App**). When there's a new version, it asks. **Update and Restart** downloads it, replaces the old copy and relaunches, with no macOS warning. You can also use **Check for Updates…** in the menu bar, or the About page. Nothing but the version check goes to GitHub.
 
 If you download a new version by hand instead, open it from the disk image or Downloads. LyricBar sees it isn't in Applications and offers to replace the old copy there.
 
@@ -152,9 +151,9 @@ The app is signed ad hoc, not with a paid Apple certificate, so after an update 
 4. Check **System Settings → Privacy & Security → Automation** and make sure **LyricBar → Spotify** is on. If it was refused once, switch it on there and reopen LyricBar.
 5. No permission prompt ever appears, and LyricBar isn't listed under Automation? macOS sometimes loses track of the question. Quit LyricBar, run `tccutil reset AppleEvents io.github.ethanyen-nthu.LyricBar` in Terminal, open LyricBar again with Spotify running, and click **OK** on the prompt. If it still doesn't show, restart your Mac. Meanwhile, LyricBar follows Spotify's own play/pause and track-change notifications, so lyrics appear after you change track or press pause then play.
 6. The top bar isn't showing? By default it only appears while the menu bar is hidden (full-screen apps, or when macOS is set to auto-hide the menu bar). To check it works at all, open **Settings → Top bar** and set **When it appears** to **Always**. In Always mode it covers the menu bar and its icons, including LyricBar's own, so lyrics in the menu bar can't be seen; point at the top edge to bring the menu bar back. It also steps aside while your pointer is at the top of the screen. The empty strip it uses exists on Macs with a camera notch; on other Macs a full-screen app fills the whole screen, so the bar sits over the top of the app.
-7. Lyrics missing for one song only? Click the menu bar icon and try **Find Lyrics…**, or reload with the button at the bottom left of Settings, **⌘R** in LyricBar, or **⌃⌘R** from any app. See the question above about why Spotify can have lyrics that LyricBar can't find.
+7. Lyrics missing for one song only? Click the menu bar icon and try **Find Lyrics…**, or reload with the button at the bottom left of Settings, or **⌘R**. See the question above about why Spotify can have lyrics that LyricBar can't find.
 8. Pressed play and nothing happened? Lyrics are looked up over the internet, so the first line can take a second or two to appear. If a lookup runs longer than that, the window shows **Loading lyrics…** even with "hide when no lyrics" on. If it says the lookup failed, LyricBar tries again by itself (after 8 seconds, then 16, 32 and every minute) and straight away when your network comes back. **Reload** does it right now.
-9. Still stuck? Right after it happens, press **⌃⌘I** (or click the menu bar icon and choose **Copy Diagnostics**) and paste the result into an [issue](https://github.com/ethanyen-nthu/LyricBar/issues). It shows how long Spotify took to answer, how many of its notifications arrived, and what the lyrics lookup tried. It includes the title and artist of the song that is playing.
+9. Still stuck? Right after it happens, press **⌘I** (or click the menu bar icon and choose **Copy Diagnostics**) and paste the result into an [issue](https://github.com/ethanyen-nthu/LyricBar/issues). It shows how long Spotify took to answer, how many of its notifications arrived, and what the lyrics lookup tried. It includes the title and artist of the song that is playing.
 
 ## How it works
 

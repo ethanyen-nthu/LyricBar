@@ -388,9 +388,9 @@ struct TopBarBar: View {
             content
         }
         .opacity(min(max(p.topBarOpacity, 0.1), 1))
-        .animation(p.topBarAnimate ? .easeInOut(duration: 0.22) : nil, value: current)
-        .animation(p.topBarAnimate ? .easeInOut(duration: 0.22) : nil, value: next)
-        .animation(p.topBarAnimate ? .easeInOut(duration: 0.22) : nil, value: pair)
+        .animation(p.topBarAnimate ? Animation.lbReduced(.easeInOut(duration: 0.22)) : nil, value: current)
+        .animation(p.topBarAnimate ? Animation.lbReduced(.easeInOut(duration: 0.22)) : nil, value: next)
+        .animation(p.topBarAnimate ? Animation.lbReduced(.easeInOut(duration: 0.22)) : nil, value: pair)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .clipped()
     }

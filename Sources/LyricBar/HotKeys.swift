@@ -1,25 +1,68 @@
 import AppKit
 import Carbon.HIToolbox
+import Combine
 
 /// Global hotkeys through Carbon's RegisterEventHotKey, which works without
 /// any Accessibility permission.
 @MainActor
-final class HotKeyCenter {
+final class HotKeyCenter: ObservableObject {
     static let shared = HotKeyCenter()
 
     var onAction: ((HotKeyAction) -> Void)?
+
+    /// Shortcuts that could not be registered, because another app already owns them.
+    @Published private(set) var unavailable: Set<HotKeyAction> = []
 
     private var registered: [EventHotKeyRef] = []
     private var actions: [UInt32: HotKeyAction] = [:]
     private var handlerRef: EventHandlerRef?
 
-    private init() {}
+    private var enabled = false
+    private var bindings: [String: HotKeyBinding] = [:]
+    private var onlyWithSpotify = false
+    private var suspended = false
 
-    func apply(enabled: Bool, bindings: [String: HotKeyBinding]) {
+    private static let spotifyID = "com.spotify.client"
+
+    private init() {
+        // "Only with Spotify" has to notice which app is in front.
+        NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor in self?.refresh() }
+        }
+    }
+
+    func apply(enabled: Bool, bindings: [String: HotKeyBinding], onlyWithSpotify: Bool) {
+        self.enabled = enabled
+        self.bindings = bindings
+        self.onlyWithSpotify = onlyWithSpotify
+        refresh()
+    }
+
+    /// Lets the recorder in Settings see a key press that would otherwise trigger its action.
+    func setSuspended(_ value: Bool) {
+        guard suspended != value else { return }
+        suspended = value
+        refresh()
+    }
+
+    private var frontAppAllowed: Bool {
+        guard onlyWithSpotify else { return true }
+        let front = NSWorkspace.shared.frontmostApplication?.bundleIdentifier
+        return front == Self.spotifyID || front == Bundle.main.bundleIdentifier
+    }
+
+    /// Registers what should be registered right now: everything, or nothing.
+    private func refresh() {
         unregisterAll()
-        guard enabled else { return }
+        guard enabled, !suspended, frontAppAllowed else {
+            if !unavailable.isEmpty { unavailable = [] }
+            return
+        }
         installHandlerIfNeeded()
 
+        var failed: Set<HotKeyAction> = []
         var nextID: UInt32 = 1
         for action in HotKeyAction.allCases {
             let binding = bindings[action.rawValue] ?? action.defaultBinding
@@ -29,9 +72,12 @@ final class HotKeyCenter {
             if status == noErr, let ref {
                 registered.append(ref)
                 actions[nextID] = action
+            } else {
+                failed.insert(action)
             }
             nextID += 1
         }
+        if unavailable != failed { unavailable = failed }
     }
 
     fileprivate func fire(id: UInt32) {

@@ -1,16 +1,26 @@
+import AppKit
 import SwiftUI
 
 // MARK: - Motion
 
 extension Animation {
+    /// "Reduce motion" in System Settings, Accessibility, Display.
+    static var lbReduceMotion: Bool { NSWorkspace.shared.accessibilityDisplayShouldReduceMotion }
+
     /// Starts fast and settles gently: for anything that answers a click or appears.
     static func lbOut(_ duration: Double = 0.18) -> Animation {
-        .timingCurve(0.23, 1, 0.32, 1, duration: duration)
+        lbReduced(.timingCurve(0.23, 1, 0.32, 1, duration: duration))
     }
 
     /// For things that travel across the screen.
     static func lbInOut(_ duration: Double = 0.28) -> Animation {
-        .timingCurve(0.77, 0, 0.175, 1, duration: duration)
+        lbReduced(.timingCurve(0.77, 0, 0.175, 1, duration: duration))
+    }
+
+    /// Any animation, or a near-instant change when Reduce motion is on. Things that move
+    /// or scale become a plain change of state; the change itself still happens.
+    static func lbReduced(_ animation: Animation) -> Animation {
+        lbReduceMotion ? .linear(duration: 0.01) : animation
     }
 }
 

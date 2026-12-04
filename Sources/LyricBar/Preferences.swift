@@ -165,6 +165,22 @@ enum HotKeyAction: String, Codable, CaseIterable, Identifiable {
     case toggleOverlay, toggleClickThrough, offsetEarlier, offsetLater, toggleEditLayout, openSettings, toggleTopBar, reloadLyrics, copyDiagnostics
     var id: String { rawValue }
 
+    /// One line under the shortcut, with the keys it is currently set to.
+    func detail(for binding: HotKeyBinding) -> String {
+        let keys = binding.display
+        switch self {
+        case .toggleOverlay: return String(format: tr("%@ hides the floating lyrics, or brings them back."), keys)
+        case .toggleClickThrough: return String(format: tr("%@ lets clicks pass through the lyrics to the app underneath."), keys)
+        case .offsetEarlier: return String(format: tr("%@ shows this song's lyrics half a second earlier, if they run late."), keys)
+        case .offsetLater: return String(format: tr("%@ shows this song's lyrics half a second later, if they run early."), keys)
+        case .toggleEditLayout: return String(format: tr("%@ lets you drag the lyrics anywhere and resize them on screen."), keys)
+        case .openSettings: return String(format: tr("%@ opens this window."), keys)
+        case .toggleTopBar: return String(format: tr("%@ shows or hides the lyrics at the top of the screen."), keys)
+        case .reloadLyrics: return String(format: tr("%@ looks for this song's lyrics again."), keys)
+        case .copyDiagnostics: return String(format: tr("%@ copies a report to paste when you ask for help."), keys)
+        }
+    }
+
     var title: String {
         switch self {
         case .toggleOverlay: return tr("Show / hide floating lyrics")
@@ -179,10 +195,11 @@ enum HotKeyAction: String, Codable, CaseIterable, Identifiable {
         }
     }
 
-    /// Control + Command with a letter. Command alone would take ⌘L, ⌘T, ⌘R and friends away
-    /// from every other app, because a global hotkey is handled before the app in front sees it.
+    /// Command with a letter. A global hotkey is handled before the app in front sees it, so
+    /// these replace ⌘L, ⌘T, ⌘R and friends in other apps; "Only when Spotify or LyricBar is in
+    /// front" in Settings → Hotkeys leaves them alone.
     var defaultBinding: HotKeyBinding {
-        let mods = HotKeyBinding.controlCommand
+        let mods = HotKeyBinding.command
         switch self {
         case .toggleOverlay: return HotKeyBinding(keyCode: 37, modifiers: mods, label: "L")
         case .toggleClickThrough: return HotKeyBinding(keyCode: 40, modifiers: mods, label: "K")
@@ -202,7 +219,23 @@ struct HotKeyBinding: Codable, Equatable {
     var modifiers: UInt32   // Carbon modifier mask
     var label: String
 
-    static let controlCommand = UInt32(controlKey | cmdKey)
+    static let command = UInt32(cmdKey)
+    /// What the defaults were before they became plain Command shortcuts.
+    static let legacyControlCommand = UInt32(controlKey | cmdKey)
+
+    /// How a menu item shows this shortcut, or nil for keys a menu can't show (arrows, F-keys).
+    var menuKeyEquivalent: (key: String, mask: NSEvent.ModifierFlags)? {
+        guard label.count == 1 else { return nil }
+        var mask: NSEvent.ModifierFlags = []
+        if modifiers & UInt32(cmdKey) != 0 { mask.insert(.command) }
+        if modifiers & UInt32(optionKey) != 0 { mask.insert(.option) }
+        if modifiers & UInt32(controlKey) != 0 { mask.insert(.control) }
+        if modifiers & UInt32(shiftKey) != 0 { mask.insert(.shift) }
+        return (label.lowercased(), mask)
+    }
+
+    /// Shift alone would take a letter away from typing in every app.
+    var hasRealModifier: Bool { modifiers & UInt32(cmdKey | controlKey | optionKey) != 0 }
 
     var display: String {
         var s = ""
@@ -329,6 +362,8 @@ struct Preferences: Codable, Equatable {
 
     // Hotkeys
     var hotKeysEnabled = true
+    /// Register the hotkeys only while Spotify or LyricBar is the app in front.
+    var hotKeysOnlyWithSpotify = false
     var hotKeys: [String: HotKeyBinding] = [:]
 
     func hotKey(for action: HotKeyAction) -> HotKeyBinding {
@@ -422,7 +457,14 @@ extension Preferences {
         fallbackUnsynced = c.value(.fallbackUnsynced, fallbackUnsynced)
         showNoteForGaps = c.value(.showNoteForGaps, showNoteForGaps)
         hotKeysEnabled = c.value(.hotKeysEnabled, hotKeysEnabled)
+        hotKeysOnlyWithSpotify = c.value(.hotKeysOnlyWithSpotify, hotKeysOnlyWithSpotify)
         hotKeys = c.value(.hotKeys, hotKeys)
+        // A saved ⌃⌘ copy of an old default would keep the old shortcut for good.
+        hotKeys = hotKeys.filter { key, binding in
+            guard let action = HotKeyAction(rawValue: key) else { return true }
+            return !(binding.modifiers == HotKeyBinding.legacyControlCommand
+                && binding.keyCode == action.defaultBinding.keyCode)
+        }
     }
 }
 

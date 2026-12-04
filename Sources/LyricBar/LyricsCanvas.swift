@@ -163,7 +163,7 @@ struct LyricsCanvas: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: p.textAlign.alignment)
-        .animation(.easeInOut(duration: 0.32), value: activeIndex)
+        .animation(.lbReduced(.easeInOut(duration: 0.32)), value: activeIndex)
         .animation(.lbOut(0.22), value: placeholder)
         .mask {
             if p.edgeFade {

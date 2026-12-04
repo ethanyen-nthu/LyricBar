@@ -143,15 +143,16 @@ final class MenuBarController: NSObject, NSMenuDelegate {
         }
         menu.addItem(.separator())
 
-        menu.addItem(item(tr("Floating Lyrics"), #selector(toggleOverlay), checked: p.showOverlay, symbol: "text.alignleft"))
-        menu.addItem(item(tr("Top Bar Lyrics"), #selector(toggleTopBar), checked: p.showTopBar, symbol: "rectangle.topthird.inset.filled"))
+        menu.addItem(item(tr("Floating Lyrics"), #selector(toggleOverlay), checked: p.showOverlay, symbol: "text.alignleft", hotKey: .toggleOverlay))
+        menu.addItem(item(tr("Top Bar Lyrics"), #selector(toggleTopBar), checked: p.showTopBar, symbol: "rectangle.topthird.inset.filled", hotKey: .toggleTopBar))
         menu.addItem(item(tr("Lyrics in Menu Bar"), #selector(toggleMenuBarLyrics), checked: p.showMenuBarLyrics, symbol: "menubar.rectangle"))
-        menu.addItem(item(tr("Click-Through"), #selector(toggleClickThrough), checked: p.clickThrough, symbol: "cursorarrow.click"))
+        menu.addItem(item(tr("Click-Through"), #selector(toggleClickThrough), checked: p.clickThrough, symbol: "cursorarrow.click", hotKey: .toggleClickThrough))
         menu.addItem(item(tr("Lock Position"), #selector(toggleLock), checked: p.lockPosition, symbol: "lock"))
         menu.addItem(item(
             app.layoutEditor.isEditing ? tr("Done Editing Layout") : tr("Edit Layout…"),
             #selector(editLayout),
-            symbol: "arrow.up.left.and.arrow.down.right"
+            symbol: "arrow.up.left.and.arrow.down.right",
+            hotKey: .toggleEditLayout
         ))
 
         let move = NSMenuItem(title: tr("Move To"), action: nil, keyEquivalent: "")
@@ -172,18 +173,18 @@ final class MenuBarController: NSObject, NSMenuDelegate {
         let timing = NSMenuItem(title: offsetTitle, action: nil, keyEquivalent: "")
         timing.image = Self.symbol("timer")
         let timingMenu = NSMenu()
-        timingMenu.addItem(item(tr("Lyrics Earlier (−0.5 s)"), #selector(nudgeEarlier)))
-        timingMenu.addItem(item(tr("Lyrics Later (+0.5 s)"), #selector(nudgeLater)))
+        timingMenu.addItem(item(tr("Lyrics Earlier (−0.5 s)"), #selector(nudgeEarlier), hotKey: .offsetEarlier))
+        timingMenu.addItem(item(tr("Lyrics Later (+0.5 s)"), #selector(nudgeLater), hotKey: .offsetLater))
         timingMenu.addItem(item(tr("Reset for This Song"), #selector(resetOffset)))
         timing.submenu = timingMenu
         menu.addItem(timing)
 
         menu.addItem(item(tr("Find Lyrics…"), #selector(findLyrics), symbol: "magnifyingglass"))
-        menu.addItem(item(tr("Reload Lyrics"), #selector(reloadLyrics), key: "r", symbol: "arrow.clockwise"))
+        menu.addItem(item(tr("Reload Lyrics"), #selector(reloadLyrics), symbol: "arrow.clockwise", hotKey: .reloadLyrics))
         menu.addItem(.separator())
         menu.addItem(item(tr("Check for Updates…"), #selector(checkForUpdates), symbol: "arrow.triangle.2.circlepath"))
-        menu.addItem(item(tr("Copy Diagnostics"), #selector(copyDiagnostics), symbol: "doc.on.clipboard"))
-        menu.addItem(item(tr("Settings…"), #selector(openSettings), key: ",", symbol: "gearshape"))
+        menu.addItem(item(tr("Copy Diagnostics"), #selector(copyDiagnostics), symbol: "doc.on.clipboard", hotKey: .copyDiagnostics))
+        menu.addItem(item(tr("Settings…"), #selector(openSettings), symbol: "gearshape", hotKey: .openSettings))
         menu.addItem(item(tr("Welcome Guide…"), #selector(openWelcome), symbol: "questionmark.circle"))
         menu.addItem(item(tr("Quit LyricBar"), #selector(quit), key: "q"))
     }
@@ -204,9 +205,15 @@ final class MenuBarController: NSObject, NSMenuDelegate {
         return entry
     }
 
-    private func item(_ title: String, _ action: Selector, key: String = "", checked: Bool = false, symbol: String? = nil) -> NSMenuItem {
+    /// `hotKey` shows the action's current global shortcut beside the item, while hotkeys are on.
+    private func item(_ title: String, _ action: Selector, key: String = "", checked: Bool = false, symbol: String? = nil, hotKey: HotKeyAction? = nil) -> NSMenuItem {
         let entry = NSMenuItem(title: title, action: action, keyEquivalent: key)
         entry.target = self
+        let prefs = app.store.prefs
+        if let hotKey, prefs.hotKeysEnabled, let shown = prefs.hotKey(for: hotKey).menuKeyEquivalent {
+            entry.keyEquivalent = shown.key
+            entry.keyEquivalentModifierMask = shown.mask
+        }
         entry.state = checked ? .on : .off
         if let symbol { entry.image = Self.symbol(symbol) }
         return entry

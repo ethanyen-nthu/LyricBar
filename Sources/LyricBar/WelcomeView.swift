@@ -48,7 +48,7 @@ struct WelcomeView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.top, 26)
 
-            Text(tr("Lost it? Open LyricBar again from Applications or Spotlight, or press ⌃⌘, to open Settings. On a Mac with a notch, extra menu bar icons can hide behind it: hold ⌘ and drag icons off the bar to make room."))
+            Text(tr("Lost it? Open LyricBar again from Applications or Spotlight, or press ⌘, to open Settings. On a Mac with a notch, extra menu bar icons can hide behind it: hold ⌘ and drag icons off the bar to make room."))
                 .font(.system(size: 11.5))
                 .foregroundStyle(UI.textTertiary)
                 .fixedSize(horizontal: false, vertical: true)

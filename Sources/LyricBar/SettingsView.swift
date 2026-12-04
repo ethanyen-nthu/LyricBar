@@ -402,7 +402,7 @@ private struct AppearancePage: View {
             }
 
             HStack {
-                Button(tr("Reset appearance")) { store.resetAppearance() }
+                Button(tr("Reset lyric style")) { store.resetAppearance() }
                     .buttonStyle(PillButtonStyle())
                 Spacer()
             }
@@ -488,7 +488,7 @@ private struct TopBarPage: View {
                 StepperRow(title: tr("Size"), value: $store.prefs.topBarFontSize, range: 9...32, unit: tr(" pt"))
                 ToggleRow(
                     title: tr("Use a different font here"),
-                    detail: p.topBarOwnFont ? nil : tr("The top bar uses the font from Appearance."),
+                    detail: p.topBarOwnFont ? nil : tr("The top bar uses the font from Lyric style."),
                     isOn: $store.prefs.topBarOwnFont
                 )
                 if p.topBarOwnFont {
@@ -732,7 +732,7 @@ private struct LyricsPage: View {
 
             SettingsSection(tr("Sources"), footnote: tr("Lyrics come from LRCLIB. Unsynced lyrics are spread evenly across the song, so their timing is only approximate.")) {
                 ToggleRow(title: tr("Use unsynced lyrics as a fallback"), isOn: $store.prefs.fallbackUnsynced)
-                Row(tr("Reload lyrics"), detail: tr("Look for this song's lyrics again. Shortcut: ⌘R, or ⌃⌘R from any app.")) {
+                Row(tr("Reload lyrics"), detail: tr("Look for this song's lyrics again. Shortcut: ⌘R.")) {
                     Button(tr("Reload")) { controller.reloadLyrics() }
                         .buttonStyle(PillButtonStyle())
                         .disabled(controller.snapshot == nil || controller.demoMode)
@@ -760,9 +760,19 @@ private struct HotKeysPage: View {
     @ObservedObject var store: PreferencesStore
 
     var body: some View {
-        SettingsPage(tr("Hotkeys"), tr("Global shortcuts that work in any app.")) {
-            SettingsSection(tr("Shortcuts"), footnote: tr("Click a shortcut, then press the new combination. It needs at least one modifier key. Esc cancels.")) {
+        SettingsPage(tr("Hotkeys"), tr("Command shortcuts that work in any app.")) {
+            SettingsSection(tr("Where they work"), footnote: tr("A global shortcut replaces the same shortcut in the app in front, such as ⌘R in a browser. Limit them to Spotify and LyricBar to leave your other apps alone.")) {
                 ToggleRow(title: tr("Enable global hotkeys"), isOn: $store.prefs.hotKeysEnabled)
+                ToggleRow(
+                    title: tr("Only when Spotify or LyricBar is in front"),
+                    detail: tr("Leaves ⌘R, ⌘T, ⌘L and the like working in your other apps."),
+                    isOn: $store.prefs.hotKeysOnlyWithSpotify
+                )
+                .opacity(store.prefs.hotKeysEnabled ? 1 : 0.4)
+                .disabled(!store.prefs.hotKeysEnabled)
+            }
+
+            SettingsSection(tr("Shortcuts"), footnote: tr("Click a shortcut, then press the new combination. It needs ⌘, ⌃ or ⌥. Esc cancels.")) {
                 ForEach(HotKeyAction.allCases) { action in
                     HotKeyRow(action: action, store: store)
                         .opacity(store.prefs.hotKeysEnabled ? 1 : 0.4)
@@ -776,11 +786,22 @@ private struct HotKeysPage: View {
 private struct HotKeyRow: View {
     let action: HotKeyAction
     @ObservedObject var store: PreferencesStore
+    @ObservedObject private var center = HotKeyCenter.shared
     @State private var recording = false
     @State private var monitor: Any?
+    /// Why the last key press was refused, shown in place of the description.
+    @State private var refusal: String?
+
+    private var detail: String {
+        if let refusal { return refusal }
+        if center.unavailable.contains(action) {
+            return tr("Another app already uses this shortcut. Pick a different one.")
+        }
+        return action.detail(for: store.prefs.hotKey(for: action))
+    }
 
     var body: some View {
-        Row(action.title) {
+        Row(action.title, detail: detail) {
             HStack(spacing: 10) {
                 Button {
                     recording ? stopRecording() : startRecording()
@@ -801,21 +822,35 @@ private struct HotKeyRow: View {
 
     private func startRecording() {
         recording = true
+        refusal = nil
+        // Otherwise a combination that is already a hotkey would run its action instead.
+        HotKeyCenter.shared.setSuspended(true)
         monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
             if event.keyCode == 53 {   // Esc
                 stopRecording()
                 return nil
             }
             let modifiers = HotKeyBinding.carbonModifiers(from: event.modifierFlags)
-            if modifiers == 0 {
-                NSSound.beep()
-                return nil
-            }
-            store.prefs.hotKeys[action.rawValue] = HotKeyBinding(
+            let binding = HotKeyBinding(
                 keyCode: UInt32(event.keyCode),
                 modifiers: modifiers,
                 label: HotKeyBinding.label(for: event)
             )
+            if !binding.hasRealModifier {
+                NSSound.beep()
+                refusal = tr("Hold ⌘, ⌃ or ⌥ while you press the key.")
+                return nil
+            }
+            if let other = HotKeyAction.allCases.first(where: {
+                $0 != action
+                    && store.prefs.hotKey(for: $0).keyCode == binding.keyCode
+                    && store.prefs.hotKey(for: $0).modifiers == binding.modifiers
+            }) {
+                NSSound.beep()
+                refusal = String(format: tr("%@ is already used for “%@”."), binding.display, other.title)
+                return nil
+            }
+            store.prefs.hotKeys[action.rawValue] = binding
             stopRecording()
             return nil
         }
@@ -824,7 +859,9 @@ private struct HotKeyRow: View {
     private func stopRecording() {
         if let monitor { NSEvent.removeMonitor(monitor) }
         monitor = nil
+        if recording { HotKeyCenter.shared.setSuspended(false) }
         recording = false
+        refusal = nil
     }
 }
 

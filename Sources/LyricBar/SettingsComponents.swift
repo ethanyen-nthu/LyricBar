@@ -682,7 +682,7 @@ struct ScreenPicker: View {
                             }
                         )
                         .offset(x: x, y: y)
-                        .animation(.spring(response: 0.35, dampingFraction: 0.86), value: anchor)
+                        .animation(.lbReduced(.spring(response: 0.35, dampingFraction: 0.86)), value: anchor)
                 }
             }
             .clipShape(shape)
@@ -1042,7 +1042,7 @@ struct DisclosureRow: View {
 
     var body: some View {
         Button {
-            withAnimation(.easeOut(duration: 0.16)) { isOpen.toggle() }
+            withAnimation(.lbOut(0.16)) { isOpen.toggle() }
         } label: {
             Row(title, detail: detail) {
                 Image(systemName: "chevron.right")

@@ -43,10 +43,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             self?.perform(action)
         }
         store.$prefs
-            .map { HotKeyConfig(enabled: $0.hotKeysEnabled, bindings: $0.hotKeys) }
+            .map { HotKeyConfig(enabled: $0.hotKeysEnabled, bindings: $0.hotKeys, onlyWithSpotify: $0.hotKeysOnlyWithSpotify) }
             .removeDuplicates()
             .sink { config in
-                HotKeyCenter.shared.apply(enabled: config.enabled, bindings: config.bindings)
+                HotKeyCenter.shared.apply(enabled: config.enabled, bindings: config.bindings, onlyWithSpotify: config.onlyWithSpotify)
             }
             .store(in: &cancellables)
 
@@ -121,8 +121,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         appMenu.addItem(withTitle: tr("About LyricBar"), action: #selector(openAbout), keyEquivalent: "").target = self
         appMenu.addItem(.separator())
         appMenu.addItem(withTitle: tr("Settings…"), action: #selector(openSettingsFromMenu), keyEquivalent: ",").target = self
-        // ⌘R only while LyricBar is in front. The global version is ⌃⌘R (Settings → Hotkeys),
-        // because a global ⌘R would stop reload working in every browser.
+        // The same ⌘R is also a global hotkey (Settings → Hotkeys); this one covers the case
+        // where hotkeys are turned off.
         appMenu.addItem(withTitle: tr("Reload Lyrics"), action: #selector(reloadLyricsFromMenu), keyEquivalent: "r").target = self
         appMenu.addItem(withTitle: tr("Welcome Guide…"), action: #selector(openWelcomeFromMenu), keyEquivalent: "").target = self
         appMenu.addItem(.separator())
@@ -339,4 +339,5 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 private struct HotKeyConfig: Equatable {
     var enabled: Bool
     var bindings: [String: HotKeyBinding]
+    var onlyWithSpotify: Bool
 }
