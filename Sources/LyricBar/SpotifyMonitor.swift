@@ -50,34 +50,64 @@ private let spotifyBundleID = "com.spotify.client"
 // AppleScript reads names it knows from Spotify's dictionary or its own vocabulary as
 // terminology, and a short name like `st` can stop the whole script from compiling
 // (error -2741) on some macOS and Spotify versions.
-private let spotifyScriptSource = """
-tell application "Spotify"
-    if player state is stopped then return {"stopped"}
-    set lbTrack to current track
-    set lbPlayerState to (player state as string)
-    set lbTrackID to id of lbTrack
-    set lbName to name of lbTrack
-    set lbArtist to artist of lbTrack
-    set lbAlbum to album of lbTrack
-    set lbDuration to duration of lbTrack
-    set lbArtworkURL to ""
-    try
-        set lbArtworkURL to artwork url of lbTrack
-    end try
-    -- The position goes last, so it is as fresh as possible when the script returns.
-    set lbPositionMs to (round ((player position) * 1000))
-    return {lbPlayerState, lbTrackID, lbName, lbArtist, lbAlbum, lbDuration, lbPositionMs, lbArtworkURL}
-end tell
-"""
+private func spotifyScript(timeoutSeconds: Int?) -> String {
+    let body = """
+        if player state is stopped then return {"stopped"}
+        set lbTrack to current track
+        set lbPlayerState to (player state as string)
+        set lbTrackID to id of lbTrack
+        set lbName to name of lbTrack
+        set lbArtist to artist of lbTrack
+        set lbAlbum to album of lbTrack
+        set lbDuration to duration of lbTrack
+        set lbArtworkURL to ""
+        try
+            set lbArtworkURL to artwork url of lbTrack
+        end try
+        -- The position goes last, so it is as fresh as possible when the script returns.
+        set lbPositionMs to (round ((player position) * 1000))
+        return {lbPlayerState, lbTrackID, lbName, lbArtist, lbAlbum, lbDuration, lbPositionMs, lbArtworkURL}
+    """
+    // Without a limit, a Spotify that is busy (starting playback, launching, signing in)
+    // can keep one request waiting for two minutes, and nothing else gets through meanwhile.
+    guard let timeoutSeconds else {
+        return "tell application \"Spotify\"\n\(body)\nend tell"
+    }
+    return "tell application \"Spotify\"\n    with timeout of \(timeoutSeconds) seconds\n\(body)\n    end timeout\nend tell"
+}
 
 private let scriptQueue = DispatchQueue(label: "app.lyricbar.applescript", qos: .userInitiated)
 private var cachedScript: NSAppleScript?   // only touched on scriptQueue
+private var scriptCompileFailure: (code: Int, message: String)?   // only touched on scriptQueue
+
+/// Compiles the Spotify script: with a time limit first, and without one only if the time
+/// limit is what the system objected to. Any other failure (Spotify not reachable yet, say)
+/// would fail the same way, so it returns nil and tries again on the next call.
+private func makeSpotifyScript() -> NSAppleScript? {
+    let variants: [Int?] = [5, nil]
+    for timeout in variants {
+        guard let script = NSAppleScript(source: spotifyScript(timeoutSeconds: timeout)) else { continue }
+        var error: NSDictionary?
+        if script.compileAndReturnError(&error) {
+            scriptCompileFailure = nil
+            return script
+        }
+        let code = (error?["NSAppleScriptErrorNumber"] as? Int) ?? 0
+        let message = (error?["NSAppleScriptErrorMessage"] as? String) ?? "unknown error"
+        scriptCompileFailure = (code, message)
+        guard code == -2740 || code == -2741 else { return nil }
+    }
+    return nil
+}
 
 private func runSpotifyScript() -> FetchResult {
     if cachedScript == nil {
-        cachedScript = NSAppleScript(source: spotifyScriptSource)
+        cachedScript = makeSpotifyScript()
     }
-    guard let script = cachedScript else { return .failed(code: 0, message: "The Spotify script could not be created") }
+    guard let script = cachedScript else {
+        let failure = scriptCompileFailure
+        return .failed(code: failure?.code ?? 0, message: failure?.message ?? "The Spotify script could not be created")
+    }
 
     var error: NSDictionary?
     let started = ProcessInfo.processInfo.systemUptime
@@ -115,12 +145,16 @@ private func runSpotifyScript() -> FetchResult {
     ))
 }
 
-private func fetchPlayback() async -> FetchResult {
-    await withCheckedContinuation { (continuation: CheckedContinuation<FetchResult, Never>) in
+/// The answer, and how long it took from asking to getting it (including any wait for the
+/// queue), which "Copy diagnostics" reports.
+private func fetchPlayback() async -> (result: FetchResult, seconds: TimeInterval) {
+    let started = ProcessInfo.processInfo.systemUptime
+    let result: FetchResult = await withCheckedContinuation { (continuation: CheckedContinuation<FetchResult, Never>) in
         scriptQueue.async {
             continuation.resume(returning: runSpotifyScript())
         }
     }
+    return (result, ProcessInfo.processInfo.systemUptime - started)
 }
 
 /// Permission questions get their own queue. The "ask" form blocks for as long as the
@@ -177,6 +211,17 @@ final class SpotifyMonitor: ObservableObject {
     private(set) var lastAccessStatus: OSStatus?
 
     private var timer: Timer?
+    /// Keeps macOS from slowing this app's timers while no window is showing (paused, or
+    /// nothing to display): a throttled poll is a late "lyrics appear after you press play".
+    private var activity: NSObjectProtocol?
+    private var lastReplyAt: TimeInterval?
+    private var lastRoundTrip: TimeInterval = 0
+    private var slowestRoundTrip: TimeInterval = 0
+    private var failedRequests = 0
+    private var timedOutRequests = 0
+    private var notificationsSeen = 0
+    private var lastNotificationAt: TimeInterval?
+    private var requestStartedAt: TimeInterval = 0
     private var inFlight = false
     private var accessBusy = false          // a permission check or prompt is in progress
     private var askedThisLaunch = false
@@ -185,6 +230,10 @@ final class SpotifyMonitor: ObservableObject {
 
     func start() {
         startedAt = ProcessInfo.processInfo.systemUptime
+        activity = ProcessInfo.processInfo.beginActivity(
+            options: .userInitiatedAllowingIdleSystemSleep,
+            reason: "Following Spotify so lyrics stay in time"
+        )
         DistributedNotificationCenter.default().addObserver(
             self,
             selector: #selector(playbackChanged(_:)),
@@ -205,14 +254,14 @@ final class SpotifyMonitor: ObservableObject {
     func refreshNow() { poll() }
 
     @objc private func playbackChanged(_ note: Notification) {
-        if access == .granted {
-            poll()
-        }
-        // Without permission, or when asking Spotify keeps failing, Spotify's own
-        // notification still says what is playing, so lyrics keep working.
-        if access != .granted || lastError != nil {
-            applyNotification(note.userInfo)
-        }
+        notificationsSeen += 1
+        lastNotificationAt = ProcessInfo.processInfo.systemUptime
+        // Spotify announces a play, pause, seek or track change the instant it happens, with
+        // the song and the position. Use that straight away so lyrics load and appear
+        // without waiting for the next poll; the AppleScript answer that follows only adds
+        // detail (artwork) and a more exact position.
+        applyNotification(note.userInfo)
+        if access == .granted { poll() }
     }
 
     private func poll() {
@@ -241,9 +290,10 @@ final class SpotifyMonitor: ObservableObject {
 
         guard !inFlight else { return }
         inFlight = true
+        requestStartedAt = ProcessInfo.processInfo.systemUptime
         Task { [weak self] in
-            let result = await fetchPlayback()
-            self?.apply(result)
+            let answer = await fetchPlayback()
+            self?.apply(answer.result, seconds: answer.seconds)
         }
     }
 
@@ -303,8 +353,18 @@ final class SpotifyMonitor: ObservableObject {
         }
     }
 
-    private func apply(_ result: FetchResult) {
+    private func apply(_ result: FetchResult, seconds: TimeInterval) {
         inFlight = false
+        // Spotify announced a change while this request was on its way, so its answer may
+        // describe the moment before. Keep what the notification said and ask again.
+        let outdated = (lastNotificationAt ?? 0) > requestStartedAt
+        lastReplyAt = ProcessInfo.processInfo.systemUptime
+        lastRoundTrip = seconds
+        slowestRoundTrip = max(slowestRoundTrip, seconds)
+        if case .failed(let code, _) = result {
+            failedRequests += 1
+            if code == -1712 { timedOutRequests += 1 }
+        }
         switch result {
         case .denied:
             // Permission was taken away (or refused) after we had it.
@@ -319,10 +379,12 @@ final class SpotifyMonitor: ObservableObject {
         case .notPlaying:
             lastError = nil
             if access != .granted { access = .granted }     // an answer proves we may read Spotify
+            if outdated { poll(); return }
             if snapshot != nil { snapshot = nil }
         case .playback(let raw):
             lastError = nil
             if access != .granted { access = .granted }
+            if outdated { poll(); return }
             snapshot = PlaybackSnapshot(
                 trackID: raw.trackID,
                 title: raw.title,
@@ -336,6 +398,22 @@ final class SpotifyMonitor: ObservableObject {
                 sampledAt: raw.sampledAt
             )
         }
+    }
+
+    /// What the last requests to Spotify looked like, for "Copy diagnostics".
+    func diagnosticLines() -> [String] {
+        let now = ProcessInfo.processInfo.systemUptime
+        var out: [String] = []
+        if let lastReplyAt {
+            out.append(String(format: "Spotify last answered %.1f s ago, in %.0f ms (slowest %.0f ms; %d failed requests, %d timed out)",
+                              now - lastReplyAt, lastRoundTrip * 1000, slowestRoundTrip * 1000, failedRequests, timedOutRequests))
+        } else {
+            out.append("Spotify has not answered LyricBar yet")
+        }
+        let last = lastNotificationAt.map { String(format: ", the last %.0f s ago", now - $0) } ?? ""
+        out.append("Spotify notifications seen: \(notificationsSeen)\(last)")
+        out.append("Background activity held: \(activity != nil ? "yes" : "no")")
+        return out
     }
 
     private func applyNotification(_ info: [AnyHashable: Any]?) {
@@ -355,7 +433,7 @@ final class SpotifyMonitor: ObservableObject {
             artist: info["Artist"] as? String ?? "",
             album: info["Album"] as? String ?? "",
             duration: durationMs / 1000,
-            artworkURL: nil,
+            artworkURL: snapshot?.trackID == id ? snapshot?.artworkURL : nil,
             isPlaying: state == "Playing",
             position: position,
             sampledAt: ProcessInfo.processInfo.systemUptime

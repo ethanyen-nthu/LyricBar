@@ -1,6 +1,7 @@
 import AppKit
 import Combine
 import LyricBarCore
+import Network
 
 /// Ties everything together: watches Spotify, fetches lyrics, and works out
 /// which line is current. The overlay and menu bar only read from this.
@@ -35,6 +36,9 @@ final class LyricsController: ObservableObject {
     @Published private(set) var topBarActive = false
     /// True while macOS has no room for the lyrics in the menu bar and hides the icon.
     @Published private(set) var menuBarCrowded = false
+    /// True once a lookup has been running long enough that "Loading lyrics…" is worth
+    /// showing even where an empty window would normally stay hidden.
+    @Published private(set) var loadingIsSlow = false
 
     let monitor: SpotifyMonitor
     let store: PreferencesStore
@@ -48,6 +52,10 @@ final class LyricsController: ObservableObject {
     private var toastTask: Task<Void, Never>?
     private var artworkURL: URL?
     private var lastLoadAttempt: TimeInterval = 0
+    /// Failed lookups of the current song in a row, for how long to wait before the next try.
+    private var lookupFailures = 0
+    private var slowLoadTask: Task<Void, Never>?
+    private let pathMonitor = NWPathMonitor()
     /// What the last lookup tried, for "Copy Diagnostics".
     private var lookupTrace: [String] = []
     private var tickTimer: Timer?
@@ -101,6 +109,13 @@ final class LyricsController: ObservableObject {
                 Task { [weak self] in self?.refreshArtwork() }
             }
             .store(in: &cancellables)
+
+        // A lookup that failed because the network was down is tried again the moment it is back.
+        pathMonitor.pathUpdateHandler = { @Sendable [weak self] path in
+            guard path.status == .satisfied else { return }
+            Task { @MainActor [weak self] in self?.networkCameBack() }
+        }
+        pathMonitor.start(queue: DispatchQueue(label: "app.lyricbar.network"))
 
         let timer = Timer(timeInterval: 0.05, target: self, selector: #selector(tick), userInfo: nil, repeats: true)
         timer.tolerance = 0.01
@@ -207,7 +222,7 @@ final class LyricsController: ObservableObject {
             return (accessMissing && spotifyRunning) || noticeActive
         }
         if prefs.hideWhenPaused && !snap.isPlaying { return false }
-        if prefs.hideWhenNoLyrics && !hasLyrics { return noticeActive }
+        if prefs.hideWhenNoLyrics && !hasLyrics { return noticeActive || (status == .loading && loadingIsSlow) }
         return true
     }
 
@@ -219,6 +234,10 @@ final class LyricsController: ObservableObject {
     /// "No lyrics found" and friends stay on screen for a few seconds, then the
     /// window hides again if that's what the settings say.
     private func statusChanged() {
+        if status != .loading {
+            slowLoadTask?.cancel()
+            if loadingIsSlow { loadingIsSlow = false }
+        }
         switch status {
         case .notFound, .untimed, .error, .instrumental: showNotice(for: 6)
         default: break
@@ -240,6 +259,7 @@ final class LyricsController: ObservableObject {
         out.append("Access to Spotify: \(accessText)")
         out.append("Permission check: \(monitor.lastAccessStatus.map { "returned \($0)" } ?? "no answer yet")")
         out.append("Last Spotify error: \(monitor.lastError ?? "none")")
+        out.append(contentsOf: monitor.diagnosticLines())
         if let s = snapshot {
             out.append("Playing: \(s.title) by \(s.artist) [\(s.trackID)], \(s.isPlaying ? "playing" : "paused"), \(Int(s.duration)) s")
         } else {
@@ -264,15 +284,24 @@ final class LyricsController: ObservableObject {
             return
         }
         if s.trackID != loadedTrackID {
+            lookupFailures = 0
             loadLyrics(for: s)
-        } else if case .error = status, ProcessInfo.processInfo.systemUptime - lastLoadAttempt > 20 {
+        } else if case .error = status,
+                  ProcessInfo.processInfo.systemUptime - lastLoadAttempt > RetryPolicy.delay(afterFailures: lookupFailures - 1) {
             loadLyrics(for: s)
         }
         refreshArtwork()
     }
 
+    private func networkCameBack() {
+        guard !demoMode, case .error = status, let snap = snapshot else { return }
+        lookupFailures = 0
+        loadLyrics(for: snap)
+    }
+
     private func resetLyrics() {
         fetchTask?.cancel()
+        slowLoadTask?.cancel()
         loadedTrackID = nil
         currentRecord = nil
         lines = []
@@ -292,6 +321,8 @@ final class LyricsController: ObservableObject {
         artworkURL = nil
         lastLoadAttempt = ProcessInfo.processInfo.systemUptime
         lookupTrace = []        // never leave the previous song's lookup in the report
+        slowLoadTask?.cancel()
+        loadingIsSlow = false   // a new song starts its own clock
 
         // Ads and podcast episodes have no lyrics.
         guard snap.trackID.hasPrefix("spotify:track:") || snap.trackID.hasPrefix("spotify:local:") else {
@@ -300,6 +331,14 @@ final class LyricsController: ObservableObject {
         }
 
         status = .loading
+        // A lookup over the network can take several seconds. After a moment, say so even
+        // where an empty window would stay hidden, so "nothing happens" never looks like a bug.
+        let loadingID = snap.trackID
+        slowLoadTask = Task { [weak self] in
+            try? await Task.sleep(nanoseconds: 1_200_000_000)
+            guard !Task.isCancelled, let self, self.status == .loading, self.loadedTrackID == loadingID else { return }
+            self.loadingIsSlow = true
+        }
         let id = snap.trackID
         let query = TrackQuery(title: snap.title, artist: snap.artist, album: snap.album, duration: snap.duration)
         let provider = self.provider
@@ -324,6 +363,7 @@ final class LyricsController: ObservableObject {
                 } else if let cached {
                     cache.save(cached, key: id)    // nothing better; check again in a few days
                 } else if let failure = result.failure {
+                    self?.lookupFailures += 1
                     self?.status = .error(failure)
                 } else {
                     self?.status = .notFound
@@ -332,6 +372,7 @@ final class LyricsController: ObservableObject {
                 return
             } catch {
                 guard !Task.isCancelled, self?.loadedTrackID == id, cached == nil else { return }
+                self?.lookupFailures += 1
                 self?.status = .error(error.localizedDescription)
             }
         }

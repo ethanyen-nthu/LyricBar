@@ -631,3 +631,17 @@ final class LyricLeadTests: XCTestCase {
         XCTAssertNil(LyricSync.currentIndex(in: lines, at: 9.8))
     }
 }
+
+final class RetryPolicyTests: XCTestCase {
+    func testWaitsLongerAfterEachFailureButNeverMoreThanAMinute() {
+        XCTAssertEqual(RetryPolicy.delay(afterFailures: 0), 8)
+        XCTAssertEqual(RetryPolicy.delay(afterFailures: 1), 16)
+        XCTAssertEqual(RetryPolicy.delay(afterFailures: 2), 32)
+        XCTAssertEqual(RetryPolicy.delay(afterFailures: 3), 60)
+        XCTAssertEqual(RetryPolicy.delay(afterFailures: 50), 60)
+    }
+
+    func testNegativeCountsAreTreatedAsNoFailures() {
+        XCTAssertEqual(RetryPolicy.delay(afterFailures: -3), 8)
+    }
+}
