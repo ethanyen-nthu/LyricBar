@@ -121,6 +121,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         appMenu.addItem(withTitle: tr("About LyricBar"), action: #selector(openAbout), keyEquivalent: "").target = self
         appMenu.addItem(.separator())
         appMenu.addItem(withTitle: tr("Settings…"), action: #selector(openSettingsFromMenu), keyEquivalent: ",").target = self
+        // ⌘R only while LyricBar is in front. The global version is ⌃⌘R (Settings → Hotkeys),
+        // because a global ⌘R would stop reload working in every browser.
+        appMenu.addItem(withTitle: tr("Reload Lyrics"), action: #selector(reloadLyricsFromMenu), keyEquivalent: "r").target = self
         appMenu.addItem(withTitle: tr("Welcome Guide…"), action: #selector(openWelcomeFromMenu), keyEquivalent: "").target = self
         appMenu.addItem(.separator())
         appMenu.addItem(withTitle: tr("Hide LyricBar"), action: #selector(NSApplication.hide(_:)), keyEquivalent: "h")
@@ -159,6 +162,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     @objc private func openSettingsFromMenu() { showSettings() }
     @objc private func openWelcomeFromMenu() { showWelcome() }
+    @objc private func reloadLyricsFromMenu() { controller.reloadLyrics() }
 
     // MARK: Windows
 
@@ -322,6 +326,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         case .toggleEditLayout: toggleEditingLayout()
         case .openSettings: showSettings()
         case .toggleTopBar: store.prefs.showTopBar.toggle()
+        case .reloadLyrics: controller.reloadLyrics()
         }
     }
 }

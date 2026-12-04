@@ -631,6 +631,7 @@ private struct SidebarRow: View {
 struct SettingsSidebar: View {
     @ObservedObject var router: SettingsRouter
     @ObservedObject var controller: LyricsController
+    @ObservedObject var store: PreferencesStore
 
     private var version: String {
         Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "dev"
@@ -664,7 +665,7 @@ struct SettingsSidebar: View {
 
             Spacer(minLength: 0)
 
-            ConnectionBadge(controller: controller)
+            ConnectionBadge(controller: controller, store: store, showGeneral: { router.tab = .general })
                 .padding(.horizontal, 12)
                 .padding(.top, 12)
 
@@ -682,6 +683,8 @@ struct SettingsSidebar: View {
 /// Answers "is it connected?" at a glance.
 private struct ConnectionBadge: View {
     @ObservedObject var controller: LyricsController
+    @ObservedObject var store: PreferencesStore
+    var showGeneral: () -> Void
 
     private var state: (color: Color, title: String, detail: String) {
         if controller.demoMode {
@@ -696,6 +699,11 @@ private struct ConnectionBadge: View {
         case .unknown, .granted: break
         }
         if let snap = controller.snapshot {
+            // Lyrics exist but nothing is set to show them: the case that looks like a bug.
+            if controller.lyricsWaitingForADisplay {
+                return (UI.warn, tr("Lyrics ready"), tr("Tap to choose where they show"))
+            }
+            if controller.status == .loading { return (UI.ok, tr("Connected"), tr("Loading lyrics…")) }
             return (UI.ok, tr("Connected"), snap.title)
         }
         if controller.spotifyReadFailed {
@@ -704,7 +712,10 @@ private struct ConnectionBadge: View {
         return (UI.ok, tr("Connected"), tr("Nothing playing"))
     }
 
+    private var canReload: Bool { controller.snapshot != nil && !controller.demoMode }
+
     var body: some View {
+        // `store` is observed, so the card also redraws when a switch in Settings changes.
         let s = state
         HStack(alignment: .center, spacing: 10) {
             Circle().fill(s.color).frame(width: 7, height: 7)
@@ -715,14 +726,30 @@ private struct ConnectionBadge: View {
                 Text(s.detail)
                     .font(.system(size: 11))
                     .foregroundStyle(UI.textSecondary)
-                    .lineLimit(1)
+                    .lineLimit(2)
+                    .fixedSize(horizontal: false, vertical: true)
             }
             Spacer(minLength: 0)
+            if canReload {
+                Button { controller.reloadLyrics() } label: {
+                    Image(systemName: "arrow.clockwise")
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(UI.textSecondary)
+                        .frame(width: 24, height: 24)
+                        .background(Circle().fill(Color.white.opacity(0.07)))
+                }
+                .buttonStyle(.plain)
+                .help(tr("Reload lyrics (⌘R)"))
+            }
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 10)
         .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Color.white.opacity(0.045)))
         .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(Color.white.opacity(0.06), lineWidth: 1))
+        .contentShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+        .onTapGesture {
+            if controller.lyricsWaitingForADisplay { showGeneral() }
+        }
     }
 }
 

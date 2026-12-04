@@ -201,6 +201,9 @@ final class SpotifyMonitor: ObservableObject {
 
     @objc private func pollTimerFired() { poll() }
 
+    /// Asks Spotify what is playing right now, without waiting for the next tick.
+    func refreshNow() { poll() }
+
     @objc private func playbackChanged(_ note: Notification) {
         if access == .granted {
             poll()

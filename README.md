@@ -67,19 +67,23 @@ LyricBar lives in the **menu bar** (the icon at the top right of your screen, a 
 
 1. **Play a song in Spotify.** The lyrics appear on their own.
 2. **Click the LyricBar icon** to turn the floating lyrics, top bar or menu bar lyrics on and off, move the lyrics, fix the timing or find lyrics by hand.
-3. **Open Settings** from that menu (or press `⌃⌥,`) to pick a theme, fonts, colors and layout.
+3. **Open Settings** from that menu (or press `⌃⌘,`) to pick a theme, fonts, colors and layout.
 4. **Can't find the icon?** Open LyricBar again from Applications or Spotlight and Settings opens. You can also turn on **Settings → General → Show LyricBar in the Dock** (the icon steps out of the Dock while a full-screen app is showing, because macOS won't draw lyrics over full-screen apps otherwise). On a Mac with a notch, extra menu bar icons can hide behind it: hold `⌘` and drag icons off the bar to make room.
 
 ### Keyboard shortcuts
 
 | Shortcut | Does |
 | --- | --- |
-| `⌃⌥L` | Show or hide the lyrics |
-| `⌃⌥T` | Turn the top bar on or off |
-| `⌃⌥,` | Open Settings |
-| `⌃⌥E` | Edit layout: drag and resize the lyrics on screen |
-| `⌃⌥K` | Click-through mode |
-| `⌃⌥[` and `⌃⌥]` | Lyrics earlier or later for this song |
+| `⌃⌘L` | Show or hide the lyrics |
+| `⌃⌘T` | Turn the top bar on or off |
+| `⌃⌘R` | Reload the lyrics for this song (look for them again) |
+| `⌃⌘,` | Open Settings |
+| `⌃⌘E` | Edit layout: drag and resize the lyrics on screen |
+| `⌃⌘K` | Click-through mode |
+| `⌃⌘[` and `⌃⌘]` | Lyrics earlier or later for this song |
+| `⌘R` | Reload the lyrics, while LyricBar's own window or menu is in front |
+
+The shortcuts that work from any app use `⌃⌘` (Control and Command) so they don't take `⌘L`, `⌘T`, `⌘R` and the like away from the app you're in. There is also a **Reload** button at the bottom left of Settings and in **Settings → Lyrics**.
 
 You can re-record all of them in **Settings → Hotkeys**.
 
@@ -91,7 +95,7 @@ You can re-record all of them in **Settings → Hotkeys**.
 | **Top bar** | A live preview, then everything about the strip across the top of the screen: when it appears, whether it steps aside when you point at the top, the next line (on the other side of the notch) and the option to keep each line on its side, text size, its own font, weight and shadow or the one from Appearance, bar color, line colors and opacity, bar height, text height, distance from the notch and the edges, romanization, ♪ for gaps, fade between lines |
 | **Appearance** | Five themes (Noir, Champagne, Frosted, Minimal, Amber) with a live preview, then fine-tune: any installed font, weight, size, alignment, colors for the current and other lines, text shadow, background color, blur and opacity, corner radius, padding, window size and opacity, a solid, frosted or fully transparent background, album art, song title and artist |
 | **Position** | **Edit layout** mode: drag the lyrics anywhere and pull an edge or corner to resize them, right on your screen. Or choose the display and snap to nine positions with an adjustable margin. Lock position. Click-through mode |
-| **Lyrics** | Show lines early (so they are readable when sung), global timing offset, per-song offset, lines shown before and after the current one, ♪ for instrumental gaps, romanization of non-Latin scripts, unsynced fallback, manual lyric search, clear cache |
+| **Lyrics** | Show lines early (so they are readable when sung), global timing offset, per-song offset, lines shown before and after the current one, ♪ for instrumental gaps, romanization of non-Latin scripts, unsynced fallback, reload the lyrics for this song, manual lyric search, clear cache |
 | **Hotkeys** | Global shortcuts you can re-record |
 
 <p align="center">

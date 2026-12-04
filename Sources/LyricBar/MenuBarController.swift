@@ -179,7 +179,7 @@ final class MenuBarController: NSObject, NSMenuDelegate {
         menu.addItem(timing)
 
         menu.addItem(item(tr("Find Lyrics…"), #selector(findLyrics), symbol: "magnifyingglass"))
-        menu.addItem(item(tr("Reload Lyrics"), #selector(reloadLyrics), symbol: "arrow.clockwise"))
+        menu.addItem(item(tr("Reload Lyrics"), #selector(reloadLyrics), key: "r", symbol: "arrow.clockwise"))
         menu.addItem(.separator())
         menu.addItem(item(tr("Check for Updates…"), #selector(checkForUpdates), symbol: "arrow.triangle.2.circlepath"))
         menu.addItem(item(tr("Copy Diagnostics"), #selector(copyDiagnostics), symbol: "doc.on.clipboard"))

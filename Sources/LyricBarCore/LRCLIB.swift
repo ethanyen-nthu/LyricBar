@@ -144,6 +144,9 @@ public struct LRCLIBClient: Sendable {
 
         var req = URLRequest(url: url)
         req.timeoutInterval = 12
+        // LyricBar keeps its own cache of what it found. A "not found" that URLSession
+        // remembered must never hide lyrics that were added later, or that a reload asks for.
+        req.cachePolicy = .reloadIgnoringLocalCacheData
         req.setValue(userAgent, forHTTPHeaderField: "User-Agent")
         let (data, response) = try await URLSession.shared.data(for: req)
         guard let http = response as? HTTPURLResponse else { throw LyricsError.invalidResponse }

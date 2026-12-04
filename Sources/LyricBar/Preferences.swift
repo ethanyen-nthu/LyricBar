@@ -162,7 +162,7 @@ enum ScreenAnchor: String, Codable, CaseIterable, Identifiable {
 // MARK: - Hotkeys
 
 enum HotKeyAction: String, Codable, CaseIterable, Identifiable {
-    case toggleOverlay, toggleClickThrough, offsetEarlier, offsetLater, toggleEditLayout, openSettings, toggleTopBar
+    case toggleOverlay, toggleClickThrough, offsetEarlier, offsetLater, toggleEditLayout, openSettings, toggleTopBar, reloadLyrics
     var id: String { rawValue }
 
     var title: String {
@@ -174,11 +174,14 @@ enum HotKeyAction: String, Codable, CaseIterable, Identifiable {
         case .toggleEditLayout: return tr("Edit layout (drag and resize)")
         case .openSettings: return tr("Open Settings")
         case .toggleTopBar: return tr("Show / hide top bar lyrics")
+        case .reloadLyrics: return tr("Reload lyrics")
         }
     }
 
+    /// Control + Command with a letter. Command alone would take ⌘L, ⌘T, ⌘R and friends away
+    /// from every other app, because a global hotkey is handled before the app in front sees it.
     var defaultBinding: HotKeyBinding {
-        let mods = HotKeyBinding.controlOption
+        let mods = HotKeyBinding.controlCommand
         switch self {
         case .toggleOverlay: return HotKeyBinding(keyCode: 37, modifiers: mods, label: "L")
         case .toggleClickThrough: return HotKeyBinding(keyCode: 40, modifiers: mods, label: "K")
@@ -187,6 +190,7 @@ enum HotKeyAction: String, Codable, CaseIterable, Identifiable {
         case .toggleEditLayout: return HotKeyBinding(keyCode: 14, modifiers: mods, label: "E")
         case .openSettings: return HotKeyBinding(keyCode: 43, modifiers: mods, label: ",")
         case .toggleTopBar: return HotKeyBinding(keyCode: 17, modifiers: mods, label: "T")
+        case .reloadLyrics: return HotKeyBinding(keyCode: 15, modifiers: mods, label: "R")
         }
     }
 }
@@ -196,7 +200,7 @@ struct HotKeyBinding: Codable, Equatable {
     var modifiers: UInt32   // Carbon modifier mask
     var label: String
 
-    static let controlOption = UInt32(controlKey | optionKey)
+    static let controlCommand = UInt32(controlKey | cmdKey)
 
     var display: String {
         var s = ""

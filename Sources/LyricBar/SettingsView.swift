@@ -22,7 +22,7 @@ struct SettingsView: View {
 
     var body: some View {
         HStack(spacing: 0) {
-            SettingsSidebar(router: router, controller: controller)
+            SettingsSidebar(router: router, controller: controller, store: store)
             Rectangle().fill(UI.line).frame(width: 1)
             page
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -698,6 +698,11 @@ private struct LyricsPage: View {
 
             SettingsSection(tr("Sources"), footnote: tr("Lyrics come from LRCLIB. Unsynced lyrics are spread evenly across the song, so their timing is only approximate.")) {
                 ToggleRow(title: tr("Use unsynced lyrics as a fallback"), isOn: $store.prefs.fallbackUnsynced)
+                Row(tr("Reload lyrics"), detail: tr("Look for this song's lyrics again. Shortcut: ⌘R, or ⌃⌘R from any app.")) {
+                    Button(tr("Reload")) { controller.reloadLyrics() }
+                        .buttonStyle(PillButtonStyle())
+                        .disabled(controller.snapshot == nil || controller.demoMode)
+                }
                 Row(tr("Wrong lyrics?"), detail: tr("Search LRCLIB and pick the right match for this song.")) {
                     Button(tr("Find lyrics…"), action: openSearch)
                         .buttonStyle(PillButtonStyle())

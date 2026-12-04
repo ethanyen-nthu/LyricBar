@@ -367,10 +367,31 @@ final class LyricsController: ObservableObject {
         apply(record: record, trackID: id)
     }
 
+    /// Forget what is saved for the song playing and look for its lyrics again.
     func reloadLyrics() {
-        guard !demoMode, let snap = snapshot else { return }
+        guard !demoMode else { return }
+        monitor.refreshNow()
+        guard let snap = snapshot else {
+            showToast(tr("Nothing playing"))
+            return
+        }
         if let id = loadedTrackID { cache.remove(key: id) }
+        cache.remove(key: snap.trackID)
+        showToast(tr("Reloading lyrics…"))
+        showNotice(for: 4)      // so "Loading lyrics…" is seen even when empty windows hide
         loadLyrics(for: snap)
+        objectWillChange.send()
+    }
+
+    /// True while the song playing has lyrics, but no window or menu bar line is set up to
+    /// show them. People read that as "LyricBar isn't working", so Settings says it out loud.
+    var lyricsWaitingForADisplay: Bool {
+        let p = store.prefs
+        guard !demoMode, hasLyrics, let snap = snapshot, snap.isPlaying else { return false }
+        if topBarActive || shouldShowOverlay(prefs: p) { return false }
+        // Menu bar lyrics that are switched on but crowded out are reported on their own.
+        if p.showMenuBarLyrics { return false }
+        return true
     }
 
     func clearCache() {
