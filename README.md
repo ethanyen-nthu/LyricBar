@@ -9,7 +9,8 @@
 ![macOS 13 or later](https://img.shields.io/badge/macOS-13%2B-e3bf7a)
 
 <p align="center">
-  <a href="https://github.com/ethanyen-nthu/LyricBar/releases/latest"><b>Download LyricBar for Mac</b></a>
+  <a href="https://github.com/ethanyen-nthu/LyricBar/releases/latest"><b>Download LyricBar for Mac</b></a><br>
+  Made by <a href="https://github.com/ethanyen-nthu">Ethanyen-nthu</a>
 </p>
 
 **Or install it from Terminal in one line.** Paste this into the Terminal app. It installs the latest version into Applications and opens it, with no "could not verify" warning:
@@ -92,12 +93,13 @@ You can re-record all of them in **Settings → Hotkeys**.
 
 | Tab | Options |
 | --- | --- |
-| **General** | **Where do you want lyrics?** Three switches, each with a small picture and what it is doing right now (showing, waiting, off, or why it is hidden): the **floating window**, the **menu bar**, and the **top bar**. Turn on as many as you like; they all show together, and one switch hides the floating window while the top bar is up if you prefer that. Also: show over full-screen apps, hide when paused or when a song has no lyrics, demo lyrics to tune the look without playing anything, launch at login, show in the Dock, interface language |
-| **Top bar** | A live preview, then everything about the strip across the top of the screen: when it appears, whether it steps aside when you point at the top, the next line (on the other side of the notch) and the option to keep each line on its side, text size, its own font, weight and shadow or the one from Appearance, bar color, line colors and opacity, bar height, text height, distance from the notch and the edges, romanization, ♪ for gaps, fade between lines |
-| **Appearance** | Five themes (Noir, Champagne, Frosted, Minimal, Amber) with a live preview, then fine-tune: any installed font, weight, size, alignment, colors for the current and other lines, text shadow, background color, blur and opacity, corner radius, padding, window size and opacity, a solid, frosted or fully transparent background, album art, song title and artist |
+| **General** | **Where do you want lyrics?** Three switches, each with a small picture and what it is doing right now (showing, waiting, off, or why it is hidden): the **floating window**, the **menu bar**, and the **top bar**. Turn on as many as you like; they all show together, and one switch hides the floating window while the top bar is up if you prefer that. Also: show over full-screen apps, hide when paused or when a song has no lyrics, demo lyrics to tune the look without playing anything |
+| **Top bar** | A live preview, then everything about the strip across the top of the screen: when it appears, whether it steps aside when you point at the top, the next line (on the other side of the notch) and the option to keep each line on its side, text size, its own font, weight and shadow or the one from Lyric style, bar color, line colors and opacity, bar height, text height, distance from the notch and the edges, romanization, ♪ for gaps, fade between lines |
+| **Lyric style** | Five themes (Noir, Champagne, Frosted, Minimal, Amber) with a live preview, then fine-tune: any installed font, weight, size, alignment, colors for the current and other lines, text shadow, background color, blur and opacity, corner radius, padding, window size and opacity, a solid, frosted or fully transparent background, album art, song title and artist |
 | **Position** | **Edit layout** mode: drag the lyrics anywhere and pull an edge or corner to resize them, right on your screen. Or choose the display and snap to nine positions with an adjustable margin. Lock position. Click-through mode |
 | **Lyrics** | Show lines early (so they are readable when sung), global timing offset, per-song offset, lines shown before and after the current one, ♪ for instrumental gaps, romanization of non-Latin scripts, unsynced fallback, reload the lyrics for this song, manual lyric search, clear cache |
 | **Hotkeys** | Global shortcuts you can re-record |
+| **App** | How LyricBar's own windows look: light, dark or the same as macOS, and an accent color (seven presets or any color you pick) for switches, sliders and highlights. Also launch at login, show in the Dock, automatic update checks and the interface language |
 
 <p align="center">
   <img src="docs/screenshots/general.png" alt="LyricBar general settings: choose floating window, menu bar or top bar lyrics" width="420">

@@ -185,6 +185,7 @@ final class EditPaletteController {
             defer: false
         )
         panel.isOpaque = false
+        panel.appearance = NSAppearance(named: .darkAqua)      // a HUD over the lyrics, always dark
         panel.backgroundColor = .clear
         panel.hasShadow = true
         panel.isFloatingPanel = true
@@ -320,8 +321,10 @@ struct EditPaletteView: View {
         .padding(.vertical, 16)
         .frame(width: Self.size.width, height: Self.size.height)
         .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(UI.window.opacity(0.97)))
-        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(Color.white.opacity(0.10), lineWidth: 1))
+        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(UI.ink.opacity(0.10), lineWidth: 1))
         .preferredColorScheme(.dark)
+        .accentColor(store.prefs.uiAccent.color)
+        .tint(store.prefs.uiAccent.color)
     }
 }
 

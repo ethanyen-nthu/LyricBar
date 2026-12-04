@@ -85,7 +85,7 @@ struct WelcomeView: View {
         .padding(.bottom, 22)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(UI.window)
-        .preferredColorScheme(.dark)
+        .appTheme(store.prefs)
         .ignoresSafeArea()
         .id(store.prefs.language)
     }
@@ -102,6 +102,7 @@ private struct WelcomeStep: View {
             Text("\(number)")
                 .font(.system(size: 12.5, weight: .semibold))
                 .foregroundStyle(UI.accent)
+                .accentShade()
                 .frame(width: 24, height: 24)
                 .background(Circle().fill(UI.accent.opacity(0.12)))
                 .overlay(Circle().strokeBorder(UI.accent.opacity(0.35), lineWidth: 1))
@@ -143,8 +144,8 @@ private struct MenuBarMock: View {
             .foregroundStyle(UI.textSecondary)
             .padding(.horizontal, 14)
             .frame(height: 34)
-            .background(RoundedRectangle(cornerRadius: 9, style: .continuous).fill(Color.white.opacity(0.05)))
-            .overlay(RoundedRectangle(cornerRadius: 9, style: .continuous).strokeBorder(Color.white.opacity(0.07), lineWidth: 1))
+            .background(RoundedRectangle(cornerRadius: 9, style: .continuous).fill(UI.ink.opacity(0.05)))
+            .overlay(RoundedRectangle(cornerRadius: 9, style: .continuous).strokeBorder(UI.ink.opacity(0.07), lineWidth: 1))
 
             HStack(spacing: 6) {
                 Spacer(minLength: 0)
@@ -154,6 +155,7 @@ private struct MenuBarMock: View {
                     .font(.system(size: 11.5))
             }
             .foregroundStyle(UI.accent)
+            .accentShade()
             .padding(.trailing, 44)
         }
     }
@@ -162,16 +164,17 @@ private struct MenuBarMock: View {
 /// The same mark as the menu bar icon.
 private struct LyricBarGlyph: View {
     var body: some View {
-        ZStack {
-            RoundedRectangle(cornerRadius: 4, style: .continuous)
-                .strokeBorder(UI.accent, lineWidth: 1.25)
-            VStack(alignment: .leading, spacing: 3) {
-                Capsule().frame(width: 11, height: 1.7)
-                Capsule().frame(width: 6.5, height: 1.7)
-            }
-            .foregroundStyle(UI.accent)
-            .frame(width: 11, alignment: .leading)
+        ZStack(alignment: .topLeading) {
+            Capsule().frame(width: 10, height: 2.2).opacity(0.55).offset(x: 2, y: 1.6)
+            Capsule().frame(width: 16, height: 2.2).opacity(0.55).offset(x: 2, y: 5.4)
+            Capsule().frame(width: 7.5, height: 2.2).opacity(0.55).offset(x: 2, y: 9.2)
+            Capsule().frame(width: 16, height: 2.2)
+                .mask(alignment: .leading) { Rectangle().frame(width: 7.5) }
+                .offset(x: 2, y: 5.4)
+            Capsule().frame(width: 1.2, height: 5).offset(x: 9.2, y: 4)
         }
-        .frame(width: 18, height: 12)
+        .foregroundStyle(UI.accent)
+        .accentShade()
+        .frame(width: 20, height: 14, alignment: .topLeading)
     }
 }

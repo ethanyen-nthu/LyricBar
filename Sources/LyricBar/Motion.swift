@@ -17,9 +17,6 @@ extension Animation {
 extension UI {
     /// One press value for every button.
     static let pressScale: CGFloat = 0.97
-
-    static let accentHover = Color(red: 0.93, green: 0.80, blue: 0.55)
-    static let accentPressed = Color(red: 0.81, green: 0.68, blue: 0.43)
 }
 
 /// Shrinks a control a little while it is pressed. For buttons that draw their own look.
@@ -70,14 +67,13 @@ private struct LBSwitchButtonStyle: ButtonStyle {
         let pressed = configuration.isPressed && isEnabled
         let knobWidth: CGFloat = pressed ? 22 : 18
         let travel = width - inset * 2 - knobWidth
-        let track: Color = isOn
-            ? (hovering && isEnabled ? UI.accentHover : UI.accent)
-            : Color.white.opacity(hovering && isEnabled ? 0.20 : 0.14)
-        let knob: Color = isOn ? UI.accentInk : Color.white.opacity(0.9)
+        let track: Color = isOn ? UI.accent : UI.ink.opacity(hovering && isEnabled ? 0.22 : 0.16)
+        let knob: Color = isOn ? UI.accentInk : Color.white.opacity(0.95)
 
         return ZStack(alignment: .leading) {
             Capsule().fill(track)
-            Capsule().strokeBorder(Color.white.opacity(isOn ? 0 : 0.10), lineWidth: 1)
+            Capsule().fill(Color.white.opacity(isOn && hovering && isEnabled ? 0.16 : 0))
+            Capsule().strokeBorder(UI.ink.opacity(isOn ? 0 : 0.10), lineWidth: 1)
             Capsule()
                 .fill(knob)
                 .frame(width: knobWidth, height: height - inset * 2)
@@ -119,10 +115,10 @@ struct LBSlider: View {
 
             ZStack(alignment: .leading) {
                 Capsule()
-                    .fill(Color.white.opacity(0.13))
+                    .fill(UI.ink.opacity(0.14))
                     .frame(height: trackHeight)
                 Capsule()
-                    .fill(dragging ? UI.accentHover : UI.accent)
+                    .fill(UI.accent)
                     .frame(width: x + knob / 2, height: trackHeight)
                 Circle()
                     .fill(Color.white)

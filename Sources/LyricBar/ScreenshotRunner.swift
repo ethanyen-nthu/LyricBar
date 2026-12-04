@@ -84,6 +84,48 @@ final class ScreenshotRunner {
         }
         store.prefs.language = .english
         await settle(0.4)
+
+        // Light mode and other accent colors, to check that both read well.
+        let accents = AccentPalette.presets
+        let variants: [(name: String, appearance: UIAppearanceChoice, accent: RGBAColor, tabs: [SettingsTab])] = [
+            ("light", .light, AccentPalette.gold, SettingsTab.allCases),
+            ("light-blue", .light, accents[1].color, [.general, .app]),
+            ("dark-violet", .dark, accents[2].color, [.general, .app]),
+        ]
+        for variant in variants {
+            store.prefs.uiAppearance = variant.appearance
+            store.prefs.uiAccent = variant.accent
+            await settle(0.5)
+            let window = AuxWindow(title: "LyricBar Settings", size: CGSize(width: 840, height: 1100)) {
+                SettingsView(store: store, controller: controller, router: router)
+            }
+            window.show()
+            for tab in variant.tabs {
+                router.tab = tab
+                await settle(0.7)
+                if let w = window.nsWindow { snapshot(w, name: "\(variant.name)-settings-\(tab.rawValue)") }
+            }
+            window.close()
+            if variant.name == "light" {
+                let welcome = AuxWindow(title: "Welcome to LyricBar", size: CGSize(width: 560, height: 700)) {
+                    WelcomeView(store: store, openSettings: {}, close: {})
+                }
+                welcome.show()
+                await settle(0.8)
+                if let w = welcome.nsWindow { snapshot(w, name: "light-welcome") }
+                welcome.close()
+                let search = AuxWindow(title: "Find Lyrics", size: CGSize(width: 600, height: 500)) {
+                    LyricSearchView(controller: controller, onClose: {})
+                }
+                search.show()
+                await settle(0.7)
+                if let w = search.nsWindow { snapshot(w, name: "light-search") }
+                search.close()
+            }
+        }
+        store.prefs.uiAppearance = .dark
+        store.prefs.uiAccent = AccentPalette.gold
+        await settle(0.4)
         store.prefs.showTopBar = false
 
         // The appearance page with each theme applied.

@@ -35,7 +35,7 @@ struct SettingsView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(UI.window)
-        .preferredColorScheme(.dark)
+        .appTheme(store.prefs)
         .ignoresSafeArea()
         // Everything reads its text through tr(), so a new language needs a fresh view tree.
         .id(store.prefs.language)
@@ -50,6 +50,7 @@ struct SettingsView: View {
         case .position: PositionPage(store: store, editLayout: actions.editLayout)
         case .lyrics: LyricsPage(store: store, controller: controller, openSearch: actions.openSearch)
         case .hotkeys: HotKeysPage(store: store)
+        case .app: AppPage(store: store)
         case .about: AboutPage(copyDiagnostics: actions.copyDiagnostics, showWelcome: actions.showWelcome)
         }
     }
@@ -185,6 +186,30 @@ private struct GeneralPage: View {
                     isOn: Binding(get: { controller.demoMode }, set: { controller.setDemo($0) })
                 )
             }
+        }
+    }
+}
+
+// MARK: - App
+
+/// How LyricBar's own windows look, and how the app starts. The lyrics are styled under
+/// Lyric style.
+private struct AppPage: View {
+    @ObservedObject var store: PreferencesStore
+
+    var body: some View {
+        SettingsPage(tr("App"), tr("Theme, language and startup.")) {
+            SettingsSection(tr("Interface"), footnote: tr("Applies to Settings and the other LyricBar windows. The lyrics keep their own colors, set under Lyric style.")) {
+                Row(tr("Appearance"), detail: tr("Light, dark, or the same as macOS.")) {
+                    SegmentedPicker(
+                        selection: $store.prefs.uiAppearance,
+                        options: UIAppearanceChoice.allCases.map { (value: $0, title: $0.title) }
+                    )
+                }
+                Row(tr("Accent color"), detail: tr("Switches, sliders and highlights.")) {
+                    AccentPicker(accent: $store.prefs.uiAccent)
+                }
+            }
 
             SettingsSection(tr("Startup")) {
                 LaunchAtLoginRow()
@@ -198,6 +223,9 @@ private struct GeneralPage: View {
                     detail: tr("Looks at this project's GitHub releases about once a day. Nothing else is sent."),
                     isOn: $store.prefs.checkForUpdates
                 )
+            }
+
+            SettingsSection(tr("Language")) {
                 Row(tr("Language"), detail: "語言 · 语言") {
                     MenuPicker(
                         selection: $store.prefs.language,
@@ -292,7 +320,7 @@ private struct AppearancePage: View {
     }
 
     var body: some View {
-        SettingsPage(tr("Appearance"), tr("How the floating lyrics look.")) {
+        SettingsPage(tr("Lyric style"), tr("How the floating lyrics look.")) {
             PreviewStage(store: store)
 
             SettingsSection(tr("Theme"), card: false) {
@@ -559,7 +587,7 @@ private struct TopBarPreview: View {
         }
         .frame(height: 112)
         .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Color.white.opacity(0.07), lineWidth: 1))
+        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(UI.ink.opacity(0.07), lineWidth: 1))
     }
 
     private func preview(step: Int) -> some View {
@@ -833,6 +861,8 @@ private struct AboutPage: View {
                 .font(.system(size: 13.5))
                 .foregroundStyle(UI.textSecondary)
                 .padding(.top, 14)
+            MadeByLink(size: 12.5)
+                .padding(.top, 8)
 
             HStack(spacing: 10) {
                 Button("GitHub") { open("https://github.com/ethanyen-nthu/LyricBar") }

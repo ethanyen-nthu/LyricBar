@@ -4,6 +4,7 @@ import SwiftUI
 /// Manual lyric lookup, for songs where the automatic match is wrong or missing.
 struct LyricSearchView: View {
     @ObservedObject var controller: LyricsController
+    @ObservedObject private var store = PreferencesStore.shared
     var onClose: () -> Void
 
     @State private var title = ""
@@ -61,7 +62,7 @@ struct LyricSearchView: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(results.isEmpty ? UI.surface : UI.line)
             .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Color.white.opacity(0.06), lineWidth: 1))
+            .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(UI.ink.opacity(0.06), lineWidth: 1))
             .padding(.top, 14)
         }
         .padding(.horizontal, 28)
@@ -69,7 +70,7 @@ struct LyricSearchView: View {
         .padding(.bottom, 26)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(UI.window)
-        .preferredColorScheme(.dark)
+        .appTheme(store.prefs)
         .ignoresSafeArea()
         .onAppear {
             if let snap = controller.snapshot {
@@ -90,7 +91,7 @@ struct LyricSearchView: View {
             .padding(.horizontal, 11)
             .padding(.vertical, 7)
             .background(shape.fill(UI.surface))
-            .overlay(shape.strokeBorder(focused ? UI.accent.opacity(0.75) : Color.white.opacity(0.09), lineWidth: focused ? 1.5 : 1))
+            .overlay(shape.strokeBorder(focused ? UI.accent.opacity(0.75) : UI.ink.opacity(0.09), lineWidth: focused ? 1.5 : 1))
             .focused($focusedField, equals: placeholder)
             .animation(.lbOut(0.15), value: focused)
             .onSubmit { search() }
@@ -116,6 +117,7 @@ struct LyricSearchView: View {
                 Text(record.hasSynced ? tr("Synced") : (record.instrumental == true ? tr("Instrumental") : tr("Text only")))
                     .font(.system(size: 11.5, weight: .medium))
                     .foregroundStyle(record.hasSynced ? UI.accent : UI.textTertiary)
+                    .accentShade(record.hasSynced)
                 if let d = record.duration {
                     Text(Self.format(d))
                         .font(.system(size: 11.5))

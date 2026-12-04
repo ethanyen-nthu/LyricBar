@@ -12,6 +12,7 @@ struct SettingsActions {
 
 /// "Made by Ethanyen-nthu", linking to the author's GitHub page.
 struct MadeByLink: View {
+    var size: CGFloat = 11.5
     @State private var hovering = false
 
     var body: some View {
@@ -23,13 +24,15 @@ struct MadeByLink: View {
                     .foregroundStyle(UI.textTertiary)
                 Text("Ethanyen-nthu")
                     .foregroundStyle(hovering ? UI.accent : UI.textSecondary)
+                    .accentShade(hovering)
                     .underline(hovering)
             }
-            .font(.system(size: 11.5))
+            .font(.system(size: size))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .onHover { hovering = $0 }
+        .animation(.lbOut(0.15), value: hovering)
         .help("github.com/ethanyen-nthu")
     }
 }
@@ -55,9 +58,16 @@ private struct PillButtonBody: View {
         let pressed = configuration.isPressed
         let hot = hovering && isEnabled
         switch kind {
-        case .primary: return pressed ? UI.accentPressed : (hot ? UI.accentHover : UI.accent)
-        case .secondary: return Color.white.opacity(pressed ? 0.15 : (hot ? 0.11 : 0.07))
+        case .primary: return UI.accent
+        case .secondary: return UI.ink.opacity(pressed ? 0.15 : (hot ? 0.11 : 0.07))
         }
+    }
+
+    /// Primary buttons lighten under the pointer and darken while pressed, whatever the accent is.
+    private var tint: Color {
+        guard kind == .primary else { return .clear }
+        if configuration.isPressed { return Color.black.opacity(0.14) }
+        return hovering && isEnabled ? UI.ink.opacity(0.18) : .clear
     }
 
     var body: some View {
@@ -68,7 +78,8 @@ private struct PillButtonBody: View {
             .padding(.horizontal, 13)
             .padding(.vertical, 6)
             .background(shape.fill(fill))
-            .overlay(shape.strokeBorder(kind == .primary ? Color.clear : Color.white.opacity(hovering && isEnabled ? 0.15 : 0.09), lineWidth: 1))
+            .overlay(shape.fill(tint))
+            .overlay(shape.strokeBorder(kind == .primary ? Color.clear : UI.ink.opacity(hovering && isEnabled ? 0.15 : 0.09), lineWidth: 1))
             .contentShape(shape)
             .scaleEffect(configuration.isPressed && isEnabled ? UI.pressScale : 1)
             .opacity(isEnabled ? 1 : 0.4)
@@ -163,7 +174,7 @@ struct SettingsCard<Content: View>: View {
         VStack(spacing: 1) { content }
             .background(UI.line)
             .clipShape(shape)
-            .overlay(shape.strokeBorder(Color.white.opacity(0.06), lineWidth: 1))
+            .overlay(shape.strokeBorder(UI.ink.opacity(0.06), lineWidth: 1))
     }
 }
 
@@ -262,13 +273,13 @@ struct StepperRow: View {
                     stepButton("minus", enabled: value > range.lowerBound) {
                         value = max(range.lowerBound, value - step)
                     }
-                    Rectangle().fill(Color.white.opacity(0.09)).frame(width: 1, height: 14)
+                    Rectangle().fill(UI.ink.opacity(0.09)).frame(width: 1, height: 14)
                     stepButton("plus", enabled: value < range.upperBound) {
                         value = min(range.upperBound, value + step)
                     }
                 }
-                .background(RoundedRectangle(cornerRadius: 7, style: .continuous).fill(Color.white.opacity(0.07)))
-                .overlay(RoundedRectangle(cornerRadius: 7, style: .continuous).strokeBorder(Color.white.opacity(0.09), lineWidth: 1))
+                .background(RoundedRectangle(cornerRadius: 7, style: .continuous).fill(UI.ink.opacity(0.07)))
+                .overlay(RoundedRectangle(cornerRadius: 7, style: .continuous).strokeBorder(UI.ink.opacity(0.09), lineWidth: 1))
             }
         }
     }
@@ -290,7 +301,7 @@ private struct StepButton: View {
                 .font(.system(size: 10, weight: .semibold))
                 .foregroundStyle(UI.textPrimary)
                 .frame(width: 28, height: 22)
-                .background(Color.white.opacity(hovering && enabled ? 0.09 : 0))
+                .background(UI.ink.opacity(hovering && enabled ? 0.09 : 0))
                 .contentShape(Rectangle())
         }
         .buttonStyle(PressScaleStyle(scale: 0.9))
@@ -322,9 +333,9 @@ struct ColorRow: View {
                 // The system color well is bright white, so draw our own swatch and lay
                 // the real picker over it, nearly transparent, to keep the panel.
                 ZStack {
-                    RoundedRectangle(cornerRadius: 7, style: .continuous).fill(Color.white.opacity(0.10))
+                    RoundedRectangle(cornerRadius: 7, style: .continuous).fill(UI.ink.opacity(0.10))
                     RoundedRectangle(cornerRadius: 7, style: .continuous).fill(selection.wrappedValue)
-                    RoundedRectangle(cornerRadius: 7, style: .continuous).strokeBorder(Color.white.opacity(hovering ? 0.42 : 0.22), lineWidth: 1)
+                    RoundedRectangle(cornerRadius: 7, style: .continuous).strokeBorder(UI.ink.opacity(hovering ? 0.42 : 0.22), lineWidth: 1)
                     ColorPicker("", selection: selection, supportsOpacity: opacity)
                         .labelsHidden()
                         .opacity(0.02)
@@ -372,8 +383,8 @@ struct MenuPicker<T: Hashable>: View {
             .padding(.horizontal, 11)
             .padding(.vertical, 6)
             .frame(width: width)
-            .background(shape.fill(Color.white.opacity(hovering ? 0.11 : 0.07)))
-            .overlay(shape.strokeBorder(Color.white.opacity(hovering ? 0.15 : 0.09), lineWidth: 1))
+            .background(shape.fill(UI.ink.opacity(hovering ? 0.11 : 0.07)))
+            .overlay(shape.strokeBorder(UI.ink.opacity(hovering ? 0.15 : 0.09), lineWidth: 1))
             .contentShape(shape)
             .onHover { hovering = $0 }
             .animation(.lbOut(0.15), value: hovering)
@@ -408,11 +419,11 @@ struct SegmentedPicker<T: Hashable>: View {
                         .background {
                             if on {
                                 RoundedRectangle(cornerRadius: 6, style: .continuous)
-                                    .fill(Color.white.opacity(0.15))
+                                    .fill(UI.ink.opacity(0.15))
                                     .matchedGeometryEffect(id: "highlight", in: highlight)
                             } else if hovered == i {
                                 RoundedRectangle(cornerRadius: 6, style: .continuous)
-                                    .fill(Color.white.opacity(0.05))
+                                    .fill(UI.ink.opacity(0.05))
                             }
                         }
                         .contentShape(Rectangle())
@@ -424,8 +435,8 @@ struct SegmentedPicker<T: Hashable>: View {
             }
         }
         .padding(2)
-        .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Color.white.opacity(0.06)))
-        .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(Color.white.opacity(0.09), lineWidth: 1))
+        .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(UI.ink.opacity(0.06)))
+        .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(UI.ink.opacity(0.09), lineWidth: 1))
         .animation(.lbOut(0.2), value: selection)
         .animation(.lbOut(0.12), value: hovered)
     }
@@ -441,14 +452,87 @@ struct Keycap: View {
         Text(text)
             .font(.system(size: 12.5, weight: .medium))
             .foregroundStyle(active ? UI.accent : UI.textPrimary)
+            .accentShade(active)
             .padding(.horizontal, 11)
             .padding(.vertical, 5)
             .frame(minWidth: 84)
-            .background(shape.fill(Color.white.opacity(hovering && !active ? 0.10 : 0.06)))
-            .overlay(shape.strokeBorder(active ? UI.accent.opacity(0.85) : Color.white.opacity(hovering ? 0.18 : 0.10), lineWidth: 1))
+            .background(shape.fill(UI.ink.opacity(hovering && !active ? 0.10 : 0.06)))
+            .overlay(shape.strokeBorder(active ? UI.accent.opacity(0.85) : UI.ink.opacity(hovering ? 0.18 : 0.10), lineWidth: 1))
             .onHover { hovering = $0 }
             .animation(.lbOut(0.15), value: hovering)
             .animation(.lbOut(0.15), value: active)
+    }
+}
+
+// MARK: - Accent picker
+
+/// The preset accent colors and a custom one.
+struct AccentPicker: View {
+    @Binding var accent: RGBAColor
+
+    var body: some View {
+        let presets = AccentPalette.presets
+        let isPreset = presets.contains { AccentPalette.matches(accent, $0.color) }
+        HStack(spacing: 6) {
+            ForEach(presets) { preset in
+                AccentSwatch(
+                    fill: AnyShapeStyle(preset.color.color),
+                    selected: AccentPalette.matches(accent, preset.color),
+                    label: preset.name
+                ) { accent = preset.color }
+            }
+            AccentSwatch(
+                fill: AnyShapeStyle(AngularGradient(
+                    colors: [.red, .yellow, .green, .cyan, .blue, .purple, .red], center: .center
+                )),
+                selected: !isPreset,
+                label: tr("Custom color"),
+                action: {}
+            )
+            .overlay(
+                ColorPicker("", selection: Binding(
+                    get: { accent.color },
+                    set: { accent = AccentPalette.clamped(RGBAColor($0)) }
+                ), supportsOpacity: false)
+                .labelsHidden()
+                .frame(width: 26, height: 26)
+                .clipped()
+                .opacity(0.02)
+            )
+        }
+    }
+}
+
+private struct AccentSwatch: View {
+    let fill: AnyShapeStyle
+    let selected: Bool
+    let label: String
+    let action: () -> Void
+    @State private var hovering = false
+
+    var body: some View {
+        Button(action: action) {
+            ZStack {
+                Circle().fill(fill)
+                Circle().strokeBorder(Color.black.opacity(0.14), lineWidth: 0.5)
+                if selected {
+                    Image(systemName: "checkmark")
+                        .font(.system(size: 9, weight: .bold))
+                        .foregroundStyle(UI.accentInk)
+                }
+            }
+            .frame(width: 20, height: 20)
+            .padding(3)
+            .overlay(Circle().strokeBorder(selected ? UI.textPrimary.opacity(0.85) : Color.clear, lineWidth: 1.5))
+            .scaleEffect(hovering && !selected ? 1.1 : 1)
+            .contentShape(Circle())
+        }
+        .buttonStyle(PressScaleStyle(scale: 0.92))
+        .onHover { hovering = $0 }
+        .animation(.lbOut(0.15), value: hovering)
+        .animation(.lbOut(0.18), value: selected)
+        .accessibilityLabel(label)
+        .help(label)
     }
 }
 
@@ -505,7 +589,7 @@ struct PreviewStage: View {
         }
         .frame(height: 214)
         .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Color.white.opacity(0.07), lineWidth: 1))
+        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(UI.ink.opacity(0.07), lineWidth: 1))
     }
 }
 
@@ -545,10 +629,10 @@ struct ThemeTile: View {
                     .foregroundStyle(selected ? UI.textPrimary : UI.textSecondary)
             }
             .padding(6)
-            .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(selected ? Color.white.opacity(0.05) : (hovering ? Color.white.opacity(0.03) : .clear)))
+            .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(selected ? UI.ink.opacity(0.05) : (hovering ? UI.ink.opacity(0.03) : .clear)))
             .overlay(
                 RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    .strokeBorder(selected ? UI.accent.opacity(0.8) : Color.white.opacity(hovering ? 0.13 : 0.06), lineWidth: selected ? 1.5 : 1)
+                    .strokeBorder(selected ? UI.accent.opacity(0.8) : UI.ink.opacity(hovering ? 0.13 : 0.06), lineWidth: selected ? 1.5 : 1)
             )
             .contentShape(Rectangle())
         }
@@ -604,7 +688,7 @@ struct ScreenPicker: View {
                 }
             }
             .clipShape(shape)
-            .overlay(shape.strokeBorder(Color.white.opacity(0.1), lineWidth: 1))
+            .overlay(shape.strokeBorder(UI.ink.opacity(0.1), lineWidth: 1))
             .contentShape(Rectangle())
             .gesture(
                 DragGesture(minimumDistance: 0).onEnded { value in
@@ -622,17 +706,18 @@ struct ScreenPicker: View {
 // MARK: - Sidebar
 
 enum SettingsTab: String, CaseIterable, Identifiable {
-    case general, appearance, topBar, position, lyrics, hotkeys, about
+    case general, appearance, topBar, position, lyrics, hotkeys, app, about
     var id: String { rawValue }
 
     var title: String {
         switch self {
         case .general: return tr("General")
-        case .appearance: return tr("Appearance")
+        case .appearance: return tr("Lyric style")
         case .topBar: return tr("Top bar")
         case .position: return tr("Position")
         case .lyrics: return tr("Lyrics")
         case .hotkeys: return tr("Hotkeys")
+        case .app: return tr("App")
         case .about: return tr("About")
         }
     }
@@ -645,6 +730,7 @@ enum SettingsTab: String, CaseIterable, Identifiable {
         case .position: return "rectangle.dashed"
         case .lyrics: return "text.quote"
         case .hotkeys: return "command"
+        case .app: return "macwindow"
         case .about: return "info.circle"
         }
     }
@@ -669,6 +755,7 @@ private struct SidebarRow: View {
                     .font(.system(size: 13, weight: .regular))
                     .frame(width: 18)
                     .foregroundStyle(selected ? UI.accent : UI.textSecondary)
+                    .accentShade(selected)
                 Text(tab.title)
                     .font(.system(size: 13, weight: selected ? .medium : .regular))
                     .foregroundStyle(selected ? UI.textPrimary : UI.textSecondary)
@@ -679,11 +766,11 @@ private struct SidebarRow: View {
             .background {
                 if selected {
                     RoundedRectangle(cornerRadius: 8, style: .continuous)
-                        .fill(Color.white.opacity(0.08))
+                        .fill(UI.ink.opacity(0.08))
                         .matchedGeometryEffect(id: "sidebar-highlight", in: highlight)
                 } else if hovering {
                     RoundedRectangle(cornerRadius: 8, style: .continuous)
-                        .fill(Color.white.opacity(0.04))
+                        .fill(UI.ink.opacity(0.04))
                 }
             }
             .contentShape(Rectangle())
@@ -811,7 +898,7 @@ private struct ConnectionBadge: View {
                         .foregroundStyle(reloadHover ? UI.textPrimary : UI.textSecondary)
                         .rotationEffect(.degrees(spin))
                         .frame(width: 24, height: 24)
-                        .background(Circle().fill(Color.white.opacity(reloadHover ? 0.12 : 0.07)))
+                        .background(Circle().fill(UI.ink.opacity(reloadHover ? 0.12 : 0.07)))
                         .contentShape(Circle())
                 }
                 .buttonStyle(PressScaleStyle(scale: 0.9))
@@ -822,8 +909,8 @@ private struct ConnectionBadge: View {
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 10)
-        .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Color.white.opacity(0.045)))
-        .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(Color.white.opacity(0.06), lineWidth: 1))
+        .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(UI.ink.opacity(0.045)))
+        .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(UI.ink.opacity(0.06), lineWidth: 1))
         .contentShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
         .onTapGesture {
             if controller.lyricsWaitingForADisplay { showGeneral() }
@@ -845,9 +932,9 @@ struct ModePictogram: View {
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: 7, style: .continuous)
-        let lit = active ? UI.accent : Color.white.opacity(0.35)
+        let lit = active ? UI.accent : UI.ink.opacity(0.35)
         ZStack(alignment: .top) {
-            shape.fill(Color.white.opacity(0.04))
+            shape.fill(UI.ink.opacity(0.04))
             switch kind {
             case .floating:
                 VStack(spacing: 3) {
@@ -860,7 +947,7 @@ struct ModePictogram: View {
             case .menuBar:
                 VStack(spacing: 0) {
                     ZStack(alignment: .trailing) {
-                        Rectangle().fill(Color.white.opacity(0.10)).frame(height: 8)
+                        Rectangle().fill(UI.ink.opacity(0.10)).frame(height: 8)
                         Capsule().fill(lit).frame(width: 20, height: 3).padding(.trailing, 9)
                     }
                     Spacer(minLength: 0)
@@ -873,7 +960,7 @@ struct ModePictogram: View {
                             Capsule().fill(lit).frame(width: 15, height: 3).padding(.leading, 7)
                             Spacer(minLength: 0)
                             RoundedRectangle(cornerRadius: 3, style: .continuous)
-                                .fill(Color.white.opacity(0.10)).frame(width: 14, height: 9)
+                                .fill(UI.ink.opacity(0.10)).frame(width: 14, height: 9)
                             Spacer(minLength: 0)
                             Capsule().fill(lit.opacity(0.45)).frame(width: 15, height: 3).padding(.trailing, 7)
                         }
@@ -884,7 +971,7 @@ struct ModePictogram: View {
         }
         .frame(width: 78, height: 50)
         .clipShape(shape)
-        .overlay(shape.strokeBorder(Color.white.opacity(active ? 0.16 : 0.09), lineWidth: 1))
+        .overlay(shape.strokeBorder(UI.ink.opacity(active ? 0.16 : 0.09), lineWidth: 1))
         .opacity(active ? 1 : 0.7)
         .animation(.lbOut(0.22), value: active)
     }
@@ -944,7 +1031,7 @@ struct ModeCard: View {
         .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(shape.fill(UI.surface))
-        .overlay(shape.strokeBorder(isOn ? UI.accent.opacity(0.45) : Color.white.opacity(0.06), lineWidth: 1))
+        .overlay(shape.strokeBorder(isOn ? UI.accent.opacity(0.45) : UI.ink.opacity(0.06), lineWidth: 1))
         .animation(.lbOut(0.2), value: isOn)
         .animation(.lbOut(0.2), value: state)
     }

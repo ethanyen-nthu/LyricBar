@@ -137,34 +137,53 @@ struct LyricTheme: Identifiable {
 // MARK: - Settings window design tokens
 
 enum UI {
-    /// Champagne gold. The one accent.
-    static let accent = Color(red: 0.89, green: 0.75, blue: 0.48)
+    /// The accent follows the app's accent color, which each settings window sets from the
+    /// user's choice (see `AppTheme`).
+    static let accent = Color.accentColor
+    /// Text and icons on top of the accent. Every accent choice is kept light enough for this.
     static let accentInk = Color(red: 0.13, green: 0.10, blue: 0.05)
 
-    // Warm-tinted near-blacks, so the surfaces sit well with the gold.
-    static let window = Color(red: 0.059, green: 0.055, blue: 0.052)
-    static let sidebar = Color(red: 0.078, green: 0.073, blue: 0.069)
-    static let surface = Color(red: 0.098, green: 0.092, blue: 0.087)
-    static let surfaceHover = Color(red: 0.122, green: 0.115, blue: 0.108)
-    static let line = Color(red: 0.150, green: 0.142, blue: 0.134)
+    /// A color that has one value for a dark window and another for a light one.
+    private static func adaptive(
+        dark: (Double, Double, Double, Double),
+        light: (Double, Double, Double, Double)
+    ) -> NSColor {
+        NSColor(name: nil) { appearance in
+            let isDark = appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+            let c = isDark ? dark : light
+            return NSColor(srgbRed: c.0, green: c.1, blue: c.2, alpha: c.3)
+        }
+    }
 
-    static let textPrimary = Color(red: 0.95, green: 0.93, blue: 0.90)
-    static let textSecondary = Color(red: 0.95, green: 0.93, blue: 0.90).opacity(0.52)
-    static let textTertiary = Color(red: 0.95, green: 0.93, blue: 0.90).opacity(0.34)
+    // Dark: warm-tinted near-blacks. Light: warm off-whites with white cards.
+    static let windowNS = adaptive(dark: (0.059, 0.055, 0.052, 1), light: (0.941, 0.937, 0.929, 1))
+    static let window = Color(nsColor: windowNS)
+    static let sidebar = Color(nsColor: adaptive(dark: (0.078, 0.073, 0.069, 1), light: (0.914, 0.910, 0.900, 1)))
+    static let surface = Color(nsColor: adaptive(dark: (0.098, 0.092, 0.087, 1), light: (1, 1, 1, 1)))
+    static let surfaceHover = Color(nsColor: adaptive(dark: (0.122, 0.115, 0.108, 1), light: (0.972, 0.969, 0.962, 1)))
+    static let line = Color(nsColor: adaptive(dark: (0.150, 0.142, 0.134, 1), light: (0.855, 0.851, 0.840, 1)))
 
-    static let ok = Color(red: 0.45, green: 0.78, blue: 0.58)
-    static let warn = Color(red: 0.93, green: 0.55, blue: 0.40)
+    /// White on a dark window, black on a light one. For hover fills and hairlines, which
+    /// are always "a little of the opposite of the window".
+    static let ink = Color(nsColor: adaptive(dark: (1, 1, 1, 1), light: (0, 0, 0, 1)))
+
+    static let textPrimary = Color(nsColor: adaptive(dark: (0.95, 0.93, 0.90, 1), light: (0.11, 0.105, 0.10, 1)))
+    static let textSecondary = Color(nsColor: adaptive(dark: (0.95, 0.93, 0.90, 0.52), light: (0.11, 0.105, 0.10, 0.66)))
+    static let textTertiary = Color(nsColor: adaptive(dark: (0.95, 0.93, 0.90, 0.34), light: (0.11, 0.105, 0.10, 0.46)))
+
+    static let ok = Color(nsColor: adaptive(dark: (0.45, 0.78, 0.58, 1), light: (0.14, 0.53, 0.30, 1)))
+    static let warn = Color(nsColor: adaptive(dark: (0.93, 0.55, 0.40, 1), light: (0.78, 0.33, 0.16, 1)))
 }
 
 /// Original sample lines for previews and demo mode.
 enum DemoLyrics {
     static let texts = [
-        "Every light along the avenue",
-        "turns the evening into gold",
-        "and I keep on walking slowly",
-        "through the quiet we both know",
+        "This is how your lyrics will look",
+        "The line being sung is highlighted",
+        "Lines before and after stay softer",
+        "Change the style in Settings",
         "",
-        "Home is just a feeling now",
+        "Play a song in Spotify to begin",
     ]
 
     /// One line every four seconds.

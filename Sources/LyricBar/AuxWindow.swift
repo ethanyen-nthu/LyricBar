@@ -1,7 +1,7 @@
 import AppKit
 import SwiftUI
 
-/// A dark, chromeless-title window hosting a SwiftUI view, for settings and
+/// A chromeless-title window hosting a SwiftUI view, for settings and
 /// lyric search. The content runs under the title bar; the traffic lights float
 /// over it.
 @MainActor
@@ -12,9 +12,6 @@ final class AuxWindow: NSObject, NSWindowDelegate {
     private let makeContent: () -> AnyView
     var onClose: (() -> Void)?
     var nsWindow: NSWindow? { window }
-
-    /// Matches `UI.window`.
-    static let background = NSColor(red: 0.059, green: 0.055, blue: 0.052, alpha: 1)
 
     init<V: View>(title: String, size: CGSize, @ViewBuilder content: @escaping () -> V) {
         self.title = title
@@ -35,8 +32,8 @@ final class AuxWindow: NSObject, NSWindowDelegate {
             w.titlebarAppearsTransparent = true
             w.isMovableByWindowBackground = true
             w.isReleasedWhenClosed = false
-            w.appearance = NSAppearance(named: .darkAqua)
-            w.backgroundColor = Self.background
+            w.appearance = PreferencesStore.shared.prefs.uiAppearance.nsAppearance
+            w.backgroundColor = UI.windowNS
             // The window is a fixed size; the SwiftUI view fills it, title bar included.
             let hosting = NSHostingView(rootView: makeContent())
             hosting.sizingOptions = []

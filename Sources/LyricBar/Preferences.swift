@@ -249,6 +249,10 @@ struct Preferences: Codable, Equatable {
     var showInDock = false
     var language: UILanguage = .system
 
+    // The look of LyricBar's own windows (not the lyrics)
+    var uiAppearance = UIAppearanceChoice.dark
+    var uiAccent = AccentPalette.gold
+
     // Top bar: one line of lyrics in the band at the top of the screen
     var showTopBar = false
     var topBarOnlyWhenMenuBarHidden = true
@@ -376,6 +380,8 @@ extension Preferences {
         topBarNextColor = c.value(.topBarNextColor, topBarNextColor)
         showInDock = c.value(.showInDock, showInDock)
         language = c.value(.language, language)
+        uiAppearance = c.value(.uiAppearance, uiAppearance)
+        uiAccent = c.value(.uiAccent, uiAccent)
         fontFamily = c.value(.fontFamily, fontFamily)
         fontDesign = c.value(.fontDesign, fontDesign)
         edgeFade = c.value(.edgeFade, edgeFade)
