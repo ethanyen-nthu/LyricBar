@@ -91,8 +91,10 @@ struct LyricsCanvas: View {
                     .overlay(Capsule().strokeBorder(Color.white.opacity(0.12), lineWidth: 1))
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
                     .padding(10)
+                    .transition(.opacity.combined(with: .offset(y: 4)))
             }
         }
+        .animation(.lbOut(0.2), value: toast != nil)
         .frame(width: size.width, height: size.height)
     }
 
@@ -152,6 +154,7 @@ struct LyricsCanvas: View {
                     .multilineTextAlignment(p.textAlign.textAlignment)
                     .lineLimit(2)
                     .minimumScaleFactor(0.55)
+                    .transition(.opacity)
             } else {
                 ForEach(visibleIndices(p), id: \.self) { index in
                     lineView(index, p)
@@ -161,6 +164,7 @@ struct LyricsCanvas: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: p.textAlign.alignment)
         .animation(.easeInOut(duration: 0.32), value: activeIndex)
+        .animation(.lbOut(0.22), value: placeholder)
         .mask {
             if p.edgeFade {
                 LinearGradient(

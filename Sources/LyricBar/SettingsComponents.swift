@@ -886,6 +886,7 @@ struct ModePictogram: View {
         .clipShape(shape)
         .overlay(shape.strokeBorder(Color.white.opacity(active ? 0.16 : 0.09), lineWidth: 1))
         .opacity(active ? 1 : 0.7)
+        .animation(.lbOut(0.22), value: active)
     }
 }
 
@@ -944,7 +945,8 @@ struct ModeCard: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(shape.fill(UI.surface))
         .overlay(shape.strokeBorder(isOn ? UI.accent.opacity(0.45) : Color.white.opacity(0.06), lineWidth: 1))
-        .animation(.easeOut(duration: 0.15), value: isOn)
+        .animation(.lbOut(0.2), value: isOn)
+        .animation(.lbOut(0.2), value: state)
     }
 }
 
