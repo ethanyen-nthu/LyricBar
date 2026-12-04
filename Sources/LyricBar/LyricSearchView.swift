@@ -12,12 +12,14 @@ struct LyricSearchView: View {
     @State private var searching = false
     @State private var message: String?
     @State private var hovered: Int?
+    @FocusState private var focusedField: String?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             VStack(alignment: .leading, spacing: 4) {
                 Text(tr("Find lyrics"))
-                    .font(.system(size: 24, weight: .semibold, design: .serif))
+                    .font(.system(size: 22, weight: .semibold))
+                    .tracking(-0.3)
                     .foregroundStyle(UI.textPrimary)
                 Text(tr("Pick a result to use it for this song. Your choice is remembered."))
                     .font(.system(size: 12.5))
@@ -80,6 +82,7 @@ struct LyricSearchView: View {
 
     private func field(_ placeholder: String, text: Binding<String>) -> some View {
         let shape = RoundedRectangle(cornerRadius: 8, style: .continuous)
+        let focused = focusedField == placeholder
         return TextField(placeholder, text: text)
             .textFieldStyle(.plain)
             .font(.system(size: 13))
@@ -87,7 +90,9 @@ struct LyricSearchView: View {
             .padding(.horizontal, 11)
             .padding(.vertical, 7)
             .background(shape.fill(UI.surface))
-            .overlay(shape.strokeBorder(Color.white.opacity(0.09), lineWidth: 1))
+            .overlay(shape.strokeBorder(focused ? UI.accent.opacity(0.75) : Color.white.opacity(0.09), lineWidth: focused ? 1.5 : 1))
+            .focused($focusedField, equals: placeholder)
+            .animation(.lbOut(0.15), value: focused)
             .onSubmit { search() }
     }
 

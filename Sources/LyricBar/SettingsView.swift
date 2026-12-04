@@ -24,8 +24,14 @@ struct SettingsView: View {
         HStack(spacing: 0) {
             SettingsSidebar(router: router, controller: controller, store: store)
             Rectangle().fill(UI.line).frame(width: 1)
-            page
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            // A short cross-fade, so changing page reads as one movement instead of a jump.
+            ZStack {
+                page
+                    .id(router.tab)
+                    .transition(.opacity)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .animation(.lbOut(0.2), value: router.tab)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(UI.window)
@@ -612,7 +618,7 @@ private struct PositionPage: View {
                     ScreenPicker(store: store)
                     VStack(alignment: .leading, spacing: 6) {
                         Text(store.prefs.anchor.title)
-                            .font(.system(size: 15, weight: .semibold, design: .serif))
+                            .font(.system(size: 15, weight: .semibold))
                             .foregroundStyle(UI.textPrimary)
                         Text(store.prefs.anchor == .custom
                              ? tr("You moved the window by hand. Click a spot on the screen to snap it back.")
@@ -813,7 +819,8 @@ private struct AboutPage: View {
                 .frame(width: 96, height: 96)
                 .shadow(color: .black.opacity(0.45), radius: 16, y: 8)
             Text("LyricBar")
-                .font(.system(size: 30, weight: .semibold, design: .serif))
+                .font(.system(size: 28, weight: .semibold))
+                .tracking(-0.4)
                 .foregroundStyle(UI.textPrimary)
                 .padding(.top, 18)
             Text(String(format: tr("Version %@"), version))
@@ -837,15 +844,15 @@ private struct AboutPage: View {
             }
             .padding(.top, 22)
 
-            Button(tr("Welcome guide")) { showWelcome() }
+            HStack(spacing: 10) {
+                Button(tr("Welcome guide")) { showWelcome() }
+                    .buttonStyle(PillButtonStyle())
+                Button(copied ? tr("Copied. Paste it into your message") : tr("Copy diagnostics")) {
+                    copyDiagnostics()
+                    copied = true
+                }
                 .buttonStyle(PillButtonStyle())
-                .padding(.top, 10)
-
-            Button(copied ? tr("Copied. Paste it into your message") : tr("Copy diagnostics")) {
-                copyDiagnostics()
-                copied = true
             }
-            .buttonStyle(PillButtonStyle())
             .padding(.top, 10)
 
             Text(tr("Lyrics come from LRCLIB, a community database, and belong to their rights holders. LyricBar is MIT licensed and isn't affiliated with Spotify."))

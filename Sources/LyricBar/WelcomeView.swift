@@ -16,7 +16,8 @@ struct WelcomeView: View {
                 .shadow(color: .black.opacity(0.45), radius: 14, y: 7)
 
             Text(tr("Welcome to LyricBar"))
-                .font(.system(size: 28, weight: .semibold, design: .serif))
+                .font(.system(size: 26, weight: .semibold))
+                .tracking(-0.4)
                 .foregroundStyle(UI.textPrimary)
                 .padding(.top, 14)
             Text(tr("Synced Spotify lyrics, right on your Mac."))

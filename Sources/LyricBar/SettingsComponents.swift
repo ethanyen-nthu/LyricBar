@@ -39,18 +39,42 @@ struct MadeByLink: View {
 struct PillButtonStyle: ButtonStyle {
     enum Kind { case secondary, primary }
     var kind: Kind = .secondary
-    @Environment(\.isEnabled) private var isEnabled
 
     func makeBody(configuration: Configuration) -> some View {
+        PillButtonBody(configuration: configuration, kind: kind)
+    }
+}
+
+private struct PillButtonBody: View {
+    let configuration: ButtonStyleConfiguration
+    let kind: PillButtonStyle.Kind
+    @Environment(\.isEnabled) private var isEnabled
+    @State private var hovering = false
+
+    private var fill: Color {
+        let pressed = configuration.isPressed
+        let hot = hovering && isEnabled
+        switch kind {
+        case .primary: return pressed ? UI.accentPressed : (hot ? UI.accentHover : UI.accent)
+        case .secondary: return Color.white.opacity(pressed ? 0.15 : (hot ? 0.11 : 0.07))
+        }
+    }
+
+    var body: some View {
         let shape = RoundedRectangle(cornerRadius: 8, style: .continuous)
         configuration.label
             .font(.system(size: 12.5, weight: .medium))
             .foregroundStyle(kind == .primary ? UI.accentInk : UI.textPrimary)
             .padding(.horizontal, 13)
             .padding(.vertical, 6)
-            .background(shape.fill(kind == .primary ? UI.accent : Color.white.opacity(configuration.isPressed ? 0.13 : 0.07)))
-            .overlay(shape.strokeBorder(Color.white.opacity(kind == .primary ? 0 : 0.09), lineWidth: 1))
-            .opacity(isEnabled ? (configuration.isPressed && kind == .primary ? 0.85 : 1) : 0.4)
+            .background(shape.fill(fill))
+            .overlay(shape.strokeBorder(kind == .primary ? Color.clear : Color.white.opacity(hovering && isEnabled ? 0.15 : 0.09), lineWidth: 1))
+            .contentShape(shape)
+            .scaleEffect(configuration.isPressed && isEnabled ? UI.pressScale : 1)
+            .opacity(isEnabled ? 1 : 0.4)
+            .onHover { hovering = $0 }
+            .animation(.lbOut(0.15), value: configuration.isPressed)
+            .animation(.lbOut(0.15), value: hovering)
     }
 }
 
@@ -72,7 +96,8 @@ struct SettingsPage<Content: View>: View {
             VStack(alignment: .leading, spacing: 28) {
                 VStack(alignment: .leading, spacing: 5) {
                     Text(title)
-                        .font(.system(size: 28, weight: .semibold, design: .serif))
+                        .font(.system(size: 26, weight: .semibold))
+                        .tracking(-0.4)
                         .foregroundStyle(UI.textPrimary)
                     Text(subtitle)
                         .font(.system(size: 13))
@@ -185,10 +210,9 @@ struct ToggleRow: View {
 
     var body: some View {
         Row(title, detail: detail) {
-            Toggle("", isOn: $isOn)
-                .toggleStyle(.switch)
+            Toggle(title, isOn: $isOn)
+                .toggleStyle(LBSwitchStyle())
                 .labelsHidden()
-                .tint(UI.accent)
         }
     }
 }
@@ -207,18 +231,7 @@ struct SliderRow: View {
     var body: some View {
         Row(title, detail: detail) {
             HStack(spacing: 12) {
-                // No `step:` here: AppKit draws a tick for every step. Snap by hand.
-                Slider(
-                    value: Binding(
-                        get: { value },
-                        set: { raw in
-                            let snapped = ((raw - range.lowerBound) / step).rounded() * step + range.lowerBound
-                            value = min(max(snapped, range.lowerBound), range.upperBound)
-                        }
-                    ),
-                    in: range
-                )
-                .tint(UI.accent)
+                LBSlider(value: $value, range: range, step: step)
                     .frame(width: 180)
                 Text(String(format: format, scaled ? value * 100 : value) + suffix)
                     .font(.system(size: 12.5))
@@ -261,16 +274,30 @@ struct StepperRow: View {
     }
 
     private func stepButton(_ symbol: String, enabled: Bool, action: @escaping () -> Void) -> some View {
+        StepButton(symbol: symbol, enabled: enabled, action: action)
+    }
+}
+
+private struct StepButton: View {
+    let symbol: String
+    let enabled: Bool
+    let action: () -> Void
+    @State private var hovering = false
+
+    var body: some View {
         Button(action: action) {
             Image(systemName: symbol)
                 .font(.system(size: 10, weight: .semibold))
                 .foregroundStyle(UI.textPrimary)
                 .frame(width: 28, height: 22)
+                .background(Color.white.opacity(hovering && enabled ? 0.09 : 0))
                 .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PressScaleStyle(scale: 0.9))
         .opacity(enabled ? 1 : 0.35)
         .disabled(!enabled)
+        .onHover { hovering = $0 }
+        .animation(.lbOut(0.12), value: hovering)
     }
 }
 
@@ -278,6 +305,7 @@ struct ColorRow: View {
     let title: String
     let selection: Binding<Color>
     var opacity = true
+    @State private var hovering = false
 
     private var hex: String {
         let c = RGBAColor(selection.wrappedValue)
@@ -296,12 +324,14 @@ struct ColorRow: View {
                 ZStack {
                     RoundedRectangle(cornerRadius: 7, style: .continuous).fill(Color.white.opacity(0.10))
                     RoundedRectangle(cornerRadius: 7, style: .continuous).fill(selection.wrappedValue)
-                    RoundedRectangle(cornerRadius: 7, style: .continuous).strokeBorder(Color.white.opacity(0.22), lineWidth: 1)
+                    RoundedRectangle(cornerRadius: 7, style: .continuous).strokeBorder(Color.white.opacity(hovering ? 0.42 : 0.22), lineWidth: 1)
                     ColorPicker("", selection: selection, supportsOpacity: opacity)
                         .labelsHidden()
                         .opacity(0.02)
                 }
                 .frame(width: 46, height: 24)
+                .onHover { hovering = $0 }
+                .animation(.lbOut(0.15), value: hovering)
             }
         }
     }
@@ -311,6 +341,7 @@ struct MenuPicker<T: Hashable>: View {
     @Binding var selection: T
     let options: [(value: T, title: String)]
     var width: CGFloat = 170
+    @State private var hovering = false
 
     var body: some View {
         let current = options.first { $0.value == selection }?.title ?? ""
@@ -341,9 +372,11 @@ struct MenuPicker<T: Hashable>: View {
             .padding(.horizontal, 11)
             .padding(.vertical, 6)
             .frame(width: width)
-            .background(shape.fill(Color.white.opacity(0.07)))
-            .overlay(shape.strokeBorder(Color.white.opacity(0.09), lineWidth: 1))
+            .background(shape.fill(Color.white.opacity(hovering ? 0.11 : 0.07)))
+            .overlay(shape.strokeBorder(Color.white.opacity(hovering ? 0.15 : 0.09), lineWidth: 1))
             .contentShape(shape)
+            .onHover { hovering = $0 }
+            .animation(.lbOut(0.15), value: hovering)
         }
         .menuStyle(.button)
         .buttonStyle(.plain)
@@ -355,6 +388,8 @@ struct MenuPicker<T: Hashable>: View {
 struct SegmentedPicker<T: Hashable>: View {
     @Binding var selection: T
     let options: [(value: T, title: String)]
+    @Namespace private var highlight
+    @State private var hovered: Int?
 
     var body: some View {
         HStack(spacing: 2) {
@@ -366,24 +401,40 @@ struct SegmentedPicker<T: Hashable>: View {
                     Text(options[i].title)
                         .font(.system(size: 12, weight: on ? .medium : .regular))
                         .foregroundStyle(on ? UI.textPrimary : UI.textSecondary)
+                        .lineLimit(1)
+                        .fixedSize(horizontal: true, vertical: false)
                         .padding(.horizontal, 12)
                         .padding(.vertical, 5)
-                        .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(on ? Color.white.opacity(0.14) : .clear))
+                        .background {
+                            if on {
+                                RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                    .fill(Color.white.opacity(0.15))
+                                    .matchedGeometryEffect(id: "highlight", in: highlight)
+                            } else if hovered == i {
+                                RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                    .fill(Color.white.opacity(0.05))
+                            }
+                        }
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .onHover { inside in
+                    if inside { hovered = i } else if hovered == i { hovered = nil }
+                }
             }
         }
         .padding(2)
         .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Color.white.opacity(0.06)))
         .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(Color.white.opacity(0.09), lineWidth: 1))
-        .animation(.easeOut(duration: 0.14), value: selection)
+        .animation(.lbOut(0.2), value: selection)
+        .animation(.lbOut(0.12), value: hovered)
     }
 }
 
 struct Keycap: View {
     let text: String
     var active = false
+    @State private var hovering = false
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: 7, style: .continuous)
@@ -393,8 +444,11 @@ struct Keycap: View {
             .padding(.horizontal, 11)
             .padding(.vertical, 5)
             .frame(minWidth: 84)
-            .background(shape.fill(Color.white.opacity(0.06)))
-            .overlay(shape.strokeBorder(active ? UI.accent.opacity(0.85) : Color.white.opacity(0.10), lineWidth: 1))
+            .background(shape.fill(Color.white.opacity(hovering && !active ? 0.10 : 0.06)))
+            .overlay(shape.strokeBorder(active ? UI.accent.opacity(0.85) : Color.white.opacity(hovering ? 0.18 : 0.10), lineWidth: 1))
+            .onHover { hovering = $0 }
+            .animation(.lbOut(0.15), value: hovering)
+            .animation(.lbOut(0.15), value: active)
     }
 }
 
@@ -459,6 +513,7 @@ struct ThemeTile: View {
     let theme: LyricTheme
     let selected: Bool
     let action: () -> Void
+    @State private var hovering = false
 
     var body: some View {
         let look = theme.look
@@ -490,14 +545,17 @@ struct ThemeTile: View {
                     .foregroundStyle(selected ? UI.textPrimary : UI.textSecondary)
             }
             .padding(6)
-            .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(selected ? Color.white.opacity(0.05) : .clear))
+            .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(selected ? Color.white.opacity(0.05) : (hovering ? Color.white.opacity(0.03) : .clear)))
             .overlay(
                 RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    .strokeBorder(selected ? UI.accent.opacity(0.8) : Color.white.opacity(0.06), lineWidth: selected ? 1.5 : 1)
+                    .strokeBorder(selected ? UI.accent.opacity(0.8) : Color.white.opacity(hovering ? 0.13 : 0.06), lineWidth: selected ? 1.5 : 1)
             )
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PressScaleStyle(scale: 0.97))
+        .onHover { hovering = $0 }
+        .animation(.lbOut(0.18), value: selected)
+        .animation(.lbOut(0.15), value: hovering)
     }
 }
 
@@ -600,6 +658,7 @@ final class SettingsRouter: ObservableObject {
 private struct SidebarRow: View {
     let tab: SettingsTab
     let selected: Bool
+    let highlight: Namespace.ID
     let action: () -> Void
     @State private var hovering = false
 
@@ -617,14 +676,21 @@ private struct SidebarRow: View {
             }
             .padding(.horizontal, 10)
             .padding(.vertical, 7)
-            .background(
-                RoundedRectangle(cornerRadius: 8, style: .continuous)
-                    .fill(selected ? Color.white.opacity(0.08) : (hovering ? Color.white.opacity(0.04) : .clear))
-            )
+            .background {
+                if selected {
+                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                        .fill(Color.white.opacity(0.08))
+                        .matchedGeometryEffect(id: "sidebar-highlight", in: highlight)
+                } else if hovering {
+                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                        .fill(Color.white.opacity(0.04))
+                }
+            }
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .onHover { hovering = $0 }
+        .animation(.lbOut(0.12), value: hovering)
     }
 }
 
@@ -632,6 +698,7 @@ struct SettingsSidebar: View {
     @ObservedObject var router: SettingsRouter
     @ObservedObject var controller: LyricsController
     @ObservedObject var store: PreferencesStore
+    @Namespace private var highlight
 
     private var version: String {
         Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "dev"
@@ -645,7 +712,7 @@ struct SettingsSidebar: View {
                     .frame(width: 32, height: 32)
                 VStack(alignment: .leading, spacing: 0) {
                     Text("LyricBar")
-                        .font(.system(size: 16, weight: .semibold, design: .serif))
+                        .font(.system(size: 15, weight: .semibold))
                         .foregroundStyle(UI.textPrimary)
                     Text(String(format: tr("Version %@"), version))
                         .font(.system(size: 11))
@@ -658,9 +725,10 @@ struct SettingsSidebar: View {
 
             VStack(spacing: 2) {
                 ForEach(SettingsTab.allCases) { tab in
-                    SidebarRow(tab: tab, selected: router.tab == tab) { router.tab = tab }
+                    SidebarRow(tab: tab, selected: router.tab == tab, highlight: highlight) { router.tab = tab }
                 }
             }
+            .animation(.lbOut(0.22), value: router.tab)
             .padding(.horizontal, 10)
 
             Spacer(minLength: 0)
@@ -685,6 +753,8 @@ private struct ConnectionBadge: View {
     @ObservedObject var controller: LyricsController
     @ObservedObject var store: PreferencesStore
     var showGeneral: () -> Void
+    @State private var spin = 0.0
+    @State private var reloadHover = false
 
     private var state: (color: Color, title: String, detail: String) {
         if controller.demoMode {
@@ -719,6 +789,7 @@ private struct ConnectionBadge: View {
         let s = state
         HStack(alignment: .center, spacing: 10) {
             Circle().fill(s.color).frame(width: 7, height: 7)
+                .animation(.lbOut(0.25), value: s.title)
             VStack(alignment: .leading, spacing: 1) {
                 Text(s.title)
                     .font(.system(size: 12, weight: .medium))
@@ -731,14 +802,21 @@ private struct ConnectionBadge: View {
             }
             Spacer(minLength: 0)
             if canReload {
-                Button { controller.reloadLyrics() } label: {
+                Button {
+                    controller.reloadLyrics()
+                    withAnimation(.lbInOut(0.5)) { spin += 360 }
+                } label: {
                     Image(systemName: "arrow.clockwise")
                         .font(.system(size: 11, weight: .semibold))
-                        .foregroundStyle(UI.textSecondary)
+                        .foregroundStyle(reloadHover ? UI.textPrimary : UI.textSecondary)
+                        .rotationEffect(.degrees(spin))
                         .frame(width: 24, height: 24)
-                        .background(Circle().fill(Color.white.opacity(0.07)))
+                        .background(Circle().fill(Color.white.opacity(reloadHover ? 0.12 : 0.07)))
+                        .contentShape(Circle())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(PressScaleStyle(scale: 0.9))
+                .onHover { reloadHover = $0 }
+                .animation(.lbOut(0.15), value: reloadHover)
                 .help(tr("Reload lyrics (⌘R)"))
             }
         }
@@ -858,10 +936,9 @@ struct ModeCard: View {
                 .padding(.top, 2)
             }
             Spacer(minLength: 12)
-            Toggle("", isOn: $isOn)
-                .toggleStyle(.switch)
+            Toggle(title, isOn: $isOn)
+                .toggleStyle(LBSwitchStyle())
                 .labelsHidden()
-                .tint(UI.accent)
         }
         .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)

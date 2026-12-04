@@ -263,7 +263,7 @@ struct EditPaletteView: View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(alignment: .firstTextBaseline, spacing: 10) {
                 Text(tr("Edit layout"))
-                    .font(.system(size: 15, weight: .semibold, design: .serif))
+                    .font(.system(size: 14, weight: .semibold))
                     .foregroundStyle(UI.textPrimary)
                 Text(tr("Drag to move. Pull an edge or corner to resize."))
                     .font(.system(size: 11.5))
@@ -333,8 +333,7 @@ struct MiniSlider: View {
 
     var body: some View {
         HStack(spacing: 10) {
-            Slider(value: $value, in: range)
-                .tint(UI.accent)
+            LBSlider(value: $value, range: range)
             Text(label)
                 .font(.system(size: 12))
                 .monospacedDigit()
