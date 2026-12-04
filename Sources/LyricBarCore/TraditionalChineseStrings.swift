@@ -85,6 +85,7 @@ enum TraditionalChineseStrings {
         ("Find Lyrics…", "尋找歌詞…"),
         ("Reload Lyrics", "重新載入歌詞"),
         ("Reload lyrics", "重新載入歌詞"),
+        ("Diagnostics copied", "已拷貝診斷資訊"),
         ("Reload", "重新載入"),
         ("Reloading lyrics…", "重新載入歌詞中…"),
         ("Reload lyrics (⌘R)", "重新載入歌詞（⌘R）"),

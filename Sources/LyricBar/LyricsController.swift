@@ -247,7 +247,7 @@ final class LyricsController: ObservableObject {
         }
         out.append("Lyrics: \(describeStatus { $0 }), \(lines.count) lines")
         if !lookupTrace.isEmpty {
-            out.append("Last lookup:")
+            out.append("Lyrics lookup for this song:")
             out.append(contentsOf: lookupTrace.prefix(40).map { "  " + $0 })
         }
         out.append("Demo mode: \(demoMode ? "on" : "off")")
@@ -291,6 +291,7 @@ final class LyricsController: ObservableObject {
         artwork = nil
         artworkURL = nil
         lastLoadAttempt = ProcessInfo.processInfo.systemUptime
+        lookupTrace = []        // never leave the previous song's lookup in the report
 
         // Ads and podcast episodes have no lyrics.
         guard snap.trackID.hasPrefix("spotify:track:") || snap.trackID.hasPrefix("spotify:local:") else {
@@ -309,6 +310,7 @@ final class LyricsController: ObservableObject {
             let cached = cache.load(key: id)
             if let cached {
                 self?.apply(record: cached, trackID: id)
+                self?.lookupTrace = ["used the copy saved on this Mac (\(cached.hasSynced ? "timed" : "text only"), \(Int(cached.duration ?? 0)) s); use Reload to look again"]
                 if !cache.isStale(key: id, record: cached, maxAge: staleAfter) { return }
                 // Saved without timing a while ago: show it, but look again in case a timed copy exists now.
             }
@@ -366,6 +368,9 @@ final class LyricsController: ObservableObject {
         cache.save(record, key: id)
         apply(record: record, trackID: id)
     }
+
+    /// A short message on the floating lyrics, for actions that have no window of their own.
+    func announce(_ message: String) { showToast(message) }
 
     /// Forget what is saved for the song playing and look for its lyrics again.
     func reloadLyrics() {

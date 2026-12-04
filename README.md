@@ -77,6 +77,7 @@ LyricBar lives in the **menu bar** (the icon at the top right of your screen, a 
 | `⌃⌘L` | Show or hide the lyrics |
 | `⌃⌘T` | Turn the top bar on or off |
 | `⌃⌘R` | Reload the lyrics for this song (look for them again) |
+| `⌃⌘I` | Copy diagnostics to the clipboard (works over a full-screen app; you hear a pop) |
 | `⌃⌘,` | Open Settings |
 | `⌃⌘E` | Edit layout: drag and resize the lyrics on screen |
 | `⌃⌘K` | Click-through mode |

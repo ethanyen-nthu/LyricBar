@@ -327,6 +327,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         case .openSettings: showSettings()
         case .toggleTopBar: store.prefs.showTopBar.toggle()
         case .reloadLyrics: controller.reloadLyrics()
+        case .copyDiagnostics:
+            // Works with a full-screen app in front, where the menu bar icon is out of reach.
+            copyDiagnostics()
+            NSSound(named: NSSound.Name("Pop"))?.play()
+            controller.announce(tr("Diagnostics copied"))
         }
     }
 }
