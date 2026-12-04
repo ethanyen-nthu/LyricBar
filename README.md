@@ -43,7 +43,7 @@ Open the **Terminal** app (press `⌘ Space`, type "Terminal", press Return), pa
 curl -fsSL https://raw.githubusercontent.com/ethanyen-nthu/LyricBar/main/scripts/install.sh | bash
 ```
 
-It looks up the latest release on GitHub, downloads it, puts **LyricBar** in **Applications** and opens it. Files downloaded this way are not flagged by macOS, so the "could not verify" warning never appears. You can [read the script](scripts/install.sh) before you run it; it is short and changes nothing else. Run it again any time to reinstall.
+It looks up the latest release on GitHub, downloads it, puts **LyricBar** in **Applications** (or in your own `~/Applications` folder if your account can't write to the main one) and opens it. It stops with a clear message if the Mac is older than macOS 13. Files downloaded this way are not flagged by macOS, so the "could not verify" warning never appears. You can [read the script](scripts/install.sh) before you run it; it is short and changes nothing else. Run it again any time to reinstall.
 
 ### Option 2: Download the .dmg
 
@@ -138,13 +138,14 @@ The app is signed ad hoc, not with a paid Apple certificate, so after an update 
 
 ## Nothing showing?
 
-1. Turn on **Settings → General → Show demo lyrics**. If sample lyrics appear, the app works and the problem is the Spotify connection.
-2. Use the Spotify **desktop app** (not the web player) and press play. For a few seconds after launch, and whenever access is missing, the lyrics window says what it is waiting for.
-3. Check **System Settings → Privacy & Security → Automation** and make sure **LyricBar → Spotify** is on. If it was refused once, switch it on there and reopen LyricBar.
-4. No permission prompt ever appears, and LyricBar isn't listed under Automation? macOS sometimes loses track of the question. Quit LyricBar, run `tccutil reset AppleEvents io.github.ethanyen-nthu.LyricBar` in Terminal, open LyricBar again with Spotify running, and click **OK** on the prompt. If it still doesn't show, restart your Mac. Meanwhile, LyricBar follows Spotify's own play/pause and track-change notifications, so lyrics appear after you change track or press pause then play.
-5. The top bar isn't showing? By default it only appears while the menu bar is hidden (full-screen apps, or when macOS is set to auto-hide the menu bar). To check it works at all, open **Settings → Top bar** and set **When it appears** to **Always**. In Always mode it covers the menu bar and its icons, including LyricBar's own, so lyrics in the menu bar can't be seen; point at the top edge to bring the menu bar back. It also steps aside while your pointer is at the top of the screen. The empty strip it uses exists on Macs with a camera notch; on other Macs a full-screen app fills the whole screen, so the bar sits over the top of the app.
-6. Lyrics missing for one song only? Click the menu bar icon and try **Find Lyrics…** or **Reload Lyrics**. See the question above about why Spotify can have lyrics that LyricBar can't find.
-7. Still stuck? Click the menu bar icon, choose **Copy Diagnostics**, and paste the result into an [issue](https://github.com/ethanyen-nthu/LyricBar/issues). The diagnostics include the title and artist of the song that is playing.
+1. Look at the card at the bottom left of **Settings**. If it says **Lyrics ready**, LyricBar has the lyrics but no floating window, menu bar line or top bar is switched on to show them (the top bar alone only appears when the menu bar is hidden). Tap the card, or open **Settings → General**, and turn on **Floating window**.
+2. Turn on **Settings → General → Show demo lyrics**. If sample lyrics appear, the app works and the problem is the Spotify connection.
+3. Use the Spotify **desktop app** (not the web player) and press play. For a few seconds after launch, and whenever access is missing, the lyrics window says what it is waiting for.
+4. Check **System Settings → Privacy & Security → Automation** and make sure **LyricBar → Spotify** is on. If it was refused once, switch it on there and reopen LyricBar.
+5. No permission prompt ever appears, and LyricBar isn't listed under Automation? macOS sometimes loses track of the question. Quit LyricBar, run `tccutil reset AppleEvents io.github.ethanyen-nthu.LyricBar` in Terminal, open LyricBar again with Spotify running, and click **OK** on the prompt. If it still doesn't show, restart your Mac. Meanwhile, LyricBar follows Spotify's own play/pause and track-change notifications, so lyrics appear after you change track or press pause then play.
+6. The top bar isn't showing? By default it only appears while the menu bar is hidden (full-screen apps, or when macOS is set to auto-hide the menu bar). To check it works at all, open **Settings → Top bar** and set **When it appears** to **Always**. In Always mode it covers the menu bar and its icons, including LyricBar's own, so lyrics in the menu bar can't be seen; point at the top edge to bring the menu bar back. It also steps aside while your pointer is at the top of the screen. The empty strip it uses exists on Macs with a camera notch; on other Macs a full-screen app fills the whole screen, so the bar sits over the top of the app.
+7. Lyrics missing for one song only? Click the menu bar icon and try **Find Lyrics…**, or reload with the button at the bottom left of Settings, **⌘R** in LyricBar, or **⌃⌘R** from any app. See the question above about why Spotify can have lyrics that LyricBar can't find.
+8. Still stuck? Click the menu bar icon, choose **Copy Diagnostics**, and paste the result into an [issue](https://github.com/ethanyen-nthu/LyricBar/issues). The diagnostics include the title and artist of the song that is playing.
 
 ## How it works
 
