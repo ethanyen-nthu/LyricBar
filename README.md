@@ -107,7 +107,12 @@ You can re-record all of them in **Settings → Hotkeys**.
 </p>
 
 <p align="center">
-  <img src="docs/screenshots/appearance.png" alt="LyricBar appearance settings: themes, fonts and colors" width="420">
+  <img src="docs/screenshots/app-dark.png" alt="LyricBar App settings in dark mode with a violet accent color" width="420">
+  <img src="docs/screenshots/app-light.png" alt="LyricBar App settings in light mode with a blue accent color" width="420">
+</p>
+
+<p align="center">
+  <img src="docs/screenshots/appearance.png" alt="LyricBar lyric style settings: themes, fonts and colors" width="420">
   <img src="docs/screenshots/position.png" alt="LyricBar position settings: drag and resize the lyrics" width="420">
 </p>
 
