@@ -40,6 +40,16 @@ curl -fsSL https://raw.githubusercontent.com/ethanyen-nthu/LyricBar/main/scripts
 - **In your language**: LyricBar's own menus and settings come in English, 繁體中文, 简体中文, 日本語 and 한국어. They follow your Mac's language, or pick one in **Settings → App → Language**. The Japanese and Korean text is a first draft written without a native reader, so corrections are welcome as [issues](https://github.com/ethanyen-nthu/LyricBar/issues) or pull requests (the text is in `Sources/LyricBarCore/JapaneseStrings.swift` and `KoreanStrings.swift`).
 - **Per-song timing**: if a song's lyrics run a beat early or late, nudge them with a shortcut. LyricBar remembers. Once a song lines up, **Share Timing Fix…** (in the Lyric Timing menu and **Settings → Lyrics**) can upload the corrected timing to LRCLIB so it is right for everyone. It asks first and shows what it will send.
 - **VoiceOver and Reduce motion**: the floating window and top bar speak the line being sung, Settings controls carry labels, and the macOS Reduce motion setting is respected, including in full-screen. This is a first pass, so tell me what still reads badly.
+- **Word-by-word lyrics**: a lyrics file with word timing (an enhanced `.lrc`, where each word has its own `<mm:ss.xx>` time) lights each word exactly when it is sung. Other lyrics only have line timing, so words are lit at an even pace. LRCLIB and NetEase don't serve word timing, so this is for files you import.
+- **Click a line to jump there** (optional, off by default): click any lyric in the floating window and the song jumps to it. Turn it on in **Settings → General**. It needs timed lyrics.
+- **Time the lyrics yourself**: for a song whose lyrics have no timing, or the wrong one, play it and press Space as each line starts (**Lyric Timing → Time the Lyrics Yourself…**). Delete takes back a tap. The result is saved on your Mac for that song.
+- **Hide in some apps**: pick apps such as Zoom, Keynote or a game, and the lyrics stay out of sight while one of them is in front (**Settings → General → Hide in these apps**).
+- **The current line in the menu bar** (optional): next to the LyricBar icon, for when you'd rather not have a window at all. On a Mac with a notch, a wide icon can end up behind it.
+- **Full screen when you're away** (optional): opens the full-screen view after the Mac has been left alone for a while with music playing, and closes it again when you touch the Mac (**Settings → Full screen → When you're away**).
+- **Apple Music sound modes**: bass boost, treble boost, vocal, opera, rock and electronic starting points, or ten bands of your own from 32 Hz to 16 kHz, in **Settings → General → Sound**. This changes Apple Music's own equalizer, so it only works with Apple Music (Spotify doesn't let other apps change its equalizer), applies to everything Music plays, and stays after you quit LyricBar. LyricBar keeps one preset called "LyricBar" in Music's equalizer for it.
+- **Apple Music's own lyrics as a last resort**: when no timed lyrics are found, LyricBar reads the lyrics saved in the song's tags in Music, if there are any (usually untimed, so they follow the unsynced-lyrics setting).
+- **Settings you can take with you**: **Settings → App → Settings file** exports your look, hotkeys and per-song timings to a file and imports them on another Mac.
+- **Links for other tools**: Shortcuts, Raycast, Stream Deck or a script can drive LyricBar with `lyricbar://` links ([list below](#control-it-from-other-tools)).
 - **Private by design**: no account, no tracking. It asks the Spotify or Music app on your Mac what is playing, and fetches lyrics from [LRCLIB](https://lrclib.net), a free community database (and, only if you turn it on, NetEase Cloud Music).
 
 ## Install
@@ -114,14 +124,14 @@ You can re-record all of them in **Settings → Hotkeys**.
 
 | Tab | Options |
 | --- | --- |
-| **General** | **Music app**: Spotify or Apple Music, with the app's icon and whether it is connected. **Where do you want lyrics?** Two switches, each with a small picture and what it is doing right now (showing, waiting, off, or why it is hidden): the **floating window** and the **top bar**. Turn on as many as you like; they show together, and one switch hides the floating window while the top bar is up if you prefer that. Also: show over full-screen apps, a **Customize…** button for the top bar, hide when paused or when a song has no lyrics, demo lyrics to tune the look without playing anything |
-| **Full screen** | Open it, pick the look (colour glow, big type, cover stage or abstract art), calm or lively motion, and what to show: song and artist, progress bar, clock, translation. Which display it fills (the one with the pointer by default), whether to keep the screen awake, and whether colours and the cover come from the album art. The song, clock and bar drift a pixel or two over time, to be gentle on OLED screens. The macOS Reduce motion setting always wins |
+| **General** | **Music app**: Spotify or Apple Music, with the app's icon and whether it is connected. **Where do you want lyrics?** Two switches, each with a small picture and what it is doing right now (showing, waiting, off, or why it is hidden): the **floating window** and the **top bar**. Turn on as many as you like; they show together, and one switch hides the floating window while the top bar is up if you prefer that. Also: show over full-screen apps, a **Customize…** button for the top bar, hide when paused or when a song has no lyrics, **click a line to jump there**, **hide in these apps**, the current line in the menu bar, **Sound** (Apple Music's equalizer: modes or ten bands), demo lyrics to tune the look without playing anything |
+| **Full screen** | Open it, pick the look (colour glow, big type, cover stage or abstract art), calm or lively motion, and what to show: song and artist, progress bar, clock, translation. Which display it fills (the one with the pointer by default), whether to keep the screen awake, and whether colours and the cover come from the album art. **When you're away**: open it by itself after the Mac has been idle for 1 to 120 minutes. The song, clock and bar drift a pixel or two over time, to be gentle on OLED screens. The macOS Reduce motion setting always wins |
 | **Top bar** | A live preview, then everything about the strip across the top of the screen: when it appears (only while the menu bar is hidden, or always), whether it steps aside when you point at the top, whether it follows the app in front to another display, the next line (on the other side of the notch) and the option to keep each line on its side, text size, its own font, weight and shadow or the one from Lyric style, bar color, line colors and opacity, bar height, text height, distance from the notch and the edges, romanization, ♪ for gaps, fade between lines |
 | **Lyric style** | Five themes (Noir, Champagne, Frosted, Minimal, Amber) with a live preview, then fine-tune: any installed font, weight, size, alignment, the size of the other lines and the line spacing, colors for the current and other lines, a solid, frosted (glass) or fully transparent background with its own color and opacity, corner radius, an edge highlight, space inside the window, fading the whole window, text shadow, a soft fade at the top and bottom, album art, song title and artist |
 | **Position** | **Edit layout** mode: drag the lyrics anywhere and pull an edge or corner to resize them, right on your screen. Or choose the display and snap to nine positions with an adjustable margin, and set the window's width and height. Lock position. Click-through mode |
-| **Lyrics** | Global timing offset, per-song offset, lines shown before and after the current one, ♪ for instrumental gaps, romanization of non-Latin scripts, translation into one of twenty languages (macOS 15+), unsynced fallback, an optional NetEase Cloud Music source, reload the lyrics for this song, manual lyric search, sharing a timing fix with LRCLIB, import a `.lrc` or `.txt` file, clear cache |
+| **Lyrics** | Global timing offset, per-song offset, lines shown before and after the current one, ♪ for instrumental gaps, romanization of non-Latin scripts, translation into one of twenty languages (macOS 15+), unsynced fallback, an optional NetEase Cloud Music source, reload the lyrics for this song, manual lyric search, sharing a timing fix with LRCLIB, import a `.lrc` or `.txt` file, **time the lyrics yourself**, clear cache |
 | **Hotkeys** | Global shortcuts you can re-record, switch off, or limit to when your music app or LyricBar is in front |
-| **App** | How LyricBar's own windows look: light, dark or the same as macOS, and an accent color (seven presets or any color you pick) for switches, sliders and highlights. Also launch at login, show in the Dock, automatic update checks, installing updates automatically, and the interface language |
+| **App** | How LyricBar's own windows look: light, dark or the same as macOS, and an accent color (seven presets or any color you pick) for switches, sliders and highlights. Also launch at login, show in the Dock, automatic update checks, installing updates automatically, the interface language, and **Settings file**: export or import your settings |
 
 <p align="center">
   <img src="docs/screenshots/fullscreen-stage.png" alt="LyricBar full-screen lyrics, cover stage look: the album cover on the left and the lyrics on the right" width="420">
@@ -162,6 +172,21 @@ The settings screenshots are the real settings window of version 0.5.5, and the 
 **Why does macOS ask before opening it?** Every app downloaded from the internet gets a one-time "downloaded from the internet" question, and **Open** answers it. Since 0.5.7 LyricBar is also signed with a Developer ID and notarized by Apple, so the stronger "could not verify" warning no longer appears. Versions up to 0.5.6 weren't notarized and still show it (see Option 2 above). Neither warning is about what the app does, and the code is open for anyone to read.
 
 **Does it work on a MacBook with a notch?** Yes, and the top bar is built for it.
+
+## Control it from other tools
+
+LyricBar answers to `lyricbar://` links, so Shortcuts ("Open URLs"), Raycast, Stream Deck, a script (`open "lyricbar://fullscreen"`) or a link in a note can drive it. They do what the menu already does, and nothing is read or sent.
+
+| Link | Does |
+| --- | --- |
+| `lyricbar://fullscreen` | Full-screen lyrics on or off (add `/on` or `/off` to set it instead of toggling) |
+| `lyricbar://lyrics` | Floating lyrics on or off (`/on`, `/off`) |
+| `lyricbar://topbar` | Top bar on or off (`/on`, `/off`) |
+| `lyricbar://reload` | Look for this song's lyrics again |
+| `lyricbar://offset?by=0.5` | Move this song's lyrics later by that many seconds (negative for earlier, up to 5) |
+| `lyricbar://settings` | Open Settings |
+
+Real Shortcuts actions (the kind that show up in the Shortcuts app's list) need an Xcode-built app, which LyricBar's build doesn't have, so for now it is links only.
 
 ## Updating
 
@@ -208,7 +233,9 @@ You need Xcode or the Xcode command line tools (Swift 5.9+). Publishing a releas
 
 The window code is separate from the lyrics engine, so more display styles can be added without touching it.
 
-- Word-by-word highlighting from real word timing, where the source has it (the full-screen view's word fill is an estimate for now)
+- Word timing from online sources (none of the free ones serve it yet; it works today with an enhanced `.lrc` you import)
+- Real Shortcuts actions, which need an Xcode-built app
+- More interface languages, furigana for Japanese, and players other than Spotify and Apple Music
 - Translation in the top bar
 
 ## Contributing and support

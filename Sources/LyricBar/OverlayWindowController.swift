@@ -8,9 +8,38 @@ final class OverlayPanel: NSPanel {
     override var canBecomeMain: Bool { false }
 }
 
-/// Lets the user drag the overlay by clicking anywhere on it.
+/// Lets the user drag the overlay by clicking anywhere on it. With click-to-seek on, the view
+/// takes the mouse itself: a press that moves the window is a drag, one that doesn't is a click
+/// on a line.
 final class DraggableHostingView<Content: View>: NSHostingView<Content> {
-    override var mouseDownCanMoveWindow: Bool { true }
+    /// Set by the window controller from the settings.
+    var seekEnabled = false
+    /// Where a click landed, in the view's own coordinates with the origin at the top left.
+    var onClick: ((CGPoint) -> Void)?
+
+    override var mouseDownCanMoveWindow: Bool { !seekEnabled }
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+
+    override func mouseDown(with event: NSEvent) {
+        guard seekEnabled, let window else {
+            super.mouseDown(with: event)
+            return
+        }
+        let raw = convert(event.locationInWindow, from: nil)
+        let point = CGPoint(x: raw.x, y: isFlipped ? raw.y : bounds.height - raw.y)
+        guard window.isMovableByWindowBackground else {
+            // Locked in place: there is nothing to drag, so the press is the click.
+            onClick?(point)
+            return
+        }
+        let before = window.frame.origin
+        window.performDrag(with: event)
+        let after = window.frame.origin
+        if hypot(after.x - before.x, after.y - before.y) < 3 {
+            window.setFrameOrigin(before)
+            onClick?(point)
+        }
+    }
 }
 
 @MainActor
@@ -28,6 +57,8 @@ final class OverlayWindowController: NSObject {
     private var isEditing = false
     private var demoBeforeEditing = false
     private var shadowTask: Task<Void, Never>?
+    private let hitMap = LineHitMap()
+    private var hosting: DraggableHostingView<OverlayView>?
 
     /// The floating window itself (used by the screenshot runner).
     var window: NSWindow { panel }
@@ -69,7 +100,12 @@ final class OverlayWindowController: NSObject {
 
         // The lyrics fill the window, so resizing the window resizes the lyrics area.
         let container = NSView(frame: NSRect(origin: .zero, size: panel.frame.size))
-        let hosting = DraggableHostingView(rootView: OverlayView(controller: controller, store: store))
+        let hosting = DraggableHostingView(rootView: OverlayView(controller: controller, store: store, hitMap: hitMap))
+        self.hosting = hosting
+        hosting.onClick = { [weak self] point in
+            guard let self, let index = self.hitMap.line(at: point) else { return }
+            self.controller.seekToLine(index)
+        }
         hosting.sizingOptions = []
         hosting.frame = container.bounds
         hosting.autoresizingMask = [.width, .height]
@@ -217,6 +253,8 @@ final class OverlayWindowController: NSObject {
         // While editing, the window always takes the mouse, whatever click-through says.
         panel.ignoresMouseEvents = p.clickThrough && !isEditing
         panel.isMovableByWindowBackground = !(p.lockPosition || p.clickThrough)
+        // Clicking a line jumps the song there, but never while the layout is being edited.
+        hosting?.seekEnabled = p.clickToSeek && !p.clickThrough && !isEditing
         if isShown { panel.alphaValue = isEditing ? 1 : p.overlayOpacity }
 
         // Leave the frame alone while the user is dragging an edge.

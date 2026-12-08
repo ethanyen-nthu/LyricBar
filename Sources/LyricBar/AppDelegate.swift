@@ -19,7 +19,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var settingsWindow: AuxWindow?
     private var welcomeWindow: AuxWindow?
     private var searchWindow: AuxWindow?
+    private var syncWindow: AuxWindow?
     private var cancellables = Set<AnyCancellable>()
+    /// The last app other than LyricBar that was in front, for the hide list.
+    private var lastFrontBundleID: String?
+    private var idleTimer: Timer?
+    /// Idle full-screen: whether the view on screen was opened by the idle rule, and whether it
+    /// may open again (not until the Mac has been used since).
+    private var idleOpened = false
+    private var idleArmed = true
+    private var equalizerTask: Task<Void, Never>?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(.accessory)
@@ -110,6 +119,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             return
         }
 
+        startFrontAppWatcher()
+        startIdleWatcher()
+        startEqualizerSync()
+
         if store.isFirstRun {
             showWelcome()
         }
@@ -131,6 +144,42 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
         showSettings()
         return true
+    }
+
+    /// `lyricbar://` links from Shortcuts, Stream Deck, Raycast and the like.
+    func application(_ application: NSApplication, open urls: [URL]) {
+        for url in urls {
+            guard let command = LyricBarURL.parse(url) else {
+                EventLog.shared.note("ignored a link LyricBar doesn't know: \(url.absoluteString.prefix(80))")
+                continue
+            }
+            run(command)
+        }
+    }
+
+    private func run(_ command: LyricBarURL.Command) {
+        func resolved(_ value: LyricBarURL.Switch, current: Bool) -> Bool {
+            switch value {
+            case .on: return true
+            case .off: return false
+            case .toggle: return !current
+            }
+        }
+        switch command {
+        case .fullScreen(let value):
+            let showing = fullScreen?.isShowing == true
+            if resolved(value, current: showing) != showing { toggleFullScreen() }
+        case .floatingLyrics(let value):
+            store.prefs.showOverlay = resolved(value, current: store.prefs.showOverlay)
+        case .topBar(let value):
+            store.prefs.showTopBar = resolved(value, current: store.prefs.showTopBar)
+        case .reload:
+            controller.reloadLyrics()
+        case .offset(let seconds):
+            controller.nudgeOffset(by: seconds)
+        case .settings:
+            showSettings()
+        }
     }
 
     // MARK: Main menu
@@ -232,7 +281,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             showWelcome: { [weak self] in self?.showWelcome() },
             importLyrics: { [weak self] in self?.importLyricsFile() },
             reportProblem: { [weak self] in self?.reportProblem() },
-            openFullScreen: { [weak self] in self?.fullScreen?.show() }
+            openFullScreen: { [weak self] in self?.fullScreen?.show() },
+            syncLyrics: { [weak self] in self?.showSyncEditor() },
+            exportSettings: { [weak self] in self?.exportSettings() },
+            importSettings: { [weak self] in self?.importSettings() }
         )
     }
 
@@ -251,6 +303,130 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             layoutEditor.end()
         } else {
             startEditingLayout()
+        }
+    }
+
+    // MARK: Hiding in chosen apps
+
+    /// Keeps the lyrics out of the apps on the hide list (a video call, a presentation) for as
+    /// long as one of them is in front. LyricBar's own windows don't count, so Settings can be
+    /// used to change the list.
+    private func startFrontAppWatcher() {
+        lastFrontBundleID = NSWorkspace.shared.frontmostApplication?.bundleIdentifier
+        NSWorkspace.shared.notificationCenter
+            .publisher(for: NSWorkspace.didActivateApplicationNotification)
+            .sink { [weak self] note in
+                let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
+                guard let id = app?.bundleIdentifier, id != Bundle.main.bundleIdentifier else { return }
+                self?.lastFrontBundleID = id
+                self?.updateFrontAppHiding()
+            }
+            .store(in: &cancellables)
+        store.$prefs
+            .map(\.hideInApps)
+            .removeDuplicates()
+            .sink { [weak self] _ in
+                // Run after the new list is in place.
+                DispatchQueue.main.async { self?.updateFrontAppHiding() }
+            }
+            .store(in: &cancellables)
+    }
+
+    private func updateFrontAppHiding() {
+        controller.setFrontAppHidden(FrontAppRule.hides(
+            frontBundleID: lastFrontBundleID,
+            chosen: store.prefs.hideInApps,
+            ownBundleID: Bundle.main.bundleIdentifier
+        ))
+    }
+
+    // MARK: Full-screen after a quiet spell
+
+    /// Looks every few seconds at how long it has been since the Mac was last used. With the
+    /// setting on, music playing and the Mac left alone long enough, full-screen lyrics open;
+    /// the first key, click or movement closes them again.
+    private func startIdleWatcher() {
+        let timer = Timer(timeInterval: 3, repeats: true) { [weak self] _ in
+            Task { @MainActor [weak self] in self?.checkIdle() }
+        }
+        timer.tolerance = 1
+        RunLoop.main.add(timer, forMode: .common)
+        idleTimer = timer
+    }
+
+    private func checkIdle() {
+        let p = store.prefs
+        guard let anyInput = CGEventType(rawValue: ~0) else { return }
+        let idle = CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: anyInput)
+        let showing = fullScreen?.isShowing == true
+        let action = IdleFullScreen.action(
+            enabled: p.fullScreenWhenIdle,
+            idle: idle,
+            threshold: Double(p.fullScreenIdleMinutes) * 60,
+            playing: controller.snapshot?.isPlaying == true && !controller.demoMode,
+            fullScreenShowing: showing,
+            openedByIdle: idleOpened,
+            armed: idleArmed
+        )
+        switch action {
+        case .open:
+            EventLog.shared.note("idle for \(Int(idle)) s with music playing: opening full-screen lyrics")
+            fullScreen?.show()
+            idleOpened = true
+            idleArmed = false
+        case .close:
+            EventLog.shared.note("the Mac is in use again: closing the full-screen lyrics idle opened")
+            fullScreen?.hide()
+            idleOpened = false
+            idleArmed = true
+        case .nothing:
+            if idle < 2 {
+                idleArmed = true
+                if !showing { idleOpened = false }
+            }
+        }
+    }
+
+    // MARK: Apple Music equalizer
+
+    /// Sends the chosen sound to Music's equalizer whenever the setting changes (after a short
+    /// pause, so dragging a slider doesn't send every step). Nothing is sent at launch: Music
+    /// keeps the equalizer as it was left.
+    private func startEqualizerSync() {
+        store.$prefs
+            .map { EqualizerChoice(mode: $0.musicEQMode, bands: $0.musicEQBands) }
+            .removeDuplicates()
+            .dropFirst()
+            .sink { [weak self] choice in self?.scheduleEqualizer(choice) }
+            .store(in: &cancellables)
+    }
+
+    private func scheduleEqualizer(_ choice: EqualizerChoice) {
+        equalizerTask?.cancel()
+        equalizerTask = Task { [weak self] in
+            try? await Task.sleep(nanoseconds: 450_000_000)
+            guard !Task.isCancelled, let self else { return }
+            // Telling Music to do something would open it, so a closed Music is left alone.
+            guard !NSRunningApplication.runningApplications(withBundleIdentifier: MusicApp.appleMusic.bundleID).isEmpty else {
+                self.controller.announce(tr("Open Apple Music to change its equalizer"))
+                return
+            }
+            let outcome: MusicControl.Outcome
+            if choice.mode == "off" {
+                outcome = await MusicControl.disableEqualizer()
+            } else {
+                outcome = await MusicControl.applyEqualizer(bands: choice.bands)
+            }
+            switch outcome {
+            case .done:
+                EventLog.shared.note("Music equalizer: \(choice.mode)")
+            case .denied:
+                EventLog.shared.note("Music equalizer: LyricBar isn't allowed to control Music")
+                self.controller.announce(tr("Allow LyricBar to control Music: System Settings, Privacy & Security, Automation"))
+            case .failed(let message):
+                EventLog.shared.note("Music equalizer failed: \(message)")
+                self.controller.announce(tr("Couldn't change Music's equalizer"))
+            }
         }
     }
 
@@ -412,6 +588,86 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         controller.announce(tr("Diagnostics copied. Paste them into the report."))
     }
 
+    /// The window where the person times a song's lyrics by tapping along.
+    func showSyncEditor() {
+        guard controller.snapshot != nil, !controller.demoMode else {
+            controller.announce(String(format: tr("Play a song in %@ first"), controller.playerName))
+            return
+        }
+        // A fresh window each time, so it starts from the song playing now.
+        let window = AuxWindow(title: tr("Time the lyrics yourself"), size: CGSize(width: 600, height: 560)) { [weak self] in
+            if let self {
+                SyncEditorView(controller: self.controller, onClose: { [weak self] in
+                    self?.syncWindow?.close()
+                })
+            }
+        }
+        syncWindow?.close()
+        syncWindow = window
+        window.show()
+    }
+
+    // MARK: Settings file
+
+    /// Saves the look, hotkeys and per-song timings to a file the person chooses.
+    func exportSettings() {
+        guard let data = try? JSONEncoder().encode(store.prefs),
+              let file = SettingsBackup.wrap(
+                preferencesJSON: data,
+                appVersion: Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "dev"
+              ) else {
+            controller.announce(tr("Couldn't save the settings"))
+            return
+        }
+        let panel = NSSavePanel()
+        panel.title = tr("Export Settings")
+        panel.nameFieldStringValue = "LyricBar settings.json"
+        panel.allowedContentTypes = [.json]
+        NSApp.activate(ignoringOtherApps: true)
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        do {
+            try file.write(to: url, options: .atomic)
+            EventLog.shared.note("settings: exported")
+            controller.announce(tr("Settings exported"))
+        } catch {
+            controller.announce(tr("Couldn't save the settings"))
+        }
+    }
+
+    /// Replaces the settings with those in a file made by Export Settings, after asking.
+    func importSettings() {
+        let panel = NSOpenPanel()
+        panel.title = tr("Import Settings")
+        panel.message = tr("Choose a settings file made by LyricBar's Export Settings.")
+        panel.prompt = tr("Import")
+        panel.allowedContentTypes = [.json]
+        panel.allowsMultipleSelection = false
+        panel.canChooseDirectories = false
+        NSApp.activate(ignoringOtherApps: true)
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+
+        let size = (try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
+        guard size <= SettingsBackup.maxBytes,
+              let data = try? Data(contentsOf: url),
+              let inner = SettingsBackup.unwrap(data),
+              let imported = try? JSONDecoder().decode(Preferences.self, from: inner) else {
+            let alert = NSAlert()
+            alert.messageText = tr("That isn't a LyricBar settings file")
+            alert.informativeText = tr("Nothing was changed.")
+            alert.runModal()
+            return
+        }
+        let alert = NSAlert()
+        alert.messageText = tr("Replace your settings?")
+        alert.informativeText = tr("Your look, hotkeys and per-song timings will be replaced by the ones in this file. This can't be undone.")
+        alert.addButton(withTitle: tr("Replace"))
+        alert.addButton(withTitle: tr("Cancel"))
+        guard alert.runModal() == .alertFirstButtonReturn else { return }
+        store.prefs = imported
+        EventLog.shared.note("settings: imported from a file")
+        controller.announce(tr("Settings imported"))
+    }
+
     func showLyricSearch() {
         // A fresh window each time so the fields prefill from the current song.
         let window = AuxWindow(title: tr("Find Lyrics"), size: CGSize(width: 600, height: 500)) { [weak self] in
@@ -446,6 +702,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             controller.announce(tr("Diagnostics copied"))
         }
     }
+}
+
+private struct EqualizerChoice: Equatable {
+    var mode: String
+    var bands: [Double]
 }
 
 private struct HotKeyConfig: Equatable {

@@ -11,6 +11,9 @@ struct SettingsActions {
     var importLyrics: () -> Void = {}
     var reportProblem: () -> Void = {}
     var openFullScreen: () -> Void = {}
+    var syncLyrics: () -> Void = {}
+    var exportSettings: () -> Void = {}
+    var importSettings: () -> Void = {}
 }
 
 /// "Made by Ethanyen-nthu", linking to the author's GitHub page.

@@ -40,6 +40,26 @@ struct VisualEffectView: NSViewRepresentable {
     }
 }
 
+/// Where each visible lyric line is drawn, in the canvas's own coordinates (origin at the top
+/// left), so a click on the floating window can be matched to a line.
+struct LineFramesKey: PreferenceKey {
+    static var defaultValue: [Int: CGRect] = [:]
+    static func reduce(value: inout [Int: CGRect], nextValue: () -> [Int: CGRect]) {
+        value.merge(nextValue()) { _, new in new }
+    }
+}
+
+/// The latest line positions, read by the window when the mouse is clicked. It is a plain
+/// object, not view state, so keeping it up to date never redraws anything.
+final class LineHitMap {
+    var frames: [Int: CGRect] = [:]
+
+    /// The line under a point, allowing a little room above and below each line.
+    func line(at point: CGPoint) -> Int? {
+        frames.first { $0.value.insetBy(dx: 0, dy: -4).contains(point) }?.key
+    }
+}
+
 /// Draws the lyrics exactly as the floating window shows them. Used by the real
 /// window and by the live preview in Settings, so the two can't drift apart.
 struct LyricsCanvas: View {
@@ -58,6 +78,8 @@ struct LyricsCanvas: View {
     /// The real window uses behind-window blur; the in-app preview can't, so it
     /// swaps in a SwiftUI material.
     var systemBlur = true
+
+    static let spaceName = "lyricsCanvas"
 
     var body: some View {
         let p = prefs
@@ -240,6 +262,11 @@ struct LyricsCanvas: View {
             }
             .multilineTextAlignment(p.textAlign.textAlignment)
             .frame(maxWidth: .infinity, alignment: p.textAlign.alignment)
+            .background(
+                GeometryReader { proxy in
+                    Color.clear.preference(key: LineFramesKey.self, value: [index: proxy.frame(in: .named(Self.spaceName))])
+                }
+            )
             .opacity(isActive ? 1 : max(0.45, 1 - 0.2 * Double(max(distance - 1, 0))))
             // Lines further from the one being sung soften a little, which pulls the eye to it.
             .blur(radius: min(Double(max(distance - 1, 0)) * 0.55, 1.2))
@@ -259,6 +286,8 @@ struct LyricsCanvas: View {
 struct OverlayView: View {
     @ObservedObject var controller: LyricsController
     @ObservedObject var store: PreferencesStore
+    /// Kept up to date with where the lines are, for click-to-seek.
+    var hitMap: LineHitMap?
 
     var body: some View {
         GeometryReader { geo in
@@ -273,6 +302,8 @@ struct OverlayView: View {
                 toast: controller.toast,
                 translations: store.prefs.translateLyrics && store.prefs.translationInOverlay ? controller.translations : [:]
             )
+            .coordinateSpace(name: LyricsCanvas.spaceName)
+            .onPreferenceChange(LineFramesKey.self) { hitMap?.frames = $0 }
             // For VoiceOver the window is one element whose value is the line being sung.
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(tr("Lyrics"))

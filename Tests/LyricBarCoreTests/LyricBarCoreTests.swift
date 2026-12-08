@@ -1257,3 +1257,297 @@ final class LRCLIBPublishTests: XCTestCase {
         XCTAssertTrue(LRCLIBPublish.isValid(prefix: "a", nonce: 0, target: [UInt8](repeating: 255, count: 32)))
     }
 }
+
+// MARK: - Word timing
+
+final class WordTimingTests: XCTestCase {
+    func testEnhancedLineKeepsItsWordsAndTheSameText() {
+        let line = LRC.parse("[00:10.00]<00:10.00>Hello <00:10.50>big <00:11.25>world").first
+        XCTAssertEqual(line?.text, "Hello big world")
+        XCTAssertEqual(line?.words.map(\.text), ["Hello ", "big ", "world"])
+        assertTimes(line?.words.map(\.time) ?? [], [10.0, 10.5, 11.25])
+    }
+
+    func testTextBeforeTheFirstTagStartsAtTheLineTime() {
+        let line = LRC.parse("[00:20.00]Oh <00:20.40>yeah").first
+        XCTAssertEqual(line?.text, "Oh yeah")
+        XCTAssertEqual(line?.words.first?.time ?? -1, 20.0, accuracy: 0.001)
+        XCTAssertEqual(line?.words.count, 2)
+    }
+
+    func testPlainLinesHaveNoWords() {
+        XCTAssertEqual(LRC.parse("[00:05.00]Just a line").first?.words.count, 0)
+    }
+
+    func testWordsGoingBackwardsAreDroppedButTheTextStays() {
+        let line = LRC.parse("[00:10.00]<00:10.50>one <00:10.00>two").first
+        XCTAssertEqual(line?.text, "one two")
+        XCTAssertEqual(line?.words.count, 0)
+    }
+
+    func testOneWordIsNotEnoughForWordTiming() {
+        let line = LRC.parse("[00:10.00]<00:10.20>solo").first
+        XCTAssertEqual(line?.text, "solo")
+        XCTAssertEqual(line?.words.count, 0)
+    }
+
+    func testRepeatedLinesDoNotGetWordTimes() {
+        // The word times belong to one moment in the song, so a repeat of the line can't use them.
+        let lines = LRC.parse("[00:10.00][00:30.00]<00:10.00>la <00:10.50>la")
+        XCTAssertEqual(lines.count, 2)
+        XCTAssertTrue(lines.allSatisfy { $0.words.isEmpty })
+        XCTAssertTrue(lines.allSatisfy { $0.text == "la la" })
+    }
+
+    func testProgressFollowsTheWordsNotTheEvenPace() {
+        let words = [
+            LyricWord(time: 10, text: "aaaa "),
+            LyricWord(time: 14, text: "bbbb "),
+            LyricWord(time: 15, text: "cccc"),
+        ]
+        let line = LyricLine(id: 0, time: 10, text: "aaaa bbbb cccc", words: words)
+        let tokens = LineProgress.tokens(line.text)
+        func lit(at t: TimeInterval) -> Int {
+            LineProgress.litCount(tokens: tokens, fraction: LineProgress.fraction(index: 0, in: [line], at: t))
+        }
+        XCTAssertEqual(lit(at: 9.9), 0)
+        XCTAssertEqual(lit(at: 10.0), 1)
+        XCTAssertEqual(lit(at: 13.9), 1, "the second word is not lit before its time")
+        XCTAssertEqual(lit(at: 14.0), 2)
+        XCTAssertEqual(lit(at: 15.0), 3)
+    }
+}
+
+private func assertTimes(_ a: [Double], _ b: [Double], file: StaticString = #filePath, line: UInt = #line) {
+    XCTAssertEqual(a.count, b.count, file: file, line: line)
+    for (x, y) in zip(a, b) { XCTAssertEqual(x, y, accuracy: 0.001, file: file, line: line) }
+}
+
+// MARK: - Timing a song by hand
+
+final class TapSyncTests: XCTestCase {
+    func testRowsDropBlankLinesAndTagLines() {
+        let text = "[ti:Song]\n[ar:Someone]\n\nFirst line\n  \nSecond line  \n"
+        XCTAssertEqual(TapSync.rows(from: text), ["First line", "Second line"])
+    }
+
+    func testRowsKeepBracketedLyricsThatAreNotTags() {
+        XCTAssertEqual(TapSync.rows(from: "[Chorus]\nla la"), ["[Chorus]", "la la"])
+    }
+
+    func testTapsBecomeLrcWithTheReactionTakenOff() throws {
+        let lrc = try XCTUnwrap(TapSync.lrc(rows: ["a", "b"], taps: [1.18, 5.68], reaction: 0.18))
+        XCTAssertEqual(lrc, "[00:01.00] a\n[00:05.50] b")
+        let parsed = LRC.parse(lrc)
+        XCTAssertEqual(parsed.map(\.text), ["a", "b"])
+    }
+
+    func testAnEarlyTapIsHeldAtTheLineBefore() throws {
+        let lrc = try XCTUnwrap(TapSync.lrc(rows: ["a", "b"], taps: [10, 9], reaction: 0))
+        XCTAssertEqual(LRC.parse(lrc).map(\.time), [10, 10])
+    }
+
+    func testATapBeforeTheReactionTimeStartsAtZero() throws {
+        let lrc = try XCTUnwrap(TapSync.lrc(rows: ["a"], taps: [0.05], reaction: 0.18))
+        XCTAssertEqual(lrc, "[00:00.00] a")
+    }
+
+    func testMissingOrBadTapsGiveNothing() {
+        XCTAssertNil(TapSync.lrc(rows: ["a", "b"], taps: [1]))
+        XCTAssertNil(TapSync.lrc(rows: [], taps: []))
+        XCTAssertNil(TapSync.lrc(rows: ["a"], taps: [.nan]))
+        XCTAssertNil(TapSync.lrc(rows: ["a"], taps: [-1]))
+    }
+}
+
+// MARK: - lyricbar:// links
+
+final class LyricBarURLTests: XCTestCase {
+    private func parse(_ text: String) -> LyricBarURL.Command? { URL(string: text).flatMap(LyricBarURL.parse) }
+
+    func testSwitchesToggleByDefaultAndTakeOnOrOff() {
+        XCTAssertEqual(parse("lyricbar://fullscreen"), .fullScreen(.toggle))
+        XCTAssertEqual(parse("lyricbar://fullscreen/on"), .fullScreen(.on))
+        XCTAssertEqual(parse("lyricbar://fullscreen/off"), .fullScreen(.off))
+        XCTAssertEqual(parse("lyricbar://lyrics/on"), .floatingLyrics(.on))
+        XCTAssertEqual(parse("lyricbar://topbar/off"), .topBar(.off))
+        XCTAssertEqual(parse("lyricbar://topbar/toggle"), .topBar(.toggle))
+    }
+
+    func testHostAndSwitchAreNotCaseSensitive() {
+        XCTAssertEqual(parse("LyricBar://FullScreen/ON"), .fullScreen(.on))
+    }
+
+    func testPlainCommands() {
+        XCTAssertEqual(parse("lyricbar://reload"), .reload)
+        XCTAssertEqual(parse("lyricbar://settings"), .settings)
+    }
+
+    func testOffsetIsRoundedAndLimited() {
+        XCTAssertEqual(parse("lyricbar://offset?by=0.5"), .offset(0.5))
+        XCTAssertEqual(parse("lyricbar://offset?by=-1.26"), .offset(-1.3))
+        XCTAssertEqual(parse("lyricbar://offset?by=5"), .offset(5))
+        XCTAssertNil(parse("lyricbar://offset?by=5.1"))
+        XCTAssertNil(parse("lyricbar://offset?by=-9"))
+        XCTAssertNil(parse("lyricbar://offset?by=soon"))
+        XCTAssertNil(parse("lyricbar://offset"))
+        XCTAssertNil(parse("lyricbar://offset?by=nan"))
+    }
+
+    func testUnknownThingsAreTurnedDown() {
+        XCTAssertNil(parse("lyricbar://explode"))
+        XCTAssertNil(parse("lyricbar://fullscreen/maybe"))
+        XCTAssertNil(parse("https://example.com/fullscreen"))
+        XCTAssertNil(parse("lyricbar:///fullscreen"))
+    }
+}
+
+// MARK: - Settings file
+
+final class SettingsBackupTests: XCTestCase {
+    private let prefs = Data(#"{"clickToSeek":true,"hideInApps":["us.zoom.xos"],"fontSize":28.5}"#.utf8)
+
+    func testRoundTripKeepsEverything() throws {
+        let file = try XCTUnwrap(SettingsBackup.wrap(preferencesJSON: prefs, appVersion: "0.7.0", now: Date(timeIntervalSince1970: 0)))
+        let back = try XCTUnwrap(SettingsBackup.unwrap(file))
+        let a = try JSONSerialization.jsonObject(with: prefs) as? NSDictionary
+        let b = try JSONSerialization.jsonObject(with: back) as? NSDictionary
+        XCTAssertEqual(a, b)
+        let text = String(decoding: file, as: UTF8.self)
+        XCTAssertTrue(text.contains("LyricBar settings"))
+        XCTAssertTrue(text.contains("0.7.0"))
+        XCTAssertTrue(text.contains("1970-01-01"))
+    }
+
+    func testWrapRefusesDataThatIsNotAnObject() {
+        XCTAssertNil(SettingsBackup.wrap(preferencesJSON: Data("[1,2]".utf8), appVersion: "0.7.0"))
+        XCTAssertNil(SettingsBackup.wrap(preferencesJSON: Data("nope".utf8), appVersion: "0.7.0"))
+    }
+
+    func testOtherFilesAreTurnedDown() {
+        XCTAssertNil(SettingsBackup.unwrap(Data(#"{"format":"Something else","version":1,"preferences":{}}"#.utf8)))
+        XCTAssertNil(SettingsBackup.unwrap(Data(#"{"version":1,"preferences":{}}"#.utf8)))
+        XCTAssertNil(SettingsBackup.unwrap(Data(#"{"format":"LyricBar settings","version":1}"#.utf8)))
+        XCTAssertNil(SettingsBackup.unwrap(Data("not json".utf8)))
+    }
+
+    func testANewerFormatIsTurnedDown() {
+        XCTAssertNil(SettingsBackup.unwrap(Data(#"{"format":"LyricBar settings","version":99,"preferences":{}}"#.utf8)))
+        XCTAssertNil(SettingsBackup.unwrap(Data(#"{"format":"LyricBar settings","version":0,"preferences":{}}"#.utf8)))
+    }
+
+    func testAHugeFileIsTurnedDownBeforeItIsRead() {
+        let big = Data(repeating: 0x20, count: SettingsBackup.maxBytes + 1)
+        XCTAssertNil(SettingsBackup.unwrap(big))
+    }
+}
+
+// MARK: - Apple Music equalizer
+
+final class MusicEQTests: XCTestCase {
+    func testEveryModeHasTenBandsInRange() {
+        XCTAssertFalse(MusicEQ.modes.isEmpty)
+        for mode in MusicEQ.modes {
+            XCTAssertEqual(mode.bands.count, MusicEQ.bandCount, mode.id)
+            XCTAssertTrue(mode.bands.allSatisfy { abs($0) <= MusicEQ.maxGain }, mode.id)
+        }
+        XCTAssertEqual(MusicEQ.mode(id: "opera")?.title, "Opera")
+        XCTAssertNil(MusicEQ.mode(id: "nope"))
+        XCTAssertEqual(Set(MusicEQ.modes.map(\.id)).count, MusicEQ.modes.count)
+    }
+
+    func testClampedPadsTrimsAndSteadiesTheGains() {
+        XCTAssertEqual(MusicEQ.clamped([]), Array(repeating: 0, count: 10))
+        XCTAssertEqual(MusicEQ.clamped([20, -20, 1.26, .nan, .infinity]).prefix(5).map { $0 }, [12, -12, 1.5, 0, 0])
+        XCTAssertEqual(MusicEQ.clamped(Array(repeating: 1, count: 15)).count, 10)
+    }
+
+    func testPreampLowersBoostsOnly() {
+        XCTAssertEqual(MusicEQ.autoPreamp(for: Array(repeating: 0, count: 10)), 0)
+        XCTAssertEqual(MusicEQ.autoPreamp(for: [-6, -6, 0, 0, 0, 0, 0, 0, 0, 0]), 0)
+        XCTAssertEqual(MusicEQ.autoPreamp(for: [6, 0, 0, 0, 0, 0, 0, 0, 0, 0]), -3)
+        XCTAssertEqual(MusicEQ.autoPreamp(for: [12, 0, 0, 0, 0, 0, 0, 0, 0, 0]), -6)
+    }
+
+    func testScriptSetsAllTenBandsAndSwitchesTheEqualizerOn() {
+        let script = MusicEQ.applyScript(bands: [6, 5, 4, 2, 0, 0, 0, 0, 0, -1.5])
+        for index in 1...10 { XCTAssertTrue(script.contains("set band \(index) of lbPreset to"), "band \(index)") }
+        XCTAssertTrue(script.contains("set band 1 of lbPreset to 6.0"))
+        XCTAssertTrue(script.contains("set band 10 of lbPreset to -1.5"))
+        XCTAssertTrue(script.contains("set preamp of lbPreset to -3.0"))
+        XCTAssertTrue(script.contains("set EQ enabled to true"))
+        XCTAssertTrue(script.contains("set current EQ preset to lbPreset"))
+        XCTAssertTrue(script.contains("\"LyricBar\""))
+    }
+
+    func testScriptNumbersUseDotsAndNeverNegativeZero() {
+        let script = MusicEQ.applyScript(bands: [-0.0, 0.2, 0, 0, 0, 0, 0, 0, 0, 0])
+        XCTAssertFalse(script.contains("-0.0"))
+        XCTAssertFalse(script.contains(","))
+    }
+
+    func testTurningItOff() {
+        XCTAssertTrue(MusicEQ.disableScript.contains("set EQ enabled to false"))
+    }
+}
+
+// MARK: - Hiding in some apps, idle full screen, menu bar line
+
+final class AppRulesTests: XCTestCase {
+    func testHidesOnlyForChosenApps() {
+        let chosen = ["us.zoom.xos", "com.apple.Keynote"]
+        XCTAssertTrue(FrontAppRule.hides(frontBundleID: "us.zoom.xos", chosen: chosen, ownBundleID: "me.lyricbar"))
+        XCTAssertFalse(FrontAppRule.hides(frontBundleID: "com.apple.Safari", chosen: chosen, ownBundleID: "me.lyricbar"))
+        XCTAssertFalse(FrontAppRule.hides(frontBundleID: nil, chosen: chosen, ownBundleID: nil))
+        XCTAssertFalse(FrontAppRule.hides(frontBundleID: "", chosen: [""], ownBundleID: nil))
+    }
+
+    func testLyricBarItselfNeverHidesTheLyrics() {
+        XCTAssertFalse(FrontAppRule.hides(frontBundleID: "me.lyricbar", chosen: ["me.lyricbar"], ownBundleID: "me.lyricbar"))
+    }
+
+    func testAddingKeepsTheListTidy() {
+        XCTAssertEqual(FrontAppRule.adding("a", to: []), ["a"])
+        XCTAssertEqual(FrontAppRule.adding("a", to: ["a"]), ["a"])
+        XCTAssertEqual(FrontAppRule.adding("  ", to: ["a"]), ["a"])
+        XCTAssertEqual(FrontAppRule.adding(" b ", to: ["a"]), ["a", "b"])
+        XCTAssertEqual(FrontAppRule.adding("c", to: ["a", "b"], limit: 2), ["a", "b"])
+    }
+
+    private func idle(_ seconds: Double, enabled: Bool = true, playing: Bool = true, showing: Bool = false,
+                      byIdle: Bool = false, armed: Bool = true) -> IdleFullScreen.Action {
+        IdleFullScreen.action(enabled: enabled, idle: seconds, threshold: 300, playing: playing,
+                              fullScreenShowing: showing, openedByIdle: byIdle, armed: armed)
+    }
+
+    func testOpensOnceTheMacHasBeenLeftAloneWhileMusicPlays() {
+        XCTAssertEqual(idle(299), .nothing)
+        XCTAssertEqual(idle(300), .open)
+        XCTAssertEqual(idle(900), .open)
+    }
+
+    func testDoesNotOpenWhenOffNotPlayingAlreadyShowingOrNotArmed() {
+        XCTAssertEqual(idle(900, enabled: false), .nothing)
+        XCTAssertEqual(idle(900, playing: false), .nothing)
+        XCTAssertEqual(idle(900, showing: true), .nothing)
+        XCTAssertEqual(idle(900, armed: false), .nothing)
+    }
+
+    func testClosesWhenThePersonIsBackButOnlyWhatItOpened() {
+        XCTAssertEqual(idle(0.5, showing: true, byIdle: true), .close)
+        XCTAssertEqual(idle(0.5, showing: true, byIdle: false), .nothing)
+        XCTAssertEqual(idle(500, showing: true, byIdle: true), .nothing)
+        XCTAssertEqual(idle(0.5, showing: false, byIdle: true), .nothing)
+    }
+
+    func testTheMenuBarLineIsShortAndOnOneLine() {
+        XCTAssertEqual(MenuBarLyric.shorten("Hello"), "Hello")
+        XCTAssertEqual(MenuBarLyric.shorten("one\ntwo"), "one two")
+        let long = String(repeating: "word ", count: 20)
+        let short = MenuBarLyric.shorten(long, limit: 12)
+        XCTAssertTrue(short.hasSuffix("…"))
+        XCTAssertLessThanOrEqual(short.count, 12)
+        XCTAssertEqual(MenuBarLyric.shorten("   "), "")
+        XCTAssertEqual(MenuBarLyric.shorten("一二三四五六七八九十", limit: 5), "一二三四…")
+    }
+}

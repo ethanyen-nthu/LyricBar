@@ -286,6 +286,11 @@ struct Preferences: Codable, Equatable {
     var autoInstallUpdates = false
     var showInDock = false
     var language: UILanguage = .system
+    /// The current line as text beside the menu bar icon. Off unless chosen: on a Mac with a
+    /// notch a wider icon can end up hidden behind it.
+    var menuBarLyric = false
+    /// Bundle IDs of apps that hide the lyrics while they are in front.
+    var hideInApps: [String] = []
 
     // Full-screen lyrics
     var fullScreenStyle = FullScreenStyle.glow
@@ -296,6 +301,9 @@ struct Preferences: Codable, Equatable {
     var fullScreenShowTranslation = true
     /// Use the cover for colours and art. Spotify's covers come from Spotify's servers.
     var fullScreenUsesCover = true
+    /// Open the full-screen view by itself when the Mac has been idle for a while with music playing.
+    var fullScreenWhenIdle = false
+    var fullScreenIdleMinutes = 5
     var fullScreenKeepAwake = true
     /// Which display the full-screen view opens on. Empty: the one with the pointer.
     var fullScreenDisplayName = ""
@@ -368,6 +376,9 @@ struct Preferences: Codable, Equatable {
     var displayName = ""            // empty = main display
     var lockPosition = false
     var clickThrough = false
+    /// Clicking a line of the floating lyrics jumps the song to it. Off unless chosen, because
+    /// the window then handles the mouse itself.
+    var clickToSeek = false
 
     // Lyrics
     var globalOffset = 0.0          // seconds; positive = lyrics later
@@ -388,6 +399,10 @@ struct Preferences: Codable, Equatable {
     /// Also look on NetEase Cloud Music when LRCLIB has nothing. Off by default, because it
     /// sends the song's name and artist to a second service.
     var useNetEase = false
+
+    // Apple Music equalizer: "off", the id of one of LyricBar's sounds, or "custom".
+    var musicEQMode = "off"
+    var musicEQBands = [Double](repeating: 0, count: MusicEQ.bandCount)
 
     // Hotkeys
     var hotKeysEnabled = true
@@ -446,6 +461,12 @@ extension Preferences {
         topBarNextColor = c.value(.topBarNextColor, topBarNextColor)
         showInDock = c.value(.showInDock, showInDock)
         language = c.value(.language, language)
+        menuBarLyric = c.value(.menuBarLyric, menuBarLyric)
+        hideInApps = c.value(.hideInApps, hideInApps)
+        fullScreenWhenIdle = c.value(.fullScreenWhenIdle, fullScreenWhenIdle)
+        fullScreenIdleMinutes = min(max(c.value(.fullScreenIdleMinutes, fullScreenIdleMinutes), 1), 120)
+        musicEQMode = c.value(.musicEQMode, musicEQMode)
+        musicEQBands = MusicEQ.clamped(c.value(.musicEQBands, musicEQBands))
         fullScreenStyle = c.value(.fullScreenStyle, fullScreenStyle)
         fullScreenLively = c.value(.fullScreenLively, fullScreenLively)
         fullScreenShowInfo = c.value(.fullScreenShowInfo, fullScreenShowInfo)
@@ -488,6 +509,7 @@ extension Preferences {
         displayName = c.value(.displayName, displayName)
         lockPosition = c.value(.lockPosition, lockPosition)
         clickThrough = c.value(.clickThrough, clickThrough)
+        clickToSeek = c.value(.clickToSeek, clickToSeek)
         globalOffset = c.value(.globalOffset, globalOffset)
         lyricLead = c.value(.lyricLead, lyricLead)
         trackOffsets = c.value(.trackOffsets, trackOffsets)

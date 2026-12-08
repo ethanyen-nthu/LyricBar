@@ -146,7 +146,7 @@ private func playerScript(_ app: MusicApp, timeoutSeconds: Int?) -> String {
     return "tell application \"\(app.scriptName)\"\n    with timeout of \(timeoutSeconds) seconds\n\(body)\n    end timeout\nend tell"
 }
 
-private let scriptQueue = DispatchQueue(label: "app.lyricbar.applescript", qos: .userInitiated)
+let scriptQueue = DispatchQueue(label: "app.lyricbar.applescript", qos: .userInitiated)
 private var cachedScripts: [MusicApp: NSAppleScript] = [:]   // only touched on scriptQueue
 private var scriptCompileFailures: [MusicApp: (code: Int, message: String)] = [:]   // only touched on scriptQueue
 
@@ -211,6 +211,16 @@ private func saveMusicArtwork(_ data: Data, key: String) -> URL? {
     let file = folder.appendingPathComponent(name + ".img")
     do { try data.write(to: file, options: .atomic) } catch { return nil }
     return file
+}
+
+/// Asks the music app to jump to a position. Both Spotify and Music let other apps set it.
+/// Runs on `scriptQueue`.
+private func runSeekScript(_ app: MusicApp, to seconds: TimeInterval) {
+    let position = String(format: "%.2f", locale: Locale(identifier: "en_US_POSIX"), seconds)
+    let source = "tell application \"\(app.scriptName)\"\n    with timeout of 5 seconds\n        set player position to \(position)\n    end timeout\nend tell"
+    guard let script = NSAppleScript(source: source) else { return }
+    var error: NSDictionary?
+    script.executeAndReturnError(&error)
 }
 
 private func runPlayerScript(_ app: MusicApp) -> FetchResult {
@@ -357,6 +367,9 @@ final class PlayerMonitor: ObservableObject {
     private var frozenReads = 0
     /// Answers set aside because the player announced a change while they were on the way.
     private var consecutiveOutdated = 0
+    /// When LyricBar last told the player to jump, so an answer that was on its way before the
+    /// jump is not taken for the new position.
+    private var lastSeekAt: TimeInterval = 0
 
     func start() {
         started = true
@@ -415,6 +428,28 @@ final class PlayerMonitor: ObservableObject {
 
     /// Asks the music app what is playing right now, without waiting for the next tick.
     func refreshNow() { poll() }
+
+    /// Jumps the song being followed to `seconds`, and shows the new position at once instead of
+    /// waiting for the player's next answer.
+    func seek(to seconds: TimeInterval) {
+        guard seconds.isFinite, seconds >= 0, var current = snapshot else { return }
+        let now = ProcessInfo.processInfo.systemUptime
+        let limit = current.duration > 1 ? current.duration - 0.5 : seconds
+        let target = min(seconds, limit)
+        current.position = target
+        current.sampledAt = now
+        snapshot = current
+        lastSeekAt = now
+        positionGuard.reset()
+        positionFrozen = false
+        EventLog.shared.note(String(format: "jumped to %.1f s on a click", target))
+        let asked = app
+        scriptQueue.async { runSeekScript(asked, to: target) }
+        Task { [weak self] in
+            try? await Task.sleep(nanoseconds: 500_000_000)
+            self?.refreshNow()
+        }
+    }
 
     @objc private func playbackChanged(_ note: Notification) {
         notificationsSeen += 1
@@ -536,7 +571,7 @@ final class PlayerMonitor: ObservableObject {
         inFlight = false
         // The player announced a change while this request was on its way, so its answer may
         // describe the moment before. Keep what the notification said and ask again.
-        var outdated = (lastNotificationAt ?? 0) > requestStartedAt
+        var outdated = max(lastNotificationAt ?? 0, lastSeekAt) > requestStartedAt
         // A player that announces changes more often than it answers would have every answer set
         // aside and never be read; after one answer set aside, the next is taken.
         if outdated {

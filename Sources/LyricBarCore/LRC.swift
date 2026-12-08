@@ -1,15 +1,30 @@
 import Foundation
 
+/// One word (or syllable) of a line and when it starts, from lyrics that carry word timing.
+public struct LyricWord: Equatable, Codable, Sendable {
+    public let time: TimeInterval
+    public let text: String
+
+    public init(time: TimeInterval, text: String) {
+        self.time = time
+        self.text = text
+    }
+}
+
 /// One timed line of lyrics. `id` is the line's index in its song.
 public struct LyricLine: Equatable, Codable, Sendable, Identifiable {
     public let id: Int
     public let time: TimeInterval
     public let text: String
+    /// When the lyrics say when each word starts (an enhanced `.lrc` with `<mm:ss.xx>` tags),
+    /// those times; empty for the usual lyrics that are timed by line only.
+    public let words: [LyricWord]
 
-    public init(id: Int, time: TimeInterval, text: String) {
+    public init(id: Int, time: TimeInterval, text: String, words: [LyricWord] = []) {
         self.id = id
         self.time = time
         self.text = text
+        self.words = words
     }
 }
 
@@ -18,7 +33,7 @@ public enum LRC {
     /// line, enhanced `<mm:ss.xx>` word tags (stripped), and ignores metadata
     /// tags like `[ar:...]`. Blank timed lines are kept (they mark instrumental gaps).
     public static func parse(_ text: String) -> [LyricLine] {
-        var entries: [(time: TimeInterval, text: String)] = []
+        var entries: [(time: TimeInterval, text: String, words: [LyricWord])] = []
 
         for rawLine in text.split(whereSeparator: { $0.isNewline }) {
             var rest = Substring(String(rawLine).trimmingCharacters(in: .whitespaces))
@@ -32,9 +47,11 @@ public enum LRC {
             }
             guard !times.isEmpty else { continue }
 
-            let body = stripInlineTags(String(rest)).trimmingCharacters(in: .whitespaces)
+            let split = splitWords(String(rest), lineTime: times[0])
+            let body = split.text
             for t in times {
-                entries.append((time: t, text: body))
+                // Word times are moments in the song, so they only fit the line they were written for.
+                entries.append((time: t, text: body, words: times.count == 1 ? split.words : []))
             }
         }
 
@@ -43,7 +60,9 @@ public enum LRC {
             return a.offset < b.offset
         }.map { $0.element }
 
-        return sorted.enumerated().map { LyricLine(id: $0.offset, time: $0.element.time, text: $0.element.text) }
+        return sorted.enumerated().map {
+            LyricLine(id: $0.offset, time: $0.element.time, text: $0.element.text, words: $0.element.words)
+        }
     }
 
     /// Spreads unsynced lyrics evenly over the song so something sensible can
@@ -76,8 +95,50 @@ public enum LRC {
         return minutes * 60 + seconds
     }
 
-    private static func stripInlineTags(_ s: String) -> String {
-        s.replacingOccurrences(of: "<\\d+:\\d+(?:[.:,]\\d+)?>", with: "", options: .regularExpression)
+    private static let wordTag = try! NSRegularExpression(pattern: "<(\\d+:\\d+(?:[.:,]\\d+)?)>")
+
+    /// The words of a line with `<mm:ss.xx>` tags before them, and the line's text with the
+    /// tags removed. Word timing is kept only when it is usable: at least two words, each
+    /// starting no earlier than the one before.
+    static func splitWords(_ body: String, lineTime: TimeInterval) -> (text: String, words: [LyricWord]) {
+        let ns = body as NSString
+        let matches = wordTag.matches(in: body, range: NSRange(location: 0, length: ns.length))
+        guard !matches.isEmpty else {
+            return (body.trimmingCharacters(in: .whitespaces), [])
+        }
+
+        var parts: [(time: TimeInterval, text: String)] = []
+        var plain = ""
+        func add(_ text: String, at time: TimeInterval) {
+            guard !text.isEmpty else { return }
+            plain += text
+            if text.allSatisfy({ $0 == " " || $0 == "\t" }) {
+                // Spaces between words belong to the word before.
+                if !parts.isEmpty { parts[parts.count - 1].text += text }
+            } else {
+                parts.append((time: time, text: text))
+            }
+        }
+
+        add(ns.substring(to: matches[0].range.location), at: lineTime)
+        var usable = true
+        for (i, match) in matches.enumerated() {
+            let tag = ns.substring(with: match.range(at: 1))
+            guard let time = parseTimestamp(Substring(tag)) else { usable = false; continue }
+            let start = match.range.location + match.range.length
+            let end = i + 1 < matches.count ? matches[i + 1].range.location : ns.length
+            add(ns.substring(with: NSRange(location: start, length: end - start)), at: time)
+        }
+
+        let text = plain.trimmingCharacters(in: .whitespaces)
+        guard usable, parts.count >= 2 else { return (text, []) }
+        if parts.indices.dropFirst().contains(where: { parts[$0].time < parts[$0 - 1].time }) { return (text, []) }
+        parts[0].text = String(parts[0].text.drop(while: { $0 == " " || $0 == "\t" }))
+        while let last = parts.last?.text, last.last == " " || last.last == "\t" {
+            parts[parts.count - 1].text = String(last.dropLast())
+        }
+        let words = parts.filter { !$0.text.isEmpty }.map { LyricWord(time: $0.time, text: $0.text) }
+        return (text, words.count >= 2 ? words : [])
     }
 }
 

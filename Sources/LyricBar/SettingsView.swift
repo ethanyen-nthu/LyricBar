@@ -56,9 +56,9 @@ struct SettingsView: View {
         case .topBar: TopBarPage(store: store, controller: controller)
         case .fullScreen: FullScreenPage(store: store, openFullScreen: actions.openFullScreen)
         case .position: PositionPage(store: store, editLayout: actions.editLayout)
-        case .lyrics: LyricsPage(store: store, controller: controller, openSearch: actions.openSearch, importFile: actions.importLyrics)
+        case .lyrics: LyricsPage(store: store, controller: controller, openSearch: actions.openSearch, importFile: actions.importLyrics, syncLyrics: actions.syncLyrics)
         case .hotkeys: HotKeysPage(store: store)
-        case .app: AppPage(store: store)
+        case .app: AppPage(store: store, exportSettings: actions.exportSettings, importSettings: actions.importSettings)
         case .about: AboutPage(copyDiagnostics: actions.copyDiagnostics, showWelcome: actions.showWelcome, reportProblem: actions.reportProblem)
         }
     }
@@ -148,6 +148,11 @@ private struct GeneralPage: View {
                         detail: tr("Keep the window visible when an app is full screen."),
                         isOn: $store.prefs.showOverFullscreen
                     )
+                    ToggleRow(
+                        title: tr("Click a line to jump there"),
+                        detail: tr("Jumps the song to that line. Needs timed lyrics. While this is on, the window handles the mouse itself to tell a click from a drag. New, so tell me if dragging feels off."),
+                        isOn: $store.prefs.clickToSeek
+                    )
                 }
             }
 
@@ -164,6 +169,18 @@ private struct GeneralPage: View {
                 ToggleRow(title: tr("Hide when paused"), isOn: $store.prefs.hideWhenPaused)
                 ToggleRow(title: tr("Hide when a song has no lyrics"), isOn: $store.prefs.hideWhenNoLyrics)
             }
+
+            HideInAppsSettings(store: store)
+
+            SettingsSection(tr("Menu bar")) {
+                ToggleRow(
+                    title: tr("Show the current line in the menu bar"),
+                    detail: tr("Next to the LyricBar icon. On a Mac with a notch, a wider icon can end up hidden behind it."),
+                    isOn: $store.prefs.menuBarLyric
+                )
+            }
+
+            SoundSettings(store: store)
 
             SettingsSection(tr("Try it")) {
                 ToggleRow(
@@ -182,6 +199,8 @@ private struct GeneralPage: View {
 /// Lyric style.
 private struct AppPage: View {
     @ObservedObject var store: PreferencesStore
+    var exportSettings: () -> Void
+    var importSettings: () -> Void
 
     var body: some View {
         SettingsPage(tr("App"), tr("Theme, language and startup.")) {
@@ -220,6 +239,20 @@ private struct AppPage: View {
                         }
                     )
                 )
+            }
+
+            SettingsSection(
+                tr("Settings file"),
+                footnote: tr("Keeps your look, hotkeys and per-song timings in a file you can back up or move to another Mac.")
+            ) {
+                Row(tr("Export settings")) {
+                    Button(tr("Export…"), action: exportSettings)
+                        .buttonStyle(PillButtonStyle())
+                }
+                Row(tr("Import settings"), detail: tr("Replaces your current settings.")) {
+                    Button(tr("Import…"), action: importSettings)
+                        .buttonStyle(PillButtonStyle())
+                }
             }
 
             SettingsSection(tr("Language")) {
@@ -772,6 +805,20 @@ private struct FullScreenPage: View {
                     isOn: $store.prefs.fullScreenUsesCover
                 )
             }
+
+            SettingsSection(
+                tr("When you're away"),
+                footnote: tr("Any key, click or movement closes it again. Pick a time shorter than your Mac's display sleep time, or the screen is already off by then.")
+            ) {
+                ToggleRow(
+                    title: tr("Open full screen when idle"),
+                    detail: tr("When the Mac has been left alone with music playing."),
+                    isOn: $store.prefs.fullScreenWhenIdle
+                )
+                if store.prefs.fullScreenWhenIdle {
+                    StepperRow(title: tr("After"), value: $store.prefs.fullScreenIdleMinutes, range: 1...60, unit: tr(" min"))
+                }
+            }
         }
     }
 }
@@ -814,6 +861,7 @@ private struct LyricsPage: View {
     @ObservedObject var controller: LyricsController
     var openSearch: () -> Void
     var importFile: () -> Void
+    var syncLyrics: () -> Void
     @State private var cacheCleared = false
 
     var body: some View {
@@ -878,6 +926,11 @@ private struct LyricsPage: View {
                     Button(tr("Share…")) { controller.shareTimingFix() }
                         .buttonStyle(PillButtonStyle())
                         .disabled(controller.timingFix == nil)
+                }
+                Row(tr("Time them yourself"), detail: tr("Play the song and press Space as each line starts. For songs whose lyrics have no timing, or the wrong one.")) {
+                    Button(tr("Start…"), action: syncLyrics)
+                        .buttonStyle(PillButtonStyle())
+                        .disabled(controller.snapshot == nil || controller.demoMode)
                 }
                 Row(tr("Have a lyrics file?"), detail: tr("Use a .lrc or .txt file for this song.")) {
                     Button(tr("Import…"), action: importFile)

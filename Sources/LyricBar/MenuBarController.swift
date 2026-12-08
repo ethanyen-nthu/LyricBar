@@ -20,6 +20,44 @@ final class MenuBarController: NSObject, NSMenuDelegate {
         let menu = NSMenu()
         menu.delegate = self
         statusItem.menu = menu
+
+        // The current line beside the icon, when that is switched on. Both objects announce a
+        // change just before it happens, so look again on the next turn.
+        app.controller.objectWillChange
+            .merge(with: app.store.objectWillChange)
+            .sink { [weak self] _ in
+                Task { @MainActor [weak self] in self?.refreshTitle() }
+            }
+            .store(in: &cancellables)
+        refreshTitle()
+    }
+
+    // MARK: Lyric in the menu bar
+
+    private var shownLine = ""
+
+    /// Shows the line being sung beside the icon (cut to a short length), or just the icon.
+    private func refreshTitle() {
+        guard let button = statusItem.button else { return }
+        let c = app.controller
+        var line = ""
+        if app.store.prefs.menuBarLyric, !c.demoMode, c.snapshot?.isPlaying == true, !c.frontAppHidden, c.hasLyrics,
+           let current = c.currentText {
+            line = MenuBarLyric.shorten(current)
+        }
+        guard line != shownLine else { return }
+        shownLine = line
+        if line.isEmpty {
+            statusItem.length = NSStatusItem.squareLength
+            button.title = ""
+            button.imagePosition = .imageOnly
+            button.setAccessibilityLabel("LyricBar")
+        } else {
+            statusItem.length = NSStatusItem.variableLength
+            button.title = " " + line
+            button.imagePosition = .imageLeft
+            button.setAccessibilityLabel("LyricBar: " + line)
+        }
     }
 
     // MARK: Menu
@@ -81,6 +119,7 @@ final class MenuBarController: NSObject, NSMenuDelegate {
         timingMenu.addItem(item(tr("Lyrics Later (+0.5 s)"), #selector(nudgeLater), hotKey: .offsetLater))
         timingMenu.addItem(item(tr("Reset for This Song"), #selector(resetOffset)))
         timingMenu.addItem(.separator())
+        timingMenu.addItem(item(tr("Time the Lyrics Yourself…"), #selector(syncLyrics), symbol: "hand.tap"))
         timingMenu.addItem(item(tr("Share Timing Fix…"), #selector(shareTimingFix), symbol: "arrow.up.circle"))
         timing.submenu = timingMenu
         menu.addItem(timing)
@@ -171,10 +210,12 @@ final class MenuBarController: NSObject, NSMenuDelegate {
     @objc private func nudgeLater() { app.controller.nudgeOffset(by: 0.5) }
     @objc private func resetOffset() { app.controller.resetTrackOffset() }
     @objc private func shareTimingFix() { app.controller.shareTimingFix() }
+    @objc private func syncLyrics() { app.showSyncEditor() }
 
     /// "Share Timing Fix…" is only on when this song has a correction worth sharing.
     @objc func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
         if menuItem.action == #selector(shareTimingFix) { return app.controller.timingFix != nil }
+        if menuItem.action == #selector(syncLyrics) { return app.controller.snapshot != nil && !app.controller.demoMode }
         return true
     }
     @objc private func findLyrics() { app.showLyricSearch() }

@@ -43,6 +43,8 @@ final class LyricsController: ObservableObject {
     /// True once a lookup has been running long enough that "Loading lyrics…" is worth
     /// showing even where an empty window would normally stay hidden.
     @Published private(set) var loadingIsSlow = false
+    /// True while one of the apps the person chose to keep the lyrics out of is in front.
+    @Published private(set) var frontAppHidden = false
 
     let monitor: PlayerMonitor
     let store: PreferencesStore
@@ -175,6 +177,19 @@ final class LyricsController: ObservableObject {
         if topBarActive != active { topBarActive = active }
     }
 
+    func setFrontAppHidden(_ hidden: Bool) {
+        guard frontAppHidden != hidden else { return }
+        frontAppHidden = hidden
+        EventLog.shared.note(hidden ? "lyrics hidden: an app on the hide list is in front" : "lyrics back: the app in front is not on the hide list")
+    }
+
+    /// Jumps the song to the start of a line, for a click on it. Only for lyrics with real
+    /// timing: unsynced ones are spread evenly, so a line says nothing about where it is sung.
+    func seekToLine(_ index: Int) {
+        guard !demoMode, status == .synced, lines.indices.contains(index), let snap = snapshot else { return }
+        monitor.seek(to: max(0, lines[index].time + effectiveOffset(for: snap.trackID) + 0.02))
+    }
+
     /// The followed app's name, for the sentences that mention it.
     var playerName: String { musicApp.displayName }
 
@@ -238,6 +253,7 @@ final class LyricsController: ObservableObject {
     /// Whether lyrics (or a hint about why there are none) are worth putting on screen
     /// right now, whichever window shows them.
     func hasSomethingToShow(prefs: Preferences) -> Bool {
+        if frontAppHidden { return false }
         let noticeActive = ProcessInfo.processInfo.systemUptime < noticeUntil
         guard let snap = snapshot else {
             // Keep the window up while access to the music app is missing, and briefly at launch.
@@ -419,9 +435,24 @@ final class LyricsController: ObservableObject {
         let staleAfter = Self.untimedRecheckInterval
         let missWait = Self.missRetryInterval
         let extra: (any FallbackLyricsSource)? = store.prefs.useNetEase ? NetEaseSource() : nil
+        // The lyrics saved in a song's own tags in Music are the last place to look.
+        let tagID: String? = id.hasPrefix("applemusic:") ? String(id.dropFirst("applemusic:".count)) : nil
         fetchTask = Task { [weak self] in
+            /// True when the song's own tags had lyrics and they are now showing.
+            func useSongTags() async -> Bool {
+                guard let tagID, let text = await MusicControl.lyrics(persistentID: tagID),
+                      let record = LyricsImport.record(fromFile: text, title: query.title, artist: query.artist, album: query.album, duration: query.duration)
+                else { return false }
+                guard !Task.isCancelled, self?.loadedTrackID == id else { return true }
+                self?.lookupTrace.append("used the lyrics saved in the song's own tags in Music")
+                EventLog.shared.note("lyrics: used the lyrics saved in the song's tags in Music (\(record.hasSynced ? "timed" : "text only"))")
+                self?.apply(record: record, trackID: id)
+                return true
+            }
+
             let cached = cache.load(key: id)
             if cached == nil, cache.isRecentMiss(key: id, maxAge: missWait) {
+                if await useSongTags() { return }
                 guard !Task.isCancelled, self?.loadedTrackID == id else { return }
                 self?.lookupTrace = ["no lyrics were found for this song recently; use Reload to look again"]
                 EventLog.shared.note("lyrics: none found earlier today, not asking again")
@@ -455,6 +486,8 @@ final class LyricsController: ObservableObject {
                     self?.apply(record: record, trackID: id)
                 } else if let cached {
                     cache.save(cached, key: id)    // nothing better; check again in a few days
+                } else if await useSongTags() {
+                    return
                 } else if let failure = result.failure {
                     EventLog.shared.note("lyrics: lookup failed after \(took): \(failure)")
                     self?.lookupFailures += 1
@@ -468,6 +501,7 @@ final class LyricsController: ObservableObject {
                 return
             } catch {
                 guard !Task.isCancelled, self?.loadedTrackID == id, cached == nil else { return }
+                if await useSongTags() { return }
                 EventLog.shared.note("lyrics: lookup error: \(error.localizedDescription)")
                 self?.lookupFailures += 1
                 self?.status = .error(error.localizedDescription)
@@ -521,6 +555,18 @@ final class LyricsController: ObservableObject {
         return true
     }
 
+    /// Lyrics the person timed themselves in the sync editor, used for the song playing.
+    func applySelfTimed(lrcText: String) -> Bool {
+        guard !demoMode, let snap = snapshot,
+              let record = LyricsImport.record(
+                fromFile: lrcText, title: snap.title, artist: snap.artist, album: snap.album, duration: snap.duration
+              ) else { return false }
+        applyManual(record: record)
+        showToast(tr("Your timing is saved"))
+        EventLog.shared.note("lyrics: timed by hand (\(lines.count) lines)")
+        return true
+    }
+
     /// Where the note that a match was picked by hand is kept.
     private static func handPickedKey(_ trackID: String) -> String { "hand-picked-" + trackID }
 
@@ -553,7 +599,7 @@ final class LyricsController: ObservableObject {
     /// show them. People read that as "LyricBar isn't working", so Settings says it out loud.
     var lyricsWaitingForADisplay: Bool {
         let p = store.prefs
-        guard !demoMode, hasLyrics, let snap = snapshot, snap.isPlaying else { return false }
+        guard !demoMode, !frontAppHidden, hasLyrics, let snap = snapshot, snap.isPlaying else { return false }
         if topBarActive || shouldShowOverlay(prefs: p) { return false }
         return true
     }
