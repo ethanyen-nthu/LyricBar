@@ -32,10 +32,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // Lyrics over other apps' full-screen windows, even with the Dock icon on.
         let guardian = SpaceGuard(
             lyricWindows: { [weak self] in
-                [self?.overlay?.window, self?.topBar?.window].compactMap { $0 }
+                var windows: [SpaceGuard.Watched] = []
+                if let window = self?.overlay?.window { windows.append((name: "floating window", window: window)) }
+                if let window = self?.topBar?.window { windows.append((name: "top bar", window: window)) }
+                return windows
             },
             wantsDockIcon: { [weak self] in self?.store.prefs.showInDock == true }
         )
+        guardian.context = { [weak self] in self?.topBar?.statusSummary ?? "" }
         guardian.start()
         spaceGuard = guardian
 
@@ -289,6 +293,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let policy = NSApp.activationPolicy() == .regular ? "regular (Dock icon)" : "accessory (no Dock icon)"
         out.append("App type: \(policy); Dock icon setting: \(p.showInDock ? "on" : "off"); Dock icon stepped aside for a full-screen Space: \(spaceGuard?.dockIconSuspended == true ? "yes" : "no")")
         out.append("Full-screen check: \(spaceGuard?.lastCheck ?? "not running")")
+        out += spaceGuard?.diagnosticLines() ?? []
         out.append("Frontmost app: \(NSWorkspace.shared.frontmostApplication?.localizedName ?? "unknown")")
         out.append("Floating lyrics: \(p.showOverlay ? "on" : "off"), hide when no lyrics: \(p.hideWhenNoLyrics ? "yes" : "no"), step aside for the top bar: \(p.hideFloatingBehindTopBar ? "yes" : "no")")
         if let overlay { out += overlay.diagnosticLines() }

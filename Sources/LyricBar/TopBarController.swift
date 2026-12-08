@@ -296,6 +296,11 @@ final class TopBarController: NSObject {
 
     // MARK: Diagnostics
 
+    /// A short look at what the bar decided, for the full-screen log.
+    var statusSummary: String {
+        "top bar \(isShown ? "showing" : "hidden") (\(decision)); menu bar check: \(probe.reading.summary)"
+    }
+
     func diagnosticLines() -> [String] {
         let p = store.prefs
         var first = "Top bar: \(p.showTopBar ? "on" : "off")"

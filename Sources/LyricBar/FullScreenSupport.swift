@@ -38,24 +38,34 @@ enum WindowProbe {
     }
 }
 
-/// A Mac app with a Dock icon is a "regular" app, and macOS keeps regular apps' windows out
-/// of other apps' full-screen Spaces on some versions. Apps without a Dock icon aren't held
-/// back. So when the person has the Dock icon on and a lyric window doesn't show up in a
-/// full-screen Space, the icon steps out of the Dock for as long as that Space is showing
-/// and comes back when they leave it.
+/// Keeps the lyric windows on screen when the Space changes, and writes down what happened.
+///
+/// A full-screen app gets a Space of its own, and a window only follows into it if macOS
+/// agrees to draw it there. When the Space changes this looks again a few times while the
+/// Space slides in, asks the Window Server whether each lyric window is really drawn, and
+/// orders in the ones that aren't. It also covers a Dock icon: a Mac app with a Dock icon
+/// is a "regular" app, and macOS keeps regular apps' windows out of other apps' full-screen
+/// Spaces on some versions. So when the Dock icon is on and a lyric window isn't drawn, the
+/// icon steps out of the Dock for as long as that Space is showing and comes back after.
 @MainActor
 final class SpaceGuard {
-    private let lyricWindows: () -> [NSWindow]
+    typealias Watched = (name: String, window: NSWindow)
+
+    private let lyricWindows: () -> [Watched]
     private let wantsDockIcon: () -> Bool
-    private var pendingCheck: Task<Void, Never>?
+    /// Extra state worth writing down with each check, such as what the top bar decided.
+    var context: () -> String = { "" }
+    private var pendingChecks: [Task<Void, Never>] = []
     private var observing = false
 
     /// True while the Dock icon has stepped aside.
     private(set) var dockIconSuspended = false
     /// What the last check found, for the diagnostics report.
     private(set) var lastCheck = "no Space change seen yet"
+    /// The last few Space changes and what the lyric windows did, oldest first.
+    private(set) var history: [String] = []
 
-    init(lyricWindows: @escaping () -> [NSWindow], wantsDockIcon: @escaping () -> Bool) {
+    init(lyricWindows: @escaping () -> [Watched], wantsDockIcon: @escaping () -> Bool) {
         self.lyricWindows = lyricWindows
         self.wantsDockIcon = wantsDockIcon
     }
@@ -78,58 +88,79 @@ final class SpaceGuard {
             cancelPending()
             return
         }
-        scheduleCheck(after: 0.6)
+        scheduleChecks([0.6], label: "Dock icon setting")
+    }
+
+    func diagnosticLines() -> [String] {
+        guard !history.isEmpty else { return ["Full-screen log: nothing yet, no Space change since LyricBar started"] }
+        return ["Full-screen log, oldest first:"] + history.map { "  " + $0 }
     }
 
     @objc private func spaceChanged() {
+        let front = NSWorkspace.shared.frontmostApplication?.localizedName ?? "unknown"
+        note("Space changed (front app: \(front))")
         // Bring the lyric windows to the front of the Space that just appeared.
-        for window in lyricWindows() where window.isVisible { window.orderFrontRegardless() }
-        guard wantsDockIcon() else {
-            lastCheck = "Space changed, Dock icon is off"
-            return
-        }
+        for item in lyricWindows() where item.window.isVisible { item.window.orderFrontRegardless() }
         // Try as a regular app again first; the check below undoes it if that hides the lyrics.
-        if dockIconSuspended {
+        if wantsDockIcon(), dockIconSuspended {
             NSApp.setActivationPolicy(.regular)
             dockIconSuspended = false
         }
-        scheduleCheck(after: 0.6)
+        // The Space is still sliding in when this fires, so look again a few times.
+        scheduleChecks([0.4, 1.2, 3.0], label: "after the Space change")
     }
 
-    private func scheduleCheck(after delay: TimeInterval) {
+    private func scheduleChecks(_ delays: [TimeInterval], label: String) {
         cancelPending()
-        pendingCheck = Task { [weak self] in
-            try? await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000))
-            guard !Task.isCancelled else { return }
-            self?.check()
+        for delay in delays {
+            let task = Task { [weak self] in
+                try? await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000))
+                guard !Task.isCancelled else { return }
+                self?.check("\(label) +\(String(format: "%.1f", delay)) s")
+            }
+            pendingChecks.append(task)
         }
     }
 
     private func cancelPending() {
-        pendingCheck?.cancel()
-        pendingCheck = nil
+        for task in pendingChecks { task.cancel() }
+        pendingChecks.removeAll()
     }
 
-    private func check() {
-        pendingCheck = nil
-        guard wantsDockIcon() else { return }
-        let shown = lyricWindows().filter(\.isVisible)
+    private func check(_ label: String) {
+        let shown = lyricWindows().filter { $0.window.isVisible }
+        let state = context()
         guard !shown.isEmpty else {
             lastCheck = "no lyric window is showing"
+            note("\(label): no lyric window is showing. \(state)")
             return
         }
-        let missing = shown.filter { !WindowProbe.isOnScreen($0) }
+        let missing = shown.filter { !WindowProbe.isOnScreen($0.window) }
         if missing.isEmpty {
             lastCheck = "lyric windows are on screen"
+            note("\(label): drawn: \(shown.map { $0.name }.joined(separator: ", ")). \(state)")
             return
         }
-        guard NSApp.activationPolicy() == .regular else {
-            lastCheck = "\(missing.count) lyric window(s) not on screen even without a Dock icon"
-            return
+
+        let names = missing.map { $0.name }.joined(separator: ", ")
+        // Ordering them in again is often enough.
+        for item in missing {
+            item.window.orderOut(nil)
+            item.window.orderFrontRegardless()
         }
-        NSApp.setActivationPolicy(.accessory)
-        dockIconSuspended = true
-        lastCheck = "\(missing.count) lyric window(s) were hidden in this Space, so the Dock icon stepped aside"
-        for window in shown { window.orderFrontRegardless() }
+        var action = "ordered in again"
+        if wantsDockIcon(), NSApp.activationPolicy() == .regular {
+            NSApp.setActivationPolicy(.accessory)
+            dockIconSuspended = true
+            action += ", and the Dock icon stepped aside"
+            for item in shown { item.window.orderFrontRegardless() }
+        }
+        lastCheck = "\(names) not drawn in this Space; \(action)"
+        note("\(label): NOT drawn: \(names); \(action). \(state)")
+    }
+
+    private func note(_ text: String) {
+        history.append("\(Date.now.formatted(date: .omitted, time: .standard)) \(text)")
+        if history.count > 14 { history.removeFirst(history.count - 14) }
     }
 }
