@@ -29,6 +29,7 @@ final class LyricsController: ObservableObject {
     /// Translated lines of the current song by line number, once translation is switched on
     /// and the translations have been made.
     @Published private(set) var translations: [Int: String] = [:]
+    @Published private(set) var translationState: LyricTranslationState = .off
     @Published private(set) var demoMode = false
     @Published private(set) var toast: String?
     @Published private(set) var access: PlayerAccess = .unknown
@@ -46,6 +47,8 @@ final class LyricsController: ObservableObject {
     let monitor: PlayerMonitor
     let store: PreferencesStore
     let provider = LyricsProvider()
+    /// Makes `translations`, when lyric translation is switched on.
+    private(set) var translator: LyricTranslator?
 
     private let cache = LyricsCache()
     private var loadedTrackID: String?
@@ -86,7 +89,14 @@ final class LyricsController: ObservableObject {
     /// A song that came up empty is not looked up again for this long (Reload skips the wait).
     static let missRetryInterval: TimeInterval = 24 * 3600
 
+    func setTranslations(_ value: [Int: String], state: LyricTranslationState) {
+        if translations != value { translations = value }
+        if translationState != state { translationState = state }
+    }
+
     func start() {
+        translator = LyricTranslator(controller: self, store: store)
+        translator?.start()
         // Say something for the first moments after launch, even if nothing is playing.
         showNotice(for: 25)
 

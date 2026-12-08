@@ -1105,3 +1105,45 @@ final class LineProgressTests: XCTestCase {
         XCTAssertEqual(LineProgress.fraction(index: -1, in: lines, at: 12), 0)
     }
 }
+
+final class LyricTranslationTests: XCTestCase {
+    func testOnlyLinesWithWordsAreSent() {
+        let lines = ["Hello there", "", "♪", "  ...  ", "你好", "99 red balloons"]
+        let picked = LyricTranslation.translatable(lines)
+        XCTAssertEqual(picked.map(\.index), [0, 4, 5])
+        XCTAssertEqual(picked.map(\.text), ["Hello there", "你好", "99 red balloons"])
+    }
+
+    func testSameLanguageIgnoresRegionButNotChineseScript() {
+        XCTAssertTrue(LyricTranslation.isSameLanguage("en", "en-US"))
+        XCTAssertTrue(LyricTranslation.isSameLanguage("pt", "pt_BR"))
+        XCTAssertFalse(LyricTranslation.isSameLanguage("ja", "ko"))
+        XCTAssertFalse(LyricTranslation.isSameLanguage("zh-Hans", "zh-Hant"))
+        XCTAssertTrue(LyricTranslation.isSameLanguage("zh-Hant", "zh-TW"))
+        XCTAssertTrue(LyricTranslation.isSameLanguage("zh", "zh-Hans"))
+    }
+
+    func testDefaultTargetFollowsTheInterface() {
+        XCTAssertEqual(LyricTranslation.defaultTarget(for: .english), "en-US")
+        XCTAssertEqual(LyricTranslation.defaultTarget(for: .traditionalChinese), "zh-Hant")
+        XCTAssertEqual(LyricTranslation.defaultTarget(for: .simplifiedChinese), "zh-Hans")
+    }
+
+    func testDetectionSampleIsCapped() {
+        let lines = Array(repeating: String(repeating: "a", count: 100), count: 40)
+        XCTAssertEqual(LyricTranslation.detectionSample(lines, limit: 250).count, 250)
+        XCTAssertEqual(LyricTranslation.detectionSample(["one", "two"]), "one\ntwo")
+    }
+
+    func testCacheKeyChangesWithTextAndTarget() {
+        let a = LyricTranslation.cacheKey(texts: ["x", "y"], target: "ja")
+        XCTAssertEqual(a, LyricTranslation.cacheKey(texts: ["x", "y"], target: "ja"))
+        XCTAssertNotEqual(a, LyricTranslation.cacheKey(texts: ["x", "y"], target: "ko"))
+        XCTAssertNotEqual(a, LyricTranslation.cacheKey(texts: ["xy", ""], target: "ja"))
+    }
+
+    func testEveryTargetIsListedOnce() {
+        let codes = LyricTranslation.targets.map(\.code)
+        XCTAssertEqual(Set(codes).count, codes.count)
+    }
+}

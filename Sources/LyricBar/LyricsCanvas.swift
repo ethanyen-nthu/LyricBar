@@ -53,6 +53,8 @@ struct LyricsCanvas: View {
     let header: String?
     let artwork: NSImage?
     let toast: String?
+    /// Translated lines by line number; empty when translation is off.
+    var translations: [Int: String] = [:]
     /// The real window uses behind-window blur; the in-app preview can't, so it
     /// swaps in a SwiftUI material.
     var systemBlur = true
@@ -228,6 +230,13 @@ struct LyricsCanvas: View {
                         .lineLimit(1)
                         .minimumScaleFactor(0.7)
                 }
+                if let translated = translations[index], !translated.isEmpty {
+                    Text(translated)
+                        .font(makeFont(p, size: size * 0.62, weight: .regular))
+                        .foregroundStyle(isActive ? p.activeColor.color.opacity(0.85) : p.inactiveColor.color)
+                        .lineLimit(isActive ? 2 : 1)
+                        .minimumScaleFactor(0.7)
+                }
             }
             .multilineTextAlignment(p.textAlign.textAlignment)
             .frame(maxWidth: .infinity, alignment: p.textAlign.alignment)
@@ -261,7 +270,8 @@ struct OverlayView: View {
                 placeholder: controller.placeholder,
                 header: header,
                 artwork: controller.artwork,
-                toast: controller.toast
+                toast: controller.toast,
+                translations: store.prefs.translateLyrics && store.prefs.translationInOverlay ? controller.translations : [:]
             )
         }
     }

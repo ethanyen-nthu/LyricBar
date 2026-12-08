@@ -844,9 +844,15 @@ private struct LyricsPage: View {
                 ToggleRow(title: tr("Show ♪ in instrumental breaks"), isOn: $store.prefs.showNoteForGaps)
             }
 
-            SettingsSection(tr("Non-Latin lyrics"), footnote: tr("Transliterates Japanese, Chinese, Korean, Cyrillic and other scripts on your Mac. Translation isn't included yet.")) {
+            SettingsSection(tr("Non-Latin lyrics"), footnote: tr("Transliterates Japanese, Chinese, Korean, Cyrillic and other scripts on your Mac.")) {
                 ToggleRow(title: tr("Romanization"), detail: tr("Show a Latin-alphabet line under non-Latin lyrics."), isOn: $store.prefs.showRomanization)
             }
+
+            #if canImport(Translation)
+            if #available(macOS 15, *) {
+                TranslationSettings(store: store, controller: controller)
+            }
+            #endif
 
             SettingsSection(tr("Sources"), footnote: tr("Lyrics come from LRCLIB. Unsynced lyrics are spread evenly across the song, so their timing is only approximate.")) {
                 ToggleRow(title: tr("Use unsynced lyrics as a fallback"), isOn: $store.prefs.fallbackUnsynced)

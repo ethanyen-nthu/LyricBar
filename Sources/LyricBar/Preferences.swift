@@ -378,6 +378,11 @@ struct Preferences: Codable, Equatable {
     var linesBefore = 1
     var linesAfter = 1
     var showRomanization = false
+    /// Translate lyrics on this Mac with Apple's Translation (macOS 15 and later).
+    var translateLyrics = false
+    /// A language code from `LyricTranslation.targets`; empty follows the interface language.
+    var translationTarget = ""
+    var translationInOverlay = true
     var fallbackUnsynced = true
     var showNoteForGaps = true
     /// Also look on NetEase Cloud Music when LRCLIB has nothing. Off by default, because it
@@ -489,6 +494,9 @@ extension Preferences {
         linesBefore = c.value(.linesBefore, linesBefore)
         linesAfter = c.value(.linesAfter, linesAfter)
         showRomanization = c.value(.showRomanization, showRomanization)
+        translateLyrics = c.value(.translateLyrics, translateLyrics)
+        translationTarget = c.value(.translationTarget, translationTarget)
+        translationInOverlay = c.value(.translationInOverlay, translationInOverlay)
         fallbackUnsynced = c.value(.fallbackUnsynced, fallbackUnsynced)
         showNoteForGaps = c.value(.showNoteForGaps, showNoteForGaps)
         hotKeysEnabled = c.value(.hotKeysEnabled, hotKeysEnabled)
