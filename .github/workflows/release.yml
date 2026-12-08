@@ -18,6 +18,8 @@ jobs:
       # Without them the build is ad-hoc signed, as before.
       HAS_SIGNING: ${{ secrets.DEVELOPER_ID_P12_BASE64 != '' && secrets.DEVELOPER_ID_P12_PASSWORD != '' }}
       HAS_NOTARY: ${{ secrets.APPLE_ID != '' && secrets.APPLE_TEAM_ID != '' && secrets.APPLE_APP_PASSWORD != '' }}
+      # Or a friend's signer repository does it (docs/SIGNING.md, option C).
+      HAS_SIGNER: ${{ secrets.SIGNER_TOKEN != '' }}
     steps:
       - uses: actions/checkout@v4
 
@@ -77,3 +79,12 @@ jobs:
             "build/LyricBar-${VERSION}.dmg.sha256" \
             "build/LyricBar-${VERSION}.zip.sha256" \
             --clobber
+
+      # Option C in docs/SIGNING.md: the signer repository downloads this release, signs and
+      # notarizes it with its own Apple Developer account and replaces the .dmg and .zip.
+      # Skipped when this repository signs for itself, or when SIGNER_TOKEN isn't set.
+      - name: Ask the signer repository to sign and notarize
+        if: env.HAS_SIGNER == 'true' && env.HAS_SIGNING != 'true'
+        env:
+          GH_TOKEN: ${{ secrets.SIGNER_TOKEN }}
+        run: gh workflow run sign.yml -R Harry1667/LyricBar-signer -f tag="$TAG"

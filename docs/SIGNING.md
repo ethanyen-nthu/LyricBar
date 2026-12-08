@@ -38,7 +38,7 @@ scripts/make-dmg.sh 1.0.0
 
 ## If a friend has the Apple Developer account
 
-The certificate and the notarization belong to whoever pays for the account, so someone else can publish LyricBar for you without ever getting your code. There are two ways, and neither needs your friend's password.
+The certificate and the notarization belong to whoever pays for the account, so someone else can publish LyricBar for you without ever getting your code. There are three ways, and none needs your friend's password.
 
 **A. Let GitHub do it (best: every release is signed the same way, with no extra steps).**
 
@@ -59,6 +59,21 @@ scripts/make-dmg.sh 0.5.5
 ```
 
 Then they attach the two files (and `shasum -a 256` of the zip as `LyricBar-0.5.5.zip.sha256`) to the GitHub release, replacing the ones the workflow made. This is more work per release, and the release must be made by someone with write access to the repository.
+
+**C. A signer repository on your friend's side (what this repository is set up for).**
+
+Your friend keeps the certificate and the Apple login in their own repository and a workflow there (`sign.yml`) does the signing. This repository only asks it to run, after a release is published.
+
+1. Your friend makes a fine-grained token on their account that can run workflows in their signer repository, and you store it here as the secret `SIGNER_TOKEN` (**Settings → Secrets and variables → Actions**).
+2. You make a fine-grained token limited to this repository with **Contents: Read and write** and give it to your friend for their signer to upload with.
+3. Publish a release as usual. The last step of the **Release** workflow, "Ask the signer repository to sign and notarize", starts `sign.yml`. About ten minutes later the `.dmg` and `.zip` on the release are replaced with the notarized ones. The step is skipped when `SIGNER_TOKEN` isn't set, or when this repository signs for itself.
+
+Things to know:
+
+- **Contents: Read and write is wide.** GitHub has no narrower permission for uploading to a release, so that token can also change files in this repository. Only give it to someone you trust, and keep their signer repository private and its access small. Revoke the token when they stop signing for you.
+- **Between publishing and the swap the release holds the unsigned files.** Check the release page after ten minutes.
+- **The `.sha256` files** are made from the unsigned build. If the signer doesn't replace them too, they no longer match. The app doesn't depend on them (it uses GitHub's own digest of the file first), but anyone checking a download by hand would see a mismatch.
+- **Tokens never go into a chat, an issue or a commit.** If one was pasted somewhere, make a new one and delete the old one.
 
 ## Update checksums
 

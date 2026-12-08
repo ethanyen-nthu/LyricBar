@@ -107,7 +107,8 @@ private func spotifyScriptBody() -> String {
 }
 
 /// Apple Music's Music app answers the same questions, with the length in seconds and a
-/// persistent ID in place of Spotify's track ID. It has no artwork address.
+/// persistent ID in place of Spotify's track ID. It has no artwork address; its artwork
+/// comes separately, as image data (`readMusicArtwork`), once per song.
 private func musicScriptBody() -> String {
     """
         if player state is stopped then return {"stopped"}
@@ -166,6 +167,49 @@ private func makePlayerScript(_ app: MusicApp) -> NSAppleScript? {
         guard code == -2740 || code == -2741 else { return nil }
     }
     return nil
+}
+
+/// The Music app's artwork for the current song, as image bytes, with the persistent ID it
+/// belongs to so a song change in between can't mix them up. Nil when there is none. Runs on
+/// `scriptQueue`, like every other request to the player.
+private func readMusicArtwork() -> (id: String, data: Data)? {
+    let source = """
+    tell application "Music"
+        with timeout of 5 seconds
+            try
+                set lbTrack to current track
+                set lbTrackID to persistent ID of lbTrack
+                set lbArtwork to raw data of artwork 1 of lbTrack
+                return {lbTrackID, lbArtwork}
+            end try
+        end timeout
+    end tell
+    return {}
+    """
+    guard let script = NSAppleScript(source: source) else { return nil }
+    var error: NSDictionary?
+    let desc = script.executeAndReturnError(&error)
+    guard error == nil, desc.numberOfItems >= 2,
+          let id = desc.atIndex(1)?.stringValue, !id.isEmpty,
+          let data = desc.atIndex(2)?.data, data.count > 100, data.count < 12_000_000 else { return nil }
+    return (id, data)
+}
+
+/// Saves artwork to the cache folder and returns the file, so a song's artwork can be
+/// loaded like Spotify's, from a URL. Old files are cleared once there are many.
+private func saveMusicArtwork(_ data: Data, key: String) -> URL? {
+    let fileManager = FileManager.default
+    guard let base = fileManager.urls(for: .cachesDirectory, in: .userDomainMask).first else { return nil }
+    let folder = base.appendingPathComponent("LyricBar/MusicArtwork", isDirectory: true)
+    try? fileManager.createDirectory(at: folder, withIntermediateDirectories: true)
+    let name = key.filter { $0.isLetter || $0.isNumber }
+    guard !name.isEmpty else { return nil }
+    if let files = try? fileManager.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil), files.count > 40 {
+        for file in files { try? fileManager.removeItem(at: file) }
+    }
+    let file = folder.appendingPathComponent(name + ".img")
+    do { try data.write(to: file, options: .atomic) } catch { return nil }
+    return file
 }
 
 private func runPlayerScript(_ app: MusicApp) -> FetchResult {
@@ -300,6 +344,11 @@ final class PlayerMonitor: ObservableObject {
     private var askedThisLaunch = false
     private var nextAccessCheck: TimeInterval = 0
     private var startedAt: TimeInterval = 0
+    /// Music gives artwork as image data, so it is saved to a file once per song, found here
+    /// by the song's ID. A few tries per song, one at a time, in case the first comes too early.
+    private var musicArtwork: [String: URL] = [:]
+    private var musicArtworkAttempts: [String: Int] = [:]
+    private var musicArtworkBusy = false
 
     func start() {
         started = true
@@ -512,18 +561,49 @@ final class PlayerMonitor: ObservableObject {
             lastError = nil
             if access != .granted { access = .granted }
             if outdated { poll(); return }
+            let trackID = app == .appleMusic ? "applemusic:" + raw.trackID : raw.trackID
+            var artworkURL = raw.artwork.isEmpty ? nil : URL(string: raw.artwork)
+            if app == .appleMusic {
+                if let file = musicArtwork[trackID], FileManager.default.fileExists(atPath: file.path) {
+                    artworkURL = file
+                } else {
+                    loadMusicArtwork(for: trackID, key: raw.trackID)
+                }
+            }
             snapshot = PlaybackSnapshot(
-                trackID: app == .appleMusic ? "applemusic:" + raw.trackID : raw.trackID,
+                trackID: trackID,
                 title: raw.title,
                 artist: raw.artist,
                 album: raw.album,
                 // Reported in milliseconds; anything under 1000 can only be seconds.
                 duration: raw.durationMs >= 1000 ? Double(raw.durationMs) / 1000 : Double(raw.durationMs),
-                artworkURL: raw.artwork.isEmpty ? nil : URL(string: raw.artwork),
+                artworkURL: artworkURL,
                 isPlaying: raw.state == "playing",
                 position: Double(raw.positionMs) / 1000,
                 sampledAt: raw.sampledAt
             )
+        }
+    }
+
+    /// Asks the Music app for this song's artwork, off the main thread, and points the current
+    /// snapshot at the saved file when it arrives (if the song is still the same).
+    private func loadMusicArtwork(for id: String, key: String) {
+        guard !musicArtworkBusy, musicArtworkAttempts[id, default: 0] < 3 else { return }
+        musicArtworkAttempts[id, default: 0] += 1
+        musicArtworkBusy = true
+        scriptQueue.async { [weak self] in
+            var file: URL?
+            if let found = readMusicArtwork(), found.id == key {
+                file = saveMusicArtwork(found.data, key: found.id)
+            }
+            let saved = file
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                self.musicArtworkBusy = false
+                guard self.app == .appleMusic, let saved else { return }
+                self.musicArtwork[id] = saved
+                if self.snapshot?.trackID == id { self.snapshot?.artworkURL = saved }
+            }
         }
     }
 
