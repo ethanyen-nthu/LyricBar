@@ -50,11 +50,13 @@ It looks up the latest release on GitHub, downloads it, puts **LyricBar** in **A
 
 1. Download `LyricBar-x.y.z.dmg` from [Releases](https://github.com/ethanyen-nthu/LyricBar/releases/latest).
 2. Drag **LyricBar** into **Applications**.
-3. Open it. macOS says it "could not verify" LyricBar, because the app is not notarized by Apple (that needs a paid 99 USD a year developer account). Fix it once, either way:
+3. Open it. Since 0.5.7 LyricBar is signed with a Developer ID and notarized by Apple, so macOS can check it and there is no "could not verify" warning. At most you get the usual "downloaded from the internet" question: click **Open**.
+
+   Older versions (0.5.6 and earlier) are not notarized and show that warning. If you have one, fix it once, either way:
    - **In Terminal:** paste `xattr -dr com.apple.quarantine /Applications/LyricBar.app` and press Return, then open LyricBar.
    - **In Settings:** click **Done**, open **System Settings → Privacy & Security**, scroll to the bottom, click **Open Anyway** next to LyricBar and enter your password.
 
-   Updates from inside the app don't show the warning again.
+   Updates from inside the app never show the warning.
 
 ### First launch
 
@@ -131,7 +133,7 @@ These screenshots are the real settings window of version 0.5.5, rendered by the
 
 **What does it send over the internet?** The song's title, artist, album and length go to lrclib.net to find lyrics. If you turn on **Settings → Lyrics → Also search NetEase Cloud Music**, the title and artist go to music.163.com when LRCLIB has nothing. Once a day it asks GitHub whether a newer version exists, and updates are checked against a SHA-256 checksum before they are installed. Nothing else.
 
-**Why does macOS warn me the first time?** The app isn't notarized, which costs Apple's 99 USD a year developer fee. The warning is about that, not about what the app does. The code is open for anyone to read.
+**Why does macOS ask before opening it?** Every app downloaded from the internet gets a one-time "downloaded from the internet" question, and **Open** answers it. Since 0.5.7 LyricBar is also signed with a Developer ID and notarized by Apple, so the stronger "could not verify" warning no longer appears. Versions up to 0.5.6 weren't notarized and still show it (see Option 2 above). Neither warning is about what the app does, and the code is open for anyone to read.
 
 **Does it work on a MacBook with a notch?** Yes, and the top bar is built for it.
 
@@ -143,7 +145,7 @@ If you'd rather not click, turn on **Settings → App → Install updates automa
 
 If you download a new version by hand instead, open it from the disk image or Downloads. LyricBar sees it isn't in Applications and offers to replace the old copy there.
 
-The app is signed ad hoc, not with a paid Apple certificate, so after an update macOS may ask once more whether LyricBar can control Spotify or Music. Click **OK**.
+Releases from 0.5.7 on are signed with a Developer ID certificate. Earlier ones were signed ad hoc, so the first update from one of those may make macOS ask once more whether LyricBar can control Spotify or Music. Click **OK**. After that the permission carries over between updates.
 
 ## Nothing showing?
 
@@ -170,11 +172,11 @@ The app is signed ad hoc, not with a paid Apple certificate, so after an update 
 git clone https://github.com/ethanyen-nthu/LyricBar.git
 cd LyricBar
 swift test                   # parser, sync and lookup tests
-scripts/build-app.sh 0.5.5   # builds build/LyricBar.app (universal, ad-hoc signed)
-scripts/make-dmg.sh 0.5.5    # optional: .dmg and .zip
+scripts/build-app.sh 0.5.7   # builds build/LyricBar.app (universal, ad-hoc signed)
+scripts/make-dmg.sh 0.5.7    # optional: .dmg and .zip
 ```
 
-You need Xcode or the Xcode command line tools (Swift 5.9+). Publishing a release on GitHub (with a new tag such as `v0.5.5`) makes GitHub Actions build the app and attach the `.dmg` and `.zip` to it. To make releases open without the macOS warning, see [docs/SIGNING.md](docs/SIGNING.md).
+You need Xcode or the Xcode command line tools (Swift 5.9+). Publishing a release on GitHub (with a new tag such as `v0.5.7`) makes GitHub Actions build the app and attach the `.dmg` and `.zip` to it. The releases on GitHub are then signed and notarized by a separate signer ([how that works](docs/SIGNING.md)); a build you make yourself is ad-hoc signed and shows the macOS warning.
 
 ## Roadmap
 

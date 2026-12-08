@@ -1,8 +1,10 @@
 # Making LyricBar open without the macOS warning
 
-LyricBar is not notarized, so macOS shows "could not verify" the first time you open a downloaded copy. Notarization is Apple's check for apps distributed outside the App Store. It needs an Apple Developer Program membership (99 USD a year), and there is no free way to get it.
+Notarization is Apple's check for apps distributed outside the App Store. It needs an Apple Developer Program membership (99 USD a year), and there is no free way to get it. Without it, macOS shows "could not verify" the first time you open a downloaded copy.
 
-The release workflow is ready for it. Once the five secrets below exist, every release is signed, notarized and stapled automatically, and the warning goes away. Until then the workflow builds the same ad-hoc signed app as before.
+Releases from 0.5.7 on are signed and notarized (option C below). Versions up to 0.5.6 are not, and still show the warning. A build made on someone's own Mac without a certificate is ad-hoc signed and shows it too.
+
+The release workflow handles all of this. Once the five secrets below exist (or a signer repository is set up, option C), every release is signed, notarized and stapled automatically, and the warning goes away. With neither, the workflow builds the ad-hoc signed app.
 
 ## One-time setup
 
@@ -26,7 +28,7 @@ Then publish a release as usual. The **Release** workflow log shows the "Import 
 
 ## What changes for people who already have LyricBar
 
-The first signed release has a different signature from the ad-hoc ones, so macOS treats it as a new app and asks once more for permission to control Spotify or Music. After that, permissions survive updates, because every release carries the same signature.
+The first signed release (0.5.7) has a different signature from the ad-hoc ones, so macOS treats it as a new app and asks once more for permission to control Spotify or Music. After that, permissions survive updates, because every release carries the same signature.
 
 ## Building it yourself
 
@@ -66,13 +68,14 @@ Your friend keeps the certificate and the Apple login in their own repository an
 
 1. Your friend makes a fine-grained token on their account that can run workflows in their signer repository, and you store it here as the secret `SIGNER_TOKEN` (**Settings → Secrets and variables → Actions**).
 2. You make a fine-grained token limited to this repository with **Contents: Read and write** and give it to your friend for their signer to upload with.
-3. Publish a release as usual. The last step of the **Release** workflow, "Ask the signer repository to sign and notarize", starts `sign.yml`. About ten minutes later the `.dmg` and `.zip` on the release are replaced with the notarized ones. The step is skipped when `SIGNER_TOKEN` isn't set, or when this repository signs for itself.
+3. Publish a release as usual. The last step of the **Release** workflow, "Ask the signer repository to sign and notarize", starts `sign.yml`. A few minutes later (about three in the first run; allow ten) the `.dmg` and `.zip` on the release are replaced with the notarized ones. The step is skipped when `SIGNER_TOKEN` isn't set, or when this repository signs for itself.
 
 Things to know:
 
 - **Contents: Read and write is wide.** GitHub has no narrower permission for uploading to a release, so that token can also change files in this repository. Only give it to someone you trust, and keep their signer repository private and its access small. Revoke the token when they stop signing for you.
-- **Between publishing and the swap the release holds the unsigned files.** Check the release page after ten minutes.
-- **The `.sha256` files** are made from the unsigned build. If the signer doesn't replace them too, they no longer match. The app doesn't depend on them (it uses GitHub's own digest of the file first), but anyone checking a download by hand would see a mismatch.
+- **Between publishing and the swap the release holds the unsigned files.** Check the release page after ten minutes, and don't announce a release before then. Anyone who downloads in that window gets the unsigned build, which works but shows the warning. The same goes for an app that installs updates automatically and happens to check in that window; its next update would then change the signature and ask for the Spotify or Music permission once more.
+- **The `.sha256` files** are made from the unsigned build first. The signer replaces them with the signed files' checksums (checked on 0.5.7: both match the files on the release). If a signer ever stops doing that, they no longer match; the app uses GitHub's own digest of the file first, but anyone checking a download by hand would see a mismatch.
+- **The signer's entitlements matter.** A signed, hardened app can only talk to Spotify or Music if its entitlements include `com.apple.security.automation.apple-events`. The 0.5.7 build has it (checked in the binary's signature). If a release ever stops asking for that permission, look there first.
 - **Tokens never go into a chat, an issue or a commit.** If one was pasted somewhere, make a new one and delete the old one.
 
 ## Update checksums
