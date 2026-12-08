@@ -273,7 +273,22 @@ struct OverlayView: View {
                 toast: controller.toast,
                 translations: store.prefs.translateLyrics && store.prefs.translationInOverlay ? controller.translations : [:]
             )
+            // For VoiceOver the window is one element whose value is the line being sung.
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(tr("Lyrics"))
+            .accessibilityValue(spokenLine)
+            .accessibilityAddTraits(.updatesFrequently)
         }
+    }
+
+    private var spokenLine: String {
+        if let placeholder = controller.placeholder { return placeholder }
+        guard let index = controller.currentIndex, controller.lines.indices.contains(index) else { return "" }
+        var spoken = controller.lines[index].text
+        if store.prefs.translateLyrics, store.prefs.translationInOverlay, let translated = controller.translations[index] {
+            spoken += ". " + translated
+        }
+        return spoken
     }
 
     private var header: String? {

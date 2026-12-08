@@ -492,5 +492,7 @@ enum KoreanStrings {
         ("Share a timing fix", "타이밍 수정 공유"),
         ("After you correct a song's timing here, upload the fix to LRCLIB so it is right for everyone. Nothing is sent unless you confirm.", "여기서 곡의 타이밍을 수정한 뒤 LRCLIB에 업로드하면 모두가 올바른 타이밍을 쓸 수 있습니다. 확인하기 전에는 아무것도 전송되지 않습니다."),
         ("Share…", "공유…"),
+        ("Decrease", "줄이기"),
+        ("Increase", "늘리기"),
     ]
 }

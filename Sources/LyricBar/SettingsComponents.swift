@@ -285,6 +285,7 @@ struct StepperRow: View {
                     .font(.system(size: 12.5))
                     .monospacedDigit()
                     .foregroundStyle(UI.textSecondary)
+                    .accessibilityHidden(true)
                 HStack(spacing: 0) {
                     stepButton("minus", enabled: value > range.lowerBound) {
                         value = max(range.lowerBound, value - step)
@@ -296,6 +297,10 @@ struct StepperRow: View {
                 }
                 .background(RoundedRectangle(cornerRadius: 7, style: .continuous).fill(UI.ink.opacity(0.07)))
                 .overlay(RoundedRectangle(cornerRadius: 7, style: .continuous).strokeBorder(UI.edge, lineWidth: 1))
+            }
+            // VoiceOver gets one control it can adjust, not a number and two bare buttons.
+            .accessibilityRepresentation {
+                Stepper(title, value: $value, in: range, step: step)
             }
         }
     }
@@ -325,6 +330,7 @@ private struct StepButton: View {
         .disabled(!enabled)
         .onHover { hovering = $0 }
         .animation(.lbOut(0.12), value: hovering)
+        .accessibilityLabel(symbol == "minus" ? tr("Decrease") : tr("Increase"))
     }
 }
 
@@ -352,9 +358,11 @@ struct ColorRow: View {
                     RoundedRectangle(cornerRadius: 7, style: .continuous).fill(UI.ink.opacity(0.10))
                     RoundedRectangle(cornerRadius: 7, style: .continuous).fill(selection.wrappedValue)
                     RoundedRectangle(cornerRadius: 7, style: .continuous).strokeBorder(UI.ink.opacity(hovering ? 0.42 : 0.22), lineWidth: 1)
-                    ColorPicker("", selection: selection, supportsOpacity: opacity)
+                    ColorPicker(title, selection: selection, supportsOpacity: opacity)
                         .labelsHidden()
                         .opacity(0.02)
+                        .accessibilityLabel(title)
+                        .accessibilityValue(hex)
                 }
                 .frame(width: 46, height: 24)
                 .onHover { hovering = $0 }
@@ -395,6 +403,7 @@ struct MenuPicker<T: Hashable>: View {
                 Image(systemName: "chevron.up.chevron.down")
                     .font(.system(size: 9, weight: .semibold))
                     .foregroundStyle(UI.textTertiary)
+                    .accessibilityHidden(true)
             }
             .padding(.horizontal, 11)
             .padding(.vertical, 6)
@@ -445,6 +454,7 @@ struct SegmentedPicker<T: Hashable>: View {
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .accessibilityAddTraits(on ? .isSelected : [])
                 .onHover { inside in
                     if inside { hovered = i } else if hovered == i { hovered = nil }
                 }
@@ -772,6 +782,7 @@ private struct SidebarRow: View {
                     .font(.system(size: 13, weight: .regular))
                     .frame(width: 18)
                     .accentForeground(selected, otherwise: UI.textSecondary)
+                    .accessibilityHidden(true)
                 Text(tab.title)
                     .font(.system(size: 13, weight: selected ? .medium : .regular))
                     .foregroundStyle(selected ? UI.textPrimary : UI.textSecondary)
@@ -795,6 +806,8 @@ private struct SidebarRow: View {
         .buttonStyle(.plain)
         .onHover { hovering = $0 }
         .animation(.lbOut(0.12), value: hovering)
+        .accessibilityLabel(tab.title)
+        .accessibilityAddTraits(selected ? .isSelected : [])
     }
 }
 

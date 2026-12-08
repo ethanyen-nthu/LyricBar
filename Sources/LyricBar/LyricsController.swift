@@ -595,6 +595,15 @@ final class LyricsController: ObservableObject {
 
     private func showToast(_ message: String) {
         toast = message
+        // Toasts come and go in a second or two. Say them out loud when VoiceOver is on.
+        NSAccessibility.post(
+            element: NSApp as Any,
+            notification: .announcementRequested,
+            userInfo: [
+                .announcement: message,
+                .priority: NSAccessibilityPriorityLevel.medium.rawValue,
+            ]
+        )
         toastTask?.cancel()
         toastTask = Task { [weak self] in
             try? await Task.sleep(nanoseconds: 1_500_000_000)

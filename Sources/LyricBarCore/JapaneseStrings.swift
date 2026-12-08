@@ -492,5 +492,7 @@ enum JapaneseStrings {
         ("Share a timing fix", "タイミングの修正を共有"),
         ("After you correct a song's timing here, upload the fix to LRCLIB so it is right for everyone. Nothing is sent unless you confirm.", "ここで曲のタイミングを調整したら、その修正を LRCLIB にアップロードして、みんなが正しいタイミングで使えるようにできます。確認するまで何も送信されません。"),
         ("Share…", "共有…"),
+        ("Decrease", "減らす"),
+        ("Increase", "増やす"),
     ]
 }

@@ -492,5 +492,7 @@ enum TraditionalChineseStrings {
         ("Share a timing fix", "分享時間修正"),
         ("After you correct a song's timing here, upload the fix to LRCLIB so it is right for everyone. Nothing is sent unless you confirm.", "在這裡修正歌曲的時間後，可以把修正上傳到 LRCLIB，讓所有人都能用上正確的版本。沒有你的確認，什麼都不會送出。"),
         ("Share…", "分享…"),
+        ("Decrease", "減少"),
+        ("Increase", "增加"),
     ]
 }

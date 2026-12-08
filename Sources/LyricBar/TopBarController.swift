@@ -434,6 +434,10 @@ struct TopBarView: View {
 
         TopBarBar(p: p, current: current, next: next, pair: pair, metrics: layout.metrics)
             .ignoresSafeArea()
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(tr("Lyrics"))
+            .accessibilityValue(current)
+            .accessibilityAddTraits(.updatesFrequently)
     }
 }
 
