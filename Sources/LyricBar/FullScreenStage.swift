@@ -13,13 +13,35 @@ struct FullScreenStage: View {
     private var unit: CGFloat { min(size.width, size.height) }
 
     var body: some View {
+        // Every layer is pinned to exactly the frame's size. A background that is drawn larger
+        // than the frame (the cover haze is) would otherwise stretch the stack, and the title
+        // and progress bar would be laid out past the edge of the picture.
         ZStack {
             background
+                .frame(width: size.width, height: size.height)
+                .clipped()
             lyrics
+                .frame(width: size.width, height: size.height)
+                .mask(edgeFade)
             extras
+                .frame(width: size.width, height: size.height)
         }
         .frame(width: size.width, height: size.height)
         .clipped()
+    }
+
+    /// Lines fade out before they reach the top and bottom edges, so they never run into the
+    /// song title or the progress bar.
+    private var edgeFade: some View {
+        LinearGradient(
+            stops: [
+                .init(color: Color.black.opacity(0), location: 0),
+                .init(color: Color.black, location: 0.10),
+                .init(color: Color.black, location: 0.78),
+                .init(color: Color.black.opacity(0), location: 0.90),
+            ],
+            startPoint: .top, endPoint: .bottom
+        )
     }
 
     // MARK: Background

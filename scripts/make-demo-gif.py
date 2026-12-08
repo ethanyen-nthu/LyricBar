@@ -2,7 +2,7 @@
 """Joins the numbered frames the screenshot runner writes (frame-0000.png ...) into one
 looping GIF, and an animated WebP that is smaller and smoother.
 
-Usage: scripts/make-demo-gif.py <frames-folder> <out-folder> [fps] [width]
+Usage: scripts/make-demo-gif.py <frames-folder> <out-folder> [fps] [width] [gif-colours]
 Needs Pillow:  python3 -m pip install pillow
 """
 import sys
@@ -17,7 +17,8 @@ def main() -> int:
         return 2
     frames_dir, out_dir = Path(sys.argv[1]), Path(sys.argv[2])
     fps = float(sys.argv[3]) if len(sys.argv) > 3 else 10.0
-    width = int(sys.argv[4]) if len(sys.argv) > 4 else 640
+    width = int(sys.argv[4]) if len(sys.argv) > 4 else 560
+    colors = int(sys.argv[5]) if len(sys.argv) > 5 else 56
 
     files = sorted(frames_dir.glob("frame-*.png"))
     if not files:
@@ -32,17 +33,18 @@ def main() -> int:
         frames.append(image.resize((width, height), Image.LANCZOS))
     duration = int(round(1000 / fps))
 
-    # GIF: one palette shared by every frame keeps the colours steady and the file smaller.
-    step = max(1, len(frames) // 12)
-    sample = frames[::step][:12]
+    # GIF: one palette shared by every frame keeps the colours steady, and no dithering keeps
+    # the soft gradients from turning into noise, which is what makes a GIF of this kind huge.
+    step = max(1, len(frames) // 16)
+    sample = frames[::step][:16]
     strip = Image.new("RGB", (width, frames[0].height * len(sample)))
     for i, frame in enumerate(sample):
         strip.paste(frame, (0, i * frames[0].height))
-    palette = strip.quantize(colors=96, method=Image.Quantize.MEDIANCUT)
-    gif_frames = [f.quantize(palette=palette, dither=Image.Dither.FLOYDSTEINBERG) for f in frames]
+    palette = strip.quantize(colors=colors, method=Image.Quantize.MEDIANCUT)
+    gif_frames = [f.quantize(palette=palette, dither=Image.Dither.NONE) for f in frames]
     gif = out_dir / "demo.gif"
     gif_frames[0].save(
-        gif, save_all=True, append_images=gif_frames[1:], duration=duration, loop=0, optimize=False, disposal=1
+        gif, save_all=True, append_images=gif_frames[1:], duration=duration, loop=0, optimize=True, disposal=1
     )
     print(f"{gif}: {gif.stat().st_size / 1e6:.1f} MB, {len(frames)} frames at {fps:g} fps, {width} px wide")
 

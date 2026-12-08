@@ -31,7 +31,7 @@ jobs:
         run: |
           python3 -m venv /tmp/venv
           /tmp/venv/bin/pip install --quiet pillow
-          /tmp/venv/bin/python scripts/make-demo-gif.py build/frames build/screenshots 10 640
+          /tmp/venv/bin/python scripts/make-demo-gif.py build/frames build/screenshots 10 560 56
 
       - name: Upload screenshots
         uses: actions/upload-artifact@v4
@@ -50,6 +50,7 @@ jobs:
           git checkout --orphan ci-screenshots
           git rm -rf --quiet . || true
           cp /tmp/shots/*.png /tmp/shots/*.gif /tmp/shots/*.webp . 2>/dev/null || true
-          git add -- '*.png' '*.gif' '*.webp'
+          # The glob form matches the top folder only; a bare '*.png' would also pick up build/frames.
+          git add -- ':(glob)*.png' ':(glob)*.gif' ':(glob)*.webp'
           git commit -m "Screenshots for ${GITHUB_SHA}" --allow-empty
           git push --force origin ci-screenshots
