@@ -1,0 +1,59 @@
+name: Update Homebrew cask
+
+# Keeps Casks/lyricbar.rb on the latest release. The release's files are swapped for the
+# signed ones a few minutes after it is published, so this waits until the release is
+# twenty minutes old and its zip matches its published checksum before writing anything.
+on:
+  schedule:
+    - cron: "17 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  cask:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Point the cask at the latest release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          release="$(gh api "repos/${GITHUB_REPOSITORY}/releases/latest")"
+          tag="$(jq -r .tag_name <<<"$release")"
+          version="${tag#v}"
+          published="$(jq -r .published_at <<<"$release")"
+          age=$(( $(date +%s) - $(date -d "$published" +%s) ))
+          if [ "$age" -lt 1200 ]; then
+            echo "$tag is only ${age}s old; waiting for the signed files."
+            exit 0
+          fi
+
+          zip_name="LyricBar-${version}.zip"
+          digest="$(jq -r --arg n "$zip_name" '.assets[] | select(.name == $n) | .digest // empty' <<<"$release" | sed 's/^sha256://')"
+          sum_id="$(jq -r --arg n "${zip_name}.sha256" '.assets[] | select(.name == $n) | .id' <<<"$release")"
+          if [ -z "$digest" ] || [ -z "$sum_id" ]; then
+            echo "No zip or checksum on $tag yet."
+            exit 0
+          fi
+          published_sum="$(gh api -H 'Accept: application/octet-stream' "repos/${GITHUB_REPOSITORY}/releases/assets/${sum_id}" | awk '{print $1}')"
+          if [ "$digest" != "$published_sum" ]; then
+            echo "The zip and its .sha256 disagree ($digest vs $published_sum); not touching the cask."
+            exit 0
+          fi
+
+          current_version="$(sed -n 's/^ *version "\(.*\)"/\1/p' Casks/lyricbar.rb | head -1)"
+          current_sum="$(sed -n 's/^ *sha256 "\(.*\)"/\1/p' Casks/lyricbar.rb | head -1)"
+          if [ "$current_version" = "$version" ] && [ "$current_sum" = "$digest" ]; then
+            echo "Cask already on $version."
+            exit 0
+          fi
+
+          sed -i -E "s/^( *version )\".*\"/\1\"${version}\"/; s/^( *sha256 )\".*\"/\1\"${digest}\"/" Casks/lyricbar.rb
+          git config user.name "ethanyen-nthu"
+          git config user.email "348358746+ethanyen-nthu@users.noreply.github.com"
+          git commit -am "Homebrew cask: LyricBar ${version}"
+          git push
