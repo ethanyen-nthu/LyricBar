@@ -52,7 +52,7 @@ final class LyricsController: ObservableObject {
 
     private let cache = LyricsCache()
     private var loadedTrackID: String?
-    private var currentRecord: LRCLIBRecord?
+    private(set) var currentRecord: LRCLIBRecord?
     private var fetchTask: Task<Void, Never>?
     private var artworkTask: Task<Void, Never>?
     private var toastTask: Task<Void, Never>?

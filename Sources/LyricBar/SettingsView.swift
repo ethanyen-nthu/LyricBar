@@ -871,6 +871,14 @@ private struct LyricsPage: View {
                         .buttonStyle(PillButtonStyle())
                         .disabled(controller.snapshot == nil || controller.demoMode)
                 }
+                Row(
+                    tr("Share a timing fix"),
+                    detail: tr("After you correct a song's timing here, upload the fix to LRCLIB so it is right for everyone. Nothing is sent unless you confirm.")
+                ) {
+                    Button(tr("Share…")) { controller.shareTimingFix() }
+                        .buttonStyle(PillButtonStyle())
+                        .disabled(controller.timingFix == nil)
+                }
                 Row(tr("Have a lyrics file?"), detail: tr("Use a .lrc or .txt file for this song.")) {
                     Button(tr("Import…"), action: importFile)
                         .buttonStyle(PillButtonStyle())

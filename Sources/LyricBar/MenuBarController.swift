@@ -80,6 +80,8 @@ final class MenuBarController: NSObject, NSMenuDelegate {
         timingMenu.addItem(item(tr("Lyrics Earlier (−0.5 s)"), #selector(nudgeEarlier), hotKey: .offsetEarlier))
         timingMenu.addItem(item(tr("Lyrics Later (+0.5 s)"), #selector(nudgeLater), hotKey: .offsetLater))
         timingMenu.addItem(item(tr("Reset for This Song"), #selector(resetOffset)))
+        timingMenu.addItem(.separator())
+        timingMenu.addItem(item(tr("Share Timing Fix…"), #selector(shareTimingFix), symbol: "arrow.up.circle"))
         timing.submenu = timingMenu
         menu.addItem(timing)
 
@@ -168,6 +170,13 @@ final class MenuBarController: NSObject, NSMenuDelegate {
     @objc private func nudgeEarlier() { app.controller.nudgeOffset(by: -0.5) }
     @objc private func nudgeLater() { app.controller.nudgeOffset(by: 0.5) }
     @objc private func resetOffset() { app.controller.resetTrackOffset() }
+    @objc private func shareTimingFix() { app.controller.shareTimingFix() }
+
+    /// "Share Timing Fix…" is only on when this song has a correction worth sharing.
+    @objc func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
+        if menuItem.action == #selector(shareTimingFix) { return app.controller.timingFix != nil }
+        return true
+    }
     @objc private func findLyrics() { app.showLyricSearch() }
     @objc private func importLyrics() { app.importLyricsFile() }
     @objc private func reportProblem() { app.reportProblem() }

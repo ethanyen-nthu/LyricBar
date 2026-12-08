@@ -1194,3 +1194,66 @@ final class JapaneseKoreanTests: XCTestCase {
         XCTAssertEqual(LyricTranslation.defaultTarget(for: .korean), "ko")
     }
 }
+
+final class LRCLIBPublishTests: XCTestCase {
+    private let lines = [
+        LyricLine(id: 0, time: 12.34, text: "Hello"),
+        LyricLine(id: 1, time: 61.5, text: "World"),
+    ]
+
+    private func record(id: Int = 7, duration: Double? = 200.4) -> LRCLIBRecord {
+        LRCLIBRecord(id: id, trackName: "Song", artistName: "Band", albumName: "Album", duration: duration, plainLyrics: nil, syncedLyrics: "[00:10.00] Hello")
+    }
+
+    func testSyncedTextMovesEveryLine() {
+        XCTAssertEqual(LRCLIBPublish.syncedText(lines: lines, shift: 1), "[00:13.34] Hello\n[01:02.50] World")
+        XCTAssertEqual(LRCLIBPublish.syncedText(lines: lines, shift: -20), "[00:00.00] Hello\n[00:41.50] World")
+    }
+
+    func testPayloadCarriesTheSongAndShiftedLyrics() throws {
+        let payload = try XCTUnwrap(LRCLIBPublish.payload(record: record(), lines: lines, shift: 0.8))
+        XCTAssertEqual(payload.trackName, "Song")
+        XCTAssertEqual(payload.artistName, "Band")
+        XCTAssertEqual(payload.albumName, "Album")
+        XCTAssertEqual(payload.duration, 200)
+        XCTAssertEqual(payload.plainLyrics, "Hello\nWorld")
+        XCTAssertTrue(payload.syncedLyrics.hasPrefix("[00:13.14] Hello"))
+    }
+
+    func testPayloadRefusesWhatShouldNotBeShared() {
+        XCTAssertNil(LRCLIBPublish.payload(record: record(id: -5), lines: lines, shift: 1), "NetEase and imported lyrics are not LRCLIB's")
+        XCTAssertNil(LRCLIBPublish.payload(record: record(id: -1), lines: lines, shift: 1))
+        XCTAssertNil(LRCLIBPublish.payload(record: record(duration: nil), lines: lines, shift: 1))
+        XCTAssertNil(LRCLIBPublish.payload(record: record(), lines: [], shift: 1))
+        XCTAssertNil(LRCLIBPublish.payload(record: record(), lines: lines, shift: 0.1), "too small to be a correction")
+        XCTAssertNil(LRCLIBPublish.payload(record: record(), lines: lines, shift: 45), "too large to trust")
+        XCTAssertNil(LRCLIBPublish.payload(record: record(), lines: lines, shift: .nan))
+    }
+
+    func testHexDecoding() {
+        XCTAssertEqual(LRCLIBPublish.bytes(fromHex: "00ff10"), [0, 255, 16])
+        XCTAssertEqual(LRCLIBPublish.bytes(fromHex: "ABcd"), [0xab, 0xcd])
+        XCTAssertNil(LRCLIBPublish.bytes(fromHex: "abc"))
+        XCTAssertNil(LRCLIBPublish.bytes(fromHex: "zz"))
+    }
+
+    func testProofOfWorkFindsAndChecksANonce() async throws {
+        // A target whose first byte is 0x20 is beaten by about one hash in eight.
+        let target = "20" + String(repeating: "ff", count: 31)
+        let found = await LRCLIBPublish.solve(prefix: "abc123", targetHex: target, workers: 3)
+        let nonce = try XCTUnwrap(found)
+        let number = try XCTUnwrap(UInt64(nonce))
+        XCTAssertTrue(LRCLIBPublish.isValid(prefix: "abc123", nonce: number, target: try XCTUnwrap(LRCLIBPublish.bytes(fromHex: target))))
+        let impossible = String(repeating: "00", count: 32)
+        let none = await LRCLIBPublish.solve(prefix: "abc123", targetHex: impossible, workers: 2, limit: 5_000)
+        XCTAssertNil(none)
+        let broken = await LRCLIBPublish.solve(prefix: "abc123", targetHex: "xyz")
+        XCTAssertNil(broken)
+    }
+
+    func testTheCheckIsStrictlyBelowTheTarget() {
+        // SHA-256 of "a0" is not all zeros, so nothing is below an all-zero target.
+        XCTAssertFalse(LRCLIBPublish.isValid(prefix: "a", nonce: 0, target: [UInt8](repeating: 0, count: 32)))
+        XCTAssertTrue(LRCLIBPublish.isValid(prefix: "a", nonce: 0, target: [UInt8](repeating: 255, count: 32)))
+    }
+}
