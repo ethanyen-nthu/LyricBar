@@ -439,7 +439,7 @@ final class LyricsController: ObservableObject {
         let tagID: String? = id.hasPrefix("applemusic:") ? String(id.dropFirst("applemusic:".count)) : nil
         fetchTask = Task { [weak self] in
             /// True when the song's own tags had lyrics and they are now showing.
-            func useSongTags() async -> Bool {
+            @MainActor func useSongTags() async -> Bool {
                 guard let tagID, let text = await MusicControl.lyrics(persistentID: tagID),
                       let record = LyricsImport.record(fromFile: text, title: query.title, artist: query.artist, album: query.album, duration: query.duration)
                 else { return false }
