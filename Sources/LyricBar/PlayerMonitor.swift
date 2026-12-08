@@ -1,5 +1,6 @@
 import AppKit
 import Combine
+import LyricBarCore
 
 struct PlaybackSnapshot: Equatable {
     var trackID: String
@@ -349,6 +350,13 @@ final class PlayerMonitor: ObservableObject {
     private var musicArtwork: [String: URL] = [:]
     private var musicArtworkAttempts: [String: Int] = [:]
     private var musicArtworkBusy = false
+    /// Spotify can keep reporting one position while it says it is playing. Such reads are ignored
+    /// (the lyrics keep counting from the last read that moved) and counted for the diagnostics.
+    private var positionGuard = FrozenPositionGuard()
+    private var positionFrozen = false
+    private var frozenReads = 0
+    /// Answers set aside because the player announced a change while they were on the way.
+    private var consecutiveOutdated = 0
 
     func start() {
         started = true
@@ -390,6 +398,8 @@ final class PlayerMonitor: ObservableObject {
         lastAccessStatus = nil
         lastPlayAnnouncedAt = nil
         lastNotificationAt = nil
+        positionGuard.reset()
+        positionFrozen = false
         inFlight = false
         accessBusy = false
         askedThisLaunch = false
@@ -445,6 +455,12 @@ final class PlayerMonitor: ObservableObject {
         }
         if askDirectly { refreshAccessIfDue() }
 
+        // A request that has been out for far longer than its own time limit will not come back
+        // on its own; without this, one lost answer would stop every later poll.
+        if inFlight, ProcessInfo.processInfo.systemUptime - requestStartedAt > 8 {
+            EventLog.shared.note("\(app.displayName) has not answered in 8 s; asking again")
+            inFlight = false
+        }
         guard !inFlight else { return }
         inFlight = true
         requestStartedAt = ProcessInfo.processInfo.systemUptime
@@ -520,7 +536,14 @@ final class PlayerMonitor: ObservableObject {
         inFlight = false
         // The player announced a change while this request was on its way, so its answer may
         // describe the moment before. Keep what the notification said and ask again.
-        let outdated = (lastNotificationAt ?? 0) > requestStartedAt
+        var outdated = (lastNotificationAt ?? 0) > requestStartedAt
+        // A player that announces changes more often than it answers would have every answer set
+        // aside and never be read; after one answer set aside, the next is taken.
+        if outdated {
+            if consecutiveOutdated >= 1 { outdated = false; consecutiveOutdated = 0 } else { consecutiveOutdated += 1 }
+        } else {
+            consecutiveOutdated = 0
+        }
         lastReplyAt = ProcessInfo.processInfo.systemUptime
         lastRoundTrip = seconds
         slowestRoundTrip = max(slowestRoundTrip, seconds)
@@ -570,6 +593,20 @@ final class PlayerMonitor: ObservableObject {
                     loadMusicArtwork(for: trackID, key: raw.trackID)
                 }
             }
+            let position = Double(raw.positionMs) / 1000
+            if positionGuard.isFrozen(trackID: trackID, position: position, at: raw.sampledAt,
+                                      playing: raw.state == "playing", wasPlaying: snapshot?.isPlaying == true) {
+                if !positionFrozen {
+                    positionFrozen = true
+                    EventLog.shared.note("\(app.displayName) keeps reporting position \(String(format: "%.1f", position)) s while playing; counting on from the last read that moved")
+                }
+                frozenReads += 1
+                return
+            }
+            if positionFrozen {
+                positionFrozen = false
+                EventLog.shared.note("\(app.displayName) reports a moving position again")
+            }
             snapshot = PlaybackSnapshot(
                 trackID: trackID,
                 title: raw.title,
@@ -579,7 +616,7 @@ final class PlayerMonitor: ObservableObject {
                 duration: raw.durationMs >= 1000 ? Double(raw.durationMs) / 1000 : Double(raw.durationMs),
                 artworkURL: artworkURL,
                 isPlaying: raw.state == "playing",
-                position: Double(raw.positionMs) / 1000,
+                position: position,
                 sampledAt: raw.sampledAt
             )
         }
@@ -619,6 +656,7 @@ final class PlayerMonitor: ObservableObject {
         }
         let last = lastNotificationAt.map { String(format: ", the last %.0f s ago", now - $0) } ?? ""
         out.append("\(app.displayName) notifications seen: \(notificationsSeen)\(last)")
+        out.append("Position reads: \(positionFrozen ? "FROZEN, the player keeps repeating one position" : "moving"); repeated reads ignored so far: \(frozenReads)")
         out.append("Background activity held: \(activity != nil ? "yes" : "no")")
         return out
     }
@@ -634,6 +672,8 @@ final class PlayerMonitor: ObservableObject {
         let id = info["Track ID"] as? String ?? ""
         guard !id.isEmpty else { return }
         if state == "Playing" { lastPlayAnnouncedAt = ProcessInfo.processInfo.systemUptime }
+        positionGuard.reset()
+        positionFrozen = false
         let position = (info["Playback Position"] as? NSNumber)?.doubleValue ?? 0
         let durationMs = (info["Duration"] as? NSNumber)?.doubleValue ?? 0
         snapshot = PlaybackSnapshot(

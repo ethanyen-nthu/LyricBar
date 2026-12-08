@@ -60,6 +60,9 @@ final class LyricsController: ObservableObject {
     /// What the last lookup tried, for "Copy Diagnostics".
     private var lookupTrace: [String] = []
     private var tickTimer: Timer?
+    /// When the line on screen last changed, and the line a "stuck" note was already written for.
+    private var lastIndexChangeAt: TimeInterval = 0
+    private var stuckReportedFor: Int?
     private var cancellables = Set<AnyCancellable>()
 
     /// Until this time (system uptime) the window stays up even with nothing to
@@ -608,7 +611,22 @@ final class LyricsController: ObservableObject {
         }
         let position = snap.position(at: now) - effectiveOffset(for: snap.trackID)
         let index = LyricSync.currentIndex(in: lines, at: position)
-        if index != currentIndex { currentIndex = index }
+        if index != currentIndex {
+            currentIndex = index
+            lastIndexChangeAt = now
+            stuckReportedFor = nil
+        } else if !snap.isPlaying || demoMode {
+            lastIndexChangeAt = now
+        } else if let i = index, stuckReportedFor != i,
+                  let limit = LyricSync.stuckAfter(index: i, in: lines), now - lastIndexChangeAt > limit {
+            // By the lyrics' own timing this line should be gone by now: the position this app
+            // counts from is not moving the way the music is. Write it down for the diagnostics
+            // and ask the player where it is.
+            stuckReportedFor = i
+            EventLog.shared.note(String(format: "line %ld of %ld has been up for %.0f s but its timing says %.0f s: position %.1f s, last read of the player %.1f s ago",
+                                        i + 1, lines.count, now - lastIndexChangeAt, limit - 10, position, now - snap.sampledAt))
+            monitor.refreshNow()
+        }
     }
 
     // MARK: Album art

@@ -88,6 +88,13 @@ public enum LyricSync {
         global + track - lead
     }
 
+    /// How long line `index` should stay up before it counts as stuck: its own length by the
+    /// lyrics' timing plus some slack. Nil for the last line, which has no end to go by.
+    public static func stuckAfter(index: Int, in lines: [LyricLine], slack: TimeInterval = 10) -> TimeInterval? {
+        guard lines.indices.contains(index), lines.indices.contains(index + 1) else { return nil }
+        return max(0, lines[index + 1].time - lines[index].time) + slack
+    }
+
     /// Index of the last line whose time is <= `position`, or nil before the first line.
     public static func currentIndex(in lines: [LyricLine], at position: TimeInterval) -> Int? {
         guard let first = lines.first, position >= first.time else { return nil }

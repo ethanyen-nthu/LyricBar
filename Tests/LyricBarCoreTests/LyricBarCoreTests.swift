@@ -938,3 +938,62 @@ final class TopBarDecisionTests: XCTestCase {
         XCTAssertLessThan(TopBarDecision.pollInterval(hasContent: true), TopBarDecision.pollInterval(hasContent: false))
     }
 }
+
+final class FrozenPositionGuardTests: XCTestCase {
+    func testAPositionThatMovesIsNeverFrozen() {
+        var guardian = FrozenPositionGuard()
+        XCTAssertFalse(guardian.isFrozen(trackID: "a", position: 10.0, at: 100, playing: true, wasPlaying: true))
+        XCTAssertFalse(guardian.isFrozen(trackID: "a", position: 11.0, at: 101, playing: true, wasPlaying: true))
+        XCTAssertFalse(guardian.isFrozen(trackID: "a", position: 12.0, at: 102, playing: true, wasPlaying: true))
+    }
+
+    func testTheSamePositionASecondLaterWhilePlayingIsFrozen() {
+        var guardian = FrozenPositionGuard()
+        XCTAssertFalse(guardian.isFrozen(trackID: "a", position: 42.5, at: 100, playing: true, wasPlaying: true))
+        XCTAssertTrue(guardian.isFrozen(trackID: "a", position: 42.5, at: 101.1, playing: true, wasPlaying: true))
+        // Still the same a few seconds on: still frozen, measured from the last read that moved.
+        XCTAssertTrue(guardian.isFrozen(trackID: "a", position: 42.5, at: 105, playing: true, wasPlaying: true))
+        // And it is believed again as soon as it moves.
+        XCTAssertFalse(guardian.isFrozen(trackID: "a", position: 47.9, at: 106, playing: true, wasPlaying: true))
+    }
+
+    func testAQuickRepeatIsNotFrozenYet() {
+        var guardian = FrozenPositionGuard()
+        XCTAssertFalse(guardian.isFrozen(trackID: "a", position: 5, at: 100, playing: true, wasPlaying: true))
+        XCTAssertFalse(guardian.isFrozen(trackID: "a", position: 5, at: 100.4, playing: true, wasPlaying: true))
+    }
+
+    func testAPausedPlayerAndAResumeAreNotFrozen() {
+        var guardian = FrozenPositionGuard()
+        XCTAssertFalse(guardian.isFrozen(trackID: "a", position: 30, at: 100, playing: false, wasPlaying: false))
+        XCTAssertFalse(guardian.isFrozen(trackID: "a", position: 30, at: 103, playing: false, wasPlaying: false))
+        // Pressing play: same position, but it was not playing before.
+        XCTAssertFalse(guardian.isFrozen(trackID: "a", position: 30, at: 105, playing: true, wasPlaying: false))
+    }
+
+    func testANewSongOrAResetStartsOver() {
+        var guardian = FrozenPositionGuard()
+        XCTAssertFalse(guardian.isFrozen(trackID: "a", position: 0, at: 100, playing: true, wasPlaying: true))
+        XCTAssertFalse(guardian.isFrozen(trackID: "b", position: 0, at: 102, playing: true, wasPlaying: true))
+        guardian.reset()
+        XCTAssertFalse(guardian.isFrozen(trackID: "b", position: 0, at: 104, playing: true, wasPlaying: true))
+    }
+}
+
+final class StuckLineTests: XCTestCase {
+    private let lines = [
+        LyricLine(id: 0, time: 10, text: "a"),
+        LyricLine(id: 1, time: 14, text: "b"),
+        LyricLine(id: 2, time: 40, text: "c"),
+    ]
+
+    func testALineMayStayUpForItsOwnLengthPlusSlack() {
+        XCTAssertEqual(LyricSync.stuckAfter(index: 0, in: lines), 14)
+        XCTAssertEqual(LyricSync.stuckAfter(index: 1, in: lines), 36)
+    }
+
+    func testTheLastLineHasNoEndToGoBy() {
+        XCTAssertNil(LyricSync.stuckAfter(index: 2, in: lines))
+        XCTAssertNil(LyricSync.stuckAfter(index: 9, in: lines))
+    }
+}
