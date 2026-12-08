@@ -251,18 +251,37 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     /// Looks for a new version shortly after launch and every few hours after that.
     /// It only talks to this project's GitHub releases, and only if the setting is on.
+    /// With "Install updates automatically" on, a new version is installed instead of asking,
+    /// as soon as nothing is playing (checked every couple of minutes until then).
     private func scheduleUpdateChecks() {
         Task { [weak self] in
             try? await Task.sleep(nanoseconds: 6_000_000_000)
             while !Task.isCancelled {
                 guard let self else { return }
+                var waitingForQuiet = false
                 if self.store.prefs.checkForUpdates {
                     await Updater.shared.checkIfDue()
-                    if Updater.shared.shouldPromptForAvailableVersion() { self.promptForUpdate() }
+                    if self.store.prefs.autoInstallUpdates {
+                        if let version = Updater.shared.availableVersion {
+                            if self.isQuietEnoughToRestart {
+                                EventLog.shared.note("update: installing \(version) automatically")
+                                await Updater.shared.installUpdate()
+                            } else {
+                                waitingForQuiet = true
+                            }
+                        }
+                    } else if Updater.shared.shouldPromptForAvailableVersion() {
+                        self.promptForUpdate()
+                    }
                 }
-                try? await Task.sleep(nanoseconds: 6 * 3600 * 1_000_000_000)
+                try? await Task.sleep(nanoseconds: (waitingForQuiet ? 120 : 6 * 3600) * 1_000_000_000)
             }
         }
+    }
+
+    /// Restarting is fine when no song is playing and the layout isn't being edited.
+    private var isQuietEnoughToRestart: Bool {
+        controller.snapshot?.isPlaying != true && !layoutEditor.isEditing
     }
 
     func promptForUpdate() {

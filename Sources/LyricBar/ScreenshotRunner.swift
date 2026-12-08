@@ -92,8 +92,8 @@ final class ScreenshotRunner {
         let docPages: [(name: String, language: UILanguage, appearance: UIAppearanceChoice, accent: RGBAColor, tab: SettingsTab, height: CGFloat)] = [
             ("doc-general", .english, .dark, AccentPalette.gold, .general, 1150),
             ("doc-general-zh-hant", .traditionalChinese, .dark, AccentPalette.gold, .general, 1150),
-            ("doc-app-dark", .english, .dark, accents[2].color, .app, 680),
-            ("doc-app-light", .english, .light, accents[1].color, .app, 680),
+            ("doc-app-dark", .english, .dark, accents[2].color, .app, 770),
+            ("doc-app-light", .english, .light, accents[1].color, .app, 770),
         ]
         for page in docPages {
             store.prefs.language = page.language

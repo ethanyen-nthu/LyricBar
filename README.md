@@ -98,7 +98,7 @@ You can re-record all of them in **Settings → Hotkeys**.
 | **Position** | **Edit layout** mode: drag the lyrics anywhere and pull an edge or corner to resize them, right on your screen. Or choose the display and snap to nine positions with an adjustable margin, and set the window's width and height. Lock position. Click-through mode |
 | **Lyrics** | Global timing offset, per-song offset, lines shown before and after the current one, ♪ for instrumental gaps, romanization of non-Latin scripts, unsynced fallback, an optional NetEase Cloud Music source, reload the lyrics for this song, manual lyric search, import a `.lrc` or `.txt` file, clear cache |
 | **Hotkeys** | Global shortcuts you can re-record, switch off, or limit to when your music app or LyricBar is in front |
-| **App** | How LyricBar's own windows look: light, dark or the same as macOS, and an accent color (seven presets or any color you pick) for switches, sliders and highlights. Also launch at login, show in the Dock, automatic update checks and the interface language |
+| **App** | How LyricBar's own windows look: light, dark or the same as macOS, and an accent color (seven presets or any color you pick) for switches, sliders and highlights. Also launch at login, show in the Dock, automatic update checks, installing updates automatically, and the interface language |
 
 <p align="center">
   <img src="docs/screenshots/general.png" alt="LyricBar general settings: choose your music app and where lyrics show" width="420">
@@ -137,7 +137,9 @@ These screenshots are the real settings window of version 0.5.5, rendered by the
 
 ## Updating
 
-LyricBar checks this repository's [Releases](https://github.com/ethanyen-nthu/LyricBar/releases) about once a day (turn it off in **Settings → App**). When there's a new version, it asks. **Update and Restart** downloads it, replaces the old copy and relaunches, with no macOS warning. You can also use **Check for Updates…** in the menu bar, or the About page. Nothing but the version check goes to GitHub.
+LyricBar checks this repository's [Releases](https://github.com/ethanyen-nthu/LyricBar/releases) about once a day (turn it off in **Settings → App**). When there's a new version, it asks, and an **Update and restart** button also appears at the bottom of the Settings sidebar, in the menu bar menu and on the About page. It downloads the new version, checks it against the checksum published with the release, replaces the old copy and relaunches, with no macOS warning. You can also use **Check for Updates…** in the menu bar. Nothing but the version check goes to GitHub.
+
+If you'd rather not click, turn on **Settings → App → Install updates automatically** (off by default). LyricBar then installs a new version by itself, but only while nothing is playing, so it never restarts in the middle of a song. It needs LyricBar to be in a folder you can write to, such as Applications; if it can't write there, it says so on the About page.
 
 If you download a new version by hand instead, open it from the disk image or Downloads. LyricBar sees it isn't in Applications and offers to replace the old copy there.
 

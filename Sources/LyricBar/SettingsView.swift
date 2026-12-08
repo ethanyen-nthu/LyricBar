@@ -208,6 +208,17 @@ private struct AppPage: View {
                     detail: tr("Looks at this project's GitHub releases about once a day. Nothing else is sent."),
                     isOn: $store.prefs.checkForUpdates
                 )
+                ToggleRow(
+                    title: tr("Install updates automatically"),
+                    detail: tr("When a new version is out, LyricBar downloads it, checks it against its published checksum, installs it and restarts, but only while nothing is playing. It needs LyricBar to be somewhere you can write to, like Applications."),
+                    isOn: Binding(
+                        get: { store.prefs.autoInstallUpdates && store.prefs.checkForUpdates },
+                        set: { on in
+                            store.prefs.autoInstallUpdates = on
+                            if on { store.prefs.checkForUpdates = true }
+                        }
+                    )
+                )
             }
 
             SettingsSection(tr("Language")) {

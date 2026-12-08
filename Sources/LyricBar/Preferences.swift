@@ -279,6 +279,8 @@ struct Preferences: Codable, Equatable {
     var hideWhenNoLyrics = true
     var showOverFullscreen = true
     var checkForUpdates = true
+    /// Install a new version without asking, once nothing is playing. Off unless chosen.
+    var autoInstallUpdates = false
     var showInDock = false
     var language: UILanguage = .system
 
@@ -397,6 +399,7 @@ extension Preferences {
         hideWhenNoLyrics = c.value(.hideWhenNoLyrics, hideWhenNoLyrics)
         showOverFullscreen = c.value(.showOverFullscreen, showOverFullscreen)
         checkForUpdates = c.value(.checkForUpdates, checkForUpdates)
+        autoInstallUpdates = c.value(.autoInstallUpdates, autoInstallUpdates)
         showTopBar = c.value(.showTopBar, showTopBar)
         topBarOnlyWhenMenuBarHidden = c.value(.topBarOnlyWhenMenuBarHidden, topBarOnlyWhenMenuBarHidden)
         topBarHideOnHover = c.value(.topBarHideOnHover, topBarHideOnHover)

@@ -834,6 +834,8 @@ struct SettingsSidebar: View {
 
             Spacer(minLength: 0)
 
+            UpdateBadge(store: store)
+
             ConnectionBadge(controller: controller, store: store, showGeneral: { router.tab = .general })
                 .padding(.horizontal, 12)
                 .padding(.top, 12)
@@ -846,6 +848,59 @@ struct SettingsSidebar: View {
         .frame(width: 208)
         .frame(maxHeight: .infinity)
         .background(UI.sidebar)
+    }
+}
+
+/// A new version is out: the button to take it, on every Settings page.
+private struct UpdateBadge: View {
+    @ObservedObject private var updater = Updater.shared
+    @ObservedObject var store: PreferencesStore
+
+    var body: some View {
+        switch updater.state {
+        case .available(let version):
+            card {
+                Text(String(format: tr("LyricBar %@ is available"), version))
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(UI.textPrimary)
+                    .fixedSize(horizontal: false, vertical: true)
+                if store.prefs.autoInstallUpdates && store.prefs.checkForUpdates {
+                    Text(tr("It will install when nothing is playing."))
+                        .font(.system(size: 11))
+                        .foregroundStyle(UI.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                Button(tr("Update and restart")) { Task { await updater.installUpdate() } }
+                    .buttonStyle(PillButtonStyle(kind: .primary))
+            }
+        case .downloading:
+            card { progress(tr("Downloading…")) }
+        case .installing:
+            card { progress(tr("Installing. LyricBar will restart.")) }
+        default:
+            EmptyView()
+        }
+    }
+
+    private func progress(_ text: String) -> some View {
+        HStack(spacing: 8) {
+            ProgressView().controlSize(.small)
+            Text(text)
+                .font(.system(size: 11.5))
+                .foregroundStyle(UI.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    private func card<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
+        VStack(alignment: .leading, spacing: 8, content: content)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 10)
+            .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(UI.accent.opacity(0.12)))
+            .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(UI.accent.opacity(0.3), lineWidth: 1))
+            .padding(.horizontal, 12)
+            .padding(.top, 12)
     }
 }
 
