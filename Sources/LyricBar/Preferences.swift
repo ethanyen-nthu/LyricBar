@@ -273,8 +273,8 @@ struct HotKeyBinding: Codable, Equatable {
 struct Preferences: Codable, Equatable {
     // General
     var showOverlay = true
-    var showMenuBarLyrics = false
-    var menuBarMaxChars = 40
+    /// Which music app LyricBar follows.
+    var musicApp = MusicApp.spotify
     var hideWhenPaused = false
     var hideWhenNoLyrics = true
     var showOverFullscreen = true
@@ -303,6 +303,9 @@ struct Preferences: Codable, Equatable {
     var topBarTextOffset = 0.0          // points; positive moves the text up
     var topBarSideInset = 14.0          // space between the text and the notch or screen edge
     var topBarAlign = TextAlignChoice.center
+    /// Put the top bar on the screen with the app in front, instead of the one chosen under
+    /// Position. A full-screen app on a second display is where the menu bar is hidden.
+    var topBarFollowsActiveDisplay = false
     var topBarHugNotch = true           // lines end and start at the notch, not at the screen edges
     var topBarOwnFont = false           // false: the font comes from Appearance
     var topBarFontFamily = "System"
@@ -359,6 +362,9 @@ struct Preferences: Codable, Equatable {
     var showRomanization = false
     var fallbackUnsynced = true
     var showNoteForGaps = true
+    /// Also look on NetEase Cloud Music when LRCLIB has nothing. Off by default, because it
+    /// sends the song's name and artist to a second service.
+    var useNetEase = false
 
     // Hotkeys
     var hotKeysEnabled = true
@@ -384,8 +390,9 @@ extension Preferences {
         self.init()
         let c = try decoder.container(keyedBy: CodingKeys.self)
         showOverlay = c.value(.showOverlay, showOverlay)
-        showMenuBarLyrics = c.value(.showMenuBarLyrics, showMenuBarLyrics)
-        menuBarMaxChars = c.value(.menuBarMaxChars, menuBarMaxChars)
+        musicApp = c.value(.musicApp, musicApp)
+        topBarFollowsActiveDisplay = c.value(.topBarFollowsActiveDisplay, topBarFollowsActiveDisplay)
+        useNetEase = c.value(.useNetEase, useNetEase)
         hideWhenPaused = c.value(.hideWhenPaused, hideWhenPaused)
         hideWhenNoLyrics = c.value(.hideWhenNoLyrics, hideWhenNoLyrics)
         showOverFullscreen = c.value(.showOverFullscreen, showOverFullscreen)

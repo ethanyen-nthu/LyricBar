@@ -59,9 +59,12 @@ final class AuxWindow: NSObject, NSWindowDelegate {
                 base = WallpaperStandIn()
             } else {
                 let glass = NSVisualEffectView()
-                glass.material = .underWindowBackground
+                // A stronger material than the default window background, and kept blurred
+                // when the window isn't in front: a window that goes flat the moment it loses
+                // focus doesn't read as glass at all.
+                glass.material = .hudWindow
                 glass.blendingMode = .behindWindow
-                glass.state = .followsWindowActiveState
+                glass.state = .active
                 base = glass
             }
             base.frame = NSRect(origin: .zero, size: size)

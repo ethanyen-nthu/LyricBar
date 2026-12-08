@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 
 /// A version like `1.4.2`. Compares numerically, so `0.10.0` is newer than `0.9.0`.
@@ -38,10 +39,19 @@ public struct GitHubRelease: Decodable, Sendable {
         public let name: String
         public let size: Int
         public let downloadURL: URL
+        /// GitHub's own fingerprint of the file, such as `sha256:ab12…`. Newer uploads have one.
+        public let digest: String?
 
         enum CodingKeys: String, CodingKey {
-            case name, size
+            case name, size, digest
             case downloadURL = "browser_download_url"
+        }
+
+        public init(name: String, size: Int, downloadURL: URL, digest: String? = nil) {
+            self.name = name
+            self.size = size
+            self.downloadURL = downloadURL
+            self.digest = digest
         }
     }
 
@@ -62,6 +72,46 @@ public struct GitHubRelease: Decodable, Sendable {
     /// The app, zipped. The `.dmg` is for people installing by hand.
     public var zipAsset: Asset? {
         assets.first { $0.name.hasPrefix("LyricBar") && $0.name.hasSuffix(".zip") }
+    }
+
+    /// The small text file with the zip's SHA-256, which each release carries beside it.
+    public var checksumAsset: Asset? {
+        guard let zip = zipAsset else { return nil }
+        return assets.first { $0.name == zip.name + ".sha256" }
+    }
+}
+
+public enum Checksum {
+    /// The hex digest in a GitHub asset `digest` such as `sha256:AB12…`, lowercased. Nil for
+    /// anything else, including other algorithms.
+    public static func parseDigest(_ digest: String?) -> String? {
+        guard let digest else { return nil }
+        let parts = digest.split(separator: ":", maxSplits: 1).map(String.init)
+        guard parts.count == 2, parts[0].lowercased() == "sha256" else { return nil }
+        return validHex(parts[1])
+    }
+
+    /// The digest in a `.sha256` file: `<hex>  <file name>` (as `shasum` writes it) or just the hex.
+    public static func parseSumFile(_ text: String) -> String? {
+        guard let first = text.split(whereSeparator: { $0.isWhitespace }).first else { return nil }
+        return validHex(String(first))
+    }
+
+    private static func validHex(_ text: String) -> String? {
+        let lower = text.lowercased()
+        guard lower.count == 64, lower.allSatisfy({ $0.isHexDigit }) else { return nil }
+        return lower
+    }
+
+    /// The SHA-256 of a file, as lowercase hex, read in pieces so a large file stays out of memory.
+    public static func sha256(ofFileAt url: URL) throws -> String {
+        let handle = try FileHandle(forReadingFrom: url)
+        defer { try? handle.close() }
+        var hasher = SHA256()
+        while let chunk = try handle.read(upToCount: 1 << 20), !chunk.isEmpty {
+            hasher.update(data: chunk)
+        }
+        return hasher.finalize().map { String(format: "%02x", $0) }.joined()
     }
 }
 

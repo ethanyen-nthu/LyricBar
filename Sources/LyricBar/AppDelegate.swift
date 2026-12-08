@@ -1,10 +1,12 @@
 import AppKit
 import Combine
+import LyricBarCore
+import UniformTypeIdentifiers
 
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
     let store = PreferencesStore.shared
-    let monitor = SpotifyMonitor()
+    let monitor = PlayerMonitor()
     let layoutEditor = LayoutEditor()
     private(set) lazy var controller = LyricsController(monitor: monitor, store: store)
 
@@ -25,6 +27,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if Self.screenshotFolder() == nil, MoveToApplications.offerIfNeeded() { return }
 
         installMainMenu()
+        monitor.select(store.prefs.musicApp)
+        store.$prefs
+            .map(\.musicApp)
+            .removeDuplicates()
+            .dropFirst()
+            .sink { [weak self] app in self?.monitor.select(app) }
+            .store(in: &cancellables)
         controller.start()
         overlay = OverlayWindowController(controller: controller, store: store, editor: layoutEditor)
         topBar = TopBarController(controller: controller, store: store)
@@ -57,10 +66,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             self?.perform(action)
         }
         store.$prefs
-            .map { HotKeyConfig(enabled: $0.hotKeysEnabled, bindings: $0.hotKeys, onlyWithSpotify: $0.hotKeysOnlyWithSpotify) }
+            .map { HotKeyConfig(enabled: $0.hotKeysEnabled, bindings: $0.hotKeys, onlyWithApp: $0.hotKeysOnlyWithSpotify ? $0.musicApp.bundleID : nil) }
             .removeDuplicates()
             .sink { config in
-                HotKeyCenter.shared.apply(enabled: config.enabled, bindings: config.bindings, onlyWithSpotify: config.onlyWithSpotify)
+                HotKeyCenter.shared.apply(enabled: config.enabled, bindings: config.bindings, onlyWithApp: config.onlyWithApp)
             }
             .store(in: &cancellables)
 
@@ -199,7 +208,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// The first-run guide: where LyricBar lives and what to do next.
     func showWelcome() {
         if welcomeWindow == nil {
-            let window = AuxWindow(title: tr("Welcome to LyricBar"), size: CGSize(width: 560, height: 700)) { [weak self] in
+            let window = AuxWindow(title: tr("Welcome to LyricBar"), size: CGSize(width: 560, height: 770)) { [weak self] in
                 if let self {
                     WelcomeView(
                         store: self.store,
@@ -218,7 +227,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             openSearch: { [weak self] in self?.showLyricSearch() },
             editLayout: { [weak self] in self?.startEditingLayout() },
             copyDiagnostics: { [weak self] in self?.copyDiagnostics() },
-            showWelcome: { [weak self] in self?.showWelcome() }
+            showWelcome: { [weak self] in self?.showWelcome() },
+            importLyrics: { [weak self] in self?.importLyricsFile() },
+            reportProblem: { [weak self] in self?.reportProblem() }
         )
     }
 
@@ -307,13 +318,72 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         out.append("Frontmost app: \(NSWorkspace.shared.frontmostApplication?.localizedName ?? "unknown")")
         out.append("Floating lyrics: \(p.showOverlay ? "on" : "off"), hide when no lyrics: \(p.hideWhenNoLyrics ? "yes" : "no"), step aside for the top bar: \(p.hideFloatingBehindTopBar ? "yes" : "no")")
         if let overlay { out += overlay.diagnosticLines() }
-        out.append("Menu bar lyrics: \(p.showMenuBarLyrics ? "on" : "off")")
-        if let menuBar { out += menuBar.diagnosticLines() }
+        let blocked = HotKeyCenter.shared.unavailable.map(\.rawValue).sorted()
+        out.append("Shortcuts: \(p.hotKeysEnabled ? "on" : "off")\(p.hotKeysOnlyWithSpotify ? " (only with \(p.musicApp.displayName) in front)" : ""); taken by another app: \(blocked.isEmpty ? "none" : blocked.joined(separator: ", "))")
         if let topBar { out += topBar.diagnosticLines() }
         out.append("Timing: lead \(String(format: "%.2f", p.lyricLead)) s, offset for all songs \(String(format: "%+.1f", p.globalOffset)) s")
         out.append("Screens: " + NSScreen.screens.map { "\(Int($0.frame.width))x\(Int($0.frame.height))" }.joined(separator: ", "))
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(out.joined(separator: "\n"), forType: .string)
+    }
+
+    /// Lets the person pick a `.lrc` or `.txt` file and uses it for the song playing.
+    func importLyricsFile() {
+        guard controller.snapshot != nil, !controller.demoMode else {
+            controller.announce(String(format: tr("Play a song in %@ first"), controller.playerName))
+            return
+        }
+        let panel = NSOpenPanel()
+        panel.title = tr("Import Lyrics File")
+        panel.message = tr("Choose a .lrc file (timed lyrics) or a .txt file (words only) for the song playing.")
+        panel.prompt = tr("Import")
+        panel.allowedContentTypes = [UTType(filenameExtension: "lrc"), .plainText].compactMap { $0 }
+        panel.allowsMultipleSelection = false
+        panel.canChooseDirectories = false
+        NSApp.activate(ignoringOtherApps: true)
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+
+        let size = (try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
+        guard size <= LyricsImport.maxBytes else {
+            controller.announce(tr("That file is too big to be lyrics"))
+            return
+        }
+        var text = try? String(contentsOf: url, encoding: .utf8)
+        if text == nil {
+            var used = String.Encoding.utf8
+            text = try? String(contentsOf: url, usedEncoding: &used)
+        }
+        guard let text, controller.importLyrics(fileText: text) else {
+            controller.announce(tr("No lyrics found in that file"))
+            return
+        }
+        EventLog.shared.note("lyrics: imported from a file (\(url.lastPathComponent))")
+    }
+
+    /// Opens a pre-filled GitHub issue, with the diagnostics already on the clipboard.
+    func reportProblem() {
+        copyDiagnostics()
+        let info = Bundle.main.infoDictionary
+        let version = info?["CFBundleShortVersionString"] as? String ?? "dev"
+        let body = """
+        **What happened?**
+
+
+        **What did you expect?**
+
+
+        **Diagnostics** (LyricBar copied these to your clipboard; paste them between the lines below)
+
+        ```
+
+        ```
+
+        LyricBar \(version), macOS \(ProcessInfo.processInfo.operatingSystemVersionString)
+        """
+        var parts = URLComponents(string: "https://github.com/ethanyen-nthu/LyricBar/issues/new")
+        parts?.queryItems = [URLQueryItem(name: "body", value: body)]
+        if let url = parts?.url { NSWorkspace.shared.open(url) }
+        controller.announce(tr("Diagnostics copied. Paste them into the report."))
     }
 
     func showLyricSearch() {
@@ -354,5 +424,5 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 private struct HotKeyConfig: Equatable {
     var enabled: Bool
     var bindings: [String: HotKeyBinding]
-    var onlyWithSpotify: Bool
+    var onlyWithApp: String?
 }

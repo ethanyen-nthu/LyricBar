@@ -36,6 +36,12 @@ struct SettingsView: View {
             .animation(.lbOut(0.2), value: router.tab)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        // Light catching the top of the glass.
+        .overlay(alignment: .top) {
+            LinearGradient(colors: [UI.sheen, .clear], startPoint: .top, endPoint: .bottom)
+                .frame(height: 140)
+                .allowsHitTesting(false)
+        }
         .appTheme(store.prefs)
         .ignoresSafeArea()
         // Everything reads its text through tr(), so a new language needs a fresh view tree.
@@ -49,10 +55,10 @@ struct SettingsView: View {
         case .appearance: AppearancePage(store: store)
         case .topBar: TopBarPage(store: store, controller: controller)
         case .position: PositionPage(store: store, editLayout: actions.editLayout)
-        case .lyrics: LyricsPage(store: store, controller: controller, openSearch: actions.openSearch)
+        case .lyrics: LyricsPage(store: store, controller: controller, openSearch: actions.openSearch, importFile: actions.importLyrics)
         case .hotkeys: HotKeysPage(store: store)
         case .app: AppPage(store: store)
-        case .about: AboutPage(copyDiagnostics: actions.copyDiagnostics, showWelcome: actions.showWelcome)
+        case .about: AboutPage(copyDiagnostics: actions.copyDiagnostics, showWelcome: actions.showWelcome, reportProblem: actions.reportProblem)
         }
     }
 }
@@ -73,19 +79,9 @@ private struct GeneralPage: View {
             return (.waiting, tr("Hidden while the top bar is showing"))
         }
         if controller.shouldShowOverlay(prefs: p) { return (.showing, tr("Showing now")) }
-        guard let snapshot = controller.snapshot else { return (.waiting, tr("Waiting for a song in Spotify")) }
+        guard let snapshot = controller.snapshot else { return (.waiting, String(format: tr("Waiting for a song in %@"), controller.playerName)) }
         if p.hideWhenPaused && !snapshot.isPlaying { return (.waiting, tr("Hidden while paused")) }
         return (.waiting, tr("Hidden: no lyrics for this song"))
-    }
-
-    private var menuBarStatus: (ModeState, String) {
-        let p = store.prefs
-        guard p.showMenuBarLyrics else { return (.off, tr("Off")) }
-        if controller.topBarActive && !p.topBarOnlyWhenMenuBarHidden {
-            return (.waiting, tr("Covered by the top bar. Set the top bar to appear only when the menu bar is hidden."))
-        }
-        if controller.menuBarCrowded { return (.waiting, tr("macOS hid it: there is no room in the menu bar")) }
-        return controller.currentText != nil ? (.showing, tr("Showing now")) : (.waiting, tr("Waiting for lyrics"))
     }
 
     private var topBarStatus: (ModeState, String) {
@@ -101,12 +97,19 @@ private struct GeneralPage: View {
 
     var body: some View {
         let floating = floatingStatus
-        let menuBar = menuBarStatus
         let topBar = topBarStatus
 
         SettingsPage(tr("General"), tr("Where lyrics appear, and when.")) {
-            if controller.accessMissing && controller.spotifyRunning {
+            if controller.accessMissing && controller.playerRunning {
                 AccessBanner(controller: controller)
+            }
+
+            SettingsSection(
+                tr("Music app"),
+                footnote: tr("LyricBar follows one app at a time. macOS asks for your OK once per app."),
+                card: false
+            ) {
+                MusicAppPicker(selection: $store.prefs.musicApp, controller: controller)
             }
 
             SettingsSection(tr("Where do you want lyrics?"), footnote: tr("Turn on as many as you like."), card: false) {
@@ -117,13 +120,6 @@ private struct GeneralPage: View {
                         detail: tr("A window that stays above your other apps. Drag it anywhere."),
                         state: floating.0, status: floating.1,
                         isOn: $store.prefs.showOverlay
-                    )
-                    ModeCard(
-                        kind: .menuBar,
-                        title: tr("Menu bar"),
-                        detail: tr("The line being sung, next to the LyricBar icon."),
-                        state: menuBar.0, status: menuBar.1,
-                        isOn: $store.prefs.showMenuBarLyrics
                     )
                     ModeCard(
                         kind: .topBar,
@@ -154,21 +150,9 @@ private struct GeneralPage: View {
                 }
             }
 
-            if store.prefs.showMenuBarLyrics {
-                SettingsSection(tr("Menu bar"), footnote: tr("macOS hides menu bar icons that don't fit. If that happens, LyricBar shortens the lyrics until the icon is back.")) {
-                    StepperRow(title: tr("Length"), value: $store.prefs.menuBarMaxChars, range: 15...100, step: 5, unit: tr(" characters"))
-                }
-            }
-
             if store.prefs.showTopBar {
-                SettingsSection(tr("Top bar"), footnote: store.prefs.topBarOnlyWhenMenuBarHidden ? nil : tr("Always: the bar covers the menu bar and its icons. Point at the top edge to see them.")) {
-                    Row(tr("When it appears"), detail: tr("The menu bar hides in full-screen apps.")) {
-                        SegmentedPicker(
-                            selection: $store.prefs.topBarOnlyWhenMenuBarHidden,
-                            options: [(value: true, title: tr("When the menu bar is hidden")), (value: false, title: tr("Always"))]
-                        )
-                    }
-                    Row(tr("Look and layout"), detail: tr("Next line, colors, font, size and position of the bar.")) {
+                SettingsSection(tr("Top bar")) {
+                    Row(tr("Look and layout"), detail: tr("When it appears, the next line, colors, font and position.")) {
                         Button(tr("Customize…"), action: openTopBarSettings)
                             .buttonStyle(PillButtonStyle())
                     }
@@ -246,14 +230,14 @@ private struct AccessBanner: View {
         switch controller.access {
         case .waiting:
             return (tr("Waiting for your OK"),
-                    tr("macOS is asking whether LyricBar may control Spotify. Click OK on that prompt. If you don't see it, open the settings pane below."),
+                    String(format: tr("macOS is asking whether LyricBar may control %@. Click OK on that prompt. If you don't see it, open the settings pane below."), controller.playerName),
                     tr("Open Settings"))
         case .notAsked:
-            return (tr("LyricBar needs your OK to read Spotify"),
+            return (String(format: tr("LyricBar needs your OK to read %@"), controller.playerName),
                     tr("macOS will ask once. Click OK on the prompt that appears."),
                     tr("Allow Access"))
         default:
-            return (tr("LyricBar can't read Spotify yet"),
+            return (String(format: tr("LyricBar can't read %@ yet"), controller.playerName),
                     tr("Allow it under Privacy & Security, Automation. Without it, timing is less exact and seeking and album art don't work."),
                     tr("Open Settings"))
         }
@@ -391,8 +375,12 @@ private struct AppearancePage: View {
                         ColorRow(title: tr("Edge color"), selection: store.colorBinding(\.borderColor))
                     }
                 }
-                SliderRow(title: tr("Padding"), value: $store.prefs.padding, range: 0...50)
-                SliderRow(title: tr("Window opacity"), value: $store.prefs.overlayOpacity, range: 0.2...1, step: 0.01, suffix: "%", scaled: true)
+                SliderRow(title: tr("Space inside the window"), value: $store.prefs.padding, range: 0...50)
+                SliderRow(
+                    title: tr("Fade the whole window"),
+                    detail: tr("Makes the text and background more see-through together."),
+                    value: $store.prefs.overlayOpacity, range: 0.2...1, step: 0.01, suffix: "%", scaled: true
+                )
             }
 
             SettingsSection(tr("Effects")) {
@@ -426,7 +414,10 @@ private struct TopBarPage: View {
         SettingsPage(tr("Top bar"), tr("One or two lines of lyrics across the top of the screen.")) {
             TopBarPreview(store: store)
 
-            SettingsSection(tr("Show")) {
+            SettingsSection(
+                tr("Show"),
+                footnote: p.topBarOnlyWhenMenuBarHidden ? nil : tr("Always: the bar covers the menu bar and its icons. Point at the top edge to see them.")
+            ) {
                 ToggleRow(
                     title: tr("Show lyrics in the top bar"),
                     detail: controller.topBarActive ? tr("Showing now") : nil,
@@ -443,6 +434,13 @@ private struct TopBarPage: View {
                     detail: tr("Hides the lyrics so the menu bar can slide down."),
                     isOn: $store.prefs.topBarHideOnHover
                 )
+                if NSScreen.screens.count > 1 {
+                    ToggleRow(
+                        title: tr("Follow the app in front"),
+                        detail: tr("Show the bar on the screen where you are working, such as a full-screen app on a second display."),
+                        isOn: $store.prefs.topBarFollowsActiveDisplay
+                    )
+                }
             }
 
             SettingsSection(tr("Lines")) {
@@ -673,7 +671,7 @@ private struct PositionPage: View {
                 SliderRow(title: tr("Height"), value: $store.prefs.overlayHeight, range: 60...500, step: 5, suffix: " px")
             }
 
-            SettingsSection(tr("Display")) {
+            SettingsSection(tr("Display"), footnote: tr("The top bar uses this display too, unless it follows the app in front.")) {
                 Row(tr("Show on")) {
                     MenuPicker(
                         selection: $store.prefs.displayName,
@@ -697,17 +695,17 @@ private struct LyricsPage: View {
     @ObservedObject var store: PreferencesStore
     @ObservedObject var controller: LyricsController
     var openSearch: () -> Void
+    var importFile: () -> Void
     @State private var cacheCleared = false
 
     var body: some View {
         SettingsPage(tr("Lyrics"), tr("Timing, language and where lyrics come from.")) {
             SettingsSection(tr("Timing"), footnote: tr("Positive shows lyrics later, negative earlier. The hotkeys and menu fine-tune a single song on top of this.")) {
                 SliderRow(
-                    title: tr("Show lines early"),
-                    detail: tr("Reading takes a moment, so each line appears a little before it is sung."),
-                    value: $store.prefs.lyricLead, range: 0...1.5, step: 0.05, format: "%.2f", suffix: " s"
+                    title: tr("Offset for all songs"),
+                    detail: tr("Use this if every song feels early or late."),
+                    value: $store.prefs.globalOffset, range: -5...5, step: 0.1, format: "%+.1f", suffix: " s"
                 )
-                SliderRow(title: tr("Offset for all songs"), value: $store.prefs.globalOffset, range: -5...5, step: 0.1, format: "%+.1f", suffix: " s")
                 if controller.currentTrackOffset != 0 {
                     Row(tr("This song")) {
                         HStack(spacing: 12) {
@@ -734,6 +732,11 @@ private struct LyricsPage: View {
 
             SettingsSection(tr("Sources"), footnote: tr("Lyrics come from LRCLIB. Unsynced lyrics are spread evenly across the song, so their timing is only approximate.")) {
                 ToggleRow(title: tr("Use unsynced lyrics as a fallback"), isOn: $store.prefs.fallbackUnsynced)
+                ToggleRow(
+                    title: tr("Also search NetEase Cloud Music"),
+                    detail: tr("Helps with Chinese songs LRCLIB doesn't have. Sends the song's name and artist to music.163.com."),
+                    isOn: $store.prefs.useNetEase
+                )
                 Row(tr("Reload lyrics"), detail: tr("Look for this song's lyrics again. Shortcut: ⌘R.")) {
                     Button(tr("Reload")) { controller.reloadLyrics() }
                         .buttonStyle(PillButtonStyle())
@@ -741,6 +744,11 @@ private struct LyricsPage: View {
                 }
                 Row(tr("Wrong lyrics?"), detail: tr("Search LRCLIB and pick the right match for this song.")) {
                     Button(tr("Find lyrics…"), action: openSearch)
+                        .buttonStyle(PillButtonStyle())
+                        .disabled(controller.snapshot == nil || controller.demoMode)
+                }
+                Row(tr("Have a lyrics file?"), detail: tr("Use a .lrc or .txt file for this song.")) {
+                    Button(tr("Import…"), action: importFile)
                         .buttonStyle(PillButtonStyle())
                         .disabled(controller.snapshot == nil || controller.demoMode)
                 }
@@ -763,10 +771,10 @@ private struct HotKeysPage: View {
 
     var body: some View {
         SettingsPage(tr("Hotkeys"), tr("Command shortcuts that work in any app.")) {
-            SettingsSection(tr("Where they work"), footnote: tr("A global shortcut replaces the same shortcut in the app in front, such as ⌘R in a browser. Limit them to Spotify and LyricBar to leave your other apps alone.")) {
+            SettingsSection(tr("Where they work"), footnote: tr("A global shortcut replaces the same shortcut in the app in front, such as ⌘R in a browser. Limit them to your music app and LyricBar to leave your other apps alone.")) {
                 ToggleRow(title: tr("Enable global hotkeys"), isOn: $store.prefs.hotKeysEnabled)
                 ToggleRow(
-                    title: tr("Only when Spotify or LyricBar is in front"),
+                    title: String(format: tr("Only when %@ or LyricBar is in front"), store.prefs.musicApp.displayName),
                     detail: tr("Leaves ⌘R, ⌘T, ⌘L and the like working in your other apps."),
                     isOn: $store.prefs.hotKeysOnlyWithSpotify
                 )
@@ -872,6 +880,7 @@ private struct HotKeyRow: View {
 private struct AboutPage: View {
     var copyDiagnostics: () -> Void
     var showWelcome: () -> Void
+    var reportProblem: () -> Void
     @State private var copied = false
 
     private var version: String {
@@ -895,7 +904,7 @@ private struct AboutPage: View {
                 .padding(.top, 2)
             UpdateRow()
                 .padding(.top, 14)
-            Text(tr("Synced Spotify lyrics, floating on your desktop."))
+            Text(tr("Synced lyrics for Spotify and Apple Music, on your desktop."))
                 .font(.system(size: 13.5))
                 .foregroundStyle(UI.textSecondary)
                 .padding(.top, 14)
@@ -905,7 +914,7 @@ private struct AboutPage: View {
             HStack(spacing: 10) {
                 Button("GitHub") { open("https://github.com/ethanyen-nthu/LyricBar") }
                     .buttonStyle(PillButtonStyle())
-                Button(tr("Report an issue")) { open("https://github.com/ethanyen-nthu/LyricBar/issues") }
+                Button(tr("Report a problem")) { reportProblem() }
                     .buttonStyle(PillButtonStyle())
                 Button("LRCLIB") { open("https://lrclib.net") }
                     .buttonStyle(PillButtonStyle())
@@ -923,7 +932,7 @@ private struct AboutPage: View {
             }
             .padding(.top, 10)
 
-            Text(tr("Lyrics come from LRCLIB, a community database, and belong to their rights holders. LyricBar is MIT licensed and isn't affiliated with Spotify."))
+            Text(tr("Lyrics come from LRCLIB, a community database, and belong to their rights holders. LyricBar is MIT licensed and isn't affiliated with Spotify or Apple."))
                 .font(.system(size: 11.5))
                 .foregroundStyle(UI.textTertiary)
                 .multilineTextAlignment(.center)

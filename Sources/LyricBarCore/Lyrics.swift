@@ -89,6 +89,28 @@ public struct LyricsCache: Sendable {
         return removed
     }
 
+    // MARK: Songs with no lyrics anywhere
+
+    private func missURL(_ key: String) -> URL { fileURL("miss-" + key) }
+
+    /// Remembers that a lookup found nothing, so playing the song again doesn't ask the
+    /// network again until `maxAge` has passed.
+    public func saveMiss(key: String) {
+        try? Data("{}".utf8).write(to: missURL(key), options: .atomic)
+    }
+
+    /// True when a lookup for this song came up empty less than `maxAge` ago.
+    public func isRecentMiss(key: String, maxAge: TimeInterval, now: Date = Date()) -> Bool {
+        let attributes = try? FileManager.default.attributesOfItem(atPath: missURL(key).path)
+        guard let saved = attributes?[.modificationDate] as? Date else { return false }
+        let age = now.timeIntervalSince(saved)
+        return age >= 0 && age < maxAge
+    }
+
+    public func removeMiss(key: String) {
+        try? FileManager.default.removeItem(at: missURL(key))
+    }
+
     public func save(_ record: LRCLIBRecord, key: String) {
         guard let data = try? JSONEncoder().encode(record) else { return }
         try? data.write(to: fileURL(key), options: .atomic)

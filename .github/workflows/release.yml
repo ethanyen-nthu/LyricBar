@@ -58,6 +58,14 @@ jobs:
       - name: Package
         run: scripts/make-dmg.sh "$TAG"
 
+      # The app compares its update download with this fingerprint before installing.
+      - name: Checksums
+        run: |
+          VERSION="${TAG#v}"
+          cd build
+          shasum -a 256 "LyricBar-${VERSION}.zip" > "LyricBar-${VERSION}.zip.sha256"
+          shasum -a 256 "LyricBar-${VERSION}.dmg" > "LyricBar-${VERSION}.dmg.sha256"
+
       - name: Attach to release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -66,4 +74,6 @@ jobs:
           gh release upload "$TAG" \
             "build/LyricBar-${VERSION}.dmg" \
             "build/LyricBar-${VERSION}.zip" \
+            "build/LyricBar-${VERSION}.dmg.sha256" \
+            "build/LyricBar-${VERSION}.zip.sha256" \
             --clobber

@@ -161,12 +161,15 @@ enum UI {
     static let windowSolidNS = adaptive(dark: (0.059, 0.055, 0.052, 1), light: (0.941, 0.937, 0.929, 1))
     /// The same window color without any see-through, for panels that have no glass behind them.
     static let windowSolid = Color(nsColor: windowSolidNS)
-    static let window = Color(nsColor: adaptive(dark: (0.055, 0.052, 0.050, 0.80), light: (0.965, 0.962, 0.955, 0.74)))
-    static let sidebar = Color(nsColor: adaptive(dark: (0.040, 0.038, 0.036, 0.36), light: (0.925, 0.922, 0.915, 0.40)))
-    static let surface = Color(nsColor: adaptive(dark: (1, 0.97, 0.93, 0.055), light: (1, 1, 1, 0.66)))
-    static let surfaceHover = Color(nsColor: adaptive(dark: (1, 0.97, 0.93, 0.095), light: (1, 1, 1, 0.92)))
+    static let window = Color(nsColor: adaptive(dark: (0.055, 0.052, 0.050, 0.52), light: (0.965, 0.962, 0.955, 0.50)))
+    static let sidebar = Color(nsColor: adaptive(dark: (0.040, 0.038, 0.036, 0.18), light: (0.925, 0.922, 0.915, 0.22)))
+    static let surface = Color(nsColor: adaptive(dark: (1, 0.97, 0.93, 0.075), light: (1, 1, 1, 0.58)))
+    static let surfaceHover = Color(nsColor: adaptive(dark: (1, 0.97, 0.93, 0.125), light: (1, 1, 1, 0.88)))
     /// A hairline between rows and panes.
     static let line = Color(nsColor: adaptive(dark: (1, 1, 1, 0.075), light: (0, 0, 0, 0.08)))
+
+    /// Light across the top of a window, so the glass reads as a surface that catches light.
+    static let sheen = Color(nsColor: adaptive(dark: (1, 1, 1, 0.07), light: (1, 1, 1, 0.45)))
 
     /// The edge of a glass surface: lit along the top, quiet at the bottom.
     static let edge = LinearGradient(
@@ -198,7 +201,7 @@ enum DemoLyrics {
         "Lines before and after stay softer",
         "Change the style in Settings",
         "",
-        "Play a song in Spotify to begin",
+        "Play a song to begin",
     ]
 
     /// One line every four seconds.

@@ -159,6 +159,19 @@ final class Updater: ObservableObject {
             let zip = work.appendingPathComponent("update.zip")
             try FileManager.default.moveItem(at: downloaded, to: zip)
 
+            // The download must match the fingerprint published with the release. A truncated
+            // or damaged file is refused here, before anything is unpacked.
+            if let expected = await expectedChecksum(for: asset, release: release) {
+                let actual = try Checksum.sha256(ofFileAt: zip)
+                guard actual == expected else {
+                    EventLog.shared.note("update: checksum mismatch (expected \(expected.prefix(12))…, got \(actual.prefix(12))…)")
+                    throw CocoaError(.fileReadCorruptFile, userInfo: [NSLocalizedDescriptionKey: tr("The download didn't match its checksum, so it wasn't installed. Try again, or download it from the releases page.")])
+                }
+                EventLog.shared.note("update: checksum matched")
+            } else {
+                EventLog.shared.note("update: this release has no checksum to compare against")
+            }
+
             state = .installing
             let unpacked = work.appendingPathComponent("unpacked", isDirectory: true)
             try await Self.unzip(zip, to: unpacked)
@@ -177,6 +190,19 @@ final class Updater: ObservableObject {
             try? FileManager.default.removeItem(at: work)
             state = .failed(error.localizedDescription)
         }
+    }
+
+    /// GitHub's digest for the zip if the release has one, otherwise the `.sha256` file
+    /// beside it. Nil for older releases that have neither.
+    private func expectedChecksum(for asset: GitHubRelease.Asset, release: GitHubRelease?) async -> String? {
+        if let fromDigest = Checksum.parseDigest(asset.digest) { return fromDigest }
+        guard let sumAsset = release?.checksumAsset,
+              let (data, response) = try? await session.data(from: sumAsset.downloadURL),
+              (response as? HTTPURLResponse)?.statusCode == 200,
+              data.count < 4096,
+              let text = String(data: data, encoding: .utf8)
+        else { return nil }
+        return Checksum.parseSumFile(text)
     }
 
     private static func unzip(_ zip: URL, to folder: URL) async throws {

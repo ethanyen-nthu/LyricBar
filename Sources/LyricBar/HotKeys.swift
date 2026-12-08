@@ -19,13 +19,12 @@ final class HotKeyCenter: ObservableObject {
 
     private var enabled = false
     private var bindings: [String: HotKeyBinding] = [:]
-    private var onlyWithSpotify = false
+    /// When set, the shortcuts work only while this app (or LyricBar) is in front.
+    private var onlyWithApp: String?
     private var suspended = false
 
-    private static let spotifyID = "com.spotify.client"
-
     private init() {
-        // "Only with Spotify" has to notice which app is in front.
+        // "Only with the music app" has to notice which app is in front.
         NSWorkspace.shared.notificationCenter.addObserver(
             forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main
         ) { [weak self] _ in
@@ -33,10 +32,10 @@ final class HotKeyCenter: ObservableObject {
         }
     }
 
-    func apply(enabled: Bool, bindings: [String: HotKeyBinding], onlyWithSpotify: Bool) {
+    func apply(enabled: Bool, bindings: [String: HotKeyBinding], onlyWithApp: String?) {
         self.enabled = enabled
         self.bindings = bindings
-        self.onlyWithSpotify = onlyWithSpotify
+        self.onlyWithApp = onlyWithApp
         refresh()
     }
 
@@ -48,9 +47,9 @@ final class HotKeyCenter: ObservableObject {
     }
 
     private var frontAppAllowed: Bool {
-        guard onlyWithSpotify else { return true }
+        guard let onlyWithApp else { return true }
         let front = NSWorkspace.shared.frontmostApplication?.bundleIdentifier
-        return front == Self.spotifyID || front == Bundle.main.bundleIdentifier
+        return front == onlyWithApp || front == Bundle.main.bundleIdentifier
     }
 
     /// Registers what should be registered right now: everything, or nothing.

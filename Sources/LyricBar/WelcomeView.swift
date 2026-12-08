@@ -20,7 +20,7 @@ struct WelcomeView: View {
                 .tracking(-0.4)
                 .foregroundStyle(UI.textPrimary)
                 .padding(.top, 14)
-            Text(tr("Synced Spotify lyrics, right on your Mac."))
+            Text(tr("Synced lyrics for Spotify and Apple Music, right on your Mac."))
                 .font(.system(size: 13.5))
                 .foregroundStyle(UI.textSecondary)
                 .padding(.top, 4)
@@ -31,9 +31,11 @@ struct WelcomeView: View {
             VStack(alignment: .leading, spacing: 15) {
                 WelcomeStep(
                     number: 1,
-                    title: tr("Play a song in Spotify"),
-                    detail: tr("Use the Spotify desktop app. The web player isn't supported.")
+                    title: tr("Pick your music app, then play a song"),
+                    detail: tr("Use the desktop app. The Spotify web player isn't supported.")
                 )
+                MusicAppPicker(selection: $store.prefs.musicApp, controller: nil)
+                    .padding(.leading, 38)
                 WelcomeStep(
                     number: 2,
                     title: tr("Click OK when macOS asks"),

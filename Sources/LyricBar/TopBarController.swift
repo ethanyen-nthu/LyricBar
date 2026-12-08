@@ -114,6 +114,9 @@ final class TopBarController: NSObject {
     private let store: PreferencesStore
     private var cancellables = Set<AnyCancellable>()
     private var timer: Timer?
+    private var timerInterval: TimeInterval = 0
+    private var probeScreen: NSScreen?
+    private var activeScreenCache: (time: TimeInterval, screen: NSScreen?) = (0, nil)
     private var isShown = false
     private var pointerAtTop = false
     private var lastWanted = false
@@ -191,24 +194,31 @@ final class TopBarController: NSObject {
         if !p.topBarHideOnHover { pointerAtTop = false }
 
         let hasContent = controller.demoMode || controller.hasSomethingToShow(prefs: p)
-        var wanted = hasContent
+        // Looking at the menu bar costs a window-list read, so it is made only when its
+        // answer decides something.
+        var hidden: Bool?
         var menuText = "not checked"
         if atTop {
             // Pointing at the top slides the menu bar down, which would fool the check.
-            wanted = lastWanted
             menuText = "not checked while the pointer is at the top"
-        } else {
-            if hasContent && p.topBarOnlyWhenMenuBarHidden {
-                let hidden = menuBarHidden(on: screen)
-                menuText = hidden ? "hidden" : "showing"
-                wanted = hidden
-            }
-            lastWanted = wanted
+        } else if hasContent && p.topBarOnlyWhenMenuBarHidden {
+            let reading = menuBarHidden(on: screen)
+            hidden = reading
+            menuText = reading ? "hidden" : "showing"
         }
+        let outcome = TopBarDecision.decide(
+            hasContent: hasContent,
+            onlyWhenMenuBarHidden: p.topBarOnlyWhenMenuBarHidden,
+            menuBarHidden: hidden,
+            pointerAtTop: atTop,
+            previouslyWanted: lastWanted
+        )
+        if !atTop { lastWanted = outcome.wanted }
+        setTimerInterval(TopBarDecision.pollInterval(hasContent: hasContent))
         // The floating lyrics step aside while the top bar is the one in use, and stay
         // aside while the pointer is only passing the top edge.
-        controller.setTopBarActive(wanted)
-        let visible = wanted && !atTop
+        controller.setTopBarActive(outcome.wanted)
+        let visible = outcome.visible
 
         decision = "lyrics to show: \(hasContent ? "yes" : "no"), menu bar: \(menuText), pointer: \(atTop ? "at the top" : "away"), so \(visible ? "show" : "hide")"
         if !wasAtTop && !atTop {
@@ -221,22 +231,40 @@ final class TopBarController: NSObject {
 
     private func startTimer() {
         guard timer == nil else { return }
-        // The pointer and the full-screen state don't send notifications we can use.
-        let t = Timer(timeInterval: 0.12, target: self, selector: #selector(tick), userInfo: nil, repeats: true)
-        t.tolerance = 0.03
+        scheduleTimer(every: TopBarDecision.pollInterval(hasContent: true))
+    }
+
+    /// The pointer and the full-screen state don't send notifications we can use, so the
+    /// bar looks at the screen on a timer; the pace drops while there is nothing to show.
+    private func scheduleTimer(every interval: TimeInterval) {
+        timer?.invalidate()
+        timerInterval = interval
+        let t = Timer(timeInterval: interval, target: self, selector: #selector(tick), userInfo: nil, repeats: true)
+        t.tolerance = interval / 4
         RunLoop.main.add(t, forMode: .common)
         timer = t
+    }
+
+    private func setTimerInterval(_ interval: TimeInterval) {
+        guard timer != nil, abs(interval - timerInterval) > 0.01 else { return }
+        scheduleTimer(every: interval)
     }
 
     private func stopTimer() {
         timer?.invalidate()
         timer = nil
+        timerInterval = 0
     }
 
     @objc private func tick() { refresh() }
 
     private func menuBarHidden(on screen: NSScreen) -> Bool {
         let now = ProcessInfo.processInfo.systemUptime
+        // A reading belongs to one display; start over when the bar moves to another.
+        if probeScreen !== screen {
+            probeScreen = screen
+            probe = (0, .unchecked)
+        }
         if now - probe.time > 0.4 {
             probe = (now, MenuBarProbe.read(on: screen))
         }
@@ -257,7 +285,39 @@ final class TopBarController: NSObject {
 
     // MARK: Placement
 
+    /// The screen with the window of the app in front, for people with more than one display.
+    /// LyricBar's own windows don't count (Settings in front says nothing about where the
+    /// person is working), so the last answer stands then.
+    private func screenOfFrontApp() -> NSScreen? {
+        let now = ProcessInfo.processInfo.systemUptime
+        if now - activeScreenCache.time < 0.5 { return activeScreenCache.screen }
+        var found = activeScreenCache.screen
+        if let app = NSWorkspace.shared.frontmostApplication,
+           app.processIdentifier != ProcessInfo.processInfo.processIdentifier,
+           let infos = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]],
+           let primary = NSScreen.screens.first {
+            // The list is front to back, so the first ordinary window of the app is its top one.
+            for info in infos {
+                guard (info[kCGWindowOwnerPID as String] as? NSNumber)?.int32Value == app.processIdentifier,
+                      (info[kCGWindowLayer as String] as? NSNumber)?.intValue == 0,
+                      let dictionary = info[kCGWindowBounds as String] as? NSDictionary,
+                      let bounds = CGRect(dictionaryRepresentation: dictionary as CFDictionary),
+                      bounds.width >= 100, bounds.height >= 100
+                else { continue }
+                // Window bounds count down from the top of the main display; screens count up from the bottom.
+                let centre = CGPoint(x: bounds.midX, y: primary.frame.height - bounds.midY)
+                if let screen = NSScreen.screens.first(where: { $0.frame.contains(centre) }) { found = screen }
+                break
+            }
+        }
+        activeScreenCache = (now, found)
+        return found
+    }
+
     private func targetScreen(_ p: Preferences) -> NSScreen? {
+        if p.topBarFollowsActiveDisplay, NSScreen.screens.count > 1, let active = screenOfFrontApp() {
+            return active
+        }
         if !p.displayName.isEmpty, let match = NSScreen.screens.first(where: { $0.localizedName == p.displayName }) {
             return match
         }

@@ -8,6 +8,8 @@ struct SettingsActions {
     var editLayout: () -> Void = {}
     var copyDiagnostics: () -> Void = {}
     var showWelcome: () -> Void = {}
+    var importLyrics: () -> Void = {}
+    var reportProblem: () -> Void = {}
 }
 
 /// "Made by Ethanyen-nthu", linking to the author's GitHub page.
@@ -859,12 +861,12 @@ private struct ConnectionBadge: View {
         if controller.demoMode {
             return (UI.accent, tr("Demo lyrics"), tr("Showing sample text"))
         }
-        if !controller.spotifyRunning {
-            return (UI.textTertiary, tr("Waiting for Spotify"), tr("Open the Spotify app"))
+        if !controller.playerRunning {
+            return (UI.textTertiary, String(format: tr("Waiting for %@"), controller.playerName), String(format: tr("Open %@"), controller.playerName))
         }
         switch controller.access {
         case .waiting: return (UI.warn, tr("Waiting for your OK"), tr("Answer the macOS prompt"))
-        case .notAsked, .denied: return (UI.warn, tr("Access needed"), tr("Allow control of Spotify"))
+        case .notAsked, .denied: return (UI.warn, tr("Access needed"), String(format: tr("Allow control of %@"), controller.playerName))
         case .unknown, .granted: break
         }
         if let snap = controller.snapshot {
@@ -875,8 +877,8 @@ private struct ConnectionBadge: View {
             if controller.status == .loading { return (UI.ok, tr("Connected"), tr("Loading lyrics…")) }
             return (UI.ok, tr("Connected"), snap.title)
         }
-        if controller.spotifyReadFailed {
-            return (UI.warn, tr("Can't read Spotify"), tr("Copy diagnostics in About"))
+        if controller.playerReadFailed {
+            return (UI.warn, String(format: tr("Can't read %@"), controller.playerName), tr("Copy diagnostics in About"))
         }
         return (UI.ok, tr("Connected"), tr("Nothing playing"))
     }
@@ -938,7 +940,7 @@ enum ModeState {
 
 /// A tiny picture of a screen with the spot where the lyrics go lit up.
 struct ModePictogram: View {
-    enum Kind { case floating, menuBar, topBar }
+    enum Kind { case floating, topBar }
     let kind: Kind
     var active: Bool
 
@@ -956,14 +958,6 @@ struct ModePictogram: View {
                 }
                 .padding(.bottom, 9)
                 .frame(maxWidth: .infinity)
-            case .menuBar:
-                VStack(spacing: 0) {
-                    ZStack(alignment: .trailing) {
-                        Rectangle().fill(UI.ink.opacity(0.10)).frame(height: 8)
-                        Capsule().fill(lit).frame(width: 20, height: 3).padding(.trailing, 9)
-                    }
-                    Spacer(minLength: 0)
-                }
             case .topBar:
                 VStack(spacing: 0) {
                     ZStack {
@@ -1047,6 +1041,108 @@ struct ModeCard: View {
         .overlay(shape.strokeBorder(isOn ? AnyShapeStyle(UI.accent.opacity(0.5)) : AnyShapeStyle(UI.edge), lineWidth: 1))
         .animation(.lbOut(0.2), value: isOn)
         .animation(.lbOut(0.2), value: state)
+    }
+}
+
+// MARK: - Music app
+
+/// Two big choices, each with the app's own icon and what it is doing right now, so it is
+/// clear which one LyricBar is following.
+struct MusicAppPicker: View {
+    @Binding var selection: MusicApp
+    /// Nil where there is no live connection to report (the welcome guide).
+    var controller: LyricsController?
+
+    var body: some View {
+        HStack(spacing: 10) {
+            ForEach(MusicApp.allCases) { app in
+                MusicAppCard(
+                    app: app,
+                    selected: selection == app,
+                    status: status(for: app)
+                ) {
+                    selection = app
+                }
+            }
+        }
+    }
+
+    private func status(for app: MusicApp) -> (ModeState, String) {
+        guard NSWorkspace.shared.urlForApplication(withBundleIdentifier: app.bundleID) != nil else {
+            return (.off, tr("Not installed"))
+        }
+        let running = !NSRunningApplication.runningApplications(withBundleIdentifier: app.bundleID).isEmpty
+        if selection == app, let controller {
+            if !controller.playerRunning { return (.waiting, tr("Not open")) }
+            if controller.accessMissing { return (.waiting, tr("Needs your OK")) }
+            return (.showing, tr("Connected"))
+        }
+        return running ? (.off, tr("Open")) : (.off, tr("Not open"))
+    }
+}
+
+private struct MusicAppCard: View {
+    let app: MusicApp
+    let selected: Bool
+    let status: (ModeState, String)
+    let choose: () -> Void
+
+    private var icon: NSImage? {
+        guard let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: app.bundleID) else { return nil }
+        return NSWorkspace.shared.icon(forFile: url.path)
+    }
+
+    private var dot: Color {
+        switch status.0 {
+        case .showing: return UI.ok
+        case .waiting: return UI.accent
+        case .off: return UI.textTertiary
+        }
+    }
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: 12, style: .continuous)
+        Button(action: choose) {
+            HStack(spacing: 12) {
+                Group {
+                    if let icon {
+                        Image(nsImage: icon).resizable().interpolation(.high)
+                    } else {
+                        Image(systemName: "music.note")
+                            .font(.system(size: 20, weight: .medium))
+                            .foregroundStyle(UI.textTertiary)
+                    }
+                }
+                .frame(width: 38, height: 38)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(app.displayName)
+                        .font(.system(size: 13.5, weight: .medium))
+                        .foregroundStyle(UI.textPrimary)
+                    HStack(spacing: 6) {
+                        Circle().fill(dot).frame(width: 7, height: 7)
+                        Text(status.1)
+                            .font(.system(size: 11.5))
+                            .foregroundStyle(UI.textSecondary)
+                    }
+                }
+                Spacer(minLength: 4)
+                Image(systemName: selected ? "checkmark.circle.fill" : "circle")
+                    .font(.system(size: 17))
+                    .foregroundStyle(selected ? UI.accent : UI.textTertiary)
+            }
+            .padding(12)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(shape.fill(UI.surface))
+            .background(shape.fill(UI.accent.opacity(selected ? 0.06 : 0)))
+            .overlay(shape.strokeBorder(selected ? AnyShapeStyle(UI.accent.opacity(0.5)) : AnyShapeStyle(UI.edge), lineWidth: 1))
+            .contentShape(shape)
+        }
+        .buttonStyle(.plain)
+        .animation(.lbOut(0.2), value: selected)
+        .accessibilityLabel(app.displayName)
+        .accessibilityValue(status.1)
+        .accessibilityAddTraits(.isButton)
+        .accessibilityAddTraits(selected ? .isSelected : AccessibilityTraits())
     }
 }
 

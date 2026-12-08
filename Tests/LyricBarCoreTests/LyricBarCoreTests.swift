@@ -616,34 +616,6 @@ final class LocalizationTests: XCTestCase {
     }
 }
 
-final class MenuTitleTests: XCTestCase {
-    func testShortTextIsLeftAlone() {
-        XCTAssertEqual(MenuTitle.shorten("Hello", to: 10), "Hello")
-        XCTAssertEqual(MenuTitle.shorten("Hello", to: 5), "Hello")
-    }
-
-    func testLongTextEndsInAnEllipsisWithinTheLimit() {
-        let shown = MenuTitle.shorten("Every light along the avenue", to: 12)
-        XCTAssertEqual(shown, "Every light…")
-        XCTAssertLessThanOrEqual(shown.count, 12)
-    }
-
-    func testTrailingSpaceIsNotLeftBeforeTheEllipsis() {
-        XCTAssertEqual(MenuTitle.shorten("Hello world", to: 7), "Hello…")
-    }
-
-    func testWholeCharactersAreKept() {
-        // Each of these is one character, whatever its size in bytes.
-        let shown = MenuTitle.shorten("天色烏陰驚惶孤單強欲喘袂過氣", to: 6)
-        XCTAssertEqual(shown, "天色烏陰驚…")
-    }
-
-    func testTinyLimits() {
-        XCTAssertEqual(MenuTitle.shorten("Hello", to: 1), "…")
-        XCTAssertEqual(MenuTitle.shorten("Hello", to: 0), "")
-    }
-}
-
 final class LyricLeadTests: XCTestCase {
     private let lines = [
         LyricLine(id: 0, time: 10, text: "a"),
@@ -678,5 +650,291 @@ final class RetryPolicyTests: XCTestCase {
 
     func testNegativeCountsAreTreatedAsNoFailures() {
         XCTAssertEqual(RetryPolicy.delay(afterFailures: -3), 3)
+    }
+}
+
+// MARK: - Checksums, imports, misses, NetEase, top bar
+
+final class ChecksumTests: XCTestCase {
+    private let abc = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+
+    func testReadsGitHubsDigestFieldInAnyCase() {
+        XCTAssertEqual(Checksum.parseDigest("sha256:" + abc), abc)
+        XCTAssertEqual(Checksum.parseDigest("SHA256:" + abc.uppercased()), abc)
+    }
+
+    func testIgnoresDigestsThatAreNotSHA256OrNotValid() {
+        XCTAssertNil(Checksum.parseDigest(nil))
+        XCTAssertNil(Checksum.parseDigest("sha1:" + String(abc.prefix(40))))
+        XCTAssertNil(Checksum.parseDigest("sha256:1234"))
+        XCTAssertNil(Checksum.parseDigest("sha256:" + String(repeating: "z", count: 64)))
+        XCTAssertNil(Checksum.parseDigest(abc))
+    }
+
+    func testReadsAShasumFileWithOrWithoutTheFileName() {
+        XCTAssertEqual(Checksum.parseSumFile("\(abc)  LyricBar-0.5.5.zip\n"), abc)
+        XCTAssertEqual(Checksum.parseSumFile(abc.uppercased()), abc)
+        XCTAssertNil(Checksum.parseSumFile(""))
+        XCTAssertNil(Checksum.parseSumFile("not a checksum  file.zip"))
+    }
+
+    func testHashesAFileTheWayShasumDoes() throws {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("lyricbar-sum-\(UUID().uuidString)")
+        try Data("abc".utf8).write(to: url)
+        defer { try? FileManager.default.removeItem(at: url) }
+        XCTAssertEqual(try Checksum.sha256(ofFileAt: url), abc)
+    }
+
+    func testAReleaseFindsTheChecksumBesideItsZip() throws {
+        let json = """
+        {"tag_name":"v0.5.5","assets":[
+          {"name":"LyricBar-0.5.5.dmg","size":1,"browser_download_url":"https://example.com/a.dmg"},
+          {"name":"LyricBar-0.5.5.zip","size":1,"browser_download_url":"https://example.com/a.zip","digest":"sha256:\(abc)"},
+          {"name":"LyricBar-0.5.5.zip.sha256","size":90,"browser_download_url":"https://example.com/a.zip.sha256"}
+        ]}
+        """
+        let release = try JSONDecoder().decode(GitHubRelease.self, from: Data(json.utf8))
+        XCTAssertEqual(release.zipAsset?.name, "LyricBar-0.5.5.zip")
+        XCTAssertEqual(Checksum.parseDigest(release.zipAsset?.digest), abc)
+        XCTAssertEqual(release.checksumAsset?.name, "LyricBar-0.5.5.zip.sha256")
+    }
+
+    func testAnOlderReleaseHasNoChecksum() throws {
+        let json = """
+        {"tag_name":"v0.4.0","assets":[
+          {"name":"LyricBar-0.4.0.zip","size":1,"browser_download_url":"https://example.com/a.zip"}
+        ]}
+        """
+        let release = try JSONDecoder().decode(GitHubRelease.self, from: Data(json.utf8))
+        XCTAssertNil(release.zipAsset?.digest)
+        XCTAssertNil(release.checksumAsset)
+    }
+}
+
+final class LyricsImportTests: XCTestCase {
+    private func make(_ text: String) -> LRCLIBRecord? {
+        LyricsImport.record(fromFile: text, title: "Night Song", artist: "Band", album: "Al", duration: 200)
+    }
+
+    func testATimedFileBecomesTimedLyrics() {
+        let record = make("\u{FEFF}[ar:Band]\r\n[00:01.00]one\r\n[00:05.00]two\r\n")
+        XCTAssertNotNil(record)
+        XCTAssertTrue(record?.hasSynced ?? false)
+        XCTAssertNil(record?.plainLyrics)
+        XCTAssertEqual(LRC.parse(record?.syncedLyrics ?? "").map(\.text), ["one", "two"])
+        XCTAssertEqual(record?.duration, 200)
+    }
+
+    func testAPlainFileBecomesPlainLyrics() {
+        let record = make("first line\nsecond line\n")
+        XCTAssertEqual(record?.plainLyrics, "first line\nsecond line")
+        XCTAssertFalse(record?.hasSynced ?? true)
+    }
+
+    func testAnEmptyFileOrOneWithOnlyTagsGivesNothing() {
+        XCTAssertNil(make(""))
+        XCTAssertNil(make("  \n\n "))
+        XCTAssertNil(make("[ti:Night Song]\n[ar:Band]"))
+    }
+
+    func testTheImportedRecordShowsAsLyrics() {
+        let record = make("[00:01.00]one\n[00:05.00]two")!
+        let lyrics = Lyrics.make(from: record, duration: 200, allowUnsynced: false)
+        XCTAssertEqual(lyrics?.lines.count, 2)
+    }
+}
+
+final class MissCacheTests: XCTestCase {
+    private func freshCache() -> (LyricsCache, URL) {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("lyricbar-miss-\(UUID().uuidString)")
+        return (LyricsCache(directory: dir), dir)
+    }
+
+    func testAMissIsRememberedForTheWaitAndThenForgotten() {
+        let (cache, dir) = freshCache()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        XCTAssertFalse(cache.isRecentMiss(key: "a", maxAge: 3600))
+        cache.saveMiss(key: "a")
+        XCTAssertTrue(cache.isRecentMiss(key: "a", maxAge: 3600))
+        XCTAssertFalse(cache.isRecentMiss(key: "a", maxAge: 3600, now: Date().addingTimeInterval(3601)))
+        XCTAssertFalse(cache.isRecentMiss(key: "b", maxAge: 3600))
+    }
+
+    func testRemovingAMissAndClearingTheCacheBothForgetIt() {
+        let (cache, dir) = freshCache()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        cache.saveMiss(key: "a")
+        cache.removeMiss(key: "a")
+        XCTAssertFalse(cache.isRecentMiss(key: "a", maxAge: 3600))
+        cache.saveMiss(key: "b")
+        cache.clear()
+        XCTAssertFalse(cache.isRecentMiss(key: "b", maxAge: 3600))
+    }
+
+    func testAMissIsNotMistakenForALyricsRecord() {
+        let (cache, dir) = freshCache()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        cache.saveMiss(key: "a")
+        XCTAssertNil(cache.load(key: "a"))
+        XCTAssertNil(cache.load(key: "miss-a"))
+        XCTAssertEqual(cache.removeUnsynced(), 0)
+    }
+}
+
+final class NetEaseTests: XCTestCase {
+    private let query = TrackQuery(title: "海闊天空", artist: "Beyond", album: "", duration: 323)
+
+    private let searchJSON = """
+    {"code":200,"result":{"songCount":3,"songs":[
+      {"id":11,"name":"海阔天空","artists":[{"name":"Beyond"}],"duration":323000},
+      {"id":12,"name":"海阔天空 (Live)","artists":[{"name":"Beyond"}],"duration":410000},
+      {"id":13,"name":"海阔天空","artists":[{"name":"Someone Else"}],"duration":323000},
+      {"id":14,"name":"海阔天空","artists":[{"name":"Beyond"}],"duration":0}
+    ]}}
+    """
+
+    private let lyricJSON = """
+    {"code":200,"lrc":{"lyric":"[00:00.00] 作词 : 黄家驹\\n[00:01.00] 作曲 : 黄家驹\\n[00:20.00]今天我\\n[00:25.00]寒夜里\\n[00:30.00]看雪飘过"}}
+    """
+
+    func testReadsSearchResultsAndSkipsOnesWithoutALength() {
+        let found = NetEaseSource.parseSearch(Data(searchJSON.utf8))
+        XCTAssertEqual(found.map(\.id), [11, 12, 13])
+        XCTAssertEqual(found.first?.seconds ?? 0, 323, accuracy: 0.001)
+    }
+
+    func testPicksOnlyTheSameSongByTheSameArtistAtTheSameLength() {
+        let found = NetEaseSource.parseSearch(Data(searchJSON.utf8))
+        // 11 matches in either Chinese script; 12 is a live cut of a different length; 13 is another artist.
+        XCTAssertEqual(NetEaseSource.pick(found, for: query).map(\.id), [11])
+    }
+
+    func testTurnsDownASongWhoseLengthIsTooFarOff() {
+        let far = TrackQuery(title: "海闊天空", artist: "Beyond", album: "", duration: 340)
+        XCTAssertTrue(NetEaseSource.pick(NetEaseSource.parseSearch(Data(searchJSON.utf8)), for: far).isEmpty)
+    }
+
+    func testDropsCreditLinesAtTheTopOfTheLyrics() {
+        let lrc = NetEaseSource.parseLyric(Data(lyricJSON.utf8))
+        XCTAssertEqual(LRC.parse(lrc ?? "").map(\.text), ["今天我", "寒夜里", "看雪飘过"])
+    }
+
+    func testAnInstrumentalOrEmptyAnswerGivesNothing() {
+        XCTAssertNil(NetEaseSource.parseLyric(Data(#"{"code":200,"lrc":{"lyric":"[00:00.00]纯音乐，请欣赏"}}"#.utf8)))
+        XCTAssertNil(NetEaseSource.parseLyric(Data(#"{"code":200,"nolyric":true}"#.utf8)))
+        XCTAssertNil(NetEaseSource.parseLyric(Data("not json".utf8)))
+    }
+
+    func testFindsTimedLyricsThroughTheTwoRequests() async {
+        let search = searchJSON, lyric = lyricJSON
+        let source = NetEaseSource(fetch: { request in
+            Data((request.url?.path.contains("lyric") == true ? lyric : search).utf8)
+        })
+        let record = await source.find(query)
+        XCTAssertEqual(record?.id, -11)
+        XCTAssertTrue(record?.hasSynced ?? false)
+        XCTAssertNil(record?.duration)
+    }
+
+    func testAFailingServiceJustHasNothing() async {
+        struct Down: Error {}
+        let source = NetEaseSource(fetch: { _ in throw Down() })
+        let record = await source.find(query)
+        XCTAssertNil(record)
+    }
+
+    func testTheSearchRequestCarriesTheTextEncoded() throws {
+        let request = NetEaseSource.searchRequest("a&b c+d")
+        XCTAssertEqual(request.httpMethod, "POST")
+        let body = String(data: try XCTUnwrap(request.httpBody), encoding: .utf8) ?? ""
+        var parts = URLComponents()
+        parts.percentEncodedQuery = body
+        let sent = parts.queryItems?.first { $0.name == "s" }?.value
+        XCTAssertEqual(sent, "a&b c+d", body)
+    }
+}
+
+private struct StubFallback: FallbackLyricsSource {
+    let name = "Stub"
+    var record: LRCLIBRecord?
+    func find(_ query: TrackQuery) async -> LRCLIBRecord? { record }
+}
+
+final class FallbackLookupTests: XCTestCase {
+    private let query = TrackQuery(title: "Night Song", artist: "Band", album: "Al", duration: 259)
+    private let timed = "[00:01.00]one\n[00:05.00]two"
+
+    func testTheOtherSourceIsOnlyAskedWhenLRCLIBHasNothing() async throws {
+        let provider = LyricsProvider(client: StubSource())
+        let extra = StubFallback(record: makeRecord(id: -5, synced: timed))
+        let result = try await provider.lookup(query, extra: extra)
+        XCTAssertEqual(result.record?.id, -5)
+        XCTAssertNil(result.failure)
+        XCTAssertTrue(result.trace.contains { $0.contains("Stub: found") })
+    }
+
+    func testLRCLIBsTimedLyricsWinWithoutAskingTheOtherSource() async throws {
+        let ours = makeRecord(id: 1, synced: timed)
+        let provider = LyricsProvider(client: StubSource(getResult: .success(ours)))
+        let extra = StubFallback(record: makeRecord(id: -5, synced: timed))
+        let result = try await provider.lookup(query, extra: extra)
+        XCTAssertEqual(result.record?.id, 1)
+        XCTAssertFalse(result.trace.contains { $0.contains("Stub") })
+    }
+
+    func testWithNoOtherSourceNothingChanges() async throws {
+        let provider = LyricsProvider(client: StubSource())
+        let result = try await provider.lookup(query)
+        XCTAssertNil(result.record)
+        XCTAssertNil(result.failure)
+    }
+
+    func testPlainTextFromLRCLIBIsKeptWhenTheOtherSourceHasNothing() async throws {
+        let plain = makeRecord(id: 2, plain: "words only")
+        let provider = LyricsProvider(client: StubSource(getResult: .success(plain)))
+        let result = try await provider.lookup(query, extra: StubFallback(record: nil))
+        XCTAssertEqual(result.record?.id, 2)
+        XCTAssertTrue(result.trace.contains { $0.contains("Stub: nothing") })
+    }
+}
+
+final class TopBarDecisionTests: XCTestCase {
+    private func decide(
+        content: Bool = true, only: Bool = true, hidden: Bool? = nil, top: Bool = false, previous: Bool = false
+    ) -> TopBarDecision.Result {
+        TopBarDecision.decide(
+            hasContent: content, onlyWhenMenuBarHidden: only, menuBarHidden: hidden,
+            pointerAtTop: top, previouslyWanted: previous
+        )
+    }
+
+    func testShowsWhenTheMenuBarIsHiddenAndThereIsSomethingToShow() {
+        XCTAssertEqual(decide(hidden: true), .init(wanted: true, visible: true))
+    }
+
+    func testStaysOutOfTheWayWhileTheMenuBarShows() {
+        XCTAssertEqual(decide(hidden: false), .init(wanted: false, visible: false))
+    }
+
+    func testAnUnreadMenuBarCountsAsShowing() {
+        XCTAssertEqual(decide(hidden: nil), .init(wanted: false, visible: false))
+    }
+
+    func testAlwaysModeShowsWheneverThereIsContent() {
+        XCTAssertEqual(decide(only: false, hidden: false), .init(wanted: true, visible: true))
+        XCTAssertEqual(decide(content: false, only: false), .init(wanted: false, visible: false))
+    }
+
+    func testNothingToShowMeansNothingShown() {
+        XCTAssertEqual(decide(content: false, hidden: true), .init(wanted: false, visible: false))
+    }
+
+    func testThePointerAtTheTopHidesTheBarButKeepsTheLastAnswer() {
+        XCTAssertEqual(decide(hidden: false, top: true, previous: true), .init(wanted: true, visible: false))
+        XCTAssertEqual(decide(hidden: true, top: true, previous: false), .init(wanted: false, visible: false))
+    }
+
+    func testAnIdleBarLooksAtTheScreenLessOften() {
+        XCTAssertLessThan(TopBarDecision.pollInterval(hasContent: true), TopBarDecision.pollInterval(hasContent: false))
     }
 }

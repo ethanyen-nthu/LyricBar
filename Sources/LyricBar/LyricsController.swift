@@ -28,19 +28,19 @@ final class LyricsController: ObservableObject {
     @Published private(set) var artwork: NSImage?
     @Published private(set) var demoMode = false
     @Published private(set) var toast: String?
-    @Published private(set) var access: SpotifyAccess = .unknown
-    @Published private(set) var spotifyRunning = false
-    /// True while LyricBar has permission but Spotify's answers keep failing.
-    @Published private(set) var spotifyReadFailed = false
+    @Published private(set) var access: PlayerAccess = .unknown
+    @Published private(set) var playerRunning = false
+    /// The music app being followed.
+    @Published private(set) var musicApp: MusicApp = .spotify
+    /// True while LyricBar has permission but the music app's answers keep failing.
+    @Published private(set) var playerReadFailed = false
     /// True while the top bar is the one showing the lyrics.
     @Published private(set) var topBarActive = false
-    /// True while macOS has no room for the lyrics in the menu bar and hides the icon.
-    @Published private(set) var menuBarCrowded = false
     /// True once a lookup has been running long enough that "Loading lyrics…" is worth
     /// showing even where an empty window would normally stay hidden.
     @Published private(set) var loadingIsSlow = false
 
-    let monitor: SpotifyMonitor
+    let monitor: PlayerMonitor
     let store: PreferencesStore
     let provider = LyricsProvider()
 
@@ -68,13 +68,16 @@ final class LyricsController: ObservableObject {
     private var noticeUntil: TimeInterval = 0
     private var noticeExpiryPending = false
 
-    init(monitor: SpotifyMonitor, store: PreferencesStore) {
+    init(monitor: PlayerMonitor, store: PreferencesStore) {
         self.monitor = monitor
         self.store = store
     }
 
     /// Songs saved without timing are looked up again after this long.
-    static let untimedRecheckInterval: TimeInterval = 3 * 24 * 3600
+    static let untimedRecheckInterval: TimeInterval = 7 * 24 * 3600
+
+    /// A song that came up empty is not looked up again for this long (Reload skips the wait).
+    static let missRetryInterval: TimeInterval = 24 * 3600
 
     func start() {
         // Say something for the first moments after launch, even if nothing is playing.
@@ -92,8 +95,9 @@ final class LyricsController: ObservableObject {
             .sink { [weak self] value in self?.handleMonitorSnapshot(value) }
             .store(in: &cancellables)
         monitor.$access.assign(to: &$access)
-        monitor.$spotifyRunning.assign(to: &$spotifyRunning)
-        monitor.$lastError.map { $0 != nil }.removeDuplicates().assign(to: &$spotifyReadFailed)
+        monitor.$playerRunning.assign(to: &$playerRunning)
+        monitor.$app.assign(to: &$musicApp)
+        monitor.$lastError.map { $0 != nil }.removeDuplicates().assign(to: &$playerReadFailed)
 
         store.$prefs
             .map(\.fallbackUnsynced)
@@ -154,23 +158,23 @@ final class LyricsController: ObservableObject {
         if topBarActive != active { topBarActive = active }
     }
 
-    func setMenuBarCrowded(_ crowded: Bool) {
-        if menuBarCrowded != crowded { menuBarCrowded = crowded }
-    }
+    /// The followed app's name, for the sentences that mention it.
+    var playerName: String { musicApp.displayName }
 
-    /// True while macOS hasn't (yet) let LyricBar control Spotify.
+    /// True while macOS hasn't (yet) let LyricBar control the music app.
     var accessMissing: Bool { access.isMissing }
 
-    /// What to tell the person when nothing is playing, or LyricBar can't see Spotify.
+    /// What to tell the person when nothing is playing, or LyricBar can't see the music app.
     var setupHint: String? {
-        if !spotifyRunning { return tr("Open the Spotify app to see lyrics here") }
+        let name = playerName
+        if !playerRunning { return String(format: tr("Open %@ to see lyrics here"), name) }
         switch access {
-        case .denied: return tr("Allow LyricBar to control Spotify: System Settings, Privacy & Security, Automation")
-        case .waiting: return tr("Click OK on the macOS prompt to let LyricBar read Spotify")
-        case .notAsked: return tr("LyricBar needs your OK to read Spotify. Click the menu bar icon, then Allow Access.")
+        case .denied: return String(format: tr("Allow LyricBar to control %@: System Settings, Privacy & Security, Automation"), name)
+        case .waiting: return String(format: tr("Click OK on the macOS prompt to let LyricBar read %@"), name)
+        case .notAsked: return String(format: tr("LyricBar needs your OK to read %@. Click the menu bar icon, then Allow Access."), name)
         case .unknown, .granted: break
         }
-        if snapshot == nil { return tr("Press play in Spotify") }
+        if snapshot == nil { return String(format: tr("Press play in %@"), name) }
         return nil
     }
 
@@ -219,8 +223,8 @@ final class LyricsController: ObservableObject {
     func hasSomethingToShow(prefs: Preferences) -> Bool {
         let noticeActive = ProcessInfo.processInfo.systemUptime < noticeUntil
         guard let snap = snapshot else {
-            // Keep the window up while access to Spotify is missing, and briefly at launch.
-            return (accessMissing && spotifyRunning) || noticeActive
+            // Keep the window up while access to the music app is missing, and briefly at launch.
+            return (accessMissing && playerRunning) || noticeActive
         }
         if prefs.hideWhenPaused && !snap.isPlaying { return false }
         if prefs.hideWhenNoLyrics && !hasLyrics { return noticeActive || (status == .loading && loadingIsSlow) }
@@ -248,7 +252,8 @@ final class LyricsController: ObservableObject {
     /// A plain-text summary people can paste into a bug report.
     func diagnosticLines() -> [String] {
         var out: [String] = []
-        out.append("Spotify running: \(spotifyRunning ? "yes" : "no")")
+        out.append("Music app: \(playerName)")
+        out.append("\(playerName) running: \(playerRunning ? "yes" : "no")")
         let accessText: String
         switch access {
         case .unknown: accessText = "not checked yet"
@@ -257,9 +262,9 @@ final class LyricsController: ObservableObject {
         case .waiting: accessText = "WAITING for the macOS prompt to be answered"
         case .denied: accessText = "DENIED"
         }
-        out.append("Access to Spotify: \(accessText)")
+        out.append("Access to \(playerName): \(accessText)")
         out.append("Permission check: \(monitor.lastAccessStatus.map { "returned \($0)" } ?? "no answer yet")")
-        out.append("Last Spotify error: \(monitor.lastError ?? "none")")
+        out.append("Last \(playerName) error: \(monitor.lastError ?? "none")")
         out.append(contentsOf: monitor.diagnosticLines())
         if let s = snapshot {
             out.append("Playing: \(s.title) by \(s.artist) [\(s.trackID)], \(s.isPlaying ? "playing" : "paused"), \(Int(s.duration)) s")
@@ -276,7 +281,7 @@ final class LyricsController: ObservableObject {
         return out
     }
 
-    // MARK: Spotify updates
+    // MARK: Playback updates
 
     private func handleMonitorSnapshot(_ s: PlaybackSnapshot?) {
         guard !demoMode else { return }
@@ -374,7 +379,8 @@ final class LyricsController: ObservableObject {
         loadingIsSlow = false   // a new song starts its own clock
 
         // Ads and podcast episodes have no lyrics.
-        guard snap.trackID.hasPrefix("spotify:track:") || snap.trackID.hasPrefix("spotify:local:") else {
+        guard snap.trackID.hasPrefix("spotify:track:") || snap.trackID.hasPrefix("spotify:local:")
+                || snap.trackID.hasPrefix("applemusic:") else {
             status = .idle
             return
         }
@@ -394,8 +400,17 @@ final class LyricsController: ObservableObject {
         let cache = self.cache
 
         let staleAfter = Self.untimedRecheckInterval
+        let missWait = Self.missRetryInterval
+        let extra: (any FallbackLyricsSource)? = store.prefs.useNetEase ? NetEaseSource() : nil
         fetchTask = Task { [weak self] in
             let cached = cache.load(key: id)
+            if cached == nil, cache.isRecentMiss(key: id, maxAge: missWait) {
+                guard !Task.isCancelled, self?.loadedTrackID == id else { return }
+                self?.lookupTrace = ["no lyrics were found for this song recently; use Reload to look again"]
+                EventLog.shared.note("lyrics: none found earlier today, not asking again")
+                self?.status = .notFound
+                return
+            }
             if let cached {
                 self?.apply(record: cached, trackID: id)
                 self?.lookupTrace = ["used the copy saved on this Mac (\(cached.hasSynced ? "timed" : "text only"), \(Int(cached.duration ?? 0)) s); use Reload to look again"]
@@ -412,13 +427,14 @@ final class LyricsController: ObservableObject {
             }
             let started = ProcessInfo.processInfo.systemUptime
             do {
-                let result = try await provider.lookup(query)
+                let result = try await provider.lookup(query, extra: extra)
                 guard !Task.isCancelled, self?.loadedTrackID == id else { return }
                 let took = String(format: "%.1f s", ProcessInfo.processInfo.systemUptime - started)
                 self?.lookupTrace = result.trace
                 if let record = result.record {
                     EventLog.shared.note("lyrics: found online in \(took) (\(record.hasSynced ? "timed" : "text only"))")
                     cache.save(record, key: id)
+                    cache.removeMiss(key: id)
                     self?.apply(record: record, trackID: id)
                 } else if let cached {
                     cache.save(cached, key: id)    // nothing better; check again in a few days
@@ -428,6 +444,7 @@ final class LyricsController: ObservableObject {
                     self?.status = .error(failure)
                 } else {
                     EventLog.shared.note("lyrics: none found online (\(took))")
+                    cache.saveMiss(key: id)
                     self?.status = .notFound
                 }
             } catch is CancellationError {
@@ -471,7 +488,20 @@ final class LyricsController: ObservableObject {
         guard let id = loadedTrackID else { return }
         cache.save(record, key: id)
         cache.save(record, key: Self.handPickedKey(id))
+        cache.removeMiss(key: id)
         apply(record: record, trackID: id)
+    }
+
+    /// Lyrics from a file the person chose, used for the song playing. False when the file
+    /// holds no words or nothing is playing.
+    func importLyrics(fileText: String) -> Bool {
+        guard !demoMode, let snap = snapshot,
+              let record = LyricsImport.record(
+                fromFile: fileText, title: snap.title, artist: snap.artist, album: snap.album, duration: snap.duration
+              ) else { return false }
+        applyManual(record: record)
+        showToast(tr("Lyrics imported"))
+        return true
     }
 
     /// Where the note that a match was picked by hand is kept.
@@ -491,23 +521,23 @@ final class LyricsController: ObservableObject {
         if let id = loadedTrackID {
             cache.remove(key: id)
             cache.remove(key: Self.handPickedKey(id))
+            cache.removeMiss(key: id)
         }
         cache.remove(key: snap.trackID)
         cache.remove(key: Self.handPickedKey(snap.trackID))
+        cache.removeMiss(key: snap.trackID)
         showToast(tr("Reloading lyrics…"))
         showNotice(for: 4)      // so "Loading lyrics…" is seen even when empty windows hide
         loadLyrics(for: snap)
         objectWillChange.send()
     }
 
-    /// True while the song playing has lyrics, but no window or menu bar line is set up to
+    /// True while the song playing has lyrics, but no window or top bar line is set up to
     /// show them. People read that as "LyricBar isn't working", so Settings says it out loud.
     var lyricsWaitingForADisplay: Bool {
         let p = store.prefs
         guard !demoMode, hasLyrics, let snap = snapshot, snap.isPlaying else { return false }
         if topBarActive || shouldShowOverlay(prefs: p) { return false }
-        // Menu bar lyrics that are switched on but crowded out are reported on their own.
-        if p.showMenuBarLyrics { return false }
         return true
     }
 

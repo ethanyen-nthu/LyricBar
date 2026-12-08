@@ -26,7 +26,7 @@ Then publish a release as usual. The **Release** workflow log shows the "Import 
 
 ## What changes for people who already have LyricBar
 
-The first signed release has a different signature from the ad-hoc ones, so macOS treats it as a new app and asks once more for permission to control Spotify. After that, permissions survive updates, because every release carries the same signature.
+The first signed release has a different signature from the ad-hoc ones, so macOS treats it as a new app and asks once more for permission to control Spotify or Music. After that, permissions survive updates, because every release carries the same signature.
 
 ## Building it yourself
 
@@ -35,3 +35,31 @@ SIGN_IDENTITY="Developer ID Application: Your Name (TEAMID)" scripts/build-app.s
 APPLE_ID=you@example.com APPLE_TEAM_ID=TEAMID APPLE_APP_PASSWORD=xxxx-xxxx-xxxx-xxxx scripts/notarize.sh
 scripts/make-dmg.sh 1.0.0
 ```
+
+## If a friend has the Apple Developer account
+
+The certificate and the notarization belong to whoever pays for the account, so someone else can publish LyricBar for you without ever getting your code. There are two ways, and neither needs your friend's password.
+
+**A. Let GitHub do it (best: every release is signed the same way, with no extra steps).**
+
+1. Your friend does steps 2 to 6 above on their own Mac: a **Developer ID Application** certificate exported as `.p12`, an app-specific password, and their Team ID.
+2. The five secrets go into this repository's **Settings → Secrets and variables → Actions**. Either add them yourself while your friend reads them out of a password manager, or make them a collaborator for a few minutes so they type the values in themselves. Never paste them into a chat, an issue or a commit.
+3. Optional but wise: create an **Environment** called `release` with your friend (or you) as required reviewer, and put the secrets there, so a signing run needs a click from a person.
+4. Publish a release as usual. The workflow signs, notarizes and staples it under your friend's Team ID.
+
+Things to know: the app is then signed by your friend's team, so if they ever leave, the next release has a different signature and macOS asks for the Spotify and Music permission once more. Anyone who can change the workflow files in this repository can use the signing secrets, so keep write access small.
+
+**B. Your friend builds on their own Mac (the secrets never leave it).**
+
+```sh
+git clone https://github.com/ethanyen-nthu/LyricBar && cd LyricBar
+SIGN_IDENTITY="Developer ID Application: Their Name (TEAMID)" scripts/build-app.sh 0.5.5
+APPLE_ID=them@example.com APPLE_TEAM_ID=TEAMID APPLE_APP_PASSWORD=xxxx-xxxx-xxxx-xxxx scripts/notarize.sh
+scripts/make-dmg.sh 0.5.5
+```
+
+Then they attach the two files (and `shasum -a 256` of the zip as `LyricBar-0.5.5.zip.sha256`) to the GitHub release, replacing the ones the workflow made. This is more work per release, and the release must be made by someone with write access to the repository.
+
+## Update checksums
+
+Every release carries a `.sha256` file for its zip and dmg. The in-app updater compares the download with the checksum (GitHub's own digest of the file, or that `.sha256` file) before it unpacks anything, and refuses to install a file that doesn't match. This catches damaged or truncated downloads; it is not a substitute for signing, because both the file and its checksum come from the same release.

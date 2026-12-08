@@ -11,6 +11,26 @@ public struct LRCLIBRecord: Codable, Equatable, Sendable, Identifiable {
     public let plainLyrics: String?
     public let syncedLyrics: String?
 
+    public init(
+        id: Int,
+        trackName: String? = nil,
+        artistName: String? = nil,
+        albumName: String? = nil,
+        duration: Double? = nil,
+        instrumental: Bool? = nil,
+        plainLyrics: String? = nil,
+        syncedLyrics: String? = nil
+    ) {
+        self.id = id
+        self.trackName = trackName
+        self.artistName = artistName
+        self.albumName = albumName
+        self.duration = duration
+        self.instrumental = instrumental
+        self.plainLyrics = plainLyrics
+        self.syncedLyrics = syncedLyrics
+    }
+
     public var hasSynced: Bool { !(syncedLyrics ?? "").isEmpty }
 
     public var hasContent: Bool {
@@ -225,14 +245,25 @@ public struct LyricsProvider: Sendable {
     /// flag) is kept as a fallback while the search goes on, because LRCLIB often holds
     /// several copies of one song and the exact lookup can land on the untimed one.
     /// A single failed request doesn't end the lookup; two do.
-    public func lookup(_ query: TrackQuery) async throws -> LookupResult {
+    public func lookup(_ query: TrackQuery, extra: (any FallbackLyricsSource)? = nil) async throws -> LookupResult {
         var run = LookupRun(source: client)
+        var primary: LRCLIBRecord?
         do {
-            if let found = try await run.find(query) {
-                return LookupResult(record: found, failure: nil, trace: run.trace)
-            }
+            primary = try await run.find(query)
         } catch is TooManyFailures {
             // Fall through with whatever was found so far.
+        }
+        if let primary {
+            return LookupResult(record: primary, failure: nil, trace: run.trace)
+        }
+        // LRCLIB had nothing timed. Another source, if the person turned one on, gets a go
+        // before settling for plain text or for "not found".
+        if let extra {
+            if let found = await extra.find(query), found.hasSynced {
+                run.trace.append("\(extra.name): found timed lyrics")
+                return LookupResult(record: found, failure: nil, trace: run.trace)
+            }
+            run.trace.append("\(extra.name): nothing for this song")
         }
         return LookupResult(
             record: run.fallback,
