@@ -400,7 +400,14 @@ final class LyricsController: ObservableObject {
                 self?.apply(record: cached, trackID: id)
                 self?.lookupTrace = ["used the copy saved on this Mac (\(cached.hasSynced ? "timed" : "text only"), \(Int(cached.duration ?? 0)) s); use Reload to look again"]
                 EventLog.shared.note("lyrics: used the copy saved on this Mac")
-                if !cache.isStale(key: id, record: cached, maxAge: staleAfter) { return }
+                // A timed copy that is a second or more off in length from this song was timed
+                // against a different cut, so its lines come early or late. Show it, but look
+                // for a closer one, at most once an hour.
+                // A match the person picked by hand is theirs and is never replaced.
+                let pickedByHand = cache.load(key: Self.handPickedKey(id)) != nil
+                let offInLength = cached.hasSynced && !LyricsProvider.lengthFits(cached, query)
+                let recheckLength = offInLength && !pickedByHand && (cache.age(key: id) ?? 0) > 3600
+                if !cache.isStale(key: id, record: cached, maxAge: staleAfter) && !recheckLength { return }
                 // Saved without timing a while ago: show it, but look again in case a timed copy exists now.
             }
             let started = ProcessInfo.processInfo.systemUptime
@@ -463,8 +470,12 @@ final class LyricsController: ObservableObject {
     func applyManual(record: LRCLIBRecord) {
         guard let id = loadedTrackID else { return }
         cache.save(record, key: id)
+        cache.save(record, key: Self.handPickedKey(id))
         apply(record: record, trackID: id)
     }
+
+    /// Where the note that a match was picked by hand is kept.
+    private static func handPickedKey(_ trackID: String) -> String { "hand-picked-" + trackID }
 
     /// A short message on the floating lyrics, for actions that have no window of their own.
     func announce(_ message: String) { showToast(message) }
@@ -477,8 +488,12 @@ final class LyricsController: ObservableObject {
             showToast(tr("Nothing playing"))
             return
         }
-        if let id = loadedTrackID { cache.remove(key: id) }
+        if let id = loadedTrackID {
+            cache.remove(key: id)
+            cache.remove(key: Self.handPickedKey(id))
+        }
         cache.remove(key: snap.trackID)
+        cache.remove(key: Self.handPickedKey(snap.trackID))
         showToast(tr("Reloading lyrics…"))
         showNotice(for: 4)      // so "Loading lyrics…" is seen even when empty windows hide
         loadLyrics(for: snap)

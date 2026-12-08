@@ -57,6 +57,13 @@ public struct LyricsCache: Sendable {
         return try? JSONDecoder().decode(LRCLIBRecord.self, from: data)
     }
 
+    /// How long ago this song's record was saved, or nil when nothing is saved.
+    public func age(key: String, now: Date = Date()) -> TimeInterval? {
+        let attributes = try? FileManager.default.attributesOfItem(atPath: fileURL(key).path)
+        guard let saved = attributes?[.modificationDate] as? Date else { return nil }
+        return now.timeIntervalSince(saved)
+    }
+
     /// A record with no timing is worth checking again after a while: LRCLIB may have
     /// gained a timed copy of the song since it was saved.
     public func isStale(key: String, record: LRCLIBRecord, maxAge: TimeInterval, now: Date = Date()) -> Bool {

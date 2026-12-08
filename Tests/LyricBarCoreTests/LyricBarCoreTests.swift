@@ -418,6 +418,40 @@ final class LookupTests: XCTestCase {
         XCTAssertNil(result.failure)
     }
 
+    func testACopyOfTheRightLengthIsUsedWithoutLookingFurther() async throws {
+        let exact = makeRecord(id: 1, duration: 259.4, synced: timed)
+        // A failing search proves it is never asked: the exact copy is returned at once.
+        let source = StubSource(getResult: .success(exact), searchResult: .failure(LyricsError.http(503)))
+        let result = try await LyricsProvider(client: source).lookup(query)
+        XCTAssertEqual(result.record?.id, 1)
+        XCTAssertNil(result.failure)
+    }
+
+    func testAnotherUploadOfTheRightLengthBeatsACopyTwoSecondsOff() async throws {
+        let twoOff = makeRecord(id: 1, duration: 261, synced: timed)
+        let exact = makeRecord(id: 2, duration: 259.2, synced: timed)
+        let source = StubSource(getResult: .success(twoOff), searchResult: .success([twoOff, exact]))
+        let result = try await LyricsProvider(client: source).lookup(query)
+        XCTAssertEqual(result.record?.id, 2)
+        XCTAssertTrue(result.trace.contains { $0.contains("closer in length") })
+    }
+
+    func testACopyTwoSecondsOffIsKeptWhenNothingIsCloser() async throws {
+        let twoOff = makeRecord(id: 1, duration: 261, synced: timed)
+        let slightlyCloser = makeRecord(id: 2, duration: 260.8, synced: timed)
+        let source = StubSource(getResult: .success(twoOff), searchResult: .success([twoOff, slightlyCloser]))
+        let result = try await LyricsProvider(client: source).lookup(query)
+        XCTAssertEqual(result.record?.id, 1)
+    }
+
+    func testACopyTwoSecondsOffIsKeptWhenTheSearchFails() async throws {
+        let twoOff = makeRecord(id: 1, duration: 261, synced: timed)
+        let source = StubSource(getResult: .success(twoOff), searchResult: .failure(LyricsError.http(503)))
+        let result = try await LyricsProvider(client: source).lookup(query)
+        XCTAssertEqual(result.record?.id, 1)
+        XCTAssertNil(result.failure)
+    }
+
     func testOneFailedRequestDoesNotEndTheLookup() async throws {
         let good = makeRecord(id: 2, synced: timed, plain: "x")
         let source = StubSource(getResult: .failure(LyricsError.http(503)), searchResult: .success([good]))

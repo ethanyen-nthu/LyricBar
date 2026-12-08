@@ -241,6 +241,19 @@ public struct LyricsProvider: Sendable {
         )
     }
 
+    /// True when the record's length is within about three quarters of a second of the song
+    /// playing, or when either length is unknown (nothing to compare).
+    public static func lengthFits(_ record: LRCLIBRecord, _ q: TrackQuery) -> Bool {
+        guard let duration = record.duration, q.duration > 0 else { return true }
+        return abs(duration - q.duration) <= 0.75
+    }
+
+    /// `candidate` is at least half a second closer in length to the song than `other`.
+    public static func isClearlyCloser(_ candidate: LRCLIBRecord, than other: LRCLIBRecord, to q: TrackQuery) -> Bool {
+        guard q.duration > 0, let a = candidate.duration, let b = other.duration else { return false }
+        return abs(a - q.duration) + 0.5 < abs(b - q.duration)
+    }
+
     /// Accepts a search result only when the title is the same song (in either Chinese
     /// script, ignoring brackets) and the length agrees: within 4 s when the artist also
     /// matches, within 1.5 s when it doesn't. Wrong lyrics are worse than none.
@@ -332,13 +345,31 @@ private struct LookupRun {
         }
 
         for variant in variants {
-            if let record = try await get(variant), record.hasContent, let done = settle(record) {
-                return done
+            // A timed copy whose length is not a close match: lyrics are timed against one
+            // particular recording, and a copy that is a second or two longer or shorter than
+            // the song playing usually has a different start, so every line comes early or late.
+            var offered: LRCLIBRecord?
+            if let record = try await get(variant), record.hasContent {
+                if record.hasSynced {
+                    if LyricsProvider.lengthFits(record, variant) { return record }
+                    offered = record
+                } else {
+                    _ = settle(record)
+                }
             }
             let results = try await search(title: variant.title, artist: variant.artist, query: nil)
             let best = LyricsProvider.pickBest(results, for: variant)
             trace.append(best.map { "  best: \(Self.describe($0)) (playing: \(Int(variant.duration)) s)" }
                 ?? "  nothing within 4 s of \(Int(variant.duration)) s")
+            if let offered {
+                // Other uploads of the same song often exist; take one that is clearly closer
+                // in length, otherwise keep the copy found first.
+                if let best, best.hasSynced, LyricsProvider.isClearlyCloser(best, than: offered, to: variant) {
+                    trace.append("  closer in length than #\(offered.id): using #\(best.id)")
+                    return best
+                }
+                return offered
+            }
             if let best, let done = settle(best) { return done }
         }
 
