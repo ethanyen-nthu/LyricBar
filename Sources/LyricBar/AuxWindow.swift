@@ -1,11 +1,27 @@
 import AppKit
 import SwiftUI
 
+/// Stands in for the blurred desktop when the screenshot runner draws a window. Screenshots
+/// can't capture real blur, so this gives the translucent layers something to sit on.
+private final class WallpaperStandIn: NSView {
+    override func draw(_ dirtyRect: NSRect) {
+        let dark = effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+        let colors = dark
+            ? [NSColor(srgbRed: 0.13, green: 0.17, blue: 0.26, alpha: 1), NSColor(srgbRed: 0.24, green: 0.15, blue: 0.23, alpha: 1)]
+            : [NSColor(srgbRed: 0.74, green: 0.81, blue: 0.92, alpha: 1), NSColor(srgbRed: 0.95, green: 0.85, blue: 0.83, alpha: 1)]
+        NSGradient(colors: colors)?.draw(in: bounds, angle: -35)
+    }
+}
+
 /// A chromeless-title window hosting a SwiftUI view, for settings and
 /// lyric search. The content runs under the title bar; the traffic lights float
-/// over it.
+/// over it. The window itself is glass: a behind-window blur that the translucent
+/// sidebar and page tints sit on.
 @MainActor
 final class AuxWindow: NSObject, NSWindowDelegate {
+    /// Set by the screenshot runner, which can't capture a real blur.
+    static var simulateWallpaper = false
+
     private var window: NSWindow?
     private let title: String
     private let size: CGSize
@@ -33,11 +49,26 @@ final class AuxWindow: NSObject, NSWindowDelegate {
             w.isMovableByWindowBackground = true
             w.isReleasedWhenClosed = false
             w.appearance = PreferencesStore.shared.prefs.uiAppearance.nsAppearance
-            w.backgroundColor = UI.windowNS
+            w.isOpaque = false
+            w.backgroundColor = .clear
             // The window is a fixed size; the SwiftUI view fills it, title bar included.
             let hosting = NSHostingView(rootView: makeContent())
             hosting.sizingOptions = []
-            w.contentView = hosting
+            let base: NSView
+            if Self.simulateWallpaper {
+                base = WallpaperStandIn()
+            } else {
+                let glass = NSVisualEffectView()
+                glass.material = .underWindowBackground
+                glass.blendingMode = .behindWindow
+                glass.state = .followsWindowActiveState
+                base = glass
+            }
+            base.frame = NSRect(origin: .zero, size: size)
+            hosting.frame = base.bounds
+            hosting.autoresizingMask = [.width, .height]
+            base.addSubview(hosting)
+            w.contentView = base
             w.setContentSize(size)
             w.standardWindowButton(.zoomButton)?.isEnabled = false
             w.delegate = self

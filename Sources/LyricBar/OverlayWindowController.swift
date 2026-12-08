@@ -27,6 +27,7 @@ final class OverlayWindowController: NSObject {
     private var isShown = false
     private var isEditing = false
     private var demoBeforeEditing = false
+    private var shadowTask: Task<Void, Never>?
 
     /// The floating window itself (used by the screenshot runner).
     var window: NSWindow { panel }
@@ -59,6 +60,7 @@ final class OverlayWindowController: NSObject {
 
         panel.isOpaque = false
         panel.backgroundColor = .clear
+        // The system draws the shadow from the window's own shape (see applyWindowSettings).
         panel.hasShadow = false
         panel.isFloatingPanel = true
         panel.hidesOnDeactivate = false
@@ -199,6 +201,18 @@ final class OverlayWindowController: NSObject {
     private func applyWindowSettings(_ p: Preferences) {
         panel.level = p.showOverFullscreen ? .lyricsOverFullscreen : .floating
         panel.collectionBehavior = .lyricPanel(overFullscreen: p.showOverFullscreen)
+
+        // A soft system shadow lifts the glass off whatever is behind it. With no background
+        // there is no shape to shadow, and the lyrics sit directly on the desktop.
+        let wantsShadow = p.showBackground
+        if panel.hasShadow != wantsShadow { panel.hasShadow = wantsShadow }
+        shadowTask?.cancel()
+        shadowTask = Task { [weak self] in
+            // The shadow follows what is drawn, so refresh it once the new look has been drawn.
+            try? await Task.sleep(nanoseconds: 150_000_000)
+            guard !Task.isCancelled else { return }
+            self?.panel.invalidateShadow()
+        }
 
         // While editing, the window always takes the mouse, whatever click-through says.
         panel.ignoresMouseEvents = p.clickThrough && !isEditing

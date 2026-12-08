@@ -155,13 +155,28 @@ enum UI {
         }
     }
 
-    // Dark: warm-tinted near-blacks. Light: warm off-whites with white cards.
-    static let windowNS = adaptive(dark: (0.059, 0.055, 0.052, 1), light: (0.941, 0.937, 0.929, 1))
-    static let window = Color(nsColor: windowNS)
-    static let sidebar = Color(nsColor: adaptive(dark: (0.078, 0.073, 0.069, 1), light: (0.914, 0.910, 0.900, 1)))
-    static let surface = Color(nsColor: adaptive(dark: (0.098, 0.092, 0.087, 1), light: (1, 1, 1, 1)))
-    static let surfaceHover = Color(nsColor: adaptive(dark: (0.122, 0.115, 0.108, 1), light: (0.972, 0.969, 0.962, 1)))
-    static let line = Color(nsColor: adaptive(dark: (0.150, 0.142, 0.134, 1), light: (0.855, 0.851, 0.840, 1)))
+    // The settings windows sit on real glass (see `AuxWindow`), so the window, sidebar and
+    // card colors are translucent tints: the blurred desktop shows through the sidebar and
+    // faintly through the page. Dark tints lean warm; light ones lean to paper.
+    static let windowSolidNS = adaptive(dark: (0.059, 0.055, 0.052, 1), light: (0.941, 0.937, 0.929, 1))
+    /// The same window color without any see-through, for panels that have no glass behind them.
+    static let windowSolid = Color(nsColor: windowSolidNS)
+    static let window = Color(nsColor: adaptive(dark: (0.055, 0.052, 0.050, 0.80), light: (0.965, 0.962, 0.955, 0.74)))
+    static let sidebar = Color(nsColor: adaptive(dark: (0.040, 0.038, 0.036, 0.36), light: (0.925, 0.922, 0.915, 0.40)))
+    static let surface = Color(nsColor: adaptive(dark: (1, 0.97, 0.93, 0.055), light: (1, 1, 1, 0.66)))
+    static let surfaceHover = Color(nsColor: adaptive(dark: (1, 0.97, 0.93, 0.095), light: (1, 1, 1, 0.92)))
+    /// A hairline between rows and panes.
+    static let line = Color(nsColor: adaptive(dark: (1, 1, 1, 0.075), light: (0, 0, 0, 0.08)))
+
+    /// The edge of a glass surface: lit along the top, quiet at the bottom.
+    static let edge = LinearGradient(
+        colors: [
+            Color(nsColor: adaptive(dark: (1, 1, 1, 0.17), light: (1, 1, 1, 0.95))),
+            Color(nsColor: adaptive(dark: (1, 1, 1, 0.05), light: (0, 0, 0, 0.08))),
+        ],
+        startPoint: .top,
+        endPoint: .bottom
+    )
 
     /// White on a dark window, black on a light one. For hover fills and hairlines, which
     /// are always "a little of the opposite of the window".

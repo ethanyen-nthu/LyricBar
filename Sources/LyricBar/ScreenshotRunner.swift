@@ -20,6 +20,7 @@ final class ScreenshotRunner {
         let controller = app.controller
         let router = SettingsRouter.shared
 
+        AuxWindow.simulateWallpaper = true
         controller.setDemo(true)
         store.prefs.showOverlay = true
         await settle(1.0)

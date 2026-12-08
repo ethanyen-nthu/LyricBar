@@ -78,7 +78,19 @@ private struct PillButtonBody: View {
             .padding(.vertical, 6)
             .background(shape.fill(fill))
             .overlay(shape.fill(tint))
-            .overlay(shape.strokeBorder(kind == .primary ? Color.clear : UI.ink.opacity(hovering && isEnabled ? 0.15 : 0.09), lineWidth: 1))
+            .overlay {
+                if kind == .primary {
+                    // A little light from above, so the one filled button reads as a surface.
+                    shape.fill(LinearGradient(colors: [Color.white.opacity(0.20), Color.white.opacity(0)], startPoint: .top, endPoint: .bottom))
+                }
+            }
+            .overlay {
+                if kind == .primary {
+                    shape.strokeBorder(Color.black.opacity(0.16), lineWidth: 0.5)
+                } else {
+                    shape.strokeBorder(hovering && isEnabled ? AnyShapeStyle(UI.ink.opacity(0.16)) : AnyShapeStyle(UI.edge), lineWidth: 1)
+                }
+            }
             .contentShape(shape)
             .scaleEffect(configuration.isPressed && isEnabled ? UI.pressScale : 1)
             .opacity(isEnabled ? 1 : 0.4)
@@ -159,8 +171,9 @@ struct SettingsSection<Content: View>: View {
     }
 }
 
-/// Rows sit on `UI.surface` with a 1pt gap between them; the card's own
-/// background shows through the gap and reads as a hairline divider.
+/// Rows are translucent and each draws a hairline along its bottom edge. The card pulls its
+/// own bottom in by that 1pt, so the last row's hairline is clipped away and the card's lit
+/// edge is the only line there.
 struct SettingsCard<Content: View>: View {
     let content: Content
 
@@ -170,10 +183,10 @@ struct SettingsCard<Content: View>: View {
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: 12, style: .continuous)
-        VStack(spacing: 1) { content }
-            .background(UI.line)
+        VStack(spacing: 0) { content }
+            .padding(.bottom, -1)
             .clipShape(shape)
-            .overlay(shape.strokeBorder(UI.ink.opacity(0.06), lineWidth: 1))
+            .overlay(shape.strokeBorder(UI.edge, lineWidth: 1))
     }
 }
 
@@ -208,6 +221,7 @@ struct Row<Trailing: View>: View {
         .padding(.vertical, 11)
         .frame(maxWidth: .infinity, minHeight: 46, alignment: .leading)
         .background(UI.surface)
+        .overlay(alignment: .bottom) { UI.line.frame(height: 1) }
     }
 }
 
@@ -278,7 +292,7 @@ struct StepperRow: View {
                     }
                 }
                 .background(RoundedRectangle(cornerRadius: 7, style: .continuous).fill(UI.ink.opacity(0.07)))
-                .overlay(RoundedRectangle(cornerRadius: 7, style: .continuous).strokeBorder(UI.ink.opacity(0.09), lineWidth: 1))
+                .overlay(RoundedRectangle(cornerRadius: 7, style: .continuous).strokeBorder(UI.edge, lineWidth: 1))
             }
         }
     }
@@ -435,7 +449,7 @@ struct SegmentedPicker<T: Hashable>: View {
         }
         .padding(2)
         .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(UI.ink.opacity(0.06)))
-        .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(UI.ink.opacity(0.09), lineWidth: 1))
+        .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(UI.edge, lineWidth: 1))
         .animation(.lbOut(0.2), value: selection)
         .animation(.lbOut(0.12), value: hovered)
     }
@@ -587,7 +601,7 @@ struct PreviewStage: View {
         }
         .frame(height: 214)
         .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(UI.ink.opacity(0.07), lineWidth: 1))
+        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(UI.edge, lineWidth: 1))
     }
 }
 
@@ -763,7 +777,8 @@ private struct SidebarRow: View {
             .background {
                 if selected {
                     RoundedRectangle(cornerRadius: 8, style: .continuous)
-                        .fill(UI.ink.opacity(0.08))
+                        .fill(UI.ink.opacity(0.09))
+                        .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(UI.edge, lineWidth: 1))
                         .matchedGeometryEffect(id: "sidebar-highlight", in: highlight)
                 } else if hovering {
                     RoundedRectangle(cornerRadius: 8, style: .continuous)
@@ -1028,7 +1043,8 @@ struct ModeCard: View {
         .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(shape.fill(UI.surface))
-        .overlay(shape.strokeBorder(isOn ? UI.accent.opacity(0.45) : UI.ink.opacity(0.06), lineWidth: 1))
+        .background(shape.fill(UI.accent.opacity(isOn ? 0.06 : 0)))
+        .overlay(shape.strokeBorder(isOn ? AnyShapeStyle(UI.accent.opacity(0.5)) : AnyShapeStyle(UI.edge), lineWidth: 1))
         .animation(.lbOut(0.2), value: isOn)
         .animation(.lbOut(0.2), value: state)
     }

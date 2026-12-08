@@ -78,17 +78,21 @@ struct LyricsCanvas: View {
                 lyricsColumn(p)
             }
             .padding(p.padding)
-            .shadow(color: .black.opacity(p.textShadow ? 0.5 : 0), radius: p.textShadow ? 5 : 0, x: 0, y: 1)
+            // A tight shadow for crisp edges and a wide one for lift, instead of one muddy blur.
+            .shadow(color: .black.opacity(p.textShadow ? 0.38 : 0), radius: p.textShadow ? 1.2 : 0, x: 0, y: 0.5)
+            .shadow(color: .black.opacity(p.textShadow ? 0.34 : 0), radius: p.textShadow ? 9 : 0, x: 0, y: 2)
 
             if let toast {
                 Text(toast)
                     .font(.system(size: 12, weight: .medium))
                     .monospacedDigit()
                     .foregroundStyle(.white)
-                    .padding(.horizontal, 11)
+                    .padding(.horizontal, 12)
                     .padding(.vertical, 5)
-                    .background(Color.black.opacity(0.7), in: Capsule())
-                    .overlay(Capsule().strokeBorder(Color.white.opacity(0.12), lineWidth: 1))
+                    .background(Capsule().fill(.ultraThinMaterial))
+                    .background(Capsule().fill(Color.black.opacity(0.45)))
+                    .overlay(Capsule().strokeBorder(UI.edge, lineWidth: 1))
+                    .environment(\.colorScheme, .dark)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
                     .padding(10)
                     .transition(.opacity.combined(with: .offset(y: 4)))
@@ -119,6 +123,12 @@ struct LyricsCanvas: View {
                     }
                 }
                 p.backgroundColor.color.opacity(p.backgroundOpacity)
+                // Light from above: a faint sheen across the top that is gone by mid-height.
+                LinearGradient(
+                    colors: [Color.white.opacity(light ? 0.28 : 0.07), Color.white.opacity(0)],
+                    startPoint: .top,
+                    endPoint: UnitPoint(x: 0.5, y: 0.6)
+                )
             }
             .clipShape(shape)
             .overlay {
@@ -158,7 +168,8 @@ struct LyricsCanvas: View {
             } else {
                 ForEach(visibleIndices(p), id: \.self) { index in
                     lineView(index, p)
-                        .transition(.opacity)
+                        // The next line rises into place as the others shift up.
+                        .transition(.opacity.combined(with: .offset(y: 8)))
                 }
             }
         }
@@ -206,6 +217,7 @@ struct LyricsCanvas: View {
             VStack(alignment: p.textAlign.horizontal, spacing: 3) {
                 Text(shown)
                     .font(makeFont(p, size: size))
+                    .tracking(isActive && size >= 24 ? -size * 0.01 : 0)
                     .foregroundStyle(isActive ? p.activeColor.color : p.inactiveColor.color)
                     .lineLimit(isActive ? 2 : 1)
                     .minimumScaleFactor(0.7)
@@ -220,6 +232,8 @@ struct LyricsCanvas: View {
             .multilineTextAlignment(p.textAlign.textAlignment)
             .frame(maxWidth: .infinity, alignment: p.textAlign.alignment)
             .opacity(isActive ? 1 : max(0.45, 1 - 0.2 * Double(max(distance - 1, 0))))
+            // Lines further from the one being sung soften a little, which pulls the eye to it.
+            .blur(radius: min(Double(max(distance - 1, 0)) * 0.55, 1.2))
         }
     }
 

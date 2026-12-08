@@ -31,10 +31,11 @@ struct SettingsView: View {
                     .transition(.opacity)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
+            // The sidebar is the clearer pane; the page is calmer, so text stays easy to read.
+            .background(UI.window)
             .animation(.lbOut(0.2), value: router.tab)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(UI.window)
         .appTheme(store.prefs)
         .ignoresSafeArea()
         // Everything reads its text through tr(), so a new language needs a fresh view tree.
@@ -660,6 +661,7 @@ private struct PositionPage: View {
                 .padding(16)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .background(UI.surface)
+                .overlay(alignment: .bottom) { UI.line.frame(height: 1) }
 
                 SliderRow(title: tr("Distance from edge"), value: $store.prefs.margin, range: 0...300, step: 5, suffix: " px")
                     .opacity(store.prefs.anchor == .custom ? 0.4 : 1)
