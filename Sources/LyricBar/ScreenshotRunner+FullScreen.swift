@@ -1,0 +1,183 @@
+import AppKit
+import LyricBarCore
+import SwiftUI
+
+/// The full-screen lyrics drawn straight from the views, with no window and no player: one
+/// still for each look, and the numbered frames the README's demo is made from.
+extension ScreenshotRunner {
+    /// Original sample lines, written for the demo. Not from any real song.
+    private static let sampleTexts: [String] = [
+        "Neon rivers on the avenue",
+        "I count the streetlights till you call",
+        "Every window hums a melody",
+        "Hold the night a little longer",
+        "We were never meant to sleep",
+        "Turn it up and let it ring",
+        "Neon rivers on the avenue",
+        "Take me where the morning starts",
+        "Every window hums a melody",
+        "Hold the night a little longer",
+    ]
+
+    private static let secondsPerLine = 2.2
+
+    private static var sampleLines: [LyricLine] {
+        sampleTexts.enumerated().map { LyricLine(id: $0.offset, time: Double($0.offset) * secondsPerLine, text: $0.element) }
+    }
+
+    /// A made-up cover, so the stills show what the cover-driven looks do with real colours.
+    private static func sampleCover() -> NSImage {
+        NSImage(size: NSSize(width: 512, height: 512), flipped: false) { rect in
+            let stops = [
+                NSColor(srgbRed: 0.96, green: 0.33, blue: 0.36, alpha: 1),
+                NSColor(srgbRed: 0.99, green: 0.70, blue: 0.28, alpha: 1),
+                NSColor(srgbRed: 0.33, green: 0.24, blue: 0.64, alpha: 1),
+            ]
+            NSGradient(colors: stops)?.draw(in: rect, angle: 50)
+            NSColor(white: 1, alpha: 0.92).setFill()
+            NSBezierPath(ovalIn: NSRect(x: 150, y: 190, width: 212, height: 212)).fill()
+            NSColor(srgbRed: 0.20, green: 0.14, blue: 0.40, alpha: 1).setFill()
+            NSBezierPath(ovalIn: NSRect(x: 216, y: 256, width: 80, height: 80)).fill()
+            return true
+        }
+    }
+
+    /// A scene at `position` seconds into the sample song.
+    private func sampleScene(style: FullScreenStyle, position: Double, time: Double, cover: NSImage, blurred: NSImage?, palette: [PaletteColor]) -> FullScreenScene {
+        let lines = Self.sampleLines
+        var scene = FullScreenScene()
+        scene.style = style
+        scene.lively = true
+        scene.lines = lines
+        scene.title = "Neon Avenue"
+        scene.artist = "Sample Artist"
+        scene.progress = min(position / 60, 1)
+        scene.artwork = cover
+        scene.blurred = blurred
+        scene.palette = palette
+        scene.time = time
+        scene.now = Date(timeIntervalSinceReferenceDate: 0)
+        scene.showClock = false
+        if let index = LyricSync.currentIndex(in: lines, at: position) {
+            scene.activeIndex = index
+            let since = position - lines[index].time
+            scene.sinceLineStart = since
+            scene.fraction = LineProgress.fraction(index: index, in: lines, at: position)
+            // The column glides to the new line over the first 0.6 seconds.
+            let t = min(max(since / 0.6, 0), 1)
+            let eased = t * t * (3 - 2 * t)
+            scene.center = Double(index) - (1 - eased)
+        }
+        return scene
+    }
+
+    @discardableResult
+    private func writePNG<V: View>(_ view: V, size: CGSize, to url: URL) -> Bool {
+        let renderer = ImageRenderer(content: view.frame(width: size.width, height: size.height))
+        renderer.scale = 1
+        guard let image = renderer.nsImage,
+              let tiff = image.tiffRepresentation,
+              let rep = NSBitmapImageRep(data: tiff),
+              let png = rep.representation(using: .png, properties: [:]) else {
+            print("could not render \(url.lastPathComponent)")
+            return false
+        }
+        do {
+            try png.write(to: url)
+            return true
+        } catch {
+            print("failed \(url.lastPathComponent): \(error.localizedDescription)")
+            return false
+        }
+    }
+
+    func renderFullScreen() {
+        let cover = Self.sampleCover()
+        let blurred = FullScreenArtModel.blurredCopy(of: cover)
+        let palette: [PaletteColor]
+        if let pixels = FullScreenArtModel.pixels(of: cover, side: 32) {
+            palette = ArtworkPalette.colors(rgba: pixels, width: 32, height: 32, count: 4)
+        } else {
+            palette = FullScreenScene.demoPalette
+        }
+
+        // One still for each look, in the middle of the third line.
+        let stillSize = CGSize(width: 1280, height: 720)
+        for style in FullScreenStyle.allCases {
+            let scene = sampleScene(style: style, position: 2.2 * 2 + 1.1, time: 40, cover: cover, blurred: blurred, palette: palette)
+            if writePNG(FullScreenStage(scene: scene, size: stillSize), size: stillSize, to: folder.appendingPathComponent("fullscreen-\(style.rawValue).png")) {
+                print("wrote fullscreen-\(style.rawValue).png")
+            }
+        }
+
+        // Frames for the README's demo: each look for three seconds, ten frames a second.
+        let frames = folder.deletingLastPathComponent().appendingPathComponent("frames", isDirectory: true)
+        try? FileManager.default.createDirectory(at: frames, withIntermediateDirectories: true)
+        let frameSize = CGSize(width: 720, height: 405)
+        let styles = FullScreenStyle.allCases
+        let perStyle = 3.0
+        let fps = 10.0
+        let total = Int(perStyle * fps) * styles.count
+        for n in 0..<total {
+            let seconds = Double(n) / fps
+            let segment = min(Int(seconds / perStyle), styles.count - 1)
+            let local = seconds - Double(segment) * perStyle
+            // Each look starts a little before a line change, so every one shows a glide.
+            let position = 2.2 * Double(segment * 2) + 1.7 + local
+            let scene = sampleScene(style: styles[segment], position: position, time: 30 + seconds * 3, cover: cover, blurred: blurred, palette: palette)
+            let name = String(format: "frame-%04d.png", n)
+            writePNG(FullScreenStage(scene: scene, size: frameSize), size: frameSize, to: frames.appendingPathComponent(name))
+        }
+        print("wrote \(total) demo frames to \(frames.path)")
+
+        // The picture GitHub shows when the repository is shared.
+        let card = CGSize(width: 1280, height: 640)
+        var cardScene = sampleScene(style: .glow, position: 2.2 * 3 + 1.2, time: 55, cover: cover, blurred: blurred, palette: palette)
+        cardScene.lines = []
+        cardScene.showInfo = false
+        cardScene.showProgress = false
+        writePNG(SocialPreview(scene: cardScene), size: card, to: folder.appendingPathComponent("social-preview.png"))
+        print("wrote social-preview.png")
+    }
+}
+
+/// The 1280 by 640 picture for the repository's social preview.
+struct SocialPreview: View {
+    let scene: FullScreenScene
+
+    var body: some View {
+        let size = CGSize(width: 1280, height: 640)
+        return ZStack {
+            FullScreenStage(scene: scene, size: size)
+            HStack(spacing: 0) {
+                VStack(alignment: .leading, spacing: 26) {
+                    mark
+                    Text("LyricBar")
+                        .font(.system(size: 112, weight: .heavy))
+                        .tracking(-3)
+                        .foregroundColor(Color.white)
+                    Text("Synced lyrics for Spotify and Apple Music,\nfloating on your Mac.")
+                        .font(.system(size: 36, weight: .medium))
+                        .foregroundColor(Color.white.opacity(0.82))
+                        .lineSpacing(6)
+                }
+                .shadow(color: Color.black.opacity(0.35), radius: 12, y: 3)
+                Spacer(minLength: 0)
+            }
+            .padding(.leading, 96)
+        }
+        .frame(width: size.width, height: size.height)
+    }
+
+    /// Three lines of lyrics, the middle one half sung: the app's own mark.
+    private var mark: some View {
+        VStack(alignment: .leading, spacing: 13) {
+            Capsule().fill(Color.white.opacity(0.5)).frame(width: 118, height: 18)
+            ZStack(alignment: .leading) {
+                Capsule().fill(Color.white.opacity(0.5)).frame(width: 190, height: 18)
+                Capsule().fill(Color.white).frame(width: 96, height: 18)
+            }
+            Capsule().fill(Color.white.opacity(0.5)).frame(width: 90, height: 18)
+        }
+    }
+}

@@ -10,6 +10,7 @@ struct SettingsActions {
     var showWelcome: () -> Void = {}
     var importLyrics: () -> Void = {}
     var reportProblem: () -> Void = {}
+    var openFullScreen: () -> Void = {}
 }
 
 /// "Made by Ethanyen-nthu", linking to the author's GitHub page.
@@ -720,7 +721,7 @@ struct ScreenPicker: View {
 // MARK: - Sidebar
 
 enum SettingsTab: String, CaseIterable, Identifiable {
-    case general, appearance, topBar, position, lyrics, hotkeys, app, about
+    case general, appearance, topBar, fullScreen, position, lyrics, hotkeys, app, about
     var id: String { rawValue }
 
     var title: String {
@@ -728,6 +729,7 @@ enum SettingsTab: String, CaseIterable, Identifiable {
         case .general: return tr("General")
         case .appearance: return tr("Lyric style")
         case .topBar: return tr("Top bar")
+        case .fullScreen: return tr("Full screen")
         case .position: return tr("Position")
         case .lyrics: return tr("Lyrics")
         case .hotkeys: return tr("Hotkeys")
@@ -741,6 +743,7 @@ enum SettingsTab: String, CaseIterable, Identifiable {
         case .general: return "slider.horizontal.3"
         case .appearance: return "paintpalette"
         case .topBar: return "rectangle.topthird.inset.filled"
+        case .fullScreen: return "display"
         case .position: return "rectangle.dashed"
         case .lyrics: return "text.quote"
         case .hotkeys: return "command"

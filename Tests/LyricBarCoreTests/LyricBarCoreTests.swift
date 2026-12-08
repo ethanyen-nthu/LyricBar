@@ -997,3 +997,111 @@ final class StuckLineTests: XCTestCase {
         XCTAssertNil(LyricSync.stuckAfter(index: 9, in: lines))
     }
 }
+
+// MARK: - Full-screen view: palette and line progress
+
+final class ArtworkPaletteTests: XCTestCase {
+    private func image(width: Int, height: Int, pixel: (Int, Int) -> (UInt8, UInt8, UInt8)) -> [UInt8] {
+        var bytes: [UInt8] = []
+        for y in 0..<height {
+            for x in 0..<width {
+                let p = pixel(x, y)
+                bytes += [p.0, p.1, p.2, 255]
+            }
+        }
+        return bytes
+    }
+
+    func testSolidRedGivesARedFirstColour() {
+        let bytes = image(width: 16, height: 16) { _, _ in (220, 30, 30) }
+        let colours = ArtworkPalette.colors(rgba: bytes, width: 16, height: 16, count: 4)
+        XCTAssertEqual(colours.count, 4)
+        XCTAssertLessThan(ArtworkPalette.hueDistance(colours[0].hue, 0), 0.03)
+    }
+
+    func testTwoColourPictureKeepsBothHues() {
+        let bytes = image(width: 20, height: 20) { x, _ in x < 10 ? (30, 60, 230) : (240, 220, 30) }
+        let colours = ArtworkPalette.colors(rgba: bytes, width: 20, height: 20, count: 2)
+        XCTAssertEqual(colours.count, 2)
+        let hues = colours.map(\.hue)
+        XCTAssertTrue(hues.contains { ArtworkPalette.hueDistance($0, 0.65) < 0.05 }, "blue missing: \(hues)")
+        XCTAssertTrue(hues.contains { ArtworkPalette.hueDistance($0, 0.15) < 0.05 }, "yellow missing: \(hues)")
+    }
+
+    func testGreyPictureGetsAQuietPalette() {
+        let bytes = image(width: 8, height: 8) { _, _ in (128, 128, 128) }
+        let colours = ArtworkPalette.colors(rgba: bytes, width: 8, height: 8, count: 3)
+        XCTAssertEqual(colours.count, 3)
+        XCTAssertTrue(colours.allSatisfy { $0.saturation < 0.3 })
+    }
+
+    func testShortOrEmptyInputFallsBackInsteadOfCrashing() {
+        XCTAssertEqual(ArtworkPalette.colors(rgba: [], width: 0, height: 0, count: 4).count, 4)
+        XCTAssertEqual(ArtworkPalette.colors(rgba: [1, 2, 3], width: 4, height: 4, count: 4).count, 4)
+    }
+
+    func testFallbackIsStableAndDiffersBetweenSongs() {
+        let a1 = ArtworkPalette.fallback(seed: "spotify:track:aaa")
+        let a2 = ArtworkPalette.fallback(seed: "spotify:track:aaa")
+        let b = ArtworkPalette.fallback(seed: "spotify:track:bbb")
+        XCTAssertEqual(a1, a2)
+        XCTAssertNotEqual(a1, b)
+        XCTAssertEqual(a1.count, 4)
+    }
+
+    func testHSBRoundTrip() {
+        let c = PaletteColor(hue: 0.3, saturation: 0.7, brightness: 0.8)
+        XCTAssertEqual(c.hue, 0.3, accuracy: 0.001)
+        XCTAssertEqual(c.saturation, 0.7, accuracy: 0.001)
+        XCTAssertEqual(c.brightness, 0.8, accuracy: 0.001)
+        XCTAssertEqual(PaletteColor(hue: 1.3, saturation: 0.7, brightness: 0.8).hue, 0.3, accuracy: 0.001)
+    }
+
+    func testMixedBlendsLinearly() {
+        let mid = PaletteColor(red: 0, green: 0, blue: 0).mixed(with: PaletteColor(red: 1, green: 0.5, blue: 0), amount: 0.5)
+        XCTAssertEqual(mid.red, 0.5, accuracy: 0.0001)
+        XCTAssertEqual(mid.green, 0.25, accuracy: 0.0001)
+    }
+}
+
+final class LineProgressTests: XCTestCase {
+    private let lines = [
+        LyricLine(id: 0, time: 10, text: "Hello darkness my old friend"),
+        LyricLine(id: 1, time: 20, text: "I've come to talk with you again"),
+    ]
+
+    func testTokensKeepTheirSpacesAndSplitWideCharacters() {
+        XCTAssertEqual(LineProgress.tokens("a b  c"), ["a ", "b ", "c"])
+        XCTAssertEqual(LineProgress.tokens("我愛你 you"), ["我", "愛", "你 ", "you"])
+        XCTAssertEqual(LineProgress.tokens("  "), [])
+        XCTAssertEqual(LineProgress.tokens(""), [])
+    }
+
+    func testLitCountFollowsTheFraction() {
+        let t = ["a ", "b ", "c"]
+        XCTAssertEqual(LineProgress.litCount(tokens: t, fraction: 0), 0)
+        XCTAssertEqual(LineProgress.litCount(tokens: t, fraction: 0.01), 1)
+        XCTAssertEqual(LineProgress.litCount(tokens: t, fraction: 0.5), 2)
+        XCTAssertEqual(LineProgress.litCount(tokens: t, fraction: 1), 3)
+        XCTAssertEqual(LineProgress.litCount(tokens: [], fraction: 0.5), 0)
+    }
+
+    func testFractionStartsAtZeroAndEndsBeforeTheNextLine() {
+        XCTAssertEqual(LineProgress.fraction(index: 0, in: lines, at: 10), 0, accuracy: 0.0001)
+        XCTAssertEqual(LineProgress.fraction(index: 0, in: lines, at: 9), 0, accuracy: 0.0001)
+        XCTAssertEqual(LineProgress.fraction(index: 0, in: lines, at: 19.5), 1, accuracy: 0.0001)
+        let mid = LineProgress.fraction(index: 0, in: lines, at: 11.5)
+        XCTAssertGreaterThan(mid, 0.1)
+        XCTAssertLessThan(mid, 0.9)
+    }
+
+    func testALongGapDoesNotStretchAShortLine() {
+        // 28 letters take about three seconds, not the whole ten-second gap.
+        XCTAssertEqual(LineProgress.fraction(index: 0, in: lines, at: 14.5), 1, accuracy: 0.0001)
+    }
+
+    func testBadIndexIsZero() {
+        XCTAssertEqual(LineProgress.fraction(index: 5, in: lines, at: 12), 0)
+        XCTAssertEqual(LineProgress.fraction(index: -1, in: lines, at: 12), 0)
+    }
+}

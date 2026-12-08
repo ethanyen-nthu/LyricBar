@@ -8,14 +8,14 @@ cd "$(dirname "$0")/.."
 OUT="${1:-build/screenshots}"
 APP="build/LyricBar.app/Contents/MacOS/LyricBar"
 
-rm -rf "$OUT"
+rm -rf "$OUT" "$(dirname "$OUT")/frames"
 mkdir -p "$OUT"
 
 "$APP" --screenshots "$OUT" &
 PID=$!
 
-# The app quits itself when it has finished; give it up to two minutes.
-for _ in $(seq 1 120); do
+# The app quits itself when it has finished; give it up to four minutes.
+for _ in $(seq 1 240); do
   kill -0 "$PID" 2>/dev/null || break
   sleep 1
 done

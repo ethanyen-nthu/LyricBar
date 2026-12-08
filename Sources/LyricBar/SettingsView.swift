@@ -54,6 +54,7 @@ struct SettingsView: View {
         case .general: GeneralPage(store: store, controller: controller, openTopBarSettings: { router.tab = .topBar })
         case .appearance: AppearancePage(store: store)
         case .topBar: TopBarPage(store: store, controller: controller)
+        case .fullScreen: FullScreenPage(store: store, openFullScreen: actions.openFullScreen)
         case .position: PositionPage(store: store, editLayout: actions.editLayout)
         case .lyrics: LyricsPage(store: store, controller: controller, openSearch: actions.openSearch, importFile: actions.importLyrics)
         case .hotkeys: HotKeysPage(store: store)
@@ -697,6 +698,112 @@ private struct PositionPage: View {
                 ToggleRow(title: tr("Click-through"), detail: tr("Mouse clicks pass through the lyrics to the app underneath."), isOn: $store.prefs.clickThrough)
             }
         }
+    }
+}
+
+// MARK: - Full screen
+
+private struct FullScreenPage: View {
+    @ObservedObject var store: PreferencesStore
+    var openFullScreen: () -> Void
+
+    private var screenNames: [String] { NSScreen.screens.map(\.localizedName) }
+
+    var body: some View {
+        SettingsPage(tr("Full screen"), tr("The lyrics across a whole display, for a second monitor, a TV or a party.")) {
+            SettingsSection(
+                tr("Start"),
+                footnote: String(format: tr("Esc closes it. The shortcut is %@, and you can change it under Hotkeys."), store.prefs.hotKey(for: .toggleFullScreen).display)
+            ) {
+                Row(tr("Full-screen lyrics"), detail: tr("Fills the display you choose below with the lyrics of the song that is playing.")) {
+                    Button(tr("Open full screen")) { openFullScreen() }
+                        .buttonStyle(PillButtonStyle(kind: .primary))
+                }
+            }
+
+            SettingsSection(tr("Look"), footnote: store.prefs.fullScreenStyle.detail, card: false) {
+                GeometryReader { geo in
+                    let width = max((geo.size.width - 36) / 4, 80)
+                    HStack(alignment: .top, spacing: 12) {
+                        ForEach(FullScreenStyle.allCases) { style in
+                            FullScreenStyleCard(
+                                style: style,
+                                selected: store.prefs.fullScreenStyle == style,
+                                size: CGSize(width: width, height: width * 0.5625)
+                            ) { store.prefs.fullScreenStyle = style }
+                        }
+                    }
+                }
+                .frame(height: 118)
+            }
+
+            SettingsSection(tr("Motion"), footnote: tr("The macOS Reduce motion setting always wins: with it on, the background stays almost still.")) {
+                Row(tr("Background motion"), detail: tr("Press M while it is open to switch.")) {
+                    SegmentedPicker(
+                        selection: $store.prefs.fullScreenLively,
+                        options: [(value: false, title: tr("Calm")), (value: true, title: tr("Lively"))]
+                    )
+                }
+            }
+
+            SettingsSection(tr("On screen")) {
+                ToggleRow(title: tr("Song and artist"), detail: tr("Small, in a corner."), isOn: $store.prefs.fullScreenShowInfo)
+                ToggleRow(title: tr("Progress bar"), detail: tr("A thin line along the bottom edge."), isOn: $store.prefs.fullScreenShowProgress)
+                ToggleRow(title: tr("Clock"), detail: tr("The time, in the top corner."), isOn: $store.prefs.fullScreenShowClock)
+                ToggleRow(
+                    title: tr("Translation"),
+                    detail: tr("A translated line under each lyric, when lyric translation is on."),
+                    isOn: $store.prefs.fullScreenShowTranslation
+                )
+            }
+
+            SettingsSection(tr("Display"), footnote: tr("The song, clock and bar shift a little over time, to be gentle on OLED screens.")) {
+                Row(tr("Show on")) {
+                    MenuPicker(
+                        selection: $store.prefs.fullScreenDisplayName,
+                        options: [(value: "", title: tr("Where the pointer is"))] + screenNames.map { (value: $0, title: $0) },
+                        width: 200
+                    )
+                }
+                ToggleRow(title: tr("Keep the screen awake"), detail: tr("While full-screen lyrics are open."), isOn: $store.prefs.fullScreenKeepAwake)
+                ToggleRow(
+                    title: tr("Use the cover"),
+                    detail: tr("Colours and the cover come from the album art. For Spotify, LyricBar downloads the cover from Spotify's servers while this is open."),
+                    isOn: $store.prefs.fullScreenUsesCover
+                )
+            }
+        }
+    }
+}
+
+/// One of the four looks, drawn small, to pick from.
+private struct FullScreenStyleCard: View {
+    let style: FullScreenStyle
+    let selected: Bool
+    let size: CGSize
+    let action: () -> Void
+    @State private var hovering = false
+
+    var body: some View {
+        Button(action: action) {
+            VStack(alignment: .leading, spacing: 7) {
+                FullScreenStage(scene: .demo(style: style), size: size)
+                    .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 8, style: .continuous)
+                            .strokeBorder(selected ? UI.accent : UI.ink.opacity(hovering ? 0.3 : 0.14), lineWidth: selected ? 2 : 1)
+                    )
+                    .accessibilityHidden(true)
+                Text(style.title)
+                    .font(.system(size: 12, weight: selected ? .semibold : .regular))
+                    .foregroundStyle(selected ? UI.textPrimary : UI.textSecondary)
+            }
+            .frame(width: size.width, alignment: .leading)
+        }
+        .buttonStyle(PressScaleStyle())
+        .onHover { hovering = $0 }
+        .accessibilityLabel(style.title)
+        .accessibilityAddTraits(selected ? .isSelected : [])
     }
 }
 

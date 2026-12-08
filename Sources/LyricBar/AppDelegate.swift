@@ -12,6 +12,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private(set) var overlay: OverlayWindowController?
     private var topBar: TopBarController?
+    private(set) var fullScreen: FullScreenController?
     private var menuBar: MenuBarController?
     private var spaceGuard: SpaceGuard?
     private var resumeWatcher: ResumeWatcher?
@@ -37,6 +38,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         controller.start()
         overlay = OverlayWindowController(controller: controller, store: store, editor: layoutEditor)
         topBar = TopBarController(controller: controller, store: store)
+        fullScreen = FullScreenController(controller: controller, store: store)
         menuBar = MenuBarController(app: self)
 
         // Lyrics over other apps' full-screen windows, even with the Dock icon on.
@@ -229,8 +231,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             copyDiagnostics: { [weak self] in self?.copyDiagnostics() },
             showWelcome: { [weak self] in self?.showWelcome() },
             importLyrics: { [weak self] in self?.importLyricsFile() },
-            reportProblem: { [weak self] in self?.reportProblem() }
+            reportProblem: { [weak self] in self?.reportProblem() },
+            openFullScreen: { [weak self] in self?.fullScreen?.show() }
         )
+    }
+
+    func toggleFullScreen() {
+        fullScreen?.toggle()
     }
 
     /// Hides Settings and lets the person drag and resize the lyrics on screen.
@@ -430,6 +437,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         case .toggleEditLayout: toggleEditingLayout()
         case .openSettings: showSettings()
         case .toggleTopBar: store.prefs.showTopBar.toggle()
+        case .toggleFullScreen: toggleFullScreen()
         case .reloadLyrics: controller.reloadLyrics()
         case .copyDiagnostics:
             // Works with a full-screen app in front, where the menu bar icon is out of reach.

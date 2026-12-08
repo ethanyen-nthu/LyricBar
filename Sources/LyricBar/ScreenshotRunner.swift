@@ -7,7 +7,7 @@ import LyricBarCore
 @MainActor
 final class ScreenshotRunner {
     private let app: AppDelegate
-    private let folder: URL
+    let folder: URL
 
     init(app: AppDelegate, folder: URL) {
         self.app = app
@@ -41,6 +41,9 @@ final class ScreenshotRunner {
         await settle(0.8)
         if let w = welcome.nsWindow { snapshot(w, name: "welcome") }
         welcome.close()
+
+        // The full-screen lyrics in each look, and the frames of the README's demo.
+        renderFullScreen()
 
         // Settings at the size people see, and tall enough to show a whole page. The top bar
         // is on while these are taken, so its options show.

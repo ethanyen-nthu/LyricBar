@@ -49,6 +49,7 @@ final class MenuBarController: NSObject, NSMenuDelegate {
 
         menu.addItem(item(tr("Floating Lyrics"), #selector(toggleOverlay), checked: p.showOverlay, symbol: "text.alignleft", hotKey: .toggleOverlay))
         menu.addItem(item(tr("Top Bar Lyrics"), #selector(toggleTopBar), checked: p.showTopBar, symbol: "rectangle.topthird.inset.filled", hotKey: .toggleTopBar))
+        menu.addItem(item(tr("Full-Screen Lyrics"), #selector(toggleFullScreen), checked: app.fullScreen?.isShowing == true, symbol: "display", hotKey: .toggleFullScreen))
         menu.addItem(item(tr("Click-Through"), #selector(toggleClickThrough), checked: p.clickThrough, symbol: "cursorarrow.click", hotKey: .toggleClickThrough))
         menu.addItem(item(tr("Lock Position"), #selector(toggleLock), checked: p.lockPosition, symbol: "lock"))
         menu.addItem(item(
@@ -162,6 +163,7 @@ final class MenuBarController: NSObject, NSMenuDelegate {
     @objc private func toggleOverlay() { app.store.prefs.showOverlay.toggle() }
     @objc private func toggleTopBar() { app.store.prefs.showTopBar.toggle() }
     @objc private func toggleClickThrough() { app.store.prefs.clickThrough.toggle() }
+    @objc private func toggleFullScreen() { app.toggleFullScreen() }
     @objc private func toggleLock() { app.store.prefs.lockPosition.toggle() }
     @objc private func nudgeEarlier() { app.controller.nudgeOffset(by: -0.5) }
     @objc private func nudgeLater() { app.controller.nudgeOffset(by: 0.5) }

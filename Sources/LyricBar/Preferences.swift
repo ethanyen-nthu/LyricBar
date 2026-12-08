@@ -162,7 +162,7 @@ enum ScreenAnchor: String, Codable, CaseIterable, Identifiable {
 // MARK: - Hotkeys
 
 enum HotKeyAction: String, Codable, CaseIterable, Identifiable {
-    case toggleOverlay, toggleClickThrough, offsetEarlier, offsetLater, toggleEditLayout, openSettings, toggleTopBar, reloadLyrics, copyDiagnostics
+    case toggleOverlay, toggleClickThrough, offsetEarlier, offsetLater, toggleEditLayout, openSettings, toggleTopBar, reloadLyrics, copyDiagnostics, toggleFullScreen
     var id: String { rawValue }
 
     /// One line under the shortcut, with the keys it is currently set to.
@@ -178,6 +178,7 @@ enum HotKeyAction: String, Codable, CaseIterable, Identifiable {
         case .toggleTopBar: return String(format: tr("%@ shows or hides the lyrics at the top of the screen."), keys)
         case .reloadLyrics: return String(format: tr("%@ looks for this song's lyrics again."), keys)
         case .copyDiagnostics: return String(format: tr("%@ copies a report to paste when you ask for help."), keys)
+        case .toggleFullScreen: return String(format: tr("%@ opens the lyrics full screen, or closes them."), keys)
         }
     }
 
@@ -192,6 +193,7 @@ enum HotKeyAction: String, Codable, CaseIterable, Identifiable {
         case .toggleTopBar: return tr("Show / hide top bar lyrics")
         case .reloadLyrics: return tr("Reload lyrics")
         case .copyDiagnostics: return tr("Copy diagnostics")
+        case .toggleFullScreen: return tr("Show / hide full-screen lyrics")
         }
     }
 
@@ -210,6 +212,7 @@ enum HotKeyAction: String, Codable, CaseIterable, Identifiable {
         case .toggleTopBar: return HotKeyBinding(keyCode: 17, modifiers: mods, label: "T")
         case .reloadLyrics: return HotKeyBinding(keyCode: 15, modifiers: mods, label: "R")
         case .copyDiagnostics: return HotKeyBinding(keyCode: 34, modifiers: mods, label: "I")
+        case .toggleFullScreen: return HotKeyBinding(keyCode: 3, modifiers: mods | UInt32(optionKey), label: "F")
         }
     }
 }
@@ -283,6 +286,19 @@ struct Preferences: Codable, Equatable {
     var autoInstallUpdates = false
     var showInDock = false
     var language: UILanguage = .system
+
+    // Full-screen lyrics
+    var fullScreenStyle = FullScreenStyle.glow
+    var fullScreenLively = false
+    var fullScreenShowInfo = true
+    var fullScreenShowProgress = true
+    var fullScreenShowClock = false
+    var fullScreenShowTranslation = true
+    /// Use the cover for colours and art. Spotify's covers come from Spotify's servers.
+    var fullScreenUsesCover = true
+    var fullScreenKeepAwake = true
+    /// Which display the full-screen view opens on. Empty: the one with the pointer.
+    var fullScreenDisplayName = ""
 
     // The look of LyricBar's own windows (not the lyrics)
     var uiAppearance = UIAppearanceChoice.dark
@@ -425,6 +441,15 @@ extension Preferences {
         topBarNextColor = c.value(.topBarNextColor, topBarNextColor)
         showInDock = c.value(.showInDock, showInDock)
         language = c.value(.language, language)
+        fullScreenStyle = c.value(.fullScreenStyle, fullScreenStyle)
+        fullScreenLively = c.value(.fullScreenLively, fullScreenLively)
+        fullScreenShowInfo = c.value(.fullScreenShowInfo, fullScreenShowInfo)
+        fullScreenShowProgress = c.value(.fullScreenShowProgress, fullScreenShowProgress)
+        fullScreenShowClock = c.value(.fullScreenShowClock, fullScreenShowClock)
+        fullScreenShowTranslation = c.value(.fullScreenShowTranslation, fullScreenShowTranslation)
+        fullScreenUsesCover = c.value(.fullScreenUsesCover, fullScreenUsesCover)
+        fullScreenKeepAwake = c.value(.fullScreenKeepAwake, fullScreenKeepAwake)
+        fullScreenDisplayName = c.value(.fullScreenDisplayName, fullScreenDisplayName)
         uiAppearance = c.value(.uiAppearance, uiAppearance)
         uiAccent = c.value(.uiAccent, uiAccent)
         fontFamily = c.value(.fontFamily, fontFamily)

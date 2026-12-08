@@ -26,6 +26,9 @@ final class LyricsController: ObservableObject {
     @Published private(set) var currentIndex: Int?
     @Published private(set) var snapshot: PlaybackSnapshot?
     @Published private(set) var artwork: NSImage?
+    /// Translated lines of the current song by line number, once translation is switched on
+    /// and the translations have been made.
+    @Published private(set) var translations: [Int: String] = [:]
     @Published private(set) var demoMode = false
     @Published private(set) var toast: String?
     @Published private(set) var access: PlayerAccess = .unknown
@@ -51,6 +54,7 @@ final class LyricsController: ObservableObject {
     private var artworkTask: Task<Void, Never>?
     private var toastTask: Task<Void, Never>?
     private var artworkURL: URL?
+    private var artworkWanted = false
     private var lastLoadAttempt: TimeInterval = 0
     /// Failed lookups of the current song in a row, for how long to wait before the next try.
     private var lookupFailures = 0
@@ -631,8 +635,16 @@ final class LyricsController: ObservableObject {
 
     // MARK: Album art
 
+    /// The full-screen view uses the cover for its colours even where the floating window's
+    /// own album art switch is off. It asks for the cover while it is open.
+    func setArtworkWanted(_ wanted: Bool) {
+        guard wanted != artworkWanted else { return }
+        artworkWanted = wanted
+        refreshArtwork()
+    }
+
     private func refreshArtwork() {
-        guard store.prefs.showAlbumArt else {
+        guard store.prefs.showAlbumArt || artworkWanted else {
             if artwork != nil { artwork = nil }
             artworkURL = nil
             return
