@@ -20,12 +20,12 @@ curl -fsSL https://raw.githubusercontent.com/ethanyen-nthu/LyricBar/main/scripts
 ```
 
 <p align="center">
-  <img src="docs/screenshots/champagne.png" alt="LyricBar, a Spotify lyrics app for Mac, with the Champagne theme" width="640">
+  <img src="docs/screenshots/champagne.png" alt="LyricBar settings with the Champagne theme: synced lyrics for Spotify and Apple Music on a Mac" width="640">
 </p>
 
 ## What it does
 
-- **Floating lyrics** that stay above your other apps. Drag them anywhere, resize them, restyle them with five themes or your own fonts and colors.
+- **Floating lyrics** that stay above your other apps. Drag them anywhere, resize them, restyle them with five themes or your own fonts and colors, over a glass-like blurred background if you like.
 - **Top bar lyrics** that use the black strip around the camera notch in full-screen apps: the current line on one side, the next line on the other, and the white highlight can swing between them so the lines never move under your eyes.
 - **Spotify or Apple Music**: pick which one LyricBar follows in **Settings → General**, with each app's own icon and whether it is connected.
 - **Over full-screen apps** and on every Space.
@@ -84,7 +84,7 @@ LyricBar lives in the **menu bar** (the icon at the top right of your screen, th
 | `⌘K` | Click-through mode |
 | `⌘[` and `⌘]` | Lyrics earlier or later for this song |
 
-These work from any app, so they replace the same shortcut in whatever is in front (`⌘R` in a browser, for example). If you'd rather keep those, turn on **Settings → Hotkeys → Only when your music app or LyricBar is in front**. Each shortcut has a line under it in Settings that says what it does with the keys it is currently set to. There is also a **Reload** button at the bottom left of Settings and in **Settings → Lyrics**.
+These work from any app, so they replace the same shortcut in whatever is in front (`⌘R` in a browser, for example). If you'd rather keep those, turn on **Settings → Hotkeys → Only when Spotify or LyricBar is in front** (it says Music if you picked Apple Music). Each shortcut has a line under it in Settings that says what it does with the keys it is currently set to. There is also a **Reload** button at the bottom left of Settings and in **Settings → Lyrics**.
 
 You can re-record all of them in **Settings → Hotkeys**.
 
@@ -92,12 +92,12 @@ You can re-record all of them in **Settings → Hotkeys**.
 
 | Tab | Options |
 | --- | --- |
-| **General** | **Music app**: Spotify or Apple Music, with the app's icon and whether it is connected. **Where do you want lyrics?** Two switches, each with a small picture and what it is doing right now (showing, waiting, off, or why it is hidden): the **floating window** and the **top bar**. Turn on as many as you like; they all show together, and one switch hides the floating window while the top bar is up if you prefer that. Also: show over full-screen apps, hide when paused or when a song has no lyrics, demo lyrics to tune the look without playing anything |
-| **Top bar** | A live preview, then everything about the strip across the top of the screen: when it appears, whether it steps aside when you point at the top, the next line (on the other side of the notch) and the option to keep each line on its side, text size, its own font, weight and shadow or the one from Lyric style, bar color, line colors and opacity, bar height, text height, distance from the notch and the edges, romanization, ♪ for gaps, fade between lines |
-| **Lyric style** | Five themes (Noir, Champagne, Frosted, Minimal, Amber) with a live preview, then fine-tune: any installed font, weight, size, alignment, colors for the current and other lines, text shadow, background color, blur and opacity, corner radius, padding, window size and opacity, a solid, frosted or fully transparent background, album art, song title and artist |
-| **Position** | **Edit layout** mode: drag the lyrics anywhere and pull an edge or corner to resize them, right on your screen. Or choose the display and snap to nine positions with an adjustable margin. Lock position. Click-through mode |
+| **General** | **Music app**: Spotify or Apple Music, with the app's icon and whether it is connected. **Where do you want lyrics?** Two switches, each with a small picture and what it is doing right now (showing, waiting, off, or why it is hidden): the **floating window** and the **top bar**. Turn on as many as you like; they show together, and one switch hides the floating window while the top bar is up if you prefer that. Also: show over full-screen apps, a **Customize…** button for the top bar, hide when paused or when a song has no lyrics, demo lyrics to tune the look without playing anything |
+| **Top bar** | A live preview, then everything about the strip across the top of the screen: when it appears (only while the menu bar is hidden, or always), whether it steps aside when you point at the top, whether it follows the app in front to another display, the next line (on the other side of the notch) and the option to keep each line on its side, text size, its own font, weight and shadow or the one from Lyric style, bar color, line colors and opacity, bar height, text height, distance from the notch and the edges, romanization, ♪ for gaps, fade between lines |
+| **Lyric style** | Five themes (Noir, Champagne, Frosted, Minimal, Amber) with a live preview, then fine-tune: any installed font, weight, size, alignment, the size of the other lines and the line spacing, colors for the current and other lines, a solid, frosted (glass) or fully transparent background with its own color and opacity, corner radius, an edge highlight, space inside the window, fading the whole window, text shadow, a soft fade at the top and bottom, album art, song title and artist |
+| **Position** | **Edit layout** mode: drag the lyrics anywhere and pull an edge or corner to resize them, right on your screen. Or choose the display and snap to nine positions with an adjustable margin, and set the window's width and height. Lock position. Click-through mode |
 | **Lyrics** | Global timing offset, per-song offset, lines shown before and after the current one, ♪ for instrumental gaps, romanization of non-Latin scripts, unsynced fallback, an optional NetEase Cloud Music source, reload the lyrics for this song, manual lyric search, import a `.lrc` or `.txt` file, clear cache |
-| **Hotkeys** | Global shortcuts you can re-record |
+| **Hotkeys** | Global shortcuts you can re-record, switch off, or limit to when your music app or LyricBar is in front |
 | **App** | How LyricBar's own windows look: light, dark or the same as macOS, and an accent color (seven presets or any color you pick) for switches, sliders and highlights. Also launch at login, show in the Dock, automatic update checks and the interface language |
 
 <p align="center">
@@ -141,25 +141,25 @@ LyricBar checks this repository's [Releases](https://github.com/ethanyen-nthu/Ly
 
 If you download a new version by hand instead, open it from the disk image or Downloads. LyricBar sees it isn't in Applications and offers to replace the old copy there.
 
-The app is signed ad hoc, not with a paid Apple certificate, so after an update macOS may ask once more whether LyricBar can control Spotify. Click **OK**.
+The app is signed ad hoc, not with a paid Apple certificate, so after an update macOS may ask once more whether LyricBar can control Spotify or Music. Click **OK**.
 
 ## Nothing showing?
 
 1. Look at the card at the bottom left of **Settings**. If it says **Lyrics ready**, LyricBar has the lyrics but neither the floating window nor the top bar is switched on to show them (the top bar alone only appears when the menu bar is hidden). Tap the card, or open **Settings → General**, and turn on **Floating window**.
-2. Turn on **Settings → General → Show demo lyrics**. If sample lyrics appear, the app works and the problem is the Spotify connection.
+2. Turn on **Settings → General → Show demo lyrics**. If sample lyrics appear, the app works and the problem is the connection to your music app (steps 3 and 4).
 3. Use the Spotify **desktop app** or the **Music** app (not a web player), make sure it is the one picked under **Settings → General → Music app**, and press play. For a few seconds after launch, and whenever access is missing, the lyrics window says what it is waiting for.
 4. Check **System Settings → Privacy & Security → Automation** and make sure **LyricBar → Spotify** (or **Music**) is on. If it was refused once, switch it on there and reopen LyricBar.
 5. No permission prompt ever appears, and LyricBar isn't listed under Automation? macOS sometimes loses track of the question. Quit LyricBar, run `tccutil reset AppleEvents io.github.ethanyen-nthu.LyricBar` in Terminal, open LyricBar again with Spotify running, and click **OK** on the prompt. If it still doesn't show, restart your Mac. Meanwhile, LyricBar follows Spotify's own play/pause and track-change notifications, so lyrics appear after you change track or press pause then play.
-6. The top bar isn't showing? By default it only appears while the menu bar is hidden (full-screen apps, or when macOS is set to auto-hide the menu bar). To check it works at all, open **Settings → Top bar** and set **When it appears** to **Always**. In Always mode it covers the menu bar and its icons, including LyricBar's own, so lyrics in the menu bar can't be seen; point at the top edge to bring the menu bar back. It also steps aside while your pointer is at the top of the screen. The empty strip it uses exists on Macs with a camera notch; on other Macs a full-screen app fills the whole screen, so the bar sits over the top of the app.
+6. The top bar isn't showing? By default it only appears while the menu bar is hidden (full-screen apps, or when macOS is set to auto-hide the menu bar). To check it works at all, open **Settings → Top bar** and set **When it appears** to **Always**. In Always mode the bar covers the menu bar and its icons, including LyricBar's own; point at the top edge to bring them back. It also steps aside while your pointer is at the top of the screen. The empty strip it uses exists on Macs with a camera notch; on other Macs a full-screen app fills the whole screen, so the bar sits over the top of the app.
 7. Lyrics missing for one song only? Click the menu bar icon and try **Find Lyrics…** (or **Import Lyrics File…** if you have a `.lrc`), or reload with the button at the bottom left of Settings, or **⌘R**. See the question above about why Spotify can have lyrics that LyricBar can't find.
 8. Pressed play and nothing happened? Lyrics are looked up over the internet, so the first line can take a second or two to appear. If a lookup runs longer than that, the window shows **Loading lyrics…** even with "hide when no lyrics" on. If it says the lookup failed, LyricBar tries again by itself (after 3 seconds, then 6, 12, 24 and every 48), straight away when your network comes back, and again a few seconds after the Mac wakes up or is unlocked. **Reload** does it right now.
-9. Lyrics don't show over a full-screen app? Put the app in full screen, wait a few seconds, press **⌘I** (you hear a pop), leave full screen and paste. The report ends with a **Full-screen log**: each time the Space changed, whether the floating window and top bar were really drawn, what the top bar decided and what the menu bar check saw.
-10. Still stuck? Right after it happens, press **⌘I** (or click the menu bar icon and choose **Copy Diagnostics**) and paste the result into an [issue](https://github.com/ethanyen-nthu/LyricBar/issues). It shows how long Spotify took to answer, how many of its notifications arrived, and what the lyrics lookup tried. A list of **recent events** at the end (Spotify announcing a song, each lookup and how long it took, the Mac waking up) explains a lyric that didn't show a few minutes ago. It includes the title and artist of the song that is playing.
+9. Lyrics don't show over a full-screen app? Put the app in full screen, wait a few seconds, press **⌘I** (you hear a pop), leave full screen and paste. The report ends with a **Full-screen log**: each time the Space changed, whether the floating window and top bar were really drawn, and what the top bar decided.
+10. Still stuck? Right after it happens, press **⌘I** (or click the menu bar icon and choose **Copy Diagnostics**) and paste the result into an [issue](https://github.com/ethanyen-nthu/LyricBar/issues). It shows how long Spotify or Music took to answer, how many of its notifications arrived, and what the lyrics lookup tried. A list of **recent events** at the end (your music app announcing a song, each lookup and how long it took, the Mac waking up) explains a lyric that didn't show a few minutes ago. It includes the title and artist of the song that is playing.
 
 ## How it works
 
-- **Song info:** AppleScript asks Spotify (or the Music app) for the track, position and artwork once a second, and LyricBar interpolates between samples. Each question has a 5 second limit, so a busy Spotify can't stall it, and Spotify's own play/pause and track-change notifications are applied the moment they arrive, so pressing play doesn't wait for the next second. If you decline the Automation permission, it falls back to those notifications alone, which work but can't see seeks or artwork. LyricBar also tells macOS it is doing live work, so it isn't put to sleep while you listen with every window hidden.
-- **Lyrics:** LRCLIB, with no account or API key (Spotify doesn't provide lyrics to other apps). If a song has several entries, the timed one wins over a plain-text one, and one failed request doesn't end the search. Results are cached on disk; plain-text-only results are looked up again every few days. For Chinese songs LyricBar also tries the Traditional and Simplified spelling of the title and artist, since LRCLIB stores whichever the uploader used.
+- **Song info:** AppleScript asks the app you picked (Spotify or Music) for the track and position once a second, plus the album art from Spotify, and LyricBar interpolates between samples. Each question has a 5 second limit, so a busy player can't stall it. Spotify's own play/pause and track-change notifications are applied the moment they arrive, and Music's make LyricBar ask again straight away, so pressing play doesn't wait for the next second. If you decline the Automation permission, Spotify falls back to those notifications alone, which work but can't see seeks or artwork. LyricBar also tells macOS it is doing live work, so it isn't put to sleep while you listen with every window hidden.
+- **Lyrics:** LRCLIB, with no account or API key (Spotify doesn't provide lyrics to other apps). If a song has several entries, the timed one wins over a plain-text one, and one failed request doesn't end the search. Results are cached on disk; plain-text-only results are looked up again every week, and a song with no lyrics is not retried for a day. If you turn on NetEase Cloud Music, it is tried only when LRCLIB has no timed lyrics. For Chinese songs LyricBar also tries the Traditional and Simplified spelling of the title and artist, since LRCLIB stores whichever the uploader used.
 - **Nothing is sent anywhere else.** LyricBar sends the song's title, artist, album and duration to lrclib.net, fetches album art from Spotify's image servers if you turn that on, and talks to music.163.com only if you turn on the NetEase source.
 
 ## Build from source
@@ -168,11 +168,11 @@ The app is signed ad hoc, not with a paid Apple certificate, so after an update 
 git clone https://github.com/ethanyen-nthu/LyricBar.git
 cd LyricBar
 swift test                   # parser, sync and lookup tests
-scripts/build-app.sh 0.2.0   # builds build/LyricBar.app (universal, ad-hoc signed)
-scripts/make-dmg.sh 0.2.0    # optional: .dmg and .zip
+scripts/build-app.sh 0.5.5   # builds build/LyricBar.app (universal, ad-hoc signed)
+scripts/make-dmg.sh 0.5.5    # optional: .dmg and .zip
 ```
 
-You need Xcode or the Xcode command line tools (Swift 5.9+). Publishing a release on GitHub (with a new tag such as `v0.2.0`) makes GitHub Actions build the app and attach the `.dmg` and `.zip` to it. To make releases open without the macOS warning, see [docs/SIGNING.md](docs/SIGNING.md).
+You need Xcode or the Xcode command line tools (Swift 5.9+). Publishing a release on GitHub (with a new tag such as `v0.5.5`) makes GitHub Actions build the app and attach the `.dmg` and `.zip` to it. To make releases open without the macOS warning, see [docs/SIGNING.md](docs/SIGNING.md).
 
 ## Roadmap
 

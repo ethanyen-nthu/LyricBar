@@ -88,6 +88,33 @@ final class ScreenshotRunner {
 
         // Light mode and other accent colors, to check that both read well.
         let accents = AccentPalette.presets
+
+        // The pages the README shows, in windows sized to fit the page instead of cropped.
+        let docPages: [(name: String, language: UILanguage, appearance: UIAppearanceChoice, accent: RGBAColor, tab: SettingsTab, height: CGFloat)] = [
+            ("doc-general", .english, .dark, AccentPalette.gold, .general, 1150),
+            ("doc-general-zh-hant", .traditionalChinese, .dark, AccentPalette.gold, .general, 1150),
+            ("doc-app-dark", .english, .dark, accents[2].color, .app, 680),
+            ("doc-app-light", .english, .light, accents[1].color, .app, 680),
+        ]
+        for page in docPages {
+            store.prefs.language = page.language
+            store.prefs.uiAppearance = page.appearance
+            store.prefs.uiAccent = page.accent
+            await settle(0.5)
+            let window = AuxWindow(title: tr("LyricBar Settings"), size: CGSize(width: 840, height: page.height)) {
+                SettingsView(store: store, controller: controller, router: router)
+            }
+            window.show()
+            router.tab = page.tab
+            await settle(0.7)
+            if let w = window.nsWindow { snapshot(w, name: page.name) }
+            window.close()
+        }
+        store.prefs.language = .english
+        store.prefs.uiAppearance = .dark
+        store.prefs.uiAccent = AccentPalette.gold
+        await settle(0.4)
+
         let variants: [(name: String, appearance: UIAppearanceChoice, accent: RGBAColor, tabs: [SettingsTab])] = [
             ("light", .light, AccentPalette.gold, SettingsTab.allCases),
             ("light-blue", .light, accents[1].color, [.general, .app]),

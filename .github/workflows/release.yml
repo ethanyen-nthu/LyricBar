@@ -1,7 +1,7 @@
 name: Release
 
 # Publish a release on GitHub (Releases > Draft a new release, with a new tag
-# such as v0.1.0). This builds the app and attaches a .dmg and .zip to it.
+# such as v0.5.5). This builds the app and attaches a .dmg, a .zip and their .sha256 checksums to it.
 on:
   release:
     types: [published]
