@@ -61,6 +61,27 @@ final class ScreenshotRunner {
             window.close()
         }
 
+        // The Sound section only shows its sliders with Apple Music picked, so render that once.
+        let savedMusicApp = store.prefs.musicApp
+        store.prefs.musicApp = .appleMusic
+        store.prefs.musicEQMode = "custom"
+        store.prefs.musicEQBands = [6, 5, 3, 1, -1, 0, 2, 3, 4, 6]
+        for language in [UILanguage.english, UILanguage.traditionalChinese] {
+            store.prefs.language = language
+            await settle(0.4)
+            let window = AuxWindow(title: tr("LyricBar Settings"), size: CGSize(width: 840, height: 1700)) {
+                SettingsView(store: store, controller: controller, router: router)
+            }
+            window.show()
+            router.tab = .general
+            await settle(0.7)
+            if let w = window.nsWindow { snapshot(w, name: "\(language.rawValue)-settings-sound-tall") }
+            window.close()
+        }
+        store.prefs.language = .english
+        store.prefs.musicEQMode = "off"
+        store.prefs.musicApp = savedMusicApp
+
         // The interface in the other languages: every page in Traditional Chinese, a few in
         // Simplified Chinese, Japanese and Korean (to check that longer text still fits).
         for (language, tabs) in [(UILanguage.traditionalChinese, SettingsTab.allCases),
