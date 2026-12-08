@@ -12,6 +12,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var topBar: TopBarController?
     private var menuBar: MenuBarController?
     private var spaceGuard: SpaceGuard?
+    private var resumeWatcher: ResumeWatcher?
     private var settingsWindow: AuxWindow?
     private var welcomeWindow: AuxWindow?
     private var searchWindow: AuxWindow?
@@ -42,6 +43,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         guardian.context = { [weak self] in self?.topBar?.statusSummary ?? "" }
         guardian.start()
         spaceGuard = guardian
+
+        // After a sleep or a lock screen: look at the windows, Spotify and the lyrics again.
+        let resume = ResumeWatcher()
+        resume.onResume = { [weak self] reason in
+            self?.spaceGuard?.systemResumed(reason)
+            self?.controller.systemResumed(reason)
+        }
+        resume.start()
+        resumeWatcher = resume
 
         HotKeyCenter.shared.onAction = { [weak self] action in
             self?.perform(action)

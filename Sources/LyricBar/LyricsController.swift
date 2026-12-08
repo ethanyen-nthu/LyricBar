@@ -55,6 +55,7 @@ final class LyricsController: ObservableObject {
     /// Failed lookups of the current song in a row, for how long to wait before the next try.
     private var lookupFailures = 0
     private var slowLoadTask: Task<Void, Never>?
+    private var resumeTask: Task<Void, Never>?
     private let pathMonitor = NWPathMonitor()
     /// What the last lookup tried, for "Copy Diagnostics".
     private var lookupTrace: [String] = []
@@ -271,6 +272,7 @@ final class LyricsController: ObservableObject {
             out.append(contentsOf: lookupTrace.prefix(40).map { "  " + $0 })
         }
         out.append("Demo mode: \(demoMode ? "on" : "off")")
+        out.append(contentsOf: EventLog.shared.diagnosticLines())
         return out
     }
 
@@ -285,16 +287,63 @@ final class LyricsController: ObservableObject {
         }
         if s.trackID != loadedTrackID {
             lookupFailures = 0
+            EventLog.shared.note("new song: \(s.title) (\(s.isPlaying ? "playing" : "paused"))")
             loadLyrics(for: s)
         } else if case .error = status,
                   ProcessInfo.processInfo.systemUptime - lastLoadAttempt > RetryPolicy.delay(afterFailures: lookupFailures - 1) {
+            EventLog.shared.note("looking for the lyrics again after a failed lookup")
             loadLyrics(for: s)
         }
         refreshArtwork()
     }
 
+    /// The network is reachable. A lookup that failed is repeated at once. One that is still
+    /// running may be stuck on a connection that was lost while the Mac slept or switched
+    /// networks, so after a few seconds it is started again on the working one.
     private func networkCameBack() {
-        guard !demoMode, case .error = status, let snap = snapshot else { return }
+        guard !demoMode, let snap = snapshot else { return }
+        let age = ProcessInfo.processInfo.systemUptime - lastLoadAttempt
+        switch status {
+        case .error:
+            EventLog.shared.note("network is back; looking for the lyrics again")
+        case .loading where age > 3:
+            EventLog.shared.note("network is back while the lookup was waiting (\(Int(age)) s); starting it again")
+        default:
+            return
+        }
+        lookupFailures = 0
+        loadLyrics(for: snap)
+    }
+
+    /// The Mac woke up, the screen was unlocked or the session came back. Right then the
+    /// network is usually not back yet and Spotify may need a moment, so a lookup that began
+    /// (or failed) around the wake-up would otherwise sit for tens of seconds. Look again
+    /// a few times in the next seconds.
+    func systemResumed(_ reason: String) {
+        EventLog.shared.note("System back: \(reason)")
+        monitor.refreshNow()
+        resumeTask?.cancel()
+        resumeTask = Task { [weak self] in
+            for wait in [1.5, 3.0, 5.5] {
+                try? await Task.sleep(nanoseconds: UInt64(wait * 1_000_000_000))
+                guard !Task.isCancelled else { return }
+                self?.recheckAfterResume()
+            }
+        }
+    }
+
+    private func recheckAfterResume() {
+        monitor.refreshNow()
+        guard !demoMode, let snap = snapshot else { return }
+        let age = ProcessInfo.processInfo.systemUptime - lastLoadAttempt
+        switch status {
+        case .error:
+            EventLog.shared.note("lyrics had failed before the wake-up; looking again")
+        case .loading where age > 6:
+            EventLog.shared.note("lyrics lookup was stuck for \(Int(age)) s across the wake-up; starting it again")
+        default:
+            return
+        }
         lookupFailures = 0
         loadLyrics(for: snap)
     }
@@ -350,28 +399,35 @@ final class LyricsController: ObservableObject {
             if let cached {
                 self?.apply(record: cached, trackID: id)
                 self?.lookupTrace = ["used the copy saved on this Mac (\(cached.hasSynced ? "timed" : "text only"), \(Int(cached.duration ?? 0)) s); use Reload to look again"]
+                EventLog.shared.note("lyrics: used the copy saved on this Mac")
                 if !cache.isStale(key: id, record: cached, maxAge: staleAfter) { return }
                 // Saved without timing a while ago: show it, but look again in case a timed copy exists now.
             }
+            let started = ProcessInfo.processInfo.systemUptime
             do {
                 let result = try await provider.lookup(query)
                 guard !Task.isCancelled, self?.loadedTrackID == id else { return }
+                let took = String(format: "%.1f s", ProcessInfo.processInfo.systemUptime - started)
                 self?.lookupTrace = result.trace
                 if let record = result.record {
+                    EventLog.shared.note("lyrics: found online in \(took) (\(record.hasSynced ? "timed" : "text only"))")
                     cache.save(record, key: id)
                     self?.apply(record: record, trackID: id)
                 } else if let cached {
                     cache.save(cached, key: id)    // nothing better; check again in a few days
                 } else if let failure = result.failure {
+                    EventLog.shared.note("lyrics: lookup failed after \(took): \(failure)")
                     self?.lookupFailures += 1
                     self?.status = .error(failure)
                 } else {
+                    EventLog.shared.note("lyrics: none found online (\(took))")
                     self?.status = .notFound
                 }
             } catch is CancellationError {
                 return
             } catch {
                 guard !Task.isCancelled, self?.loadedTrackID == id, cached == nil else { return }
+                EventLog.shared.note("lyrics: lookup error: \(error.localizedDescription)")
                 self?.lookupFailures += 1
                 self?.status = .error(error.localizedDescription)
             }

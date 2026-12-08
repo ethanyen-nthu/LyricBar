@@ -634,14 +634,15 @@ final class LyricLeadTests: XCTestCase {
 
 final class RetryPolicyTests: XCTestCase {
     func testWaitsLongerAfterEachFailureButNeverMoreThanAMinute() {
-        XCTAssertEqual(RetryPolicy.delay(afterFailures: 0), 8)
-        XCTAssertEqual(RetryPolicy.delay(afterFailures: 1), 16)
-        XCTAssertEqual(RetryPolicy.delay(afterFailures: 2), 32)
-        XCTAssertEqual(RetryPolicy.delay(afterFailures: 3), 60)
-        XCTAssertEqual(RetryPolicy.delay(afterFailures: 50), 60)
+        XCTAssertEqual(RetryPolicy.delay(afterFailures: 0), 3)
+        XCTAssertEqual(RetryPolicy.delay(afterFailures: 1), 6)
+        XCTAssertEqual(RetryPolicy.delay(afterFailures: 2), 12)
+        XCTAssertEqual(RetryPolicy.delay(afterFailures: 3), 24)
+        XCTAssertEqual(RetryPolicy.delay(afterFailures: 4), 48)
+        XCTAssertEqual(RetryPolicy.delay(afterFailures: 50), 48)
     }
 
     func testNegativeCountsAreTreatedAsNoFailures() {
-        XCTAssertEqual(RetryPolicy.delay(afterFailures: -3), 8)
+        XCTAssertEqual(RetryPolicy.delay(afterFailures: -3), 3)
     }
 }

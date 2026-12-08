@@ -62,7 +62,7 @@ final class SpaceGuard {
     private(set) var dockIconSuspended = false
     /// What the last check found, for the diagnostics report.
     private(set) var lastCheck = "no Space change seen yet"
-    /// The last few Space changes and what the lyric windows did, oldest first.
+    /// The last few Space changes and wake-ups, and what the lyric windows did, oldest first.
     private(set) var history: [String] = []
 
     init(lyricWindows: @escaping () -> [Watched], wantsDockIcon: @escaping () -> Bool) {
@@ -94,6 +94,14 @@ final class SpaceGuard {
     func diagnosticLines() -> [String] {
         guard !history.isEmpty else { return ["Full-screen log: nothing yet, no Space change since LyricBar started"] }
         return ["Full-screen log, oldest first:"] + history.map { "  " + $0 }
+    }
+
+    /// The Mac woke up, the screen unlocked or the session came back. Windows can be lost
+    /// around then, so bring them forward and check that they are really drawn.
+    func systemResumed(_ reason: String) {
+        note("System back: \(reason)")
+        for item in lyricWindows() where item.window.isVisible { item.window.orderFrontRegardless() }
+        scheduleChecks([0.5, 2.0, 5.0], label: "after \(reason)")
     }
 
     @objc private func spaceChanged() {
@@ -161,6 +169,6 @@ final class SpaceGuard {
 
     private func note(_ text: String) {
         history.append("\(Date.now.formatted(date: .omitted, time: .standard)) \(text)")
-        if history.count > 14 { history.removeFirst(history.count - 14) }
+        if history.count > 20 { history.removeFirst(history.count - 20) }
     }
 }

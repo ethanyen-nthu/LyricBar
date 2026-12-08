@@ -221,6 +221,8 @@ final class SpotifyMonitor: ObservableObject {
     private var timedOutRequests = 0
     private var notificationsSeen = 0
     private var lastNotificationAt: TimeInterval?
+    /// When Spotify last announced that it started playing.
+    private var lastPlayAnnouncedAt: TimeInterval?
     private var requestStartedAt: TimeInterval = 0
     private var inFlight = false
     private var accessBusy = false          // a permission check or prompt is in progress
@@ -266,7 +268,10 @@ final class SpotifyMonitor: ObservableObject {
 
     private func poll() {
         let running = !NSRunningApplication.runningApplications(withBundleIdentifier: Self.bundleID).isEmpty
-        if spotifyRunning != running { spotifyRunning = running }
+        if spotifyRunning != running {
+            spotifyRunning = running
+            EventLog.shared.note(running ? "Spotify started" : "Spotify quit")
+        }
         guard running else {
             if snapshot != nil { snapshot = nil }
             nextAccessCheck = 0
@@ -374,13 +379,26 @@ final class SpotifyMonitor: ObservableObject {
                 access = .notAsked
             } else if code != -600 {
                 // -600 just means Spotify quit between our check and the call.
-                lastError = "AppleScript error \(code): \(message)"
+                let text = "AppleScript error \(code): \(message)"
+                if lastError != text { EventLog.shared.note("Spotify didn't answer properly: \(text)") }
+                lastError = text
             }
         case .notPlaying:
             lastError = nil
             if access != .granted { access = .granted }     // an answer proves we may read Spotify
             if outdated { poll(); return }
-            if snapshot != nil { snapshot = nil }
+            // After a long pause Spotify can say "stopped" for a moment right after announcing
+            // that it started playing, while it loads the song. Trust the announcement for a few
+            // seconds; the next poll tells the truth if it really stopped.
+            if snapshot != nil, let announced = lastPlayAnnouncedAt,
+               ProcessInfo.processInfo.systemUptime - announced < 3 {
+                EventLog.shared.note("Spotify said stopped right after announcing play; keeping the song for now")
+                return
+            }
+            if snapshot != nil {
+                EventLog.shared.note("Spotify says nothing is playing")
+                snapshot = nil
+            }
         case .playback(let raw):
             lastError = nil
             if access != .granted { access = .granted }
@@ -419,12 +437,14 @@ final class SpotifyMonitor: ObservableObject {
     private func applyNotification(_ info: [AnyHashable: Any]?) {
         guard let info else { return }
         let state = info["Player State"] as? String ?? ""
+        EventLog.shared.note("Spotify announced: \(state.isEmpty ? "(no state)" : state), \(info["Name"] as? String ?? "no title")")
         if state == "Stopped" {
             snapshot = nil
             return
         }
         let id = info["Track ID"] as? String ?? ""
         guard !id.isEmpty else { return }
+        if state == "Playing" { lastPlayAnnouncedAt = ProcessInfo.processInfo.systemUptime }
         let position = (info["Playback Position"] as? NSNumber)?.doubleValue ?? 0
         let durationMs = (info["Duration"] as? NSNumber)?.doubleValue ?? 0
         snapshot = PlaybackSnapshot(
