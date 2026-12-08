@@ -61,9 +61,12 @@ final class ScreenshotRunner {
             window.close()
         }
 
-        // The interface in Chinese: every page in Traditional, two in Simplified.
+        // The interface in the other languages: every page in Traditional Chinese, a few in
+        // Simplified Chinese, Japanese and Korean (to check that longer text still fits).
         for (language, tabs) in [(UILanguage.traditionalChinese, SettingsTab.allCases),
-                                 (UILanguage.simplifiedChinese, [SettingsTab.general, SettingsTab.lyrics])] {
+                                 (UILanguage.simplifiedChinese, [SettingsTab.general, SettingsTab.lyrics]),
+                                 (UILanguage.japanese, [SettingsTab.general, SettingsTab.lyrics, SettingsTab.fullScreen, SettingsTab.topBar]),
+                                 (UILanguage.korean, [SettingsTab.general, SettingsTab.lyrics, SettingsTab.fullScreen, SettingsTab.topBar])] {
             store.prefs.language = language
             await settle(0.4)
             let window = AuxWindow(title: tr("LyricBar Settings"), size: CGSize(width: 840, height: 1500)) {

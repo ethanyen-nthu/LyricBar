@@ -1147,3 +1147,48 @@ final class LyricTranslationTests: XCTestCase {
         XCTAssertEqual(Set(codes).count, codes.count)
     }
 }
+
+final class JapaneseKoreanTests: XCTestCase {
+    func testSystemLanguageFollowsJapaneseAndKorean() {
+        XCTAssertEqual(UILanguage.resolve(.system, preferred: ["ja-JP", "en-US"]), .japanese)
+        XCTAssertEqual(UILanguage.resolve(.system, preferred: ["ko-KR"]), .korean)
+        XCTAssertEqual(UILanguage.resolve(.system, preferred: ["fr-FR", "ja"]), .japanese)
+        XCTAssertEqual(UILanguage.resolve(.system, preferred: ["fr-FR"]), .english)
+    }
+
+    func testTablesCoverTheSameStrings() {
+        let reference = Set(TraditionalChineseStrings.table.keys)
+        XCTAssertEqual(Set(JapaneseStrings.table.keys), reference)
+        XCTAssertEqual(Set(KoreanStrings.table.keys), reference)
+        XCTAssertEqual(JapaneseStrings.pairs.count, JapaneseStrings.table.count, "duplicate Japanese key")
+        XCTAssertEqual(KoreanStrings.pairs.count, KoreanStrings.table.count, "duplicate Korean key")
+    }
+
+    func testPlaceholdersSurviveTranslation() {
+        func placeholders(_ text: String) -> [String] {
+            let pattern = try! NSRegularExpression(pattern: "%[-+0-9.]*[@dfs]")
+            let range = NSRange(text.startIndex..., in: text)
+            return pattern.matches(in: text, range: range).compactMap { Range($0.range, in: text).map { String(text[$0]) } }
+        }
+        for (english, japanese) in JapaneseStrings.table {
+            XCTAssertEqual(placeholders(english), placeholders(japanese), english)
+        }
+        for (english, korean) in KoreanStrings.table {
+            XCTAssertEqual(placeholders(english), placeholders(korean), english)
+        }
+    }
+
+    func testTranslatorUsesThem() {
+        let translator = Translator()
+        translator.setLanguage(.japanese)
+        XCTAssertEqual(translator.tr("Settings…"), "設定…")
+        translator.setLanguage(.korean)
+        XCTAssertEqual(translator.tr("Settings…"), "설정…")
+        XCTAssertEqual(translator.tr("a string that has no translation"), "a string that has no translation")
+    }
+
+    func testTranslationTargetFollowsThem() {
+        XCTAssertEqual(LyricTranslation.defaultTarget(for: .japanese), "ja")
+        XCTAssertEqual(LyricTranslation.defaultTarget(for: .korean), "ko")
+    }
+}

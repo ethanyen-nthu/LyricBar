@@ -39,6 +39,8 @@ public enum LyricTranslation {
         switch UILanguage.resolve(language) {
         case .traditionalChinese: return "zh-Hant"
         case .simplifiedChinese: return "zh-Hans"
+        case .japanese: return "ja"
+        case .korean: return "ko"
         default: return "en-US"
         }
     }

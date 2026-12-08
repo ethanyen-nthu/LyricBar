@@ -7,6 +7,8 @@ public enum UILanguage: String, CaseIterable, Codable, Sendable, Identifiable {
     case english
     case traditionalChinese
     case simplifiedChinese
+    case japanese
+    case korean
 
     public var id: String { rawValue }
 
@@ -18,6 +20,8 @@ public enum UILanguage: String, CaseIterable, Codable, Sendable, Identifiable {
         case .english: return "English"
         case .traditionalChinese: return "繁體中文"
         case .simplifiedChinese: return "简体中文"
+        case .japanese: return "日本語"
+        case .korean: return "한국어"
         }
     }
 
@@ -32,6 +36,8 @@ public enum UILanguage: String, CaseIterable, Codable, Sendable, Identifiable {
                     || code.hasSuffix("-tw") || code.hasSuffix("-hk") || code.hasSuffix("-mo")
                 return traditional ? .traditionalChinese : .simplifiedChinese
             }
+            if code.hasPrefix("ja") { return .japanese }
+            if code.hasPrefix("ko") { return .korean }
             if code.hasPrefix("en") { return .english }
         }
         return .english
@@ -76,6 +82,10 @@ public final class Translator: @unchecked Sendable {
             let converted = Self.toSimplified(traditional)
             simplifiedCache[english] = converted
             return converted
+        case .japanese:
+            return JapaneseStrings.table[english] ?? english
+        case .korean:
+            return KoreanStrings.table[english] ?? english
         }
     }
 
