@@ -22,9 +22,15 @@ public enum LyricsImport {
         guard !cleaned.isEmpty else { return nil }
 
         let timedLines = LRC.parse(cleaned)
-        let hasWords = timedLines.contains { !$0.text.isEmpty }
-        let timed = !timedLines.isEmpty && hasWords
-        if !timed && !cleaned.contains(where: { !$0.isWhitespace && $0 != "[" && $0 != "]" }) { return nil }
+        let timed = timedLines.contains { !$0.text.isEmpty }
+        // Words only: drop `[ti:…]`-style tag lines, which are not lyrics.
+        let plain = cleaned
+            .split(separator: "\n", omittingEmptySubsequences: false)
+            .map { String($0).trimmingCharacters(in: .whitespaces) }
+            .filter { $0.range(of: #"^\[[A-Za-z]{1,8}:[^\]]*\]$"#, options: .regularExpression) == nil }
+            .joined(separator: "\n")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        if !timed && plain.isEmpty { return nil }
 
         return LRCLIBRecord(
             id: -1,
@@ -33,7 +39,7 @@ public enum LyricsImport {
             albumName: album,
             duration: duration > 0 ? duration : nil,
             instrumental: false,
-            plainLyrics: timed ? nil : cleaned,
+            plainLyrics: timed ? nil : plain,
             syncedLyrics: timed ? cleaned : nil
         )
     }
