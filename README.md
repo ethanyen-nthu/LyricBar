@@ -115,7 +115,7 @@ You can re-record all of them in **Settings → Hotkeys**.
   <img src="docs/screenshots/position.png" alt="LyricBar position settings: drag and resize the lyrics" width="420">
 </p>
 
-These screenshots are the real settings window, rendered by the build on a Mac. See `scripts/screenshots.sh`.
+These screenshots are the real settings window of version 0.5.5, rendered by the build on a Mac. See `scripts/screenshots.sh`. That Mac has no Spotify installed, which is why the Spotify card says **Not installed**.
 
 ## Questions
 

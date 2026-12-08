@@ -86,7 +86,6 @@ final class ScreenshotRunner {
         store.prefs.language = .english
         await settle(0.4)
 
-        // Light mode and other accent colors, to check that both read well.
         let accents = AccentPalette.presets
 
         // The pages the README shows, in windows sized to fit the page instead of cropped.
@@ -115,6 +114,7 @@ final class ScreenshotRunner {
         store.prefs.uiAccent = AccentPalette.gold
         await settle(0.4)
 
+        // Light mode and other accent colors, to check that both read well.
         let variants: [(name: String, appearance: UIAppearanceChoice, accent: RGBAColor, tabs: [SettingsTab])] = [
             ("light", .light, AccentPalette.gold, SettingsTab.allCases),
             ("light-blue", .light, accents[1].color, [.general, .app]),
