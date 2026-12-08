@@ -13,9 +13,15 @@ jobs:
     runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
+      # Builds as the latest released version, so About and the update row in
+      # the screenshots read like a real install instead of "dev".
       - name: Build app bundle
-        run: scripts/build-app.sh dev
+        run: |
+          VERSION="$(git describe --tags --abbrev=0 2>/dev/null | sed 's/^v//')"
+          scripts/build-app.sh "${VERSION:-dev}"
 
       - name: Render screenshots
         run: scripts/screenshots.sh build/screenshots
