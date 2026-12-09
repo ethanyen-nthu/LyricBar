@@ -561,5 +561,9 @@ enum TraditionalChineseStrings {
         ("Tap: line %d of %d", "標記：第 %d 行，共 %d 行"),
         ("Start over", "重新開始"),
         ("Save", "儲存"),
+        ("Word by word", "逐字顯示"),
+        ("Light up", "亮起"),
+        ("Reveal", "逐字出現"),
+        ("Light up brightens each word as it is sung. Reveal shows each word only when it is sung. Needs timed lyrics: lyrics with word timing are followed exactly, others at an even pace.", "「亮起」會在唱到每個字時讓它變亮；「逐字出現」則在唱到時才顯示該字。需要有時間軸的歌詞：有逐字時間的歌詞會精準跟隨，其他的則以均勻的速度進行。"),
     ]
 }

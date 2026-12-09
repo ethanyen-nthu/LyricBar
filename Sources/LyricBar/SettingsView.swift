@@ -561,6 +561,16 @@ private struct TopBarPage: View {
                     isOn: $store.prefs.textShadow
                 )
                 ToggleRow(title: tr("Fade between lines"), isOn: $store.prefs.topBarAnimate)
+                Row(
+                    tr("Word by word"),
+                    detail: tr("Light up brightens each word as it is sung. Reveal shows each word only when it is sung. Needs timed lyrics: lyrics with word timing are followed exactly, others at an even pace.")
+                ) {
+                    MenuPicker(
+                        selection: $store.prefs.topBarWordMode,
+                        options: TopBarWordMode.allCases.map { (value: $0, title: $0.title) },
+                        width: 140
+                    )
+                }
             }
 
             SettingsSection(tr("Colors")) {
@@ -634,6 +644,15 @@ private struct TopBarPreview: View {
         .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(UI.ink.opacity(0.07), lineWidth: 1))
     }
 
+    /// A line that fills up and starts over, so the word-by-word options can be seen working.
+    private var sampleProgress: TopBarProgress {
+        let interval = self.interval
+        return TopBarProgress(isPlaying: true) {
+            let t = Date().timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: interval)
+            return min(t / (interval * 0.75), 1)
+        }
+    }
+
     private func preview(step: Int) -> some View {
         let p = store.prefs
         let notch = TopBarPage.screenHasNotch
@@ -653,7 +672,7 @@ private struct TopBarPreview: View {
                 Rectangle()
                     .fill(Color.white.opacity(0.10))
                     .frame(height: height)
-                TopBarBar(p: p, current: current, next: next, pair: pair, metrics: metrics)
+                TopBarBar(p: p, current: current, next: next, pair: pair, metrics: metrics, progress: sampleProgress)
                     .frame(width: width, height: height)
                 if notch {
                     // Drawn taller and moved up, so only the bottom corners show.

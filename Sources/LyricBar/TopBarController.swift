@@ -431,14 +431,22 @@ struct TopBarView: View {
         let current = controller.currentText ?? controller.placeholder ?? ""
         let next = p.topBarShowNext ? (controller.nextText ?? "") : ""
         let pair = (p.topBarShowNext && p.topBarAlternate) ? controller.linePair : nil
+        let progress = p.topBarWordMode == .off ? nil : controller.topBarProgress()
 
-        TopBarBar(p: p, current: current, next: next, pair: pair, metrics: layout.metrics)
+        TopBarBar(p: p, current: current, next: next, pair: pair, metrics: layout.metrics, progress: progress)
             .ignoresSafeArea()
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(tr("Lyrics"))
             .accessibilityValue(current)
             .accessibilityAddTraits(.updatesFrequently)
     }
+}
+
+/// How far through the current line the song is, for the word-by-word options.
+struct TopBarProgress {
+    var isPlaying: Bool
+    /// 0 to 1, asked for as often as the bar redraws.
+    var fraction: () -> Double
 }
 
 /// The bar itself, drawn the same way in the real window and in the preview in Settings.
@@ -448,6 +456,8 @@ struct TopBarBar: View {
     let next: String
     let pair: LinePair?
     let metrics: TopBarMetrics
+    /// Set when the line being sung can be shown word by word.
+    var progress: TopBarProgress? = nil
 
     var body: some View {
         ZStack {
@@ -477,28 +487,31 @@ struct TopBarBar: View {
             // Each line keeps its side. Only the bright one changes, so nothing has to be
             // found again by eye.
             HStack(spacing: 0) {
-                line(pair.left, color: pair.focus == .left ? bright : dim, alignment: leftAlignment)
+                line(pair.left, color: pair.focus == .left ? bright : dim, alignment: leftAlignment,
+                     sung: pair.focus == .left)
                     .frame(width: metrics.leftWidth)
                 Color.clear.frame(width: metrics.gap)
-                line(pair.right, color: pair.focus == .right ? bright : dim, alignment: rightAlignment)
+                line(pair.right, color: pair.focus == .right ? bright : dim, alignment: rightAlignment,
+                     sung: pair.focus == .right)
                     .frame(maxWidth: .infinity)
             }
         } else if p.topBarShowNext || metrics.hasNotch {
             // The current line ends at the notch and the next one starts at it, so the
             // eye only has to jump across the notch, not across the screen.
             HStack(spacing: 0) {
-                line(current, color: bright, alignment: leftAlignment)
+                line(current, color: bright, alignment: leftAlignment, sung: true)
                     .frame(width: metrics.leftWidth)
                 Color.clear.frame(width: metrics.gap)
                 line(next, color: dim, alignment: rightAlignment)
                     .frame(maxWidth: .infinity)
             }
         } else {
-            line(current, color: bright, alignment: p.topBarAlign.alignment)
+            line(current, color: bright, alignment: p.topBarAlign.alignment, sung: true)
         }
     }
 
-    private func line(_ text: String, color: Color, alignment: Alignment) -> some View {
+    /// `sung` is true for the line that is being sung now, the only one shown word by word.
+    private func line(_ text: String, color: Color, alignment: Alignment, sung: Bool = false) -> some View {
         let shown = text.isEmpty ? " " : text
         let size = CGFloat(p.topBarFontSize)
         let romanized = romanization(of: text, size: size)
@@ -507,9 +520,8 @@ struct TopBarBar: View {
         return ZStack(alignment: alignment) {
             Color.clear
             VStack(alignment: alignment.horizontal, spacing: 0) {
-                Text(shown)
+                lyricText(shown, color: color, sung: sung)
                     .font(font(size: size))
-                    .foregroundStyle(color)
                     .lineLimit(1)
                     .minimumScaleFactor(0.6)
                 if let romanized {
@@ -528,6 +540,34 @@ struct TopBarBar: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .clipped()
+    }
+
+    /// The words of a line, plain, or lit one by one as the song reaches them. The words that
+    /// aren't sung yet keep their room, so the line doesn't shift while it fills.
+    @ViewBuilder
+    private func lyricText(_ text: String, color: Color, sung: Bool) -> some View {
+        if sung, p.topBarWordMode != .off, let progress {
+            if progress.isPlaying {
+                TimelineView(.periodic(from: .now, by: 0.05)) { _ in
+                    words(text, color: color, fraction: progress.fraction())
+                }
+            } else {
+                words(text, color: color, fraction: progress.fraction())
+            }
+        } else {
+            Text(text).foregroundStyle(color)
+        }
+    }
+
+    private func words(_ text: String, color: Color, fraction: Double) -> Text {
+        let tokens = LineProgress.tokens(text)
+        let lit = LineProgress.litCount(tokens: tokens, fraction: fraction)
+        let unsung = p.topBarWordMode == .reveal ? Color.clear : color.opacity(0.4)
+        var result = Text("")
+        for (i, token) in tokens.enumerated() {
+            result = result + Text(token).foregroundColor(i < lit ? color : unsung)
+        }
+        return result
     }
 
     /// A Latin line under non-Latin lyrics, when the person turned that on and the bar is

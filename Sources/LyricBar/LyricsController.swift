@@ -173,6 +173,20 @@ final class LyricsController: ObservableObject {
         return LinePair.make(texts: lines.map(\.text), current: currentIndex)
     }
 
+    /// What the top bar needs to show the current line word by word: nil unless the lyrics have
+    /// real timing and the line has words. Unsynced and estimated lyrics are spread evenly, so
+    /// a word being "sung" would only be a guess.
+    func topBarProgress() -> TopBarProgress? {
+        guard status == .synced, let index = currentIndex, lines.indices.contains(index),
+              !lines[index].text.isEmpty, let snap = snapshot else { return nil }
+        let lines = self.lines
+        let offset = effectiveOffset(for: snap.trackID)
+        return TopBarProgress(isPlaying: snap.isPlaying) {
+            let position = snap.position(at: ProcessInfo.processInfo.systemUptime) - offset
+            return LineProgress.fraction(index: index, in: lines, at: position)
+        }
+    }
+
     func setTopBarActive(_ active: Bool) {
         if topBarActive != active { topBarActive = active }
     }

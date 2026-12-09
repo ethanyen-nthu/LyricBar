@@ -39,6 +39,25 @@ struct RGBAColor: Codable, Equatable {
     var luminance: Double { 0.299 * r + 0.587 * g + 0.114 * b }
 }
 
+/// How the top bar shows a line as it is sung.
+enum TopBarWordMode: String, Codable, CaseIterable, Identifiable {
+    /// The whole line at once.
+    case off
+    /// The whole line, with each word brightening when it is sung.
+    case highlight
+    /// Each word appears when it is sung.
+    case reveal
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .off: return tr("Off")
+        case .highlight: return tr("Light up")
+        case .reveal: return tr("Reveal")
+        }
+    }
+}
+
 enum TextAlignChoice: String, Codable, CaseIterable, Identifiable {
     case leading, center, trailing
     var id: String { rawValue }
@@ -338,6 +357,7 @@ struct Preferences: Codable, Equatable {
     var topBarFontDesign = FontDesignChoice.standard
     var topBarFontWeight = FontWeightChoice.semibold
     var topBarAnimate = true
+    var topBarWordMode = TopBarWordMode.off
     /// Keep the floating window out of the way while the top bar shows. Off by default:
     /// turning on a way of showing lyrics should show them.
     var hideFloatingBehindTopBar = false
@@ -456,6 +476,7 @@ extension Preferences {
         topBarFontDesign = c.value(.topBarFontDesign, topBarFontDesign)
         topBarFontWeight = c.value(.topBarFontWeight, topBarFontWeight)
         topBarAnimate = c.value(.topBarAnimate, topBarAnimate)
+        topBarWordMode = c.value(.topBarWordMode, topBarWordMode)
         topBarBackgroundColor = c.value(.topBarBackgroundColor, topBarBackgroundColor)
         topBarTextColor = c.value(.topBarTextColor, topBarTextColor)
         topBarNextColor = c.value(.topBarNextColor, topBarNextColor)

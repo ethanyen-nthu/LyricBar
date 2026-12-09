@@ -561,5 +561,9 @@ enum KoreanStrings {
         ("Tap: line %d of %d", "탭: %d번째 줄 / 전체 %d줄"),
         ("Start over", "처음부터 다시"),
         ("Save", "저장"),
+        ("Word by word", "단어별로"),
+        ("Light up", "밝게"),
+        ("Reveal", "차례로 표시"),
+        ("Light up brightens each word as it is sung. Reveal shows each word only when it is sung. Needs timed lyrics: lyrics with word timing are followed exactly, others at an even pace.", "‘밝게’는 노래하는 단어를 밝게 표시하고, ‘차례로 표시’는 노래하는 순간에만 단어를 보여 줍니다. 타이밍이 있는 가사가 필요합니다. 단어별 타이밍이 있는 가사는 정확히 따라가고, 나머지는 일정한 속도로 진행합니다."),
     ]
 }

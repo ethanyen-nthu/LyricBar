@@ -561,5 +561,9 @@ enum JapaneseStrings {
         ("Tap: line %d of %d", "タップ: %d 行目 / 全 %d 行"),
         ("Start over", "最初からやり直す"),
         ("Save", "保存"),
+        ("Word by word", "単語ごと"),
+        ("Light up", "ハイライト"),
+        ("Reveal", "順に表示"),
+        ("Light up brightens each word as it is sung. Reveal shows each word only when it is sung. Needs timed lyrics: lyrics with word timing are followed exactly, others at an even pace.", "「ハイライト」は歌われた単語を明るくし、「順に表示」は歌われた単語だけを表示します。タイミング付きの歌詞が必要です。単語ごとのタイミングがある歌詞は正確に追い、それ以外は一定のペースで進みます。"),
     ]
 }
