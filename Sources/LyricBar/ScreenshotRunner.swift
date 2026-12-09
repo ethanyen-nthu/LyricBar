@@ -82,6 +82,20 @@ final class ScreenshotRunner {
         store.prefs.musicEQMode = "off"
         store.prefs.musicApp = savedMusicApp
 
+        // The top bar's word-by-word modes, in the live preview (a sample line that fills and restarts).
+        for mode in [TopBarWordMode.highlight, TopBarWordMode.reveal] {
+            store.prefs.topBarWordMode = mode
+            let window = AuxWindow(title: "LyricBar Settings", size: CGSize(width: 840, height: 400)) {
+                SettingsView(store: store, controller: controller, router: router)
+            }
+            window.show()
+            router.tab = .topBar
+            await settle(1.1)
+            if let w = window.nsWindow { snapshot(w, name: "settings-topBar-\(mode.rawValue)") }
+            window.close()
+        }
+        store.prefs.topBarWordMode = .off
+
         // The interface in the other languages: every page in Traditional Chinese, a few in
         // Simplified Chinese, Japanese and Korean (to check that longer text still fits).
         for (language, tabs) in [(UILanguage.traditionalChinese, SettingsTab.allCases),
