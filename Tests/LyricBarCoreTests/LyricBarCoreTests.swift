@@ -1599,6 +1599,33 @@ final class FollowRuleTests: XCTestCase {
 final class LyricsConsensusTests: XCTestCase {
     private let query = TrackQuery(title: "Song", artist: "Artist", album: "", duration: 264)
 
+    /// The path a lookup takes when the exact lookup's copy is the wrong length and a search
+    /// then finds one closer in length: that copy is checked against the others as well.
+    func testTheCheckAlsoRunsWhenASearchFindsACloserLengthCopy() async throws {
+        let wrongLength = record(90, start: 15.5, length: 275)
+        let odd = record(1, start: 11.5, length: 264)                 // exact length, timed 4 s early
+        let others = (2...7).map { record($0, start: 15.5, length: 264 + Double($0) * 0.9) }
+        let source = TimingStubSource(getResult: wrongLength, searchResult: [wrongLength, odd] + others)
+        let result = try await LyricsProvider(client: source).lookup(query)
+        XCTAssertNotEqual(result.record?.id, 1)
+        XCTAssertTrue(result.trace.contains { $0.contains("agree on timing") })
+    }
+
+    func testTheCheckRunsOnTheExactLookupPathToo() async throws {
+        let odd = record(1, start: 11.5, length: 264)
+        let others = (2...7).map { record($0, start: 15.5, length: 264 + Double($0) * 0.9) }
+        let source = TimingStubSource(getResult: odd, searchResult: [odd] + others)
+        let result = try await LyricsProvider(client: source).lookup(query)
+        XCTAssertNotEqual(result.record?.id, 1)
+    }
+
+    func testAFailingSearchDuringTheCheckKeepsTheCopyInHand() async throws {
+        let odd = record(1, start: 11.5, length: 264)
+        let source = TimingStubSource(getResult: odd, searchResult: nil)
+        let result = try await LyricsProvider(client: source).lookup(query)
+        XCTAssertEqual(result.record?.id, 1)
+    }
+
     /// Ten lines five seconds apart, starting at `start`.
     private func lrc(_ start: Double) -> String {
         (0..<10).map { i in
@@ -1668,5 +1695,16 @@ final class LyricsConsensusTests: XCTestCase {
         let odd = record(1, start: 11.5, length: 264, title: "小幸運")
         let others = (2...7).map { record($0, start: 15.5, length: 264, title: "小幸运") }
         XCTAssertNotEqual(LyricsConsensus.pick(preferred: odd, among: others, for: q).record.id, 1)
+    }
+}
+
+private struct TimingStubSource: LyricsSource {
+    struct Down: Error {}
+    var getResult: LRCLIBRecord?
+    var searchResult: [LRCLIBRecord]?
+    func get(_ q: TrackQuery) async throws -> LRCLIBRecord? { getResult }
+    func search(title: String?, artist: String?, query: String?) async throws -> [LRCLIBRecord] {
+        guard let searchResult else { throw Down() }
+        return searchResult
     }
 }

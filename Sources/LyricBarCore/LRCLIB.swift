@@ -397,9 +397,9 @@ private struct LookupRun {
                 // in length, otherwise keep the copy found first.
                 if let best, best.hasSynced, LyricsProvider.isClearlyCloser(best, than: offered, to: variant) {
                     trace.append("  closer in length than #\(offered.id): using #\(best.id)")
-                    return best
+                    return await agreed(best, variant, results: results)
                 }
-                return offered
+                return await agreed(offered, variant, results: results)
             }
             if let best, let done = settle(best) { return await agreed(done, variant, results: results) }
         }
