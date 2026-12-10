@@ -1,0 +1,470 @@
+import AppKit
+import LyricBarCore
+
+/// Runs the real app through its features without a person at the screen, then writes a
+/// pass/fail report and quits. Started with `LyricBar --self-test <report.md>`; CI uses it, and
+/// it is not reachable from the interface.
+///
+/// What it cannot do: play music. There is no Spotify or Music on the CI machine, so reading the
+/// player, following a song, the macOS permission prompt and Apple Music's equalizer are not
+/// covered. Everything that happens once a song is known (lyrics, timing, every window, the
+/// menu, the settings) is, using the built-in demo song, and lyrics are looked up for real.
+@MainActor
+final class SelfTestRunner {
+    enum Outcome {
+        case pass(String)
+        case fail(String)
+        case skip(String)
+
+        var label: String {
+            switch self {
+            case .pass: return "PASS"
+            case .fail: return "FAIL"
+            case .skip: return "SKIP"
+            }
+        }
+
+        var detail: String {
+            switch self {
+            case .pass(let text), .fail(let text), .skip(let text): return text
+            }
+        }
+    }
+
+    private struct Row {
+        let area: String
+        let name: String
+        let outcome: Outcome
+    }
+
+    private let app: AppDelegate
+    private let reportURL: URL
+    private var rows: [Row] = []
+    private var notes: [String] = []
+
+    init(app: AppDelegate, reportURL: URL) {
+        self.app = app
+        self.reportURL = reportURL
+    }
+
+    private var store: PreferencesStore { app.store }
+    private var controller: LyricsController { app.controller }
+
+    func run() async {
+        let started = Date()
+        notes.append("macOS \(ProcessInfo.processInfo.operatingSystemVersionString), \(NSScreen.screens.count) screen(s)")
+
+        // First, while the app is still as it was at launch: nothing is playing.
+        await check("Launch", "with nothing playing the window says what it waits for, then steps aside") { await self.launchWithNothingPlaying() }
+
+        await check("Lyrics", "the demo song shows lyrics and lines advance on time") { await self.lineTiming() }
+        await check("Lyrics", "diagnostics report is complete") { await self.diagnostics() }
+        await check("Lyrics", "live lookup finds timed lyrics for English and Chinese songs") { await self.lookups() }
+        await check("Windows", "floating window shows and hides with its switch") { await self.floatingWindow() }
+        await check("Windows", "top bar shows with its switch") { await self.topBarWindow() }
+        await check("Windows", "top bar word-by-word modes (off, light up, reveal) all draw") { await self.wordModes() }
+        await check("Windows", "full-screen lyrics open and close") { await self.fullScreen() }
+        await check("Windows", "Settings opens on every page") { await self.settingsPages() }
+        await check("Windows", "Welcome, Time-the-lyrics and Find-lyrics windows open") { await self.otherWindows() }
+        await check("Menu", "every menu item has an action that exists") { await self.menuItems() }
+        await check("Links", "lyricbar:// links do what they say") { await self.urlLinks() }
+        await check("Settings", "every on/off switch can be flipped without breaking anything") { await self.flipEverySwitch() }
+        await check("Settings", "export and import give back the same settings") { await self.backupRoundTrip() }
+        await check("Settings", "every language has the new texts") { await self.languages() }
+
+        finish(took: Date().timeIntervalSince(started))
+    }
+
+    // MARK: Plumbing
+
+    private func check(_ area: String, _ name: String, _ body: () async throws -> Outcome) async {
+        let outcome: Outcome
+        do { outcome = try await body() } catch { outcome = .fail("threw \(error)") }
+        rows.append(Row(area: area, name: name, outcome: outcome))
+        print("[\(outcome.label)] \(area): \(name): \(outcome.detail)")
+        fflush(stdout)
+    }
+
+    private func settle(_ seconds: Double) async {
+        try? await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000))
+    }
+
+    private func finish(took: TimeInterval) {
+        let failed = rows.filter { if case .fail = $0.outcome { return true } else { return false } }.count
+        let passed = rows.filter { if case .pass = $0.outcome { return true } else { return false } }.count
+        let skipped = rows.count - failed - passed
+
+        var text = "# LyricBar self-test\n\n"
+        text += notes.map { "- \($0)" }.joined(separator: "\n") + "\n\n"
+        text += "**\(passed) passed, \(failed) failed, \(skipped) skipped** in \(Int(took)) s\n\n"
+        text += "| Result | Area | Check | Detail |\n|---|---|---|---|\n"
+        for row in rows {
+            let detail = row.outcome.detail.replacingOccurrences(of: "\n", with: "<br>").replacingOccurrences(of: "|", with: "/")
+            text += "| \(row.outcome.label) | \(row.area) | \(row.name) | \(detail) |\n"
+        }
+        try? text.write(to: reportURL, atomically: true, encoding: .utf8)
+        print("\n" + text)
+        fflush(stdout)
+        exit(failed == 0 ? 0 : 1)
+    }
+
+    // MARK: Launch
+
+    private func launchWithNothingPlaying() async -> Outcome {
+        if !NSRunningApplication.runningApplications(withBundleIdentifier: MusicApp.spotify.bundleID).isEmpty
+            || !NSRunningApplication.runningApplications(withBundleIdentifier: MusicApp.appleMusic.bundleID).isEmpty {
+            return .skip("a music app is running on this machine")
+        }
+        store.prefs.showOverlay = true
+        let begin = ProcessInfo.processInfo.systemUptime
+        var hint: String?
+        var firstVisible = false
+        var hiddenAfter: Double?
+        while ProcessInfo.processInfo.systemUptime - begin < 45 {
+            let visible = app.overlay?.window.isVisible == true
+            if hint == nil, let text = controller.setupHint { hint = text; firstVisible = visible }
+            if hint != nil, !visible, hiddenAfter == nil { hiddenAfter = ProcessInfo.processInfo.systemUptime - begin }
+            if hiddenAfter != nil { break }
+            await settle(0.25)
+        }
+        guard let hint else { return .fail("no hint was ever shown while nothing played") }
+        guard firstVisible else { return .fail("the hint \"\(hint)\" existed but the window was not on screen") }
+        guard let hiddenAfter else { return .fail("the window was still up after 45 s with nothing playing") }
+        return .pass("hint \"\(hint)\", window hid itself after \(String(format: "%.0f", hiddenAfter)) s")
+    }
+
+    // MARK: Lyrics
+
+    private func lineTiming() async -> Outcome {
+        controller.setDemo(true)
+        await settle(1.2)
+        guard controller.hasLyrics, !controller.lines.isEmpty else { return .fail("demo song has no lyrics (status \(controller.statusText))") }
+        var last = controller.currentIndex
+        var late: [Double] = []
+        var backwards = 0
+        let end = Date().addingTimeInterval(9)
+        while Date() < end {
+            await settle(0.004)
+            let index = controller.currentIndex
+            guard index != last else { continue }
+            if let to = index, let snap = controller.snapshot, controller.lines.indices.contains(to) {
+                let now = ProcessInfo.processInfo.systemUptime
+                let position = snap.position(at: now) - controller.effectiveOffset(for: snap.trackID)
+                if let from = last, to < from { backwards += 1 } else { late.append(position - controller.lines[to].time) }
+            }
+            last = index
+        }
+        guard late.count >= 2 else { return .fail("lines advanced only \(late.count) time(s) in 9 s") }
+        let worst = late.max() ?? 0
+        let early = late.min() ?? 0
+        let mean = late.reduce(0, +) / Double(late.count)
+        let detail = String(format: "%d line changes, shown %.0f ms late on average, worst %.0f ms, earliest %.0f ms", late.count, mean * 1000, worst * 1000, early * 1000)
+        if worst > 0.25 { return .fail(detail + " (more than 250 ms)") }
+        if backwards > 0 { return .fail(detail + ", and the line went backwards \(backwards) time(s)") }
+        return .pass(detail)
+    }
+
+    private func diagnostics() async -> Outcome {
+        controller.setDemo(true)
+        await settle(0.5)
+        app.copyDiagnostics()
+        let text = NSPasteboard.general.string(forType: .string) ?? ""
+        let wanted = ["Music app:", "Playing:", "Lyrics:", "Lyric clock:"]
+        let missing = wanted.filter { !text.contains($0) }
+        guard missing.isEmpty else { return .fail("report lacks: \(missing.joined(separator: ", "))") }
+        return .pass("\(text.split(separator: "\n").count) lines copied")
+    }
+
+    /// Looks real songs up on LRCLIB (and NetEase for Chinese ones LRCLIB lacks), and for the
+    /// Chinese ones compares every copy LRCLIB holds, to see whether copies disagree on timing.
+    private func lookups() async -> Outcome {
+        let songs: [(title: String, artist: String, seconds: Double)] = [
+            ("Blinding Lights", "The Weeknd", 200),
+            ("Shape of You", "Ed Sheeran", 234),
+            ("Someone Like You", "Adele", 285),
+            ("Bohemian Rhapsody", "Queen", 355),
+            ("晴天", "周杰倫", 269),
+            ("告白氣球", "周杰倫", 215),
+            ("稻香", "周杰倫", 223),
+            ("七里香", "周杰倫", 299),
+            ("小幸運", "田馥甄", 264),
+            ("演員", "薛之謙", 261),
+            ("光年之外", "G.E.M. 鄧紫棋", 235),
+            ("突然好想你", "五月天", 263),
+        ]
+        let provider = LyricsProvider()
+        let netease = NetEaseSource()
+        var table: [String] = []
+        var timed = 0
+        var reached = 0
+        for song in songs {
+            let query = TrackQuery(title: song.title, artist: song.artist, album: "", duration: song.seconds)
+            var line = "\(song.title) / \(song.artist) (\(Int(song.seconds)) s): "
+            do {
+                let result = try await provider.lookup(query, extra: netease)
+                reached += 1
+                if let record = result.record {
+                    let source = record.id < 0 ? "NetEase" : "LRCLIB #\(record.id)"
+                    let length = record.duration.map { "\(Int($0.rounded())) s" } ?? "unknown length"
+                    let spans = Lyrics.make(from: record, duration: song.seconds, allowUnsynced: false)
+                    if record.hasSynced, let lyrics = spans, let first = lyrics.lines.first(where: { !Self.looksLikeCredit($0.text) }), let last = lyrics.lines.last {
+                        timed += 1
+                        line += "\(source), \(length), first line at \(String(format: "%.1f", first.time)) s, last at \(String(format: "%.0f", last.time)) s"
+                    } else {
+                        line += "\(source), \(length), not timed"
+                    }
+                } else {
+                    line += "nothing found" + (result.failure.map { " (\($0))" } ?? "")
+                }
+            } catch {
+                line += "lookup failed: \(error.localizedDescription)"
+            }
+            if ChineseScript.containsHan(song.title) {
+                line += await Self.copiesNote(title: song.title, artist: song.artist, seconds: song.seconds)
+            }
+            table.append(line)
+        }
+        notes.append("Lookups:<br>" + table.joined(separator: "<br>"))
+        print(table.joined(separator: "\n"))
+        if reached == 0 { return .skip("could not reach the lyrics servers from here") }
+        if timed < songs.count * 2 / 3 { return .fail("timed lyrics for only \(timed) of \(songs.count) songs; see the notes above") }
+        return .pass("timed lyrics for \(timed) of \(songs.count) songs")
+    }
+
+    /// Credit lines such as "作词 : …" that many Chinese files start with.
+    private static func looksLikeCredit(_ text: String) -> Bool {
+        text.contains(":") || text.contains("：")
+    }
+
+    /// How the copies LRCLIB holds for a song agree about when the first sung line starts.
+    private static func copiesNote(title: String, artist: String, seconds: Double) async -> String {
+        guard let records = try? await LRCLIBClient().search(title: title, artist: artist) else { return "; copies: search failed" }
+        var starts: [String: Int] = [:]
+        var counted = 0
+        for record in records where record.hasSynced {
+            guard let duration = record.duration, abs(duration - seconds) <= 10 else { continue }
+            let lines = LRC.parse(record.syncedLyrics ?? "")
+            guard let first = lines.first(where: { !looksLikeCredit($0.text) && !$0.text.isEmpty }) else { continue }
+            starts[String(format: "%.1f", (first.time * 2).rounded() / 2), default: 0] += 1
+            counted += 1
+        }
+        guard counted > 0 else { return "; copies: none within 10 s of that length" }
+        let spread = starts.sorted { $0.key < $1.key }.map { "\($0.key) s x\($0.value)" }.joined(separator: ", ")
+        return "; \(counted) copies within 10 s of that length, first sung line at: \(spread)"
+    }
+
+    // MARK: Windows
+
+    private func floatingWindow() async -> Outcome {
+        controller.setDemo(true)
+        store.prefs.showOverlay = true
+        await settle(1.0)
+        guard app.overlay?.window.isVisible == true else { return .fail("not on screen with the switch on and lyrics playing") }
+        store.prefs.showOverlay = false
+        await settle(0.6)
+        let hidden = app.overlay?.window.isVisible != true
+        store.prefs.showOverlay = true
+        await settle(0.6)
+        guard hidden else { return .fail("still on screen with the switch off") }
+        guard app.overlay?.window.isVisible == true else { return .fail("did not come back when switched on again") }
+        return .pass("shows, hides and comes back")
+    }
+
+    private func topBarWindow() async -> Outcome {
+        controller.setDemo(true)
+        store.prefs.topBarOnlyWhenMenuBarHidden = false
+        store.prefs.showTopBar = true
+        await settle(1.5)
+        let visible = app.testingWindows.topBar?.isVisible == true
+        store.prefs.showTopBar = false
+        await settle(0.6)
+        let gone = app.testingWindows.topBar?.isVisible != true
+        guard visible else { return .fail("not on screen with the switch on (and \"only when the menu bar is hidden\" off)") }
+        guard gone else { return .fail("still on screen with the switch off") }
+        return .pass("shows with its switch and hides without it")
+    }
+
+    private func wordModes() async -> Outcome {
+        controller.setDemo(true)
+        store.prefs.topBarOnlyWhenMenuBarHidden = false
+        store.prefs.showTopBar = true
+        var seen = 0
+        for mode in TopBarWordMode.allCases {
+            store.prefs.topBarWordMode = mode
+            await settle(0.5)
+            var progress = controller.topBarProgress() != nil
+            var tries = 0
+            while !progress, tries < 8 { await settle(0.4); progress = controller.topBarProgress() != nil; tries += 1 }
+            if progress { seen += 1 }
+        }
+        store.prefs.topBarWordMode = .off
+        store.prefs.showTopBar = false
+        guard seen == TopBarWordMode.allCases.count else { return .fail("the top bar had no line progress in \(TopBarWordMode.allCases.count - seen) mode(s)") }
+        return .pass("\(seen) modes drew")
+    }
+
+    private func fullScreen() async -> Outcome {
+        controller.setDemo(true)
+        if app.fullScreen?.isShowing == true { app.toggleFullScreen(); await settle(1.0) }
+        app.toggleFullScreen()
+        await settle(1.5)
+        let opened = app.fullScreen?.isShowing == true
+        app.toggleFullScreen()
+        await settle(1.5)
+        let closed = app.fullScreen?.isShowing != true
+        guard opened else { return .fail("did not open") }
+        guard closed else { return .fail("did not close") }
+        return .pass("opens and closes")
+    }
+
+    private func settingsPages() async -> Outcome {
+        app.showSettings()
+        await settle(1.0)
+        guard let window = app.testingWindows.settings, window.isVisible else { return .fail("Settings did not open") }
+        for tab in SettingsTab.allCases {
+            SettingsRouter.shared.tab = tab
+            await settle(0.35)
+            guard window.isVisible else { return .fail("Settings closed itself on the \(tab.rawValue) page") }
+        }
+        window.close()
+        await settle(0.4)
+        return .pass("\(SettingsTab.allCases.count) pages")
+    }
+
+    private func otherWindows() async -> Outcome {
+        controller.setDemo(true)
+        await settle(0.4)
+        app.showWelcome()
+        app.showSyncEditor()
+        app.showLyricSearch()
+        await settle(1.0)
+        let windows = app.testingWindows
+        var missing: [String] = []
+        if windows.welcome?.isVisible != true { missing.append("Welcome") }
+        if windows.sync?.isVisible != true { missing.append("Time the lyrics") }
+        if windows.search?.isVisible != true { missing.append("Find lyrics") }
+        for window in [windows.welcome, windows.sync, windows.search] { window?.close() }
+        await settle(0.4)
+        guard missing.isEmpty else { return .fail("did not open: \(missing.joined(separator: ", "))") }
+        return .pass("all three opened")
+    }
+
+    // MARK: Menu
+
+    private func menuItems() async -> Outcome {
+        controller.setDemo(true)
+        await settle(0.4)
+        guard let menu = app.testingMenu() else { return .fail("the menu could not be built") }
+        var count = 0
+        var problems: [String] = []
+        func walk(_ menu: NSMenu) {
+            for item in menu.items where !item.isSeparatorItem {
+                count += 1
+                if item.title.isEmpty && item.attributedTitle == nil { problems.append("an item with no title") }
+                if let action = item.action {
+                    guard let target = item.target else { problems.append("\"\(item.title)\" has an action but no target"); continue }
+                    if !target.responds(to: action) { problems.append("\"\(item.title)\" asks for \(action), which its target lacks") }
+                }
+                if let sub = item.submenu { walk(sub) }
+            }
+        }
+        walk(menu)
+        guard problems.isEmpty else { return .fail(problems.prefix(5).joined(separator: "; ")) }
+        return .pass("\(count) items")
+    }
+
+    // MARK: Links
+
+    private func urlLinks() async -> Outcome {
+        controller.setDemo(true)
+        func follow(_ link: String) {
+            if let url = URL(string: link) { app.application(NSApp, open: [url]) }
+        }
+        var failures: [String] = []
+        func expect(_ ok: Bool, _ what: String) { if !ok { failures.append(what) } }
+
+        follow("lyricbar://lyrics/off"); await settle(0.3); expect(!store.prefs.showOverlay, "lyrics/off")
+        follow("lyricbar://lyrics/on"); await settle(0.3); expect(store.prefs.showOverlay, "lyrics/on")
+        follow("lyricbar://lyrics"); await settle(0.3); expect(!store.prefs.showOverlay, "lyrics toggles")
+        follow("lyricbar://lyrics/on"); await settle(0.3)
+        follow("lyricbar://topbar/on"); await settle(0.3); expect(store.prefs.showTopBar, "topbar/on")
+        follow("lyricbar://topbar/off"); await settle(0.3); expect(!store.prefs.showTopBar, "topbar/off")
+        follow("lyricbar://fullscreen/on"); await settle(1.5); expect(app.fullScreen?.isShowing == true, "fullscreen/on")
+        follow("lyricbar://fullscreen/off"); await settle(1.5); expect(app.fullScreen?.isShowing != true, "fullscreen/off")
+        follow("lyricbar://settings"); await settle(1.0); expect(app.testingWindows.settings?.isVisible == true, "settings")
+        app.testingWindows.settings?.close()
+        // Nonsense must change nothing and not crash.
+        let before = store.prefs.showOverlay
+        follow("lyricbar://nonsense"); follow("lyricbar://offset?by=99"); follow("lyricbar://lyrics/maybe"); follow("lyricbar://reload")
+        await settle(0.5)
+        expect(store.prefs.showOverlay == before, "unknown links change nothing")
+        guard failures.isEmpty else { return .fail("did not work: \(failures.joined(separator: ", "))") }
+        return .pass("lyrics, topbar, fullscreen, settings, reload and bad links")
+    }
+
+    // MARK: Settings
+
+    private func flipEverySwitch() async -> Outcome {
+        controller.setDemo(true)
+        store.prefs.showOverlay = true
+        let original = store.prefs
+        guard let data = try? JSONEncoder().encode(original),
+              let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return .fail("settings could not be encoded") }
+        // Tied to the machine or to macOS itself rather than to what LyricBar draws.
+        let skip = ["login", "dock", "launch", "update"]
+        var flipped = 0
+        var problems: [String] = []
+        for (key, value) in object {
+            guard let number = value as? NSNumber, CFGetTypeID(number) == CFBooleanGetTypeID() else { continue }
+            if skip.contains(where: { key.lowercased().contains($0) }) { continue }
+            var changed = object
+            changed[key] = !number.boolValue
+            guard let bytes = try? JSONSerialization.data(withJSONObject: changed),
+                  let prefs = try? JSONDecoder().decode(Preferences.self, from: bytes) else {
+                problems.append("\(key): could not be read back")
+                continue
+            }
+            store.prefs = prefs
+            await settle(0.12)
+            flipped += 1
+            store.prefs = original
+            await settle(0.05)
+        }
+        store.prefs = original
+        guard problems.isEmpty else { return .fail(problems.joined(separator: "; ")) }
+        return .pass("\(flipped) switches flipped and restored")
+    }
+
+    private func backupRoundTrip() async -> Outcome {
+        var prefs = store.prefs
+        prefs.globalOffset = 0.4
+        prefs.trackOffsets["selftest:track"] = -1.5
+        guard let data = try? JSONEncoder().encode(prefs),
+              let wrapped = SettingsBackup.wrap(preferencesJSON: data, appVersion: "self-test"),
+              let inner = SettingsBackup.unwrap(wrapped),
+              let decoded = try? JSONDecoder().decode(Preferences.self, from: inner),
+              let again = try? JSONEncoder().encode(decoded),
+              let a = try? JSONSerialization.jsonObject(with: data) as? NSDictionary,
+              let b = try? JSONSerialization.jsonObject(with: again) as? NSDictionary else { return .fail("the file could not be written or read back") }
+        guard a.isEqual(b) else { return .fail("settings changed on the way through the file") }
+        guard decoded.trackOffsets["selftest:track"] == -1.5 else { return .fail("a per-song timing was lost") }
+        return .pass("\(inner.count) bytes, identical after reading back")
+    }
+
+    private func languages() async -> Outcome {
+        let keys = ["Follow whichever app is playing", "Hidden while paused (Settings → General)", "Floating Lyrics", "Word by word"]
+        var problems: [String] = []
+        for language in UILanguage.allCases {
+            store.prefs.language = language
+            await settle(0.2)
+            for key in keys {
+                let text = tr(key)
+                if text.isEmpty { problems.append("\(language.rawValue): empty for \"\(key)\"") }
+                if language != .english && language != .system && text == key { problems.append("\(language.rawValue): \"\(key)\" is not translated") }
+            }
+        }
+        store.prefs.language = .english
+        guard problems.isEmpty else { return .fail(problems.prefix(6).joined(separator: "; ")) }
+        return .pass("\(UILanguage.allCases.count) languages")
+    }
+}

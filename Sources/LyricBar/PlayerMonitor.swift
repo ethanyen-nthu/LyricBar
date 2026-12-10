@@ -381,6 +381,10 @@ final class PlayerMonitor: ObservableObject {
     var onFollowSuggestion: ((MusicApp) -> Void)?
     /// The other music app, while it is open and playing.
     @Published private(set) var otherPlayingApp: MusicApp?
+    /// How far each answer from the player was from where the clock said playback should be
+    /// (seconds, answer minus clock), the last few dozen. Only for the diagnostics: it shows
+    /// whether the player's reported position is steady or jumps around.
+    private var positionErrors: [Double] = []
 
     func start() {
         started = true
@@ -694,6 +698,13 @@ final class PlayerMonitor: ObservableObject {
                 positionFrozen = false
                 EventLog.shared.note("\(app.displayName) reports a moving position again")
             }
+            if let previous = snapshot, previous.trackID == trackID, previous.isPlaying, raw.state == "playing" {
+                let error = position - previous.position(at: raw.sampledAt)
+                if abs(error) < 3 {     // bigger than that is a seek, not the player's own noise
+                    positionErrors.append(error)
+                    if positionErrors.count > 60 { positionErrors.removeFirst() }
+                }
+            }
             snapshot = PlaybackSnapshot(
                 trackID: trackID,
                 title: raw.title,
@@ -744,6 +755,12 @@ final class PlayerMonitor: ObservableObject {
         let last = lastNotificationAt.map { String(format: ", the last %.0f s ago", now - $0) } ?? ""
         out.append("\(app.displayName) notifications seen: \(notificationsSeen)\(last)")
         out.append("Position reads: \(positionFrozen ? "FROZEN, the player keeps repeating one position" : "moving"); repeated reads ignored so far: \(frozenReads)")
+        if positionErrors.count >= 5 {
+            let mean = positionErrors.reduce(0, +) / Double(positionErrors.count)
+            let spread = positionErrors.map { abs($0) }.max() ?? 0
+            out.append(String(format: "Position reads vs the clock over the last %d reads: on average %+.0f ms (negative = the player's answer is behind), worst %.0f ms",
+                              positionErrors.count, mean * 1000, spread * 1000))
+        }
         out.append("Background activity held: \(activity != nil ? "yes" : "no")")
         return out
     }

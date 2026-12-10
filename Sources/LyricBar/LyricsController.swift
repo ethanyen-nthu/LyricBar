@@ -349,6 +349,20 @@ final class LyricsController: ObservableObject {
             out.append("Playing: nothing detected")
         }
         out.append("Lyrics: \(describeStatus { $0 }), \(lines.count) lines")
+        if let record = currentRecord, let first = lines.first, let last = lines.last {
+            let source = record.id < 0 ? "NetEase" : "LRCLIB #\(record.id)"
+            let theirs = record.duration.map { String(format: "%.0f s", $0) } ?? "unknown length"
+            let ours = snapshot.map { String(format: "%.0f s", $0.duration) } ?? "?"
+            out.append("Lyrics copy: \(source), timed against \(theirs); the song playing is \(ours)")
+            out.append(String(format: "Lyrics span: first line at %.1f s, last line at %.1f s", first.time, last.time))
+        }
+        if let snap = snapshot, !lines.isEmpty {
+            let now = ProcessInfo.processInfo.systemUptime
+            let offset = effectiveOffset(for: snap.trackID)
+            let position = snap.position(at: now) - offset
+            out.append(String(format: "Lyric clock: player at %.1f s, lines run %+.2f s ahead of it (the lead plus your offsets), so they follow %.1f s; showing line %@ of %ld",
+                              snap.position(at: now), -offset, position, currentIndex.map { String($0 + 1) } ?? "none", lines.count))
+        }
         if !lookupTrace.isEmpty {
             out.append("Lyrics lookup for this song:")
             out.append(contentsOf: lookupTrace.prefix(40).map { "  " + $0 })

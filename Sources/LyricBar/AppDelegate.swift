@@ -34,7 +34,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         NSApp.setActivationPolicy(.accessory)
 
         // Opened from Downloads or a disk image? Offer to replace the copy in Applications.
-        if Self.screenshotFolder() == nil, MoveToApplications.offerIfNeeded() { return }
+        if Self.screenshotFolder() == nil, Self.selfTestReport() == nil, MoveToApplications.offerIfNeeded() { return }
 
         installMainMenu()
         monitor.followPlayingApp = store.prefs.followPlayingApp
@@ -131,6 +131,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             return
         }
 
+        // `LyricBar --self-test <report.md>` runs the app through its features and writes a
+        // pass/fail report (see SelfTest.swift). CI uses it.
+        if let report = Self.selfTestReport() {
+            Task { await SelfTestRunner(app: self, reportURL: report).run() }
+            return
+        }
+
         startFrontAppWatcher()
         startIdleWatcher()
         startEqualizerSync()
@@ -139,6 +146,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             showWelcome()
         }
         scheduleUpdateChecks()
+    }
+
+    private static func selfTestReport() -> URL? {
+        let args = CommandLine.arguments
+        guard let i = args.firstIndex(of: "--self-test"), args.indices.contains(i + 1) else { return nil }
+        return URL(fileURLWithPath: args[i + 1])
+    }
+
+    /// The windows and menu the self-test looks at.
+    var testingWindows: (settings: NSWindow?, welcome: NSWindow?, search: NSWindow?, sync: NSWindow?, topBar: NSWindow?) {
+        (settingsWindow?.nsWindow, welcomeWindow?.nsWindow, searchWindow?.nsWindow, syncWindow?.nsWindow, topBar?.window)
+    }
+
+    func testingMenu() -> NSMenu? {
+        guard let menuBar else { return nil }
+        let menu = NSMenu()
+        menuBar.menuNeedsUpdate(menu)
+        return menu
     }
 
     private static func screenshotFolder() -> URL? {

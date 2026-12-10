@@ -1,0 +1,38 @@
+name: Self-test
+
+# Starts the real app on a Mac and runs it through its features (see
+# Sources/LyricBar/SelfTest.swift), then shows a pass/fail report. It cannot play music, so
+# reading Spotify or Music is not covered.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  selftest:
+    runs-on: macos-15
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Build app bundle
+        run: scripts/build-app.sh dev
+
+      - name: Run the self-test
+        run: |
+          set +e
+          build/LyricBar.app/Contents/MacOS/LyricBar --self-test build/selftest.md
+          status=$?
+          echo "exit status: $status"
+          [ -f build/selftest.md ] && cat build/selftest.md >> "$GITHUB_STEP_SUMMARY"
+          exit $status
+
+      - name: Keep the report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: selftest
+          path: build/selftest.md
+          if-no-files-found: ignore
