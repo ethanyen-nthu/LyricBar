@@ -46,6 +46,88 @@ enum FullScreenStyle: String, Codable, CaseIterable, Identifiable {
     }
 }
 
+/// How many lines of lyrics are on screen around the one being sung.
+enum FullScreenReach: String, Codable, CaseIterable, Identifiable {
+    case one, few, many
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .one: return tr("One line")
+        case .few: return tr("A few")
+        case .many: return tr("Many")
+        }
+    }
+
+    /// Lines kept on screen before and after the current one.
+    var before: Int {
+        switch self {
+        case .one: return 0
+        case .few: return 1
+        case .many: return 5
+        }
+    }
+
+    var after: Int {
+        switch self {
+        case .one: return 0
+        case .few: return 2
+        case .many: return 7
+        }
+    }
+}
+
+/// What happens to the words of the line being sung.
+enum FullScreenWordEffect: String, Codable, CaseIterable, Identifiable {
+    case lightUp, fill, colour, plain
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .lightUp: return tr("Light up")
+        case .fill: return tr("Smooth fill")
+        case .colour: return tr("Cover colours")
+        case .plain: return tr("No highlight")
+        }
+    }
+
+    var detail: String {
+        switch self {
+        case .lightUp: return tr("Each word turns white when its turn comes.")
+        case .fill: return tr("Each word fades from dim to white as it is sung.")
+        case .colour: return tr("Sung words take the colours of the cover.")
+        case .plain: return tr("The whole line stays white.")
+        }
+    }
+}
+
+/// How the line being sung moves as a whole.
+enum FullScreenLineEffect: String, Codable, CaseIterable, Identifiable {
+    case still, breathe, zoom, float
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .still: return tr("Still")
+        case .breathe: return tr("Breathing glow")
+        case .zoom: return tr("Slow zoom")
+        case .float: return tr("Float")
+        }
+    }
+
+    var detail: String {
+        switch self {
+        case .still: return tr("The line stays where it is.")
+        case .breathe: return tr("A soft light around the line that swells and fades.")
+        case .zoom: return tr("The line grows a little as it is sung.")
+        case .float: return tr("The line drifts gently up and down.")
+        }
+    }
+}
+
 // MARK: - What one frame shows
 
 /// Everything one frame of the full-screen view needs, as plain values. The live window builds
@@ -78,6 +160,23 @@ struct FullScreenScene {
     var showClock = false
     var showTranslation = true
     var translations: [Int: String] = [:]
+    var showCover = false
+    var showTimes = false
+    var showBreaks = true
+    var reach = FullScreenReach.many
+    var wordEffect = FullScreenWordEffect.lightUp
+    var lineEffect = FullScreenLineEffect.still
+    /// 1 is the size each look was designed at.
+    var textScale = 1.0
+    var fontDesign = Font.Design.default
+    /// 0 to 1: how much black is laid over the background.
+    var dim = 0.0
+    /// Seconds into the song and its length, for the time readout.
+    var elapsed = 0.0
+    var duration = 0.0
+    /// While an instrumental break is on screen: seconds since it began, and how long it lasts.
+    var breakElapsed: Double?
+    var breakLength = 0.0
     /// The animation clock in seconds. Everything that moves is a function of this.
     var time = 0.0
     var now = Date()
@@ -108,6 +207,53 @@ struct FullScreenScene {
 
     /// The line the column is centred on.
     var centerLine: Double { center ?? Double(activeIndex ?? -1) }
+
+    /// How much room the dots of a break take, 0 to 1: they open over the first 0.6 seconds of
+    /// a break and close over the last half second, so the lines glide instead of jumping.
+    var breakGrow: Double {
+        guard showBreaks, let elapsed = breakElapsed, breakLength > 0 else { return 0 }
+        let opening = min(max(elapsed / 0.6, 0), 1)
+        let closing = min(max((breakLength - elapsed) / 0.5, 0), 1)
+        let t = min(opening, closing)
+        return t * t * (3 - 2 * t)
+    }
+
+    /// 0 to 1: how far through the break.
+    var breakFraction: Double {
+        guard let elapsed = breakElapsed, breakLength > 0 else { return 0 }
+        return min(max(elapsed / breakLength, 0), 1)
+    }
+
+    /// A colour along the palette for sung words: the cover's colour, lightened so white-ish
+    /// text stays readable on the dark backgrounds.
+    func wordTint(_ position: Double) -> Color {
+        guard !palette.isEmpty else { return Color.white }
+        let p = min(max(position, 0), 1) * Double(palette.count - 1)
+        let i = min(Int(p), palette.count - 1)
+        let j = min(i + 1, palette.count - 1)
+        let mixed = palette[i].mixed(with: palette[j], amount: p - Double(i))
+            .mixed(with: PaletteColor(hue: 0, saturation: 0, brightness: 1), amount: 0.4)
+        return Color(red: mixed.red, green: mixed.green, blue: mixed.blue)
+    }
+
+    /// Takes the full-screen options from the settings.
+    mutating func apply(_ p: Preferences) {
+        style = p.fullScreenStyle
+        lively = p.fullScreenLively
+        showInfo = p.fullScreenShowInfo
+        showProgress = p.fullScreenShowProgress
+        showClock = p.fullScreenShowClock
+        showTranslation = p.fullScreenShowTranslation
+        showCover = p.fullScreenShowCover
+        showTimes = p.fullScreenShowTimes
+        showBreaks = p.fullScreenShowBreaks
+        reach = p.fullScreenReach
+        wordEffect = p.fullScreenWordEffect
+        lineEffect = p.fullScreenLineEffect
+        textScale = min(max(p.fullScreenTextScale, 0.5), 2)
+        fontDesign = p.fullScreenFont.design
+        dim = min(max(p.fullScreenDim, 0), 0.85)
+    }
 }
 
 extension FullScreenScene {
@@ -226,13 +372,26 @@ final class FullScreenArtModel {
 // MARK: - A column of lyric lines that keeps one line in the middle
 
 private struct LineIndexKey: LayoutValueKey {
-    static let defaultValue: Int = 0
+    static let defaultValue: Double = 0
+}
+
+/// Set on the row of dots that opens between two lines during a break: how far open it is.
+/// Ordinary lines leave it below zero.
+private struct RowGrowKey: LayoutValueKey {
+    static let defaultValue: Double = -1
 }
 
 extension View {
     /// Tells `LyricStackLayout` which line of the song this view is.
     func lyricIndex(_ index: Int) -> some View {
-        layoutValue(key: LineIndexKey.self, value: index)
+        layoutValue(key: LineIndexKey.self, value: Double(index))
+    }
+
+    /// Places a row between two lines (at `position`, such as 3.5 between lines 3 and 4) that
+    /// takes up room in proportion to `grow`, 0 to 1.
+    func lyricGap(at position: Double, grow: Double) -> some View {
+        layoutValue(key: LineIndexKey.self, value: position)
+            .layoutValue(key: RowGrowKey.self, value: grow)
     }
 }
 
@@ -255,16 +414,21 @@ struct LyricStackLayout: Layout {
 
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
         guard !subviews.isEmpty else { return }
+        let count = subviews.count
         var heights: [CGFloat] = []
-        var middles: [CGFloat] = []
         var numbers: [Double] = []
-        var top: CGFloat = 0
+        var grows: [Double] = []
         for subview in subviews {
-            let height = subview.sizeThatFits(ProposedViewSize(width: bounds.width, height: nil)).height
-            heights.append(height)
-            middles.append(top + height / 2)
-            numbers.append(Double(subview[LineIndexKey.self]))
-            top += height + spacing
+            heights.append(subview.sizeThatFits(ProposedViewSize(width: bounds.width, height: nil)).height)
+            numbers.append(subview[LineIndexKey.self])
+            grows.append(subview[RowGrowKey.self])
+        }
+        var middles: [CGFloat] = []
+        var top: CGFloat = 0
+        for i in 0..<count {
+            if i > 0 { top += gap(before: i, grows: grows, count: count) }
+            middles.append(top + heights[i] / 2)
+            top += heights[i]
         }
         let focus = focusPoint(middles: middles, numbers: numbers)
         for (i, subview) in subviews.enumerated() {
@@ -277,7 +441,19 @@ struct LyricStackLayout: Layout {
         }
     }
 
-    /// The point in the stack that `center` falls on, found between the two lines around it.
+    /// The space between row `i - 1` and row `i`. Next to a row of dots it grows with the
+    /// dots, so a line pair that was `spacing` apart is still `spacing` apart when the dots
+    /// are closed, and the lines do not jump when a break begins or ends.
+    private func gap(before i: Int, grows: [Double], count: Int) -> CGFloat {
+        let a = grows[i - 1]
+        let b = grows[i]
+        guard a >= 0 || b >= 0 else { return spacing }
+        let g = CGFloat(min(max(a >= 0 ? a : b, 0), 1))
+        let atEdge = (a >= 0 && i - 1 == 0) || (b >= 0 && i == count - 1)
+        return spacing * (atEdge ? g : 0.5 + 0.5 * g)
+    }
+
+    /// The point in the stack that `center` falls on, found between the two rows around it.
     private func focusPoint(middles: [CGFloat], numbers: [Double]) -> CGFloat {
         guard let first = numbers.first, let last = numbers.last else { return 0 }
         if center <= first { return middles[0] }

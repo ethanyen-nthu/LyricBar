@@ -320,6 +320,19 @@ struct Preferences: Codable, Equatable {
     var fullScreenShowProgress = true
     var fullScreenShowClock = false
     var fullScreenShowTranslation = true
+    /// A small cover beside the song name, on the looks that don't show the cover large.
+    var fullScreenShowCover = false
+    /// Time played and time left, in the bottom corner.
+    var fullScreenShowTimes = false
+    /// Dots that fill up while nobody is singing.
+    var fullScreenShowBreaks = true
+    var fullScreenReach = FullScreenReach.many
+    var fullScreenWordEffect = FullScreenWordEffect.lightUp
+    var fullScreenLineEffect = FullScreenLineEffect.still
+    var fullScreenTextScale = 1.0
+    var fullScreenFont = FontDesignChoice.standard
+    /// 0 to 1: black laid over the background.
+    var fullScreenDim = 0.0
     /// Use the cover for colours and art. Spotify's covers come from Spotify's servers.
     var fullScreenUsesCover = true
     /// Open the full-screen view by itself when the Mac has been idle for a while with music playing.
@@ -497,6 +510,15 @@ extension Preferences {
         fullScreenShowProgress = c.value(.fullScreenShowProgress, fullScreenShowProgress)
         fullScreenShowClock = c.value(.fullScreenShowClock, fullScreenShowClock)
         fullScreenShowTranslation = c.value(.fullScreenShowTranslation, fullScreenShowTranslation)
+        fullScreenShowCover = c.value(.fullScreenShowCover, fullScreenShowCover)
+        fullScreenShowTimes = c.value(.fullScreenShowTimes, fullScreenShowTimes)
+        fullScreenShowBreaks = c.value(.fullScreenShowBreaks, fullScreenShowBreaks)
+        fullScreenReach = c.value(.fullScreenReach, fullScreenReach)
+        fullScreenWordEffect = c.value(.fullScreenWordEffect, fullScreenWordEffect)
+        fullScreenLineEffect = c.value(.fullScreenLineEffect, fullScreenLineEffect)
+        fullScreenTextScale = min(max(c.value(.fullScreenTextScale, fullScreenTextScale), 0.5), 2)
+        fullScreenFont = c.value(.fullScreenFont, fullScreenFont)
+        fullScreenDim = min(max(c.value(.fullScreenDim, fullScreenDim), 0), 0.85)
         fullScreenUsesCover = c.value(.fullScreenUsesCover, fullScreenUsesCover)
         fullScreenKeepAwake = c.value(.fullScreenKeepAwake, fullScreenKeepAwake)
         fullScreenDisplayName = c.value(.fullScreenDisplayName, fullScreenDisplayName)

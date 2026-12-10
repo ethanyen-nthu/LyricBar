@@ -769,6 +769,16 @@ private struct FullScreenPage: View {
 
     private var screenNames: [String] { NSScreen.screens.map(\.localizedName) }
 
+    /// The demo frame, drawn with the options as they are set now.
+    private var previewScene: FullScreenScene {
+        var scene = FullScreenScene.demo(style: store.prefs.fullScreenStyle, time: 40)
+        scene.apply(store.prefs)
+        scene.elapsed = 74
+        scene.duration = 215
+        scene.progress = 74.0 / 215.0
+        return scene
+    }
+
     var body: some View {
         SettingsPage(tr("Full screen"), tr("The lyrics across a whole display, for a second monitor, a TV or a party.")) {
             SettingsSection(
@@ -797,7 +807,38 @@ private struct FullScreenPage: View {
                 .frame(height: 118)
             }
 
-            SettingsSection(tr("Motion"), footnote: tr("The macOS Reduce motion setting always wins: with it on, the background stays almost still.")) {
+            SettingsSection(tr("Preview"), footnote: tr("Drawn with your choices below."), card: false) {
+                GeometryReader { geo in
+                    FullScreenStage(scene: previewScene, size: CGSize(width: geo.size.width, height: geo.size.width * 0.5625))
+                        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                        .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(UI.ink.opacity(0.14), lineWidth: 1))
+                        .accessibilityHidden(true)
+                }
+                .aspectRatio(16.0 / 9.0, contentMode: .fit)
+                .frame(maxWidth: 520)
+            }
+
+            SettingsSection(tr("Lyric effects"), footnote: tr("The macOS Reduce motion setting always wins: with it on, effects that move stay off and the background stays almost still.")) {
+                Row(tr("Words as they are sung"), detail: store.prefs.fullScreenWordEffect.detail) {
+                    MenuPicker(
+                        selection: $store.prefs.fullScreenWordEffect,
+                        options: FullScreenWordEffect.allCases.map { (value: $0, title: $0.title) },
+                        width: 170
+                    )
+                }
+                Row(tr("Current line"), detail: store.prefs.fullScreenLineEffect.detail) {
+                    MenuPicker(
+                        selection: $store.prefs.fullScreenLineEffect,
+                        options: FullScreenLineEffect.allCases.map { (value: $0, title: $0.title) },
+                        width: 170
+                    )
+                }
+                Row(tr("Lines on screen"), detail: tr("How many lines show around the one being sung.")) {
+                    SegmentedPicker(
+                        selection: $store.prefs.fullScreenReach,
+                        options: FullScreenReach.allCases.map { (value: $0, title: $0.title) }
+                    )
+                }
                 Row(tr("Background motion"), detail: tr("Press M while it is open to switch.")) {
                     SegmentedPicker(
                         selection: $store.prefs.fullScreenLively,
@@ -806,14 +847,48 @@ private struct FullScreenPage: View {
                 }
             }
 
+            SettingsSection(tr("Text and background")) {
+                SliderRow(
+                    title: tr("Text size"),
+                    value: $store.prefs.fullScreenTextScale, range: 0.6...1.6, step: 0.05, format: "%.0f", suffix: "%", scaled: true
+                )
+                Row(tr("Font")) {
+                    MenuPicker(
+                        selection: $store.prefs.fullScreenFont,
+                        options: FontDesignChoice.allCases.map { (value: $0, title: $0.title) },
+                        width: 170
+                    )
+                }
+                SliderRow(
+                    title: tr("Darken the background"),
+                    detail: tr("Makes the lyrics easier to read over a bright cover."),
+                    value: $store.prefs.fullScreenDim, range: 0...0.7, step: 0.05, format: "%.0f", suffix: "%", scaled: true
+                )
+            }
+
             SettingsSection(tr("On screen")) {
                 ToggleRow(title: tr("Song and artist"), detail: tr("Small, in a corner."), isOn: $store.prefs.fullScreenShowInfo)
+                ToggleRow(
+                    title: tr("Album cover"),
+                    detail: tr("A small cover beside the song name. The Cover stage look already shows it large."),
+                    isOn: $store.prefs.fullScreenShowCover
+                )
                 ToggleRow(title: tr("Progress bar"), detail: tr("A thin line along the bottom edge."), isOn: $store.prefs.fullScreenShowProgress)
+                ToggleRow(
+                    title: tr("Time played and left"),
+                    detail: tr("In the bottom corner, such as 1:23 and the time left."),
+                    isOn: $store.prefs.fullScreenShowTimes
+                )
                 ToggleRow(title: tr("Clock"), detail: tr("The time, in the top corner."), isOn: $store.prefs.fullScreenShowClock)
                 ToggleRow(
                     title: tr("Translation"),
                     detail: tr("A translated line under each lyric, when lyric translation is on."),
                     isOn: $store.prefs.fullScreenShowTranslation
+                )
+                ToggleRow(
+                    title: tr("Dots in breaks"),
+                    detail: tr("Three dots fill up while nobody is singing, so you can see when the next line comes."),
+                    isOn: $store.prefs.fullScreenShowBreaks
                 )
             }
 

@@ -110,6 +110,60 @@ extension ScreenshotRunner {
             }
         }
 
+        // The newer options, a few at a time, so each one can be looked at.
+        let variants: [(name: String, style: FullScreenStyle, edit: (inout FullScreenScene) -> Void)] = [
+            ("colour-times", .glow, { scene in
+                scene.wordEffect = .colour
+                scene.showCover = true
+                scene.showTimes = true
+                scene.elapsed = 74
+                scene.duration = 215
+            }),
+            ("fill-zoom", .stage, { scene in
+                scene.wordEffect = .fill
+                scene.lineEffect = .zoom
+                scene.showTimes = true
+                scene.elapsed = 74
+                scene.duration = 215
+            }),
+            ("serif-few", .poster, { scene in
+                scene.fontDesign = .serif
+                scene.reach = .few
+                scene.showCover = true
+                scene.textScale = 1.1
+            }),
+            ("break-glow", .glow, { scene in
+                scene.activeIndex = 2
+                scene.fraction = 1
+                scene.sinceLineStart = 6
+                scene.breakElapsed = 4.5
+                scene.breakLength = 9
+                scene.center = 2.5
+            }),
+            ("break-poster", .poster, { scene in
+                scene.activeIndex = 2
+                scene.fraction = 1
+                scene.sinceLineStart = 6
+                scene.breakElapsed = 7
+                scene.breakLength = 9
+                scene.center = 2.5
+            }),
+            ("one-breathing", .abstract, { scene in
+                scene.reach = .one
+                scene.lineEffect = .breathe
+                scene.wordEffect = .plain
+                scene.dim = 0.25
+            }),
+        ]
+        for variant in variants {
+            var scene = sampleScene(style: variant.style, position: 2.2 * 2 + 1.1, time: 40, cover: cover, blurred: blurred, palette: palette)
+            variant.edit(&scene)
+            let file = "fullscreen-opt-\(variant.name).png"
+            if writePNG(FullScreenStage(scene: scene, size: stillSize), size: stillSize, to: folder.appendingPathComponent(file)) {
+                print("wrote \(file)")
+            }
+        }
+
         // Frames for the README's demo: each look for three seconds, ten frames a second.
         let frames = folder.deletingLastPathComponent().appendingPathComponent("frames", isDirectory: true)
         try? FileManager.default.createDirectory(at: frames, withIntermediateDirectories: true)

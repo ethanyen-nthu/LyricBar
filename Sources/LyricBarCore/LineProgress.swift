@@ -89,6 +89,66 @@ public enum LineProgress {
         return max(0, (started - 0.001) / total)
     }
 
+    /// For each word, 0 to 1: how far into its own turn the line has got. Words before the
+    /// current one are 1, the one being sung is partway, the ones after it are 0. Lets a word
+    /// fade in smoothly instead of switching on.
+    public static func tokenProgress(tokens: [String], fraction: Double) -> [Double] {
+        guard !tokens.isEmpty else { return [] }
+        if fraction >= 1 { return tokens.map { _ in 1 } }
+        if fraction <= 0 { return tokens.map { _ in 0 } }
+        let weights = tokens.map { weight($0) }
+        let total = weights.reduce(0, +)
+        guard total > 0 else { return tokens.map { _ in 1 } }
+        let position = fraction * total
+        var before = 0.0
+        var result: [Double] = []
+        for w in weights {
+            if w <= 0 {
+                result.append(position >= before ? 1 : 0)
+            } else {
+                result.append(min(max((position - before) / w, 0), 1))
+            }
+            before += w
+        }
+        return result
+    }
+
+    /// A stretch of the song with nothing being sung, long enough to be worth showing.
+    public struct Break: Equatable, Sendable {
+        public var start: TimeInterval
+        public var end: TimeInterval
+        public var length: TimeInterval { end - start }
+    }
+
+    /// Shorter gaps between lines are just a breath.
+    public static let minimumBreak: TimeInterval = 5
+
+    /// The break `position` falls in, or nil. `index` is the line being sung, nil before the
+    /// first one. A break starts when the line has been sung and ends when the next begins.
+    /// Blank timed lines already stand for a break (the lyrics show a note there), so they
+    /// have none of their own.
+    public static func currentBreak(index: Int?, in lines: [LyricLine], at position: TimeInterval) -> Break? {
+        let start: TimeInterval
+        let end: TimeInterval
+        if let index {
+            guard lines.indices.contains(index), lines.indices.contains(index + 1) else { return nil }
+            let line = lines[index]
+            guard !line.text.trimmingCharacters(in: .whitespaces).isEmpty else { return nil }
+            end = lines[index + 1].time
+            if let last = line.words.last, line.words.count >= 2 {
+                start = max(last.time + 0.6, line.time)
+            } else {
+                start = line.time + singingSeconds(for: line.text, slot: max(0.3, end - line.time))
+            }
+        } else {
+            guard let first = lines.first else { return nil }
+            start = 0
+            end = first.time
+        }
+        guard end - start >= minimumBreak, position >= start, position < end else { return nil }
+        return Break(start: start, end: end)
+    }
+
     /// How many of the line's words are lit at this point: a word lights up when its turn begins.
     public static func litCount(tokens: [String], fraction: Double) -> Int {
         guard !tokens.isEmpty else { return 0 }

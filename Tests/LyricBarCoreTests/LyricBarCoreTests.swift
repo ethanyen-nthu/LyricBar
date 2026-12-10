@@ -1708,3 +1708,66 @@ private struct TimingStubSource: LyricsSource {
         return searchResult
     }
 }
+
+final class FullScreenProgressTests: XCTestCase {
+    func testEachWordHasItsOwnProgress() {
+        let tokens = LineProgress.tokens("one two three")
+        XCTAssertEqual(LineProgress.tokenProgress(tokens: tokens, fraction: 0), [0, 0, 0])
+        XCTAssertEqual(LineProgress.tokenProgress(tokens: tokens, fraction: 1), [1, 1, 1])
+        let half = LineProgress.tokenProgress(tokens: tokens, fraction: 0.5)
+        XCTAssertEqual(half.count, 3)
+        XCTAssertEqual(half[0], 1, accuracy: 0.0001)
+        XCTAssertGreaterThan(half[1], 0)
+        XCTAssertLessThan(half[1], 1)
+        XCTAssertEqual(half[2], 0, accuracy: 0.0001)
+        XCTAssertEqual(LineProgress.tokenProgress(tokens: [], fraction: 0.5), [])
+    }
+
+    func testProgressNeverGoesBackwardsAlongTheLine() {
+        let tokens = LineProgress.tokens("天天天天天天")
+        var last = -1.0
+        for step in 0...20 {
+            let p = LineProgress.tokenProgress(tokens: tokens, fraction: Double(step) / 20)
+            let sum = p.reduce(0, +)
+            XCTAssertGreaterThanOrEqual(sum, last)
+            last = sum
+        }
+    }
+
+    private func lines(_ times: [Double], texts: [String]? = nil) -> [LyricLine] {
+        times.enumerated().map { LyricLine(id: $0.offset, time: $0.element, text: texts?[$0.offset] ?? "line \($0.offset) of the song") }
+    }
+
+    func testALongGapAfterALineIsABreak() {
+        let l = lines([10, 14, 40])
+        // Line 1 starts at 14 and is sung for a few seconds; the break runs until 40.
+        let inside = LineProgress.currentBreak(index: 1, in: l, at: 30)
+        XCTAssertNotNil(inside)
+        XCTAssertEqual(inside?.end, 40)
+        XCTAssertGreaterThan(inside?.start ?? 0, 14)
+        XCTAssertNil(LineProgress.currentBreak(index: 1, in: l, at: 14.5), "still being sung")
+        XCTAssertNil(LineProgress.currentBreak(index: 0, in: l, at: 12), "a short gap is just a breath")
+        XCTAssertNil(LineProgress.currentBreak(index: 2, in: l, at: 50), "nothing follows the last line")
+    }
+
+    func testTheWaitBeforeTheFirstLineIsABreak() {
+        let l = lines([20, 24])
+        let wait = LineProgress.currentBreak(index: nil, in: l, at: 8)
+        XCTAssertEqual(wait?.start, 0)
+        XCTAssertEqual(wait?.end, 20)
+        XCTAssertNil(LineProgress.currentBreak(index: nil, in: lines([2, 6]), at: 1), "a short intro is not worth dots")
+        XCTAssertNil(LineProgress.currentBreak(index: nil, in: [], at: 1))
+    }
+
+    func testBlankLinesAreLeftToTheNote() {
+        let l = lines([10, 14, 60], texts: ["a line", "", "last"])
+        XCTAssertNil(LineProgress.currentBreak(index: 1, in: l, at: 30))
+    }
+
+    func testAWordTimedLineBreaksAfterItsLastWord() {
+        let words = [LyricWord(time: 10, text: "one "), LyricWord(time: 11, text: "two "), LyricWord(time: 12, text: "three")]
+        let l = [LyricLine(id: 0, time: 10, text: "one two three", words: words), LyricLine(id: 1, time: 40, text: "next")]
+        XCTAssertNil(LineProgress.currentBreak(index: 0, in: l, at: 12.2))
+        XCTAssertEqual(LineProgress.currentBreak(index: 0, in: l, at: 20)?.start ?? 0, 12.6, accuracy: 0.001)
+    }
+}

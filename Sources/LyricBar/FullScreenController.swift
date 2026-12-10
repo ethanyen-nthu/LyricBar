@@ -280,13 +280,8 @@ struct FullScreenLiveView: View {
         let p = store.prefs
         let uptime = ProcessInfo.processInfo.systemUptime
         var scene = FullScreenScene()
-        scene.style = p.fullScreenStyle
-        scene.lively = p.fullScreenLively
+        scene.apply(p)
         scene.reduceMotion = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
-        scene.showInfo = p.fullScreenShowInfo
-        scene.showProgress = p.fullScreenShowProgress
-        scene.showClock = p.fullScreenShowClock
-        scene.showTranslation = p.fullScreenShowTranslation
         scene.lines = controller.lines
         scene.translations = controller.translations
         scene.palette = art.palette.current(at: uptime)
@@ -299,12 +294,23 @@ struct FullScreenLiveView: View {
             scene.title = snap.title
             scene.artist = snap.artist
             let raw = snap.position(at: uptime)
+            let position = raw - controller.effectiveOffset(for: snap.trackID)
+            scene.duration = snap.duration
+            scene.elapsed = snap.duration > 0 ? min(max(raw, 0), snap.duration) : max(raw, 0)
             if snap.duration > 0 { scene.progress = min(max(raw / snap.duration, 0), 1) }
-            if let index = controller.currentIndex, scene.lines.indices.contains(index) {
-                let position = raw - controller.effectiveOffset(for: snap.trackID)
-                scene.activeIndex = index
-                scene.fraction = LineProgress.fraction(index: index, in: scene.lines, at: position)
-                scene.sinceLineStart = max(0, position - scene.lines[index].time)
+            var index: Int?
+            if let current = controller.currentIndex, scene.lines.indices.contains(current) {
+                index = current
+                scene.activeIndex = current
+                scene.fraction = LineProgress.fraction(index: current, in: scene.lines, at: position)
+                scene.sinceLineStart = max(0, position - scene.lines[current].time)
+            }
+            // A long wait with nothing sung: the dots open between the lines.
+            if scene.showBreaks, let gap = LineProgress.currentBreak(index: index, in: scene.lines, at: position) {
+                scene.breakElapsed = position - gap.start
+                scene.breakLength = gap.length
+                let open = scene.breakGrow
+                scene.center = index.map { Double($0) + 0.5 * open } ?? (-0.5 * open)
             }
         }
         scene.placeholder = scene.lines.isEmpty ? controller.placeholder : nil

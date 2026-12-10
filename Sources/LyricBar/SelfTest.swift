@@ -1,4 +1,5 @@
 import AppKit
+import SwiftUI
 import LyricBarCore
 
 /// Runs the real app through its features without a person at the screen, then writes a
@@ -63,6 +64,7 @@ final class SelfTestRunner {
         await check("Windows", "top bar shows with its switch") { await self.topBarWindow() }
         await check("Windows", "top bar word-by-word modes (off, light up, reveal) all draw") { await self.wordModes() }
         await check("Windows", "full-screen lyrics open and close") { await self.fullScreen() }
+        await check("Windows", "every full-screen look, effect, line count and font draws, with and without a break") { await self.fullScreenOptions() }
         await check("Windows", "Settings opens on every page") { await self.settingsPages() }
         await check("Windows", "Welcome and Find-lyrics windows open") { await self.otherWindows() }
         await check("Links", "lyricbar:// links do what they say") { await self.urlLinks() }
@@ -317,6 +319,54 @@ final class SelfTestRunner {
         guard opened else { return .fail("did not open") }
         guard closed else { return .fail("did not close") }
         return .pass("opens and closes")
+    }
+
+    /// Draws the full-screen view with every combination of look, word effect and line effect,
+    /// then every line count and font, in a break and out of one. Nothing here needs a display:
+    /// a frame that cannot be drawn comes back empty.
+    private func fullScreenOptions() async -> Outcome {
+        let size = CGSize(width: 480, height: 270)
+        var drawn = 0
+        var failures: [String] = []
+        func draw(_ scene: FullScreenScene, _ label: String) {
+            let renderer = ImageRenderer(content: FullScreenStage(scene: scene, size: size))
+            renderer.scale = 1
+            if renderer.nsImage == nil { failures.append(label) } else { drawn += 1 }
+        }
+        for style in FullScreenStyle.allCases {
+            for word in FullScreenWordEffect.allCases {
+                for line in FullScreenLineEffect.allCases {
+                    var scene = FullScreenScene.demo(style: style)
+                    scene.wordEffect = word
+                    scene.lineEffect = line
+                    scene.showCover = true
+                    scene.showTimes = true
+                    scene.elapsed = 60
+                    scene.duration = 200
+                    draw(scene, "\(style.rawValue)/\(word.rawValue)/\(line.rawValue)")
+                }
+            }
+        }
+        for reach in FullScreenReach.allCases {
+            for font in FontDesignChoice.allCases {
+                for inBreak in [false, true] {
+                    var scene = FullScreenScene.demo(style: .glow)
+                    scene.reach = reach
+                    scene.fontDesign = font.design
+                    scene.textScale = 1.3
+                    scene.dim = 0.4
+                    if inBreak {
+                        scene.fraction = 1
+                        scene.breakElapsed = 3
+                        scene.breakLength = 8
+                        scene.center = 1.5
+                    }
+                    draw(scene, "\(reach.rawValue)/\(font.rawValue)/\(inBreak ? "break" : "no break")")
+                }
+            }
+        }
+        guard failures.isEmpty else { return .fail("could not draw: " + failures.prefix(6).joined(separator: ", ")) }
+        return .pass("\(drawn) frames drawn")
     }
 
     private func settingsPages() async -> Outcome {
