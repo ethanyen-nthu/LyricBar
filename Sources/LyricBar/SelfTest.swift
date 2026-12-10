@@ -57,20 +57,30 @@ final class SelfTestRunner {
         // First, while the app is still as it was at launch: nothing is playing.
         await check("Launch", "with nothing playing the window says what it waits for, then steps aside") { await self.launchWithNothingPlaying() }
 
-        await check("Lyrics", "the demo song shows lyrics and lines advance on time") { await self.lineTiming() }
+        // The built-in demo song: lyrics, timing and every window.
+        await check("Lyrics", "the demo song shows lyrics and lines advance on time") { await self.lineTiming(label: "demo song") }
         await check("Lyrics", "diagnostics report is complete") { await self.diagnostics() }
-        await check("Lyrics", "live lookup finds timed lyrics for English and Chinese songs") { await self.lookups() }
-        await check("Windows", "floating window shows and hides with its switch") { await self.floatingWindow() }
         await check("Windows", "top bar shows with its switch") { await self.topBarWindow() }
         await check("Windows", "top bar word-by-word modes (off, light up, reveal) all draw") { await self.wordModes() }
         await check("Windows", "full-screen lyrics open and close") { await self.fullScreen() }
         await check("Windows", "Settings opens on every page") { await self.settingsPages() }
-        await check("Windows", "Welcome, Time-the-lyrics and Find-lyrics windows open") { await self.otherWindows() }
-        await check("Menu", "every menu item has an action that exists") { await self.menuItems() }
+        await check("Windows", "Welcome and Find-lyrics windows open") { await self.otherWindows() }
         await check("Links", "lyricbar:// links do what they say") { await self.urlLinks() }
         await check("Settings", "every on/off switch can be flipped without breaking anything") { await self.flipEverySwitch() }
         await check("Settings", "export and import give back the same settings") { await self.backupRoundTrip() }
         await check("Settings", "every language has the new texts") { await self.languages() }
+
+        // A real song, handed to the app as if a music app were playing it (lyrics found online).
+        await check("Real song", "lyrics are found for the song and its lines follow the clock") { await self.realSongTiming() }
+        await check("Real song", "floating window follows its switch") { await self.floatingWindowReal() }
+        await check("Real song", "menu: every item has an action that exists") { await self.menuItems() }
+        await check("Real song", "hide when paused hides the window and the menu says why") { await self.pausedHides() }
+        await check("Real song", "Time-the-lyrics window opens") { await self.syncEditorReal() }
+        await check("Real song", "per-song timing nudges, resets and follows lyricbar://offset") { await self.offsets() }
+        await check("Real song", "a song with no lyrics: notice, then hidden, and the menu says why") { await self.noLyricsSong() }
+
+        // The lookup itself, for a spread of songs.
+        await check("Lookup", "live lookup finds timed lyrics for English and Chinese songs") { await self.lookups() }
 
         finish(took: Date().timeIntervalSince(started))
     }
@@ -135,10 +145,13 @@ final class SelfTestRunner {
 
     // MARK: Lyrics
 
-    private func lineTiming() async -> Outcome {
-        controller.setDemo(true)
-        await settle(1.2)
-        guard controller.hasLyrics, !controller.lines.isEmpty else { return .fail("demo song has no lyrics (status \(controller.statusText))") }
+    /// Watches the lines change for nine seconds and says how late each was shown.
+    private func lineTiming(label: String) async -> Outcome {
+        if label == "demo song" {
+            controller.setDemo(true)
+            await settle(1.2)
+        }
+        guard controller.hasLyrics, !controller.lines.isEmpty else { return .fail("\(label) has no lyrics (status \(controller.statusText))") }
         var last = controller.currentIndex
         var late: [Double] = []
         var backwards = 0
@@ -255,21 +268,6 @@ final class SelfTestRunner {
 
     // MARK: Windows
 
-    private func floatingWindow() async -> Outcome {
-        controller.setDemo(true)
-        store.prefs.showOverlay = true
-        await settle(1.0)
-        guard app.overlay?.window.isVisible == true else { return .fail("not on screen with the switch on and lyrics playing") }
-        store.prefs.showOverlay = false
-        await settle(0.6)
-        let hidden = app.overlay?.window.isVisible != true
-        store.prefs.showOverlay = true
-        await settle(0.6)
-        guard hidden else { return .fail("still on screen with the switch off") }
-        guard app.overlay?.window.isVisible == true else { return .fail("did not come back when switched on again") }
-        return .pass("shows, hides and comes back")
-    }
-
     private func topBarWindow() async -> Outcome {
         controller.setDemo(true)
         store.prefs.topBarOnlyWhenMenuBarHidden = false
@@ -335,25 +333,21 @@ final class SelfTestRunner {
         controller.setDemo(true)
         await settle(0.4)
         app.showWelcome()
-        app.showSyncEditor()
         app.showLyricSearch()
         await settle(1.0)
         let windows = app.testingWindows
         var missing: [String] = []
         if windows.welcome?.isVisible != true { missing.append("Welcome") }
-        if windows.sync?.isVisible != true { missing.append("Time the lyrics") }
         if windows.search?.isVisible != true { missing.append("Find lyrics") }
-        for window in [windows.welcome, windows.sync, windows.search] { window?.close() }
+        for window in [windows.welcome, windows.search] { window?.close() }
         await settle(0.4)
         guard missing.isEmpty else { return .fail("did not open: \(missing.joined(separator: ", "))") }
-        return .pass("all three opened")
+        return .pass("both opened")
     }
 
     // MARK: Menu
 
     private func menuItems() async -> Outcome {
-        controller.setDemo(true)
-        await settle(0.4)
         guard let menu = app.testingMenu() else { return .fail("the menu could not be built") }
         var count = 0
         var problems: [String] = []
@@ -361,7 +355,7 @@ final class SelfTestRunner {
             for item in menu.items where !item.isSeparatorItem {
                 count += 1
                 if item.title.isEmpty && item.attributedTitle == nil { problems.append("an item with no title") }
-                if let action = item.action {
+                if let action = item.action, item.submenu == nil {
                     guard let target = item.target else { problems.append("\"\(item.title)\" has an action but no target"); continue }
                     if !target.responds(to: action) { problems.append("\"\(item.title)\" asks for \(action), which its target lacks") }
                 }
@@ -371,6 +365,131 @@ final class SelfTestRunner {
         walk(menu)
         guard problems.isEmpty else { return .fail(problems.prefix(5).joined(separator: "; ")) }
         return .pass("\(count) items")
+    }
+
+    // MARK: A real song, played through the app without a music app
+
+    /// Hands the app a song as if Spotify were playing it. Polling is switched off, because a poll
+    /// finding no music app would clear it.
+    private func play(_ title: String, _ artist: String, seconds: Double, at position: Double, playing: Bool = true) {
+        controller.setDemo(false)
+        app.monitor.pollingPausedForTesting = true
+        app.monitor.setSnapshotForTesting(PlaybackSnapshot(
+            trackID: "selftest:\(title)", title: title, artist: artist, album: "", duration: seconds,
+            artworkURL: nil, isPlaying: playing, position: position, sampledAt: ProcessInfo.processInfo.systemUptime
+        ))
+    }
+
+    private func playBlindingLights(at position: Double, playing: Bool = true) {
+        play("Blinding Lights", "The Weeknd", seconds: 200, at: position, playing: playing)
+    }
+
+    private func waitForLyrics(_ seconds: Double) async -> Bool {
+        let end = Date().addingTimeInterval(seconds)
+        while Date() < end {
+            if controller.hasLyrics { return true }
+            await settle(0.25)
+        }
+        return controller.hasLyrics
+    }
+
+    /// Every line of text in the status menu, including its submenus.
+    private func menuTexts() -> [String] {
+        var out: [String] = []
+        func walk(_ menu: NSMenu) {
+            for item in menu.items where !item.isSeparatorItem {
+                out.append(item.attributedTitle?.string ?? item.title)
+                if let sub = item.submenu { walk(sub) }
+            }
+        }
+        if let menu = app.testingMenu() { walk(menu) }
+        return out
+    }
+
+    private func realSongTiming() async -> Outcome {
+        playBlindingLights(at: 24)
+        guard await waitForLyrics(25) else { return .fail("no lyrics after 25 s (\(controller.statusText))") }
+        playBlindingLights(at: 40)      // same song, so no new lookup: just a known place to count from
+        await settle(0.5)
+        return await lineTiming(label: "Blinding Lights")
+    }
+
+    private func floatingWindowReal() async -> Outcome {
+        playBlindingLights(at: 60)
+        store.prefs.showOverlay = true
+        await settle(1.0)
+        guard app.overlay?.window.isVisible == true else { return .fail("not on screen with the switch on and lyrics playing") }
+        store.prefs.showOverlay = false
+        await settle(0.9)
+        let hidden = app.overlay?.window.isVisible != true
+        store.prefs.showOverlay = true
+        await settle(0.9)
+        guard hidden else { return .fail("still on screen with the switch off") }
+        guard app.overlay?.window.isVisible == true else { return .fail("did not come back when switched on again") }
+        return .pass("shows, hides and comes back")
+    }
+
+    private func pausedHides() async -> Outcome {
+        store.prefs.hideWhenPaused = true
+        playBlindingLights(at: 70, playing: false)
+        await settle(1.0)
+        let hidden = app.overlay?.window.isVisible != true
+        let reason = controller.hiddenReason(prefs: store.prefs)
+        let expected = tr("Hidden while paused (Settings → General)")
+        let inMenu = menuTexts().contains(expected)
+        store.prefs.hideWhenPaused = false
+        playBlindingLights(at: 70)
+        await settle(1.0)
+        let back = app.overlay?.window.isVisible == true
+        guard hidden else { return .fail("the window stayed up while paused") }
+        guard reason == expected else { return .fail("hiddenReason said \(reason ?? "nothing")") }
+        guard inMenu else { return .fail("the menu did not say why it is hidden") }
+        guard back else { return .fail("the window did not come back after resuming") }
+        return .pass("hides while paused, the menu explains, and it comes back")
+    }
+
+    private func syncEditorReal() async -> Outcome {
+        playBlindingLights(at: 80)
+        await settle(0.5)
+        app.showSyncEditor()
+        await settle(1.0)
+        let visible = app.testingWindows.sync?.isVisible == true
+        app.testingWindows.sync?.close()
+        await settle(0.3)
+        return visible ? .pass("opened") : .fail("did not open for a song with lyrics")
+    }
+
+    private func offsets() async -> Outcome {
+        playBlindingLights(at: 90)
+        await settle(0.4)
+        controller.resetTrackOffset()
+        controller.nudgeOffset(by: 0.5)
+        guard abs(controller.currentTrackOffset - 0.5) < 0.01 else { return .fail("nudge gave \(controller.currentTrackOffset)") }
+        if let url = URL(string: "lyricbar://offset?by=0.5") { app.application(NSApp, open: [url]) }
+        await settle(0.3)
+        guard abs(controller.currentTrackOffset - 1.0) < 0.01 else { return .fail("the link gave \(controller.currentTrackOffset)") }
+        controller.nudgeOffset(by: -1.0)
+        guard controller.currentTrackOffset == 0 else { return .fail("back to zero gave \(controller.currentTrackOffset)") }
+        return .pass("+0.5, +0.5 by link, then back to 0")
+    }
+
+    private func noLyricsSong() async -> Outcome {
+        store.prefs.hideWhenNoLyrics = true
+        play("Zzyzx Qwertyuiop Nonexistent", "Nobody Qqqq 12345", seconds: 180, at: 10)
+        let waitEnd = Date().addingTimeInterval(45)
+        while Date() < waitEnd, controller.status == .loading || controller.status == .idle { await settle(0.25) }
+        guard !controller.hasLyrics else { return .fail("found lyrics for a song that does not exist") }
+        let shownDuringNotice = app.overlay?.window.isVisible == true
+        let hideEnd = Date().addingTimeInterval(12)
+        while Date() < hideEnd, app.overlay?.window.isVisible == true { await settle(0.25) }
+        let hidden = app.overlay?.window.isVisible != true
+        let reason = controller.hiddenReason(prefs: store.prefs)
+        let expected = tr("The lyrics window stays hidden for songs without lyrics (Settings → General)")
+        let inMenu = menuTexts().contains(expected)
+        guard hidden else { return .fail("the window was still up 12 s after the lookup ended") }
+        guard reason == expected else { return .fail("hiddenReason said \(reason ?? "nothing")") }
+        guard inMenu else { return .fail("the menu did not say why it is hidden") }
+        return .pass("status \"\(controller.statusText)\", notice \(shownDuringNotice ? "shown" : "not shown"), then hidden, and the menu explains")
     }
 
     // MARK: Links

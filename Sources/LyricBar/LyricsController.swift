@@ -528,7 +528,11 @@ final class LyricsController: ObservableObject {
                 let pickedByHand = cache.load(key: Self.handPickedKey(id)) != nil
                 let offInLength = cached.hasSynced && !LyricsProvider.lengthFits(cached, query)
                 let recheckLength = offInLength && !pickedByHand && (cache.age(key: id) ?? 0) > 3600
-                if !cache.isStale(key: id, record: cached, maxAge: staleAfter) && !recheckLength { return }
+                // Copies saved before other copies were compared (0.7.3 and earlier) are looked at
+                // once more, in case the one kept is timed differently from most of the rest.
+                let recheckTiming = cached.hasSynced && cached.id > 0 && !pickedByHand
+                    && cache.load(key: Self.timingCheckedKey(id)) == nil
+                if !cache.isStale(key: id, record: cached, maxAge: staleAfter) && !recheckLength && !recheckTiming { return }
                 // Saved without timing a while ago: show it, but look again in case a timed copy exists now.
             }
             let started = ProcessInfo.processInfo.systemUptime
@@ -540,6 +544,7 @@ final class LyricsController: ObservableObject {
                 if let record = result.record {
                     EventLog.shared.note("lyrics: found online in \(took) (\(record.hasSynced ? "timed" : "text only"))")
                     cache.save(record, key: id)
+                    cache.save(record, key: Self.timingCheckedKey(id))
                     cache.removeMiss(key: id)
                     self?.apply(record: record, trackID: id)
                 } else if let cached {
@@ -625,6 +630,9 @@ final class LyricsController: ObservableObject {
         return true
     }
 
+    /// Where the note that a song's copies were compared on timing is kept.
+    private static func timingCheckedKey(_ trackID: String) -> String { "timing-checked-" + trackID }
+
     /// Where the note that a match was picked by hand is kept.
     private static func handPickedKey(_ trackID: String) -> String { "hand-picked-" + trackID }
 
@@ -646,6 +654,7 @@ final class LyricsController: ObservableObject {
         }
         cache.remove(key: snap.trackID)
         cache.remove(key: Self.handPickedKey(snap.trackID))
+        cache.remove(key: Self.timingCheckedKey(snap.trackID))
         cache.removeMiss(key: snap.trackID)
         showToast(tr("Reloading lyrics…"))
         showNotice(for: 4)      // so "Loading lyrics…" is seen even when empty windows hide

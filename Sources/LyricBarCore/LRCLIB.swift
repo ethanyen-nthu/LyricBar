@@ -382,7 +382,7 @@ private struct LookupRun {
             var offered: LRCLIBRecord?
             if let record = try await get(variant), record.hasContent {
                 if record.hasSynced {
-                    if LyricsProvider.lengthFits(record, variant) { return record }
+                    if LyricsProvider.lengthFits(record, variant) { return await agreed(record, variant) }
                     offered = record
                 } else {
                     _ = settle(record)
@@ -401,7 +401,7 @@ private struct LookupRun {
                 }
                 return offered
             }
-            if let best, let done = settle(best) { return done }
+            if let best, let done = settle(best) { return await agreed(done, variant, results: results) }
         }
 
         // Text-only lyrics for the right song are already in hand; a differently spelled
@@ -424,6 +424,22 @@ private struct LookupRun {
             }
         }
         return nearMatch(variants)
+    }
+
+    /// A timed copy is not taken just because it was found first. Other copies of the song are
+    /// compared (`results`, or one more search when not given), and if most of them agree with
+    /// each other on timing and this one does not, one of theirs is used instead. A search that
+    /// fails here changes nothing: the copy in hand is still a good one.
+    private mutating func agreed(_ record: LRCLIBRecord, _ q: TrackQuery, results: [LRCLIBRecord]? = nil) async -> LRCLIBRecord {
+        var copies = results
+        if copies == nil {
+            guard !Task.isCancelled, let found = try? await source.search(title: q.title, artist: q.artist, query: nil) else { return record }
+            seen.append(contentsOf: found)
+            copies = found
+        }
+        let pick = LyricsConsensus.pick(preferred: record, among: copies ?? [], for: q)
+        if let note = pick.note { trace.append("  " + note) }
+        return pick.record
     }
 
     /// Last choice before giving up on timed lyrics: the right song whose length is a few

@@ -518,7 +518,13 @@ final class PlayerMonitor: ObservableObject {
         onFollowSuggestion?(other)
     }
 
+    /// The self-test (`--self-test`) has no music app to ask, so it plays songs by handing the
+    /// monitor a snapshot and switching polling off (a poll finding no player would clear it).
+    var pollingPausedForTesting = false
+    func setSnapshotForTesting(_ value: PlaybackSnapshot?) { snapshot = value }
+
     private func poll() {
+        if pollingPausedForTesting { return }
         evaluateFollow()
         let running = !NSRunningApplication.runningApplications(withBundleIdentifier: app.bundleID).isEmpty
         if playerRunning != running {

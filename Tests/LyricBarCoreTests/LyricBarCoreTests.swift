@@ -1595,3 +1595,78 @@ final class FollowRuleTests: XCTestCase {
         XCTAssertFalse(FollowRule.otherIsPlaying(otherRunning: false, otherLastState: "Playing"))
     }
 }
+
+final class LyricsConsensusTests: XCTestCase {
+    private let query = TrackQuery(title: "Song", artist: "Artist", album: "", duration: 264)
+
+    /// Ten lines five seconds apart, starting at `start`.
+    private func lrc(_ start: Double) -> String {
+        (0..<10).map { i in
+            let t = start + Double(i) * 5
+            return String(format: "[%02d:%05.2f]line number %d", Int(t) / 60, t.truncatingRemainder(dividingBy: 60), i)
+        }.joined(separator: "\n")
+    }
+
+    private func record(_ id: Int, start: Double, length: Double, title: String = "Song") -> LRCLIBRecord {
+        LRCLIBRecord(id: id, trackName: title, artistName: "Artist", albumName: nil, duration: length,
+                     instrumental: false, plainLyrics: nil, syncedLyrics: lrc(start))
+    }
+
+    func testTheOddOneOutGivesWayToTheMajority() {
+        let odd = record(1, start: 11.5, length: 264)       // exact length, but timed 4 s earlier
+        let others = [
+            record(2, start: 15.5, length: 266), record(3, start: 15.5, length: 262.5),
+            record(4, start: 15.5, length: 262), record(5, start: 15.5, length: 264.8),
+            record(6, start: 15.5, length: 268), record(7, start: 15.5, length: 261),
+        ]
+        let pick = LyricsConsensus.pick(preferred: odd, among: others, for: query)
+        XCTAssertEqual(pick.record.id, 5)           // the majority's copy closest in length
+        XCTAssertNotNil(pick.note)
+        XCTAssertTrue(pick.note?.contains("#1") == true)
+    }
+
+    func testAPickInTheMajorityStays() {
+        let mine = record(1, start: 15.5, length: 264)
+        let others = [
+            record(2, start: 15.5, length: 266), record(3, start: 15.6, length: 263),
+            record(4, start: 15.4, length: 265), record(5, start: 11.5, length: 264),
+        ]
+        XCTAssertEqual(LyricsConsensus.pick(preferred: mine, among: others, for: query).record.id, 1)
+    }
+
+    func testSmallDifferencesAreNotTreatedAsDisagreement() {
+        let mine = record(1, start: 15.0, length: 264)
+        let others = (2...6).map { record($0, start: 15.5, length: 264 + Double($0)) }
+        XCTAssertEqual(LyricsConsensus.pick(preferred: mine, among: others, for: query).record.id, 1)
+    }
+
+    func testTooFewCopiesToJudge() {
+        let odd = record(1, start: 11.5, length: 264)
+        let pick = LyricsConsensus.pick(preferred: odd, among: [record(2, start: 15.5, length: 264), record(3, start: 15.5, length: 265)], for: query)
+        XCTAssertEqual(pick.record.id, 1)
+        XCTAssertNil(pick.note)
+    }
+
+    func testNoClearMajorityKeepsTheFirstPick() {
+        let odd = record(1, start: 11.5, length: 264)
+        let others = [
+            record(2, start: 15.5, length: 264), record(3, start: 15.5, length: 264),
+            record(4, start: 19.5, length: 264), record(5, start: 19.5, length: 264),
+        ]
+        XCTAssertEqual(LyricsConsensus.pick(preferred: odd, among: others, for: query).record.id, 1)
+    }
+
+    func testCopiesOfOtherSongsOrLengthsAreIgnored() {
+        let odd = record(1, start: 11.5, length: 264)
+        var others = (2...6).map { record($0, start: 15.5, length: 264, title: "Another Song") }
+        others += (7...12).map { record($0, start: 15.5, length: 400) }    // a live or extended cut
+        XCTAssertEqual(LyricsConsensus.pick(preferred: odd, among: others, for: query).record.id, 1)
+    }
+
+    func testTraditionalAndSimplifiedTitlesCountAsTheSameSong() {
+        let q = TrackQuery(title: "小幸運", artist: "Artist", album: "", duration: 264)
+        let odd = record(1, start: 11.5, length: 264, title: "小幸運")
+        let others = (2...7).map { record($0, start: 15.5, length: 264, title: "小幸运") }
+        XCTAssertNotEqual(LyricsConsensus.pick(preferred: odd, among: others, for: q).record.id, 1)
+    }
+}
