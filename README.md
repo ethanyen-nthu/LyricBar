@@ -223,11 +223,11 @@ Releases from 0.5.7 on are signed with a Developer ID certificate. Earlier ones 
 git clone https://github.com/ethanyen-nthu/LyricBar.git
 cd LyricBar
 swift test                   # parser, sync and lookup tests
-scripts/build-app.sh 0.7.1   # builds build/LyricBar.app (universal, ad-hoc signed)
-scripts/make-dmg.sh 0.7.1    # optional: .dmg and .zip
+scripts/build-app.sh 0.7.2   # builds build/LyricBar.app (universal, ad-hoc signed)
+scripts/make-dmg.sh 0.7.2    # optional: .dmg and .zip
 ```
 
-You need Xcode or the Xcode command line tools (Swift 5.9+). Publishing a release on GitHub (with a new tag such as `v0.7.1`) makes GitHub Actions build the app and attach the `.dmg` and `.zip` to it. The releases on GitHub are then signed and notarized by a separate signer ([how that works](docs/SIGNING.md)); a build you make yourself is ad-hoc signed and shows the macOS warning.
+You need Xcode or the Xcode command line tools (Swift 5.9+). Publishing a release on GitHub (with a new tag such as `v0.7.2`) makes GitHub Actions build the app and attach the `.dmg` and `.zip` to it. The releases on GitHub are then signed and notarized by a separate signer ([how that works](docs/SIGNING.md)); a build you make yourself is ad-hoc signed and shows the macOS warning.
 
 ## Roadmap
 
