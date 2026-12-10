@@ -297,6 +297,8 @@ struct Preferences: Codable, Equatable {
     var showOverlay = true
     /// Which music app LyricBar follows.
     var musicApp = MusicApp.spotify
+    /// Switch to the other music app by itself when that one is playing and this one is not.
+    var followPlayingApp = true
     var hideWhenPaused = false
     var hideWhenNoLyrics = true
     var showOverFullscreen = true
@@ -449,6 +451,7 @@ extension Preferences {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         showOverlay = c.value(.showOverlay, showOverlay)
         musicApp = c.value(.musicApp, musicApp)
+        followPlayingApp = c.value(.followPlayingApp, followPlayingApp)
         topBarFollowsActiveDisplay = c.value(.topBarFollowsActiveDisplay, topBarFollowsActiveDisplay)
         useNetEase = c.value(.useNetEase, useNetEase)
         hideWhenPaused = c.value(.hideWhenPaused, hideWhenPaused)

@@ -370,6 +370,17 @@ final class PlayerMonitor: ObservableObject {
     /// When LyricBar last told the player to jump, so an answer that was on its way before the
     /// jump is not taken for the new position.
     private var lastSeekAt: TimeInterval = 0
+    /// What each music app last announced ("Playing", "Paused", "Stopped"). Announcements need
+    /// no permission, so this is how LyricBar notices the app it is not following starting to play.
+    private var lastAnnouncedState: [MusicApp: String] = [:]
+    private var lastAutoSwitchAt: TimeInterval?
+    /// Whether to move over to the other music app when it is the one playing.
+    var followPlayingApp = true
+    /// Called when the other app is playing and the followed one is not; the owner changes the
+    /// setting (so the choice sticks) and tells the person.
+    var onFollowSuggestion: ((MusicApp) -> Void)?
+    /// The other music app, while it is open and playing.
+    @Published private(set) var otherPlayingApp: MusicApp?
 
     func start() {
         started = true
@@ -387,15 +398,19 @@ final class PlayerMonitor: ObservableObject {
     }
 
     private func observeNotifications() {
+        // Both apps are listened to: the followed one drives the lyrics, and the other one
+        // only tells LyricBar when it starts playing (see `evaluateFollow`).
         let center = DistributedNotificationCenter.default()
         center.removeObserver(self)
-        center.addObserver(
-            self,
-            selector: #selector(playbackChanged(_:)),
-            name: NSNotification.Name(app.notificationName),
-            object: nil,
-            suspensionBehavior: .deliverImmediately
-        )
+        for music in MusicApp.allCases {
+            center.addObserver(
+                self,
+                selector: #selector(playbackChanged(_:)),
+                name: NSNotification.Name(music.notificationName),
+                object: nil,
+                suspensionBehavior: .deliverImmediately
+            )
+        }
     }
 
     /// Follows a different music app. What was known about the old one is forgotten, and
@@ -411,6 +426,10 @@ final class PlayerMonitor: ObservableObject {
         lastAccessStatus = nil
         lastPlayAnnouncedAt = nil
         lastNotificationAt = nil
+        // Forget what the apps announced, so picking an app by hand isn't undone at once
+        // because the other one happens to be playing. Its next announcement counts again.
+        lastAnnouncedState = [:]
+        otherPlayingApp = nil
         positionGuard.reset()
         positionFrozen = false
         inFlight = false
@@ -452,6 +471,15 @@ final class PlayerMonitor: ObservableObject {
     }
 
     @objc private func playbackChanged(_ note: Notification) {
+        let source = MusicApp.allCases.first { $0.notificationName == note.name.rawValue }
+        if let source {
+            let state = note.userInfo?["Player State"] as? String ?? ""
+            if !state.isEmpty { lastAnnouncedState[source] = state }
+            if source != app {
+                evaluateFollow()
+                return
+            }
+        }
         notificationsSeen += 1
         lastNotificationAt = ProcessInfo.processInfo.systemUptime
         // Spotify announces a play, pause, seek or track change the instant it happens, with
@@ -463,7 +491,31 @@ final class PlayerMonitor: ObservableObject {
         if access == .granted { poll() }
     }
 
+    /// Moves over to the other music app when it is playing and the followed one is not, and
+    /// keeps `otherPlayingApp` up to date for the menu.
+    private func evaluateFollow() {
+        guard let other = MusicApp.allCases.first(where: { $0 != app }) else { return }
+        let otherRunning = !NSRunningApplication.runningApplications(withBundleIdentifier: other.bundleID).isEmpty
+        let otherState = lastAnnouncedState[other]
+        let target: MusicApp? = FollowRule.otherIsPlaying(otherRunning: otherRunning, otherLastState: otherState) ? other : nil
+        if otherPlayingApp != target { otherPlayingApp = target }
+        let now = ProcessInfo.processInfo.systemUptime
+        let shouldSwitch = FollowRule.shouldSwitch(
+            enabled: followPlayingApp,
+            otherRunning: otherRunning,
+            otherLastState: otherState,
+            currentRunning: playerRunning,
+            currentPlaying: snapshot?.isPlaying == true,
+            sinceLastSwitch: lastAutoSwitchAt.map { now - $0 } ?? .infinity
+        )
+        guard shouldSwitch else { return }
+        lastAutoSwitchAt = now
+        EventLog.shared.note("\(other.displayName) is playing and \(app.displayName) is not; following \(other.displayName)")
+        onFollowSuggestion?(other)
+    }
+
     private func poll() {
+        evaluateFollow()
         let running = !NSRunningApplication.runningApplications(withBundleIdentifier: app.bundleID).isEmpty
         if playerRunning != running {
             playerRunning = running

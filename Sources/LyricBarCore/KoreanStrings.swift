@@ -565,5 +565,15 @@ enum KoreanStrings {
         ("Light up", "밝게"),
         ("Reveal", "차례로 표시"),
         ("Light up brightens each word as it is sung. Reveal shows each word only when it is sung. Needs timed lyrics: lyrics with word timing are followed exactly, others at an even pace.", "‘밝게’는 노래하는 단어를 밝게 표시하고, ‘차례로 표시’는 노래하는 순간에만 단어를 보여 줍니다. 타이밍이 있는 가사가 필요합니다. 단어별 타이밍이 있는 가사는 정확히 따라가고, 나머지는 일정한 속도로 진행합니다."),
+        ("Switching", "전환"),
+        ("Follow whichever app is playing", "재생 중인 앱 따라가기"),
+        ("If the other music app starts playing while this one isn't, LyricBar switches to it.", "이 앱이 재생 중이 아닐 때 다른 음악 앱이 재생을 시작하면 LyricBar가 자동으로 그쪽으로 전환합니다."),
+        ("Now following %@, it's the one playing", "재생 중인 %@(으)로 전환했습니다"),
+        ("Follow %@, it's playing", "%@ 따라가기 (재생 중)"),
+        ("%@ is playing. Click the menu bar icon to follow it.", "%@이(가) 재생 중입니다. 메뉴 막대 아이콘을 눌러 따라갈 수 있습니다."),
+        ("Hidden while an app on your hide list is in front", "숨김 목록의 앱이 맨 앞에 있는 동안 숨겨집니다"),
+        ("Hidden while paused (Settings → General)", "일시정지 중에는 숨김 (설정 → 일반)"),
+        ("The lyrics window stays hidden for songs without lyrics (Settings → General)", "가사가 없는 곡에서는 가사 창이 숨겨진 상태로 유지됩니다 (설정 → 일반)"),
+        ("The top bar only appears in full-screen apps (Settings → Top bar)", "상단 바는 전체 화면 앱에서만 나타납니다 (설정 → 상단 바)"),
     ]
 }

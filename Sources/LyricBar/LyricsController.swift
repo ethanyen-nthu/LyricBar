@@ -36,6 +36,8 @@ final class LyricsController: ObservableObject {
     @Published private(set) var playerRunning = false
     /// The music app being followed.
     @Published private(set) var musicApp: MusicApp = .spotify
+    /// The other music app, while it is open and playing.
+    @Published private(set) var otherPlayingApp: MusicApp?
     /// True while LyricBar has permission but the music app's answers keep failing.
     @Published private(set) var playerReadFailed = false
     /// True while the top bar is the one showing the lyrics.
@@ -116,6 +118,7 @@ final class LyricsController: ObservableObject {
         monitor.$access.assign(to: &$access)
         monitor.$playerRunning.assign(to: &$playerRunning)
         monitor.$app.assign(to: &$musicApp)
+        monitor.$otherPlayingApp.assign(to: &$otherPlayingApp)
         monitor.$lastError.map { $0 != nil }.removeDuplicates().assign(to: &$playerReadFailed)
 
         store.$prefs
@@ -220,6 +223,9 @@ final class LyricsController: ObservableObject {
     /// What to tell the person when nothing is playing, or LyricBar can't see the music app.
     var setupHint: String? {
         let name = playerName
+        if snapshot == nil, let other = otherPlayingApp {
+            return String(format: tr("%@ is playing. Click the menu bar icon to follow it."), other.displayName)
+        }
         if !playerRunning { return String(format: tr("Open %@ to see lyrics here"), name) }
         switch access {
         case .denied: return String(format: tr("Allow LyricBar to control %@: System Settings, Privacy & Security, Automation"), name)
@@ -228,6 +234,23 @@ final class LyricsController: ObservableObject {
         case .unknown, .granted: break
         }
         if snapshot == nil { return String(format: tr("Press play in %@"), name) }
+        return nil
+    }
+
+    /// Why no lyrics are on screen even though a song is playing, when a setting or the
+    /// app in front is the reason. For the menu, so a hidden window never looks like a bug.
+    func hiddenReason(prefs: Preferences) -> String? {
+        guard snapshot != nil, !demoMode else { return nil }
+        // While a notice such as "No lyrics found" is still up, the window is not hidden yet.
+        let noticeActive = ProcessInfo.processInfo.systemUptime < noticeUntil
+        if frontAppHidden { return tr("Hidden while an app on your hide list is in front") }
+        if prefs.hideWhenPaused && snapshot?.isPlaying == false { return tr("Hidden while paused (Settings → General)") }
+        if prefs.hideWhenNoLyrics && !hasLyrics && !noticeActive && status != .loading && status != .idle {
+            return tr("The lyrics window stays hidden for songs without lyrics (Settings → General)")
+        }
+        if !prefs.showOverlay && prefs.showTopBar && prefs.topBarOnlyWhenMenuBarHidden && !topBarActive && hasLyrics {
+            return tr("The top bar only appears in full-screen apps (Settings → Top bar)")
+        }
         return nil
     }
 

@@ -37,6 +37,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if Self.screenshotFolder() == nil, MoveToApplications.offerIfNeeded() { return }
 
         installMainMenu()
+        monitor.followPlayingApp = store.prefs.followPlayingApp
+        monitor.onFollowSuggestion = { [weak self] other in
+            guard let self else { return }
+            // Through the setting, so the picker follows and the choice is kept.
+            self.store.prefs.musicApp = other
+            self.controller.announce(String(format: tr("Now following %@, it's the one playing"), other.displayName))
+        }
+        store.$prefs
+            .map(\.followPlayingApp)
+            .removeDuplicates()
+            .sink { [weak self] on in self?.monitor.followPlayingApp = on }
+            .store(in: &cancellables)
         monitor.select(store.prefs.musicApp)
         store.$prefs
             .map(\.musicApp)

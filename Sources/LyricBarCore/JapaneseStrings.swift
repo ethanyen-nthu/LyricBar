@@ -565,5 +565,15 @@ enum JapaneseStrings {
         ("Light up", "ハイライト"),
         ("Reveal", "順に表示"),
         ("Light up brightens each word as it is sung. Reveal shows each word only when it is sung. Needs timed lyrics: lyrics with word timing are followed exactly, others at an even pace.", "「ハイライト」は歌われた単語を明るくし、「順に表示」は歌われた単語だけを表示します。タイミング付きの歌詞が必要です。単語ごとのタイミングがある歌詞は正確に追い、それ以外は一定のペースで進みます。"),
+        ("Switching", "切り替え"),
+        ("Follow whichever app is playing", "再生中のアプリに合わせる"),
+        ("If the other music app starts playing while this one isn't, LyricBar switches to it.", "このアプリが再生しておらず、もう一方のミュージックアプリが再生を始めると、LyricBar が自動でそちらに切り替わります。"),
+        ("Now following %@, it's the one playing", "再生中の %@ に切り替えました"),
+        ("Follow %@, it's playing", "%@ に切り替える（再生中）"),
+        ("%@ is playing. Click the menu bar icon to follow it.", "%@ が再生中です。メニューバーのアイコンをクリックして切り替えられます。"),
+        ("Hidden while an app on your hide list is in front", "非表示リストのアプリが最前面にある間は隠れます"),
+        ("Hidden while paused (Settings → General)", "一時停止中は非表示（設定 → 一般）"),
+        ("The lyrics window stays hidden for songs without lyrics (Settings → General)", "歌詞がない曲では歌詞ウィンドウは隠れたままです（設定 → 一般）"),
+        ("The top bar only appears in full-screen apps (Settings → Top bar)", "トップバーはフルスクリーンのアプリでのみ表示されます（設定 → トップバー）"),
     ]
 }

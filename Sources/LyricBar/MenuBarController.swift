@@ -77,6 +77,14 @@ final class MenuBarController: NSObject, NSMenuDelegate {
         } else {
             menu.addItem(header(title: tr("Nothing playing"), subtitle: String(format: tr("Press play in %@"), name)))
         }
+        if let reason = c.hiddenReason(prefs: p) {
+            menu.addItem(note(reason))
+        }
+        if let other = c.otherPlayingApp, c.snapshot?.isPlaying != true {
+            let follow = item(String(format: tr("Follow %@, it's playing"), other.displayName), #selector(followOtherApp(_:)), symbol: "music.note")
+            follow.representedObject = other.rawValue
+            menu.addItem(follow)
+        }
         if c.accessMissing && c.playerRunning {
             menu.addItem(item(String(format: tr("Allow Access to %@…"), name), #selector(allowPlayerAccess), symbol: "lock.open"))
         }
@@ -150,6 +158,22 @@ final class MenuBarController: NSObject, NSMenuDelegate {
         entry.attributedTitle = text
         entry.isEnabled = false
         return entry
+    }
+
+    /// A dim, unclickable line of explanation.
+    private func note(_ text: String) -> NSMenuItem {
+        let entry = NSMenuItem()
+        entry.attributedTitle = NSAttributedString(
+            string: text,
+            attributes: [.font: NSFont.systemFont(ofSize: 11), .foregroundColor: NSColor.secondaryLabelColor]
+        )
+        entry.isEnabled = false
+        return entry
+    }
+
+    @objc private func followOtherApp(_ sender: NSMenuItem) {
+        guard let raw = sender.representedObject as? String, let chosen = MusicApp(rawValue: raw) else { return }
+        app.store.prefs.musicApp = chosen
     }
 
     /// `hotKey` shows the action's current global shortcut beside the item, while hotkeys are on.

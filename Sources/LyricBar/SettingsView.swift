@@ -113,6 +113,14 @@ private struct GeneralPage: View {
                 MusicAppPicker(selection: $store.prefs.musicApp, controller: controller)
             }
 
+            SettingsSection(tr("Switching")) {
+                ToggleRow(
+                    title: tr("Follow whichever app is playing"),
+                    detail: tr("If the other music app starts playing while this one isn't, LyricBar switches to it."),
+                    isOn: $store.prefs.followPlayingApp
+                )
+            }
+
             SettingsSection(tr("Where do you want lyrics?"), footnote: tr("Turn on as many as you like."), card: false) {
                 VStack(spacing: 10) {
                     ModeCard(

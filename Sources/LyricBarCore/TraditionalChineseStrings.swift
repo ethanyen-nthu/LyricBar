@@ -565,5 +565,15 @@ enum TraditionalChineseStrings {
         ("Light up", "亮起"),
         ("Reveal", "逐字出現"),
         ("Light up brightens each word as it is sung. Reveal shows each word only when it is sung. Needs timed lyrics: lyrics with word timing are followed exactly, others at an even pace.", "「亮起」會在唱到每個字時讓它變亮；「逐字出現」則在唱到時才顯示該字。需要有時間軸的歌詞：有逐字時間的歌詞會精準跟隨，其他的則以均勻的速度進行。"),
+        ("Switching", "切換"),
+        ("Follow whichever app is playing", "跟隨正在播放的 App"),
+        ("If the other music app starts playing while this one isn't, LyricBar switches to it.", "如果另一個音樂 App 開始播放、而目前這個沒有在播放，LyricBar 會自動切換過去。"),
+        ("Now following %@, it's the one playing", "現在改為跟隨 %@，因為它正在播放"),
+        ("Follow %@, it's playing", "跟隨 %@（正在播放）"),
+        ("%@ is playing. Click the menu bar icon to follow it.", "%@ 正在播放。點選選單列圖示即可改為跟隨它。"),
+        ("Hidden while an app on your hide list is in front", "你的隱藏清單中的 App 在最前面時隱藏"),
+        ("Hidden while paused (Settings → General)", "暫停時隱藏（設定 → 一般）"),
+        ("The lyrics window stays hidden for songs without lyrics (Settings → General)", "沒有歌詞的歌曲會隱藏歌詞視窗（設定 → 一般）"),
+        ("The top bar only appears in full-screen apps (Settings → Top bar)", "頂部列只會在全螢幕 App 中出現（設定 → 頂部列）"),
     ]
 }

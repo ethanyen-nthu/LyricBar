@@ -1551,3 +1551,47 @@ final class AppRulesTests: XCTestCase {
         XCTAssertEqual(MenuBarLyric.shorten("一二三四五六七八九十", limit: 5), "一二三四…")
     }
 }
+
+final class FollowRuleTests: XCTestCase {
+    private func decide(
+        enabled: Bool = true, otherRunning: Bool = true, otherState: String? = "Playing",
+        currentRunning: Bool = false, currentPlaying: Bool = false, since: TimeInterval = .infinity
+    ) -> Bool {
+        FollowRule.shouldSwitch(
+            enabled: enabled, otherRunning: otherRunning, otherLastState: otherState,
+            currentRunning: currentRunning, currentPlaying: currentPlaying, sinceLastSwitch: since
+        )
+    }
+
+    func testSwitchesWhenOnlyTheOtherAppIsPlaying() {
+        XCTAssertTrue(decide())                                            // followed app is closed
+        XCTAssertTrue(decide(currentRunning: true, currentPlaying: false)) // open but paused
+    }
+
+    func testStaysWhenTheFollowedAppIsPlaying() {
+        XCTAssertFalse(decide(currentRunning: true, currentPlaying: true))
+    }
+
+    func testIgnoresAnOtherAppThatIsNotPlayingOrNotOpen() {
+        XCTAssertFalse(decide(otherState: "Paused"))
+        XCTAssertFalse(decide(otherState: "Stopped"))
+        XCTAssertFalse(decide(otherState: nil))
+        // It announced "Playing" and then quit without saying stopped.
+        XCTAssertFalse(decide(otherRunning: false))
+    }
+
+    func testRespectsTheSetting() {
+        XCTAssertFalse(decide(enabled: false))
+    }
+
+    func testDoesNotFlipBackAndForth() {
+        XCTAssertFalse(decide(since: 3))
+        XCTAssertTrue(decide(since: FollowRule.minimumGap))
+    }
+
+    func testOtherIsPlayingForTheMenuHint() {
+        XCTAssertTrue(FollowRule.otherIsPlaying(otherRunning: true, otherLastState: "Playing"))
+        XCTAssertFalse(FollowRule.otherIsPlaying(otherRunning: true, otherLastState: "Paused"))
+        XCTAssertFalse(FollowRule.otherIsPlaying(otherRunning: false, otherLastState: "Playing"))
+    }
+}
