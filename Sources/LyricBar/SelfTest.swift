@@ -213,9 +213,12 @@ final class SelfTestRunner {
         for song in songs {
             let query = TrackQuery(title: song.title, artist: song.artist, album: "", duration: song.seconds)
             var line = "\(song.title) / \(song.artist) (\(Int(song.seconds)) s): "
+            var traceNote = ""
             do {
                 let result = try await provider.lookup(query, extra: netease)
                 reached += 1
+                traceNote = result.trace.filter { $0.contains("compared") || $0.contains("agree") || $0.contains("closer") }
+                    .map { $0.trimmingCharacters(in: .whitespaces) }.joined(separator: " | ")
                 if let record = result.record {
                     let source = record.id < 0 ? "NetEase" : "LRCLIB #\(record.id)"
                     let length = record.duration.map { "\(Int($0.rounded())) s" } ?? "unknown length"
@@ -232,6 +235,7 @@ final class SelfTestRunner {
             } catch {
                 line += "lookup failed: \(error.localizedDescription)"
             }
+            if !traceNote.isEmpty { line += "; timing check: \(traceNote)" }
             if ChineseScript.containsHan(song.title) {
                 line += await Self.copiesNote(title: song.title, artist: song.artist, seconds: song.seconds)
             }
