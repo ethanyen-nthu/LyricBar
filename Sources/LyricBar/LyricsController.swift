@@ -181,10 +181,17 @@ final class LyricsController: ObservableObject {
               !lines[index].text.isEmpty, let snap = snapshot else { return nil }
         let lines = self.lines
         let offset = effectiveOffset(for: snap.trackID)
-        return TopBarProgress(isPlaying: snap.isPlaying) {
-            let position = snap.position(at: ProcessInfo.processInfo.systemUptime) - offset
-            return LineProgress.fraction(index: index, in: lines, at: position)
-        }
+        let lineTime = lines[index].time
+        let position = { snap.position(at: ProcessInfo.processInfo.systemUptime) - offset }
+        // A word lights a hair before it is sung: the bar takes a moment to draw, and a word
+        // that lights late looks like the whole line is late.
+        let drawLead = 0.12
+        return TopBarProgress(
+            isPlaying: snap.isPlaying,
+            lineNumber: index + 1,
+            fraction: { LineProgress.fraction(index: index, in: lines, at: position() + drawLead) },
+            secondsIn: { position() - lineTime }
+        )
     }
 
     func setTopBarActive(_ active: Bool) {

@@ -445,8 +445,12 @@ struct TopBarView: View {
 /// How far through the current line the song is, for the word-by-word options.
 struct TopBarProgress {
     var isPlaying: Bool
+    /// The line's number in the song, for the diagnostics. 0 for the sample line in Settings.
+    var lineNumber = 0
     /// 0 to 1, asked for as often as the bar redraws.
     var fraction: () -> Double
+    /// Seconds since the line's own time, for the diagnostics.
+    var secondsIn: () -> Double = { 0 }
 }
 
 /// The bar itself, drawn the same way in the real window and in the preview in Settings.
@@ -542,32 +546,14 @@ struct TopBarBar: View {
         .clipped()
     }
 
-    /// The words of a line, plain, or lit one by one as the song reaches them. The words that
-    /// aren't sung yet keep their room, so the line doesn't shift while it fills.
+    /// The words of a line, plain, or lit one by one as the song reaches them.
     @ViewBuilder
     private func lyricText(_ text: String, color: Color, sung: Bool) -> some View {
         if sung, p.topBarWordMode != .off, let progress {
-            if progress.isPlaying {
-                TimelineView(.periodic(from: .now, by: 0.05)) { _ in
-                    words(text, color: color, fraction: progress.fraction())
-                }
-            } else {
-                words(text, color: color, fraction: progress.fraction())
-            }
+            TopBarWords(text: text, color: color, mode: p.topBarWordMode, progress: progress)
         } else {
             Text(text).foregroundStyle(color)
         }
-    }
-
-    private func words(_ text: String, color: Color, fraction: Double) -> Text {
-        let tokens = LineProgress.tokens(text)
-        let lit = LineProgress.litCount(tokens: tokens, fraction: fraction)
-        let unsung = p.topBarWordMode == .reveal ? Color.clear : color.opacity(0.4)
-        var result = Text("")
-        for (i, token) in tokens.enumerated() {
-            result = result + Text(token).foregroundColor(i < lit ? color : unsung)
-        }
-        return result
     }
 
     /// A Latin line under non-Latin lyrics, when the person turned that on and the bar is
@@ -587,5 +573,53 @@ struct TopBarBar: View {
             return .system(size: size, weight: w, design: design.design)
         }
         return Font.custom(family, size: size).weight(w)
+    }
+}
+
+/// The line being sung, drawn word by word. It runs on its own 20 Hz timer instead of SwiftUI's
+/// timeline: the bar's window is never the one in front, and a plain timer keeps the words
+/// moving at a steady pace there. Words not sung yet keep their room, so the line doesn't
+/// shift while it fills.
+private struct TopBarWords: View {
+    let text: String
+    let color: Color
+    let mode: TopBarWordMode
+    let progress: TopBarProgress
+
+    @State private var fraction: Double
+    // Kept in State so a redraw of the bar doesn't swap in a new timer and restart its wait.
+    @State private var ticker = Timer.publish(every: 0.05, tolerance: 0.01, on: .main, in: .common).autoconnect()
+
+    init(text: String, color: Color, mode: TopBarWordMode, progress: TopBarProgress) {
+        self.text = text
+        self.color = color
+        self.mode = mode
+        self.progress = progress
+        _fraction = State(initialValue: progress.fraction())
+    }
+
+    var body: some View {
+        content
+            .onAppear {
+                guard progress.lineNumber > 0 else { return }
+                EventLog.shared.note(String(format: "top bar: line %ld drawn %.2f s after its time", progress.lineNumber, progress.secondsIn()))
+            }
+            .onReceive(ticker) { _ in
+                guard progress.isPlaying else { return }
+                let now = progress.fraction()
+                if now != fraction { fraction = now }
+            }
+            .onChange(of: progress.isPlaying) { _ in fraction = progress.fraction() }
+    }
+
+    private var content: Text {
+        let tokens = LineProgress.tokens(text)
+        let lit = LineProgress.litCount(tokens: tokens, fraction: fraction)
+        let unsung = mode == .reveal ? Color.clear : color.opacity(0.4)
+        var result = Text("")
+        for (i, token) in tokens.enumerated() {
+            result = result + Text(token).foregroundColor(i < lit ? color : unsung)
+        }
+        return result
     }
 }

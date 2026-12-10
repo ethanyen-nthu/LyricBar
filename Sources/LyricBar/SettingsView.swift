@@ -647,10 +647,10 @@ private struct TopBarPreview: View {
     /// A line that fills up and starts over, so the word-by-word options can be seen working.
     private var sampleProgress: TopBarProgress {
         let interval = self.interval
-        return TopBarProgress(isPlaying: true) {
+        return TopBarProgress(isPlaying: true, fraction: {
             let t = Date().timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: interval)
             return min(t / (interval * 0.75), 1)
-        }
+        })
     }
 
     private func preview(step: Int) -> some View {
