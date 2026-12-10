@@ -375,7 +375,7 @@ final class SelfTestRunner {
         controller.setDemo(false)
         app.monitor.pollingPausedForTesting = true
         app.monitor.setSnapshotForTesting(PlaybackSnapshot(
-            trackID: "selftest:\(title)", title: title, artist: artist, album: "", duration: seconds,
+            trackID: "spotify:track:selftest\(title.filter { $0.isLetter || $0.isNumber })", title: title, artist: artist, album: "", duration: seconds,
             artworkURL: nil, isPlaying: playing, position: position, sampledAt: ProcessInfo.processInfo.systemUptime
         ))
     }
