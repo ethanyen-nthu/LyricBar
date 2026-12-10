@@ -406,9 +406,20 @@ final class SelfTestRunner {
         return out
     }
 
+    /// What the app itself recorded about the lookup and recent events, for a failure message.
+    private func lookupSummary() -> String {
+        let lines = controller.diagnosticLines()
+        var out: [String] = []
+        if let start = lines.firstIndex(of: "Lyrics lookup for this song:") {
+            out += lines[start...].prefix(12)
+        }
+        out += lines.suffix(8)
+        return out.joined(separator: " // ")
+    }
+
     private func realSongTiming() async -> Outcome {
         playBlindingLights(at: 24)
-        guard await waitForLyrics(25) else { return .fail("no lyrics after 25 s (\(controller.statusText))") }
+        guard await waitForLyrics(25) else { return .fail("no lyrics after 25 s (\(controller.statusText)). \(lookupSummary())") }
         playBlindingLights(at: 40)      // same song, so no new lookup: just a known place to count from
         await settle(0.5)
         return await lineTiming(label: "Blinding Lights")
