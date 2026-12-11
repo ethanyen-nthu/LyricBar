@@ -155,9 +155,15 @@ final class SelfTestRunner {
             selected = t;
             localStorage.setItem('yt-player-caption-persistence', 'true');
             sessionStorage.setItem('yt-player-caption-language-preferences', 'en');
-            entries.push({ name: 'https://www.youtube.com/api/timedtext?v=abc123&caps=asr&lang=' + t.languageCode + (t.kind === 'asr' ? '&kind=asr' : '') + '&potc=1&pot=PLAYERTOKEN&fmt=json3&c=WEB' });
+            var entry = { name: 'https://www.youtube.com/api/timedtext?v=abc123&caps=asr&lang=' + t.languageCode + (t.kind === 'asr' ? '&kind=asr' : '') + '&potc=1&pot=PLAYERTOKEN&fmt=json3&c=WEB' };
+            if (!bufferFull) entries.push(entry);
+            observers.slice().forEach(function(o) { o.callback({ getEntries: function() { return [entry]; } }); });
           }
         };
+        var bufferFull = false, observers = [];
+        var PerformanceObserver = function(callback) { this.callback = callback; };
+        PerformanceObserver.prototype.observe = function() { observers.push(this); };
+        PerformanceObserver.prototype.disconnect = function() { observers = observers.filter(function(o) { return o !== this; }, this); };
         var performance = { getEntriesByType: function() { return entries; }, setResourceTimingBufferSize: function() {} };
         var setTimeout = function(f) { f(); };
         var fakeNow = 1700000000000;
@@ -224,24 +230,38 @@ final class SelfTestRunner {
         } else { problems.append("the read after an empty track list gave nothing") }
         expect(js("String(captionsOn)") == "false" && js("String(styles.length)") == "0" && js("localStorage.dump()") == storedBefore, "a failed download left the page changed")
 
-        // Captions the person already switched on are left alone.
+        // Captions the person already switched on come back as they were.
         context.evaluateScript("""
-        delete window.__lbCap; fetched = []; loadCount = 0; offered = [{ languageCode: 'en', kind: '', vss_id: '.en.x' }];
-        captionsOn = true; selected = { languageCode: 'fr', kind: '' };
+        delete window.__lbCap; fetched = []; entries = []; loadCount = 0;
+        offered = [{ languageCode: 'en', kind: '', vss_id: '.en.x' }];
+        captionsOn = true; selected = { languageCode: 'fr', kind: '', vss_id: '.fr.x' };
         """)
         _ = read(request)
         if let on = read(request) {
-            expect(on.cs == "fail" && on.ce?.contains("already showing captions") == true, "captions switched on by the person were not left alone (state \(on.cs ?? "none"), \(on.ce ?? ""))")
+            expect(on.cs == "done", "captions the person had on stopped the download (state \(on.cs ?? "none"), \(on.ce ?? ""))")
         }
-        expect(js("String(loadCount)") == "0" && js("selected.languageCode") == "fr", "the person's captions were changed")
-        // ...and when they are on in the right language the player's own request is used as it is.
+        expect(js("String(captionsOn)") == "true" && js("selected.languageCode") == "fr", "the person's own captions were not put back")
+        expect(js("localStorage.dump()") == storedBefore && js("sessionStorage.dump()") == "{}", "the stored caption settings changed while the person's captions were on")
+        expect(js("fetched.join(' ')").contains("pot=PLAYERTOKEN") && js("String(styles.length)") == "0", "the player's own request was not used with the person's captions on")
+
+        // A page that has used up its list of requests is still watched for the new one.
         context.evaluateScript("""
-        delete window.__lbCap; fetched = []; selected = { languageCode: 'en', kind: '' };
+        delete window.__lbCap; fetched = []; entries = []; loadCount = 0; bufferFull = true;
+        captionsOn = false; selected = {};
+        """)
+        _ = read(request)
+        if let full = read(request) { expect(full.cs == "done", "a full request list stopped the download (state \(full.cs ?? "none"), \(full.ce ?? ""))") }
+        expect(js("fetched.join(' ')").contains("pot=PLAYERTOKEN") && js("String(captionsOn)") == "false", "the request was not seen when the page's list was full")
+        context.evaluateScript("bufferFull = false;")
+
+        // When the player has already asked for the captions its address is used as it is.
+        context.evaluateScript("""
+        delete window.__lbCap; fetched = []; loadCount = 0;
         entries = [{ name: 'https://www.youtube.com/api/timedtext?v=abc123&lang=en&pot=ALREADY&fmt=json3' }];
         """)
         _ = read(request)
         _ = read(request)
-        expect(js("fetched.join(' ')").contains("pot=ALREADY") && js("String(loadCount)") == "0", "captions that were already on were not read from the player's own request")
+        expect(js("fetched.join(' ')").contains("pot=ALREADY") && js("String(loadCount)") == "0", "an address the player had already made was not used")
         context.evaluateScript("captionsOn = false; selected = {}; entries = []; offered = [{ languageCode: 'en', kind: '', vss_id: '.en.x' }];")
 
         // An advertisement is not the video: nothing is started while it plays.

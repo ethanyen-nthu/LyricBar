@@ -111,10 +111,14 @@ enum BrowserVideoScript {
     var isCap=function(a){a=String(a).toLowerCase();return a.indexOf('caption')>=0||a.indexOf('subtitle')>=0;};
     var keep=function(store){var m={};try{for(var i=0;i<store.length;i++){var a=store.key(i);if(isCap(a))m[a]=store.getItem(a);}}catch(e){}return m;};
     var put=function(store,was){try{var gone=[];for(var i=0;i<store.length;i++){var a=store.key(i);if(isCap(a)&&!Object.prototype.hasOwnProperty.call(was,a))gone.push(a);}for(var g=0;g<gone.length;g++){store.removeItem(gone[g]);}for(var b in was){if(Object.prototype.hasOwnProperty.call(was,b)&&store.getItem(b)!==was[b])store.setItem(b,was[b]);}}catch(e){}};
+    var same=function(a,b){return !!a&&!!b&&(a.vss_id||'')===(b.vss_id||'')&&(a.languageCode||'')===(b.languageCode||'')&&(a.kind||'')===(b.kind||'');};
+    var names=[];
     var find=function(){
-    var es=performance.getEntriesByType('resource');
+    var es=[];
+    try{es=performance.getEntriesByType('resource').map(function(e){return e.name;});}catch(e){}
+    es=es.concat(names);
     for(var j=es.length-1;j>=0;j--){
-    var nm=es[j].name;
+    var nm=es[j];
     if(nm.indexOf('/api/timedtext')<0) continue;
     var q='&'+nm.slice(nm.indexOf('?')+1)+'&';
     if(q.indexOf('&v='+id+'&')<0||q.indexOf('&lang='+lc+'&')<0||q.indexOf('&tlang=')>=0) continue;
@@ -123,27 +127,24 @@ enum BrowserVideoScript {
     }
     return null;
     };
-    var saved=null,style=null,loaded=false;
-    var restore=function(){
-    if(loaded){loaded=false;try{p.unloadModule('captions');}catch(e){}}
-    if(saved){put(localStorage,saved.l);put(sessionStorage,saved.s);saved=null;}
+    var saved=null,style=null,obs=null,loaded=false,original=null,chosen=null;
+    var restore=async function(){
+    if(obs){try{obs.disconnect();}catch(e){}obs=null;}
+    if(loaded){loaded=false;try{if(original){if(!same(original,chosen))p.setOption('captions','track',original);}else{p.unloadModule('captions');}}catch(e){}}
+    if(saved){await sleep(300);put(localStorage,saved.l);put(sessionStorage,saved.s);saved=null;}
     if(style){try{style.remove();}catch(e){}style=null;}
     };
     return (async function(){
     try{
     var url=find();
     if(!url){
-    var on=false;
-    try{var cur=p.getOption('captions','track');on=!!(cur&&cur.languageCode);}catch(e){}
-    if(on){
-    url=await poll(find,5000);
-    if(!url) throw new Error('the player is already showing captions in another track');
-    }else{
+    try{var cur=p.getOption('captions','track');if(cur&&cur.languageCode)original=cur;}catch(e){}
     saved={l:keep(localStorage),s:keep(sessionStorage)};
     style=document.createElement('style');
     style.textContent='.ytp-caption-window-container,.caption-window{display:none!important}';
     document.head.appendChild(style);
-    if(performance.setResourceTimingBufferSize) performance.setResourceTimingBufferSize(1500);
+    try{obs=new PerformanceObserver(function(l){l.getEntries().forEach(function(e){names.push(e.name);});});obs.observe({entryTypes:['resource']});}catch(e){obs=null;}
+    if(original){try{p.unloadModule('captions');}catch(e){}await sleep(150);}
     p.loadModule('captions');
     loaded=true;
     var tl=await poll(function(){var l=p.getOption('captions','tracklist');return l&&l.length?l:null;},4000);
@@ -151,18 +152,18 @@ enum BrowserVideoScript {
     var want=null;
     for(var i=0;i<tl.length;i++){if((tl[i].languageCode||'')===lc&&(tl[i].kind||'')===k){want=tl[i];break;}}
     if(!want) throw new Error('the player did not offer that caption track');
+    chosen=want;
     p.setOption('captions','track',want);
     url=await poll(find,6000);
     if(!url) throw new Error('the player did not ask for the captions');
     }
-    }
-    restore();
+    await restore();
     var u=url.replace(/&fmt=[^&]*/,'')+'&fmt=json3';
     var x=await fetch(u,{credentials:'include'});
     var b=await x.text();
     st.s='done';st.body=b;st.status=x.status;
     }catch(e){
-    restore();
+    await restore();
     st.s='fail';st.err=String((e&&e.message)||e);
     }
     })();
