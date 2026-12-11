@@ -41,6 +41,7 @@ curl -fsSL https://raw.githubusercontent.com/ethanyen-nthu/LyricBar/main/scripts
 - **Per-song timing**: if a song's lyrics run a beat early or late, nudge them with a shortcut. LyricBar remembers. Once a song lines up, **Share Timing Fix…** (in the Lyric Timing menu and **Settings → Lyrics**) can upload the corrected timing to LRCLIB so it is right for everyone. It asks first and shows what it will send.
 - **VoiceOver and Reduce motion**: the floating window and top bar speak the line being sung, Settings controls carry labels, and the macOS Reduce motion setting is respected, including in full-screen. This is a first pass, so tell me what still reads badly.
 - **Word-by-word lyrics**: a lyrics file with word timing (an enhanced `.lrc`, where each word has its own `<mm:ss.xx>` time) lights each word exactly when it is sung. Other lyrics only have line timing, so words are lit at an even pace. LRCLIB and NetEase don't serve word timing, so this is for files you import.
+- **YouTube in the browser (testing)**: off by default, in **Settings → App → Testing**. When Spotify and Apple Music aren't playing, LyricBar follows the YouTube or YouTube Music tab that is playing in Chrome, Brave, Edge, Vivaldi, Arc or Safari. If a person wrote captions for the video (YouTube's automatic ones are never used), they become the timed lyrics, so live and fan videos line up; otherwise the song is looked up by its name, with the same strict check on its length. It needs **Allow JavaScript from Apple Events** switched on in the browser (Chrome and the others: **View → Developer**; Safari: **Develop → Developer Settings**) and macOS's one-time OK for LyricBar to control the browser. It is new, and so far only its page script, its AppleScript and its title and caption handling have been run (against a mock page), not real YouTube: a title can be guessed wrong, and YouTube may refuse to hand over captions. **Copy Diagnostics** (`⌘I`) says what it saw.
 - **Click a line to jump there** (optional, off by default): click any lyric in the floating window and the song jumps to it. Turn it on in **Settings → General**. It needs timed lyrics.
 - **Time the lyrics yourself**: for a song whose lyrics have no timing, or the wrong one, play it and press Space as each line starts (**Lyric Timing → Time the Lyrics Yourself…**). Delete takes back a tap. The result is saved on your Mac for that song.
 - **Hide in some apps**: pick apps such as Zoom, Keynote or a game, and the lyrics stay out of sight while one of them is in front (**Settings → General → Hide in these apps**).
@@ -131,7 +132,7 @@ You can re-record all of them in **Settings → Hotkeys**.
 | **Position** | **Edit layout** mode: drag the lyrics anywhere and pull an edge or corner to resize them, right on your screen. Or choose the display and snap to nine positions with an adjustable margin, and set the window's width and height. Lock position. Click-through mode |
 | **Lyrics** | Global timing offset, per-song offset, lines shown before and after the current one, ♪ for instrumental gaps, romanization of non-Latin scripts, translation into one of twenty languages (macOS 15+), unsynced fallback, an optional NetEase Cloud Music source, reload the lyrics for this song, manual lyric search, sharing a timing fix with LRCLIB, import a `.lrc` or `.txt` file, **time the lyrics yourself**, clear cache |
 | **Hotkeys** | Global shortcuts you can re-record, switch off, or limit to when your music app or LyricBar is in front |
-| **App** | How LyricBar's own windows look: light, dark or the same as macOS, and an accent color (seven presets or any color you pick) for switches, sliders and highlights. Also launch at login, show in the Dock, automatic update checks, installing updates automatically, the interface language, and **Settings file**: export or import your settings |
+| **App** | How LyricBar's own windows look: light, dark or the same as macOS, and an accent color (seven presets or any color you pick) for switches, sliders and highlights. Also launch at login, show in the Dock, automatic update checks, installing updates automatically, the interface language, and **Settings file**: export or import your settings. **Testing**: YouTube in the browser, and whether to use a video's own captions as the lyrics |
 
 <p align="center">
   <img src="docs/screenshots/fullscreen-stage.png" alt="LyricBar full-screen lyrics, cover stage look: the album cover on the left and the lyrics on the right" width="420">
@@ -215,7 +216,8 @@ Releases from 0.5.7 on are signed with a Developer ID certificate. Earlier ones 
 
 - **Song info:** AppleScript asks the app you picked (Spotify or Music) for the track and position once a second, and LyricBar interpolates between samples. Album art comes from Spotify's image servers (if you turn it on) or, for Music, from the Music app itself, once per song, saved in a cache on your Mac. Each question has a 5 second limit, so a busy player can't stall it. Spotify's own play/pause and track-change notifications are applied the moment they arrive, and Music's make LyricBar ask again straight away, so pressing play doesn't wait for the next second. If you decline the Automation permission, Spotify falls back to those notifications alone, which work but can't see seeks or artwork. LyricBar also tells macOS it is doing live work, so it isn't put to sleep while you listen with every window hidden.
 - **Lyrics:** LRCLIB, with no account or API key (Spotify doesn't provide lyrics to other apps). If a song has several entries, the timed one wins over a plain-text one, and one failed request doesn't end the search. Results are cached on disk; plain-text-only results are looked up again every week, and a song with no lyrics is not retried for a day. If you turn on NetEase Cloud Music, it is tried only when LRCLIB has no timed lyrics. For Chinese songs LyricBar also tries the Traditional and Simplified spelling of the title and artist, since LRCLIB stores whichever the uploader used.
-- **Nothing is sent anywhere else.** LyricBar sends the song's title, artist, album and duration to lrclib.net, fetches album art from Spotify's image servers if you turn that on, and talks to music.163.com only if you turn on the NetEase source.
+- **YouTube (testing option):** every second, while no music app is playing, AppleScript asks each running supported browser for its YouTube tabs and runs a short script in them that reads the video's title, who uploaded it, the playing time, whether an ad is showing and which caption tracks exist. It never opens a browser that isn't running. A title like "Artist - Song (Official Video) [4K]" is cleaned into a song and an artist (YouTube Music gives them directly). If a person wrote captions in the language of the audio, the page downloads them once and they become the lyrics (several captions of one video are not guessed between, and automatic captions are never used); otherwise the usual lookup runs, also with the title and artist the other way round, since both orders are common.
+- **Nothing is sent anywhere else.** LyricBar sends the song's title, artist, album and duration to lrclib.net, fetches album art from Spotify's image servers if you turn that on, and talks to music.163.com only if you turn on the NetEase source. With the YouTube option on it also fetches the video's thumbnail from YouTube's image server for the cover.
 
 ## Build from source
 
@@ -223,11 +225,11 @@ Releases from 0.5.7 on are signed with a Developer ID certificate. Earlier ones 
 git clone https://github.com/ethanyen-nthu/LyricBar.git
 cd LyricBar
 swift test                   # parser, sync and lookup tests
-scripts/build-app.sh 0.7.5   # builds build/LyricBar.app (universal, ad-hoc signed)
-scripts/make-dmg.sh 0.7.5    # optional: .dmg and .zip
+scripts/build-app.sh 0.7.6   # builds build/LyricBar.app (universal, ad-hoc signed)
+scripts/make-dmg.sh 0.7.6    # optional: .dmg and .zip
 ```
 
-You need Xcode or the Xcode command line tools (Swift 5.9+). Publishing a release on GitHub (with a new tag such as `v0.7.5`) makes GitHub Actions build the app and attach the `.dmg` and `.zip` to it. The releases on GitHub are then signed and notarized by a separate signer ([how that works](docs/SIGNING.md)); a build you make yourself is ad-hoc signed and shows the macOS warning.
+You need Xcode or the Xcode command line tools (Swift 5.9+). Publishing a release on GitHub (with a new tag such as `v0.7.6`) makes GitHub Actions build the app and attach the `.dmg` and `.zip` to it. The releases on GitHub are then signed and notarized by a separate signer ([how that works](docs/SIGNING.md)); a build you make yourself is ad-hoc signed and shows the macOS warning.
 
 ## Roadmap
 
@@ -235,7 +237,7 @@ The window code is separate from the lyrics engine, so more display styles can b
 
 - Word timing from online sources (none of the free ones serve it yet; it works today with an enhanced `.lrc` you import)
 - Real Shortcuts actions, which need an Xcode-built app
-- More interface languages, furigana for Japanese, and players other than Spotify and Apple Music
+- More interface languages, furigana for Japanese, and more players (YouTube in the browser is in testing)
 - Translation in the top bar
 
 ## Contributing and support
