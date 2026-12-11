@@ -49,6 +49,8 @@ final class LyricsController: ObservableObject {
     @Published private(set) var frontAppHidden = false
 
     let monitor: PlayerMonitor
+    /// A YouTube tab in the browser, a second source next to the music app. A testing option.
+    let browser = BrowserVideoMonitor()
     let store: PreferencesStore
     let provider = LyricsProvider()
     /// Makes `translations`, when lyric translation is switched on.
@@ -112,8 +114,14 @@ final class LyricsController: ObservableObject {
             UserDefaults.standard.set(true, forKey: purgeKey)
         }
 
-        monitor.$snapshot
-            .sink { [weak self] value in self?.handleMonitorSnapshot(value) }
+        browser.musicIsPlaying = { [weak self] in self?.monitor.snapshot?.isPlaying == true }
+        Publishers.CombineLatest(monitor.$snapshot, browser.$snapshot)
+            .sink { [weak self] music, web in self?.handleMonitorSnapshot(Self.choose(music: music, web: web)) }
+            .store(in: &cancellables)
+        store.$prefs
+            .map { ($0.youTubeEnabled, $0.youTubeCaptions) }
+            .removeDuplicates { $0 == $1 }
+            .sink { [weak self] on, captions in self?.browser.configure(enabled: on, captions: captions) }
             .store(in: &cancellables)
         monitor.$access.assign(to: &$access)
         monitor.$playerRunning.assign(to: &$playerRunning)
@@ -151,6 +159,19 @@ final class LyricsController: ObservableObject {
 
         monitor.start()
     }
+
+    // MARK: Sources
+
+    /// What is playing: the music app, or a video in the browser. Whatever plays wins.
+    private static func choose(music: PlaybackSnapshot?, web: PlaybackSnapshot?) -> PlaybackSnapshot? {
+        switch PlaybackSourcePick.pick(musicPlaying: music?.isPlaying, browserPlaying: web?.isPlaying) {
+        case .music: return music
+        case .browser: return web
+        case .none: return nil
+        }
+    }
+
+    private func chosenSnapshot() -> PlaybackSnapshot? { Self.choose(music: monitor.snapshot, web: browser.snapshot) }
 
     // MARK: Derived state
 
@@ -211,7 +232,8 @@ final class LyricsController: ObservableObject {
     /// timing: unsynced ones are spread evenly, so a line says nothing about where it is sung.
     func seekToLine(_ index: Int) {
         guard !demoMode, status == .synced, lines.indices.contains(index), let snap = snapshot else { return }
-        monitor.seek(to: max(0, lines[index].time + effectiveOffset(for: snap.trackID) + 0.02))
+        let target = max(0, lines[index].time + effectiveOffset(for: snap.trackID) + 0.02)
+        if snap.trackID.hasPrefix("youtube:") { browser.seek(to: target) } else { monitor.seek(to: target) }
     }
 
     /// The followed app's name, for the sentences that mention it.
@@ -343,6 +365,7 @@ final class LyricsController: ObservableObject {
         out.append("Permission check: \(monitor.lastAccessStatus.map { "returned \($0)" } ?? "no answer yet")")
         out.append("Last \(playerName) error: \(monitor.lastError ?? "none")")
         out.append(contentsOf: monitor.diagnosticLines())
+        out.append(contentsOf: browser.diagnosticLines())
         if let s = snapshot {
             out.append("Playing: \(s.title) by \(s.artist) [\(s.trackID)], \(s.isPlaying ? "playing" : "paused"), \(Int(s.duration)) s")
         } else {
@@ -471,7 +494,7 @@ final class LyricsController: ObservableObject {
 
         // Ads and podcast episodes have no lyrics.
         guard snap.trackID.hasPrefix("spotify:track:") || snap.trackID.hasPrefix("spotify:local:")
-                || snap.trackID.hasPrefix("applemusic:") else {
+                || snap.trackID.hasPrefix("applemusic:") || snap.trackID.hasPrefix("youtube:") else {
             status = .idle
             return
         }
@@ -495,7 +518,45 @@ final class LyricsController: ObservableObject {
         let extra: (any FallbackLyricsSource)? = store.prefs.useNetEase ? NetEaseSource() : nil
         // The lyrics saved in a song's own tags in Music are the last place to look.
         let tagID: String? = id.hasPrefix("applemusic:") ? String(id.dropFirst("applemusic:".count)) : nil
+        let isYouTube = id.hasPrefix("youtube:")
+        let wantCaptions = isYouTube && store.prefs.youTubeCaptions
+        let browser = self.browser
         fetchTask = Task { [weak self] in
+            /// Why the video's own captions were not used, for "Copy Diagnostics".
+            var captionNote: String?
+            /// True when the video's own captions were lyrics and they are now showing. Captions
+            /// a person wrote are timed to this very video, live or not.
+            @MainActor func useCaptions() async -> Bool {
+                guard wantCaptions else { return false }
+                let videoID = String(id.dropFirst("youtube:".count))
+                var outcome = browser.captionOutcome(for: videoID)
+                var waited = 0.0
+                // The page downloads the captions a second or two after the video is noticed.
+                while outcome == .pending, waited < 14 {
+                    try? await Task.sleep(nanoseconds: 250_000_000)
+                    waited += 0.25
+                    guard !Task.isCancelled, self?.loadedTrackID == id else { return true }
+                    outcome = browser.captionOutcome(for: videoID)
+                }
+                switch outcome {
+                case .ready(let lrc, let count):
+                    guard let record = LyricsImport.record(fromFile: lrc, title: query.title, artist: query.artist, album: query.album, duration: query.duration) else { return false }
+                    guard !Task.isCancelled, self?.loadedTrackID == id else { return true }
+                    cache.save(record, key: id)
+                    cache.save(record, key: Self.handPickedKey(id))
+                    cache.removeMiss(key: id)
+                    self?.lookupTrace = ["used the video's own captions as the lyrics (\(count) lines)"]
+                    EventLog.shared.note("lyrics: used the video's own captions (\(count) lines)")
+                    self?.apply(record: record, trackID: id)
+                    return true
+                case .unavailable(let why):
+                    captionNote = "the video's own captions were not used: \(why)"
+                case .pending:
+                    captionNote = "the video's own captions were still downloading after 14 s"
+                }
+                return false
+            }
+
             /// True when the song's own tags had lyrics and they are now showing.
             @MainActor func useSongTags() async -> Bool {
                 guard let tagID, let text = await MusicControl.lyrics(persistentID: tagID),
@@ -509,6 +570,7 @@ final class LyricsController: ObservableObject {
             }
 
             let cached = cache.load(key: id)
+            if cached == nil, isYouTube, await useCaptions() { return }
             if cached == nil, cache.isRecentMiss(key: id, maxAge: missWait) {
                 if await useSongTags() { return }
                 guard !Task.isCancelled, self?.loadedTrackID == id else { return }
@@ -537,10 +599,21 @@ final class LyricsController: ObservableObject {
             }
             let started = ProcessInfo.processInfo.systemUptime
             do {
-                let result = try await provider.lookup(query, extra: extra)
+                var result = try await provider.lookup(query, extra: extra)
+                if isYouTube, result.record == nil, result.failure == nil, !query.artist.isEmpty {
+                    // "Song - Artist" is as common in video titles as "Artist - Song".
+                    let turned = TrackQuery(title: query.artist, artist: query.title, album: "", duration: query.duration)
+                    let again = try await provider.lookup(turned, extra: nil)
+                    if again.record != nil {
+                        result.record = again.record
+                        result.trace += ["found with the title and the artist the other way round"] + again.trace
+                    } else {
+                        result.trace += ["tried the title and the artist the other way round: nothing either"]
+                    }
+                }
                 guard !Task.isCancelled, self?.loadedTrackID == id else { return }
                 let took = String(format: "%.1f s", ProcessInfo.processInfo.systemUptime - started)
-                self?.lookupTrace = result.trace
+                self?.lookupTrace = (captionNote.map { [$0] } ?? []) + result.trace
                 if let record = result.record {
                     EventLog.shared.note("lyrics: found online in \(took) (\(record.hasSynced ? "timed" : "text only"))")
                     cache.save(record, key: id)
@@ -806,7 +879,7 @@ final class LyricsController: ObservableObject {
             snapshot = Self.demoSnapshot(at: ProcessInfo.processInfo.systemUptime)
         } else {
             resetLyrics()
-            handleMonitorSnapshot(monitor.snapshot)
+            handleMonitorSnapshot(chosenSnapshot())
         }
     }
 

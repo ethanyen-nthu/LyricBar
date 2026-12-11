@@ -58,7 +58,7 @@ struct SettingsView: View {
         case .position: PositionPage(store: store, editLayout: actions.editLayout)
         case .lyrics: LyricsPage(store: store, controller: controller, openSearch: actions.openSearch, importFile: actions.importLyrics, syncLyrics: actions.syncLyrics)
         case .hotkeys: HotKeysPage(store: store)
-        case .app: AppPage(store: store, exportSettings: actions.exportSettings, importSettings: actions.importSettings)
+        case .app: AppPage(store: store, browser: controller.browser, exportSettings: actions.exportSettings, importSettings: actions.importSettings)
         case .about: AboutPage(copyDiagnostics: actions.copyDiagnostics, showWelcome: actions.showWelcome, reportProblem: actions.reportProblem)
         }
     }
@@ -207,6 +207,7 @@ private struct GeneralPage: View {
 /// Lyric style.
 private struct AppPage: View {
     @ObservedObject var store: PreferencesStore
+    @ObservedObject var browser: BrowserVideoMonitor
     var exportSettings: () -> Void
     var importSettings: () -> Void
 
@@ -271,6 +272,69 @@ private struct AppPage: View {
                         width: 200
                     )
                 }
+            }
+
+            SettingsSection(
+                tr("Testing"),
+                footnote: tr("Set up once per browser: turn on “Allow JavaScript from Apple Events” (Chrome, Brave, Edge, Vivaldi and Arc: View, Developer. Safari: Develop, Developer Settings). macOS also asks once whether LyricBar may control the browser. LyricBar reads only the title and the playing time from the page; the song's name is sent for the lyrics lookup, as usual.")
+            ) {
+                ToggleRow(
+                    title: tr("YouTube in the browser"),
+                    detail: tr("When Spotify and Apple Music aren't playing, follow the YouTube or YouTube Music tab that is playing in Chrome, Brave, Edge, Vivaldi, Arc or Safari. It is a test: it can miss songs or get a title wrong."),
+                    isOn: $store.prefs.youTubeEnabled
+                )
+                if store.prefs.youTubeEnabled {
+                    ToggleRow(
+                        title: tr("Use the video's own captions"),
+                        detail: tr("When a person wrote captions for the video, they become the timed lyrics, so live and fan versions match. YouTube's automatic captions are never used."),
+                        isOn: $store.prefs.youTubeCaptions
+                    )
+                    BrowserStatusRow(browser: browser)
+                }
+            }
+        }
+    }
+}
+
+/// What the YouTube option sees right now, and what to do when it can't see anything.
+private struct BrowserStatusRow: View {
+    @ObservedObject var browser: BrowserVideoMonitor
+
+    private var copy: (label: String, detail: String, dot: Color) {
+        switch browser.status {
+        case .off:
+            return (tr("Looking…"), tr("Open a YouTube video in your browser and press play."), UI.textTertiary)
+        case .musicPlaying:
+            return (tr("Waiting"), tr("A music app is playing, so LyricBar follows that. YouTube is read when it isn't."), UI.textTertiary)
+        case .noBrowser:
+            return (tr("No browser open"), tr("Open Chrome, Brave, Edge, Vivaldi, Arc or Safari and play a video."), UI.accent)
+        case .noVideoTab(let names):
+            return (tr("No YouTube video found"),
+                    String(format: tr("Looked in %@. Open a video or a YouTube Music song and press play."), names.joined(separator: ", ")),
+                    UI.accent)
+        case .watching(let browserName, let title):
+            return (tr("Following"), String(format: tr("“%@” in %@"), title, browserName), UI.ok)
+        case .needsAutomation(let browserName):
+            return (tr("Needs your OK"),
+                    String(format: tr("Allow LyricBar to control %@: System Settings, Privacy & Security, Automation."), browserName),
+                    UI.warn)
+        case .needsJavaScript(let browserName):
+            return (String(format: tr("Needs a setting in %@"), browserName),
+                    tr("Turn on “Allow JavaScript from Apple Events”: in Chrome, Brave, Edge, Vivaldi and Arc under View, Developer; in Safari under Develop, Developer Settings."),
+                    UI.warn)
+        case .failed(let browserName, let message):
+            return (String(format: tr("Can't read %@"), browserName), message, UI.warn)
+        }
+    }
+
+    var body: some View {
+        let c = copy
+        Row(tr("Status"), detail: c.detail) {
+            HStack(spacing: 6) {
+                Circle().fill(c.dot).frame(width: 7, height: 7)
+                Text(c.label)
+                    .font(.system(size: 12))
+                    .foregroundStyle(UI.textSecondary)
             }
         }
     }

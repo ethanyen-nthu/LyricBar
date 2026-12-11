@@ -40,7 +40,7 @@
     <key>LSUIElement</key>
     <true/>
     <key>NSAppleEventsUsageDescription</key>
-    <string>LyricBar reads the current song and playback position from Spotify or Apple Music, whichever you choose, so it can show synced lyrics.</string>
+    <string>LyricBar reads the current song and playback position from Spotify or Apple Music, whichever you choose, so it can show synced lyrics. If you turn on the YouTube option in Settings, it also reads the title and playing time of a YouTube tab in your browser.</string>
     <key>NSHighResolutionCapable</key>
     <true/>
     <key>NSHumanReadableCopyright</key>

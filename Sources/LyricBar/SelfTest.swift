@@ -1,4 +1,5 @@
 import AppKit
+import JavaScriptCore
 import SwiftUI
 import LyricBarCore
 
@@ -84,7 +85,177 @@ final class SelfTestRunner {
         // The lookup itself, for a spread of songs.
         await check("Lookup", "live lookup finds timed lyrics for English and Chinese songs") { await self.lookups() }
 
+        // The YouTube option has no browser to read here, so its page script runs against a mock
+        // page, its AppleScript is compiled, and a video is handed to the app as a browser would.
+        await check("YouTube", "the option is off until it is switched on") { self.youTubeOffByDefault() }
+        await check("YouTube", "the page script reads a mock YouTube page: video, position, caption tracks, caption download, ads, YouTube Music") { await self.youTubeReader() }
+        await check("YouTube", "the browser scripts compile for every supported browser installed here") { self.browserScriptsCompile() }
+        await check("YouTube", "a video's own captions become the lyrics and the lines follow the clock") { await self.youTubeCaptionsAsLyrics() }
+        await check("YouTube", "a video without usable captions is looked up by name, and the report says why") { await self.youTubeLookup() }
+
         finish(took: Date().timeIntervalSince(started))
+    }
+
+    // MARK: YouTube
+
+    private func youTubeOffByDefault() -> Outcome {
+        guard !Preferences().youTubeEnabled else { return .fail("the option is on in a fresh settings file") }
+        guard let old = try? JSONDecoder().decode(Preferences.self, from: Data("{}".utf8)), !old.youTubeEnabled, old.youTubeCaptions else {
+            return .fail("a settings file from an older version does not load with the option off")
+        }
+        guard controller.browser.status == .off, controller.browser.snapshot == nil else {
+            return .fail("the browser reader is active while the option is off: \(controller.browser.status)")
+        }
+        return .pass("off in a fresh file and in a file from an older version")
+    }
+
+    private func youTubeReader() async -> Outcome {
+        guard let context = JSContext() else { return .fail("JavaScriptCore is not available") }
+        var thrown: [String] = []
+        context.exceptionHandler = { _, exception in thrown.append(exception?.toString() ?? "unknown error") }
+        var problems: [String] = []
+        func expect(_ ok: Bool, _ what: String) { if !ok { problems.append(what) } }
+
+        let plain = BrowserVideoScript.readerJS(fetch: nil)
+        expect(!plain.contains("\"") && !plain.contains("\\") && !plain.contains("\n"), "the script has a double quote, a backslash or a line break, so it cannot sit in an AppleScript string")
+
+        context.evaluateScript("""
+        var window = this;
+        var location = { hostname: 'www.youtube.com' };
+        var captionText = '{"events":[{"tStartMs":1000,"dDurationMs":1000,"segs":[{"utf8":"Hi"}]}]}';
+        var isAd = false;
+        var responseID = 'abc123';
+        var player = {
+          classList: { contains: function(c) { return isAd && c === 'ad-showing'; } },
+          getVideoData: function() { return { video_id: 'abc123', title: 'Artist - Song (Official Video)', author: 'Artist' }; },
+          getPlayerResponse: function() { return { videoDetails: { videoId: responseID }, captions: { playerCaptionsTracklistRenderer: { captionTracks: [
+            { languageCode: 'en', kind: '', baseUrl: 'https://www.youtube.com/api/timedtext?v=abc123&lang=en&fmt=srv3' },
+            { languageCode: 'en', kind: 'asr', baseUrl: 'https://www.youtube.com/api/timedtext?v=abc123&lang=en&kind=asr' } ] } } }; }
+        };
+        var bar = {};
+        var document = {
+          title: 'tab title',
+          querySelector: function(q) {
+            if (q === 'video') return { duration: 200, currentTime: 12.5, paused: false, ended: false };
+            if (q === 'ytmusic-player-bar .title') return { textContent: '  Blinding Lights ' };
+            if (q === 'ytmusic-player-bar .byline') return { textContent: 'The Weeknd • After Hours • 2020' };
+            return null;
+          },
+          getElementById: function(i) { return i === 'movie_player' ? player : null; }
+        };
+        var fetched = [];
+        function fetch(url) { fetched.push(url); return Promise.resolve({ status: 200, text: function() { return Promise.resolve(captionText); } }); }
+        """)
+
+        func read(_ request: CaptionFetchRequest?) -> BrowserVideoState? {
+            guard let text = context.evaluateScript(BrowserVideoScript.readerJS(fetch: request))?.toString(),
+                  let data = text.data(using: .utf8) else { return nil }
+            return try? JSONDecoder().decode(BrowserVideoState.self, from: data)
+        }
+
+        if let first = read(nil) {
+            expect(first.ok && first.id == "abc123" && first.music == false, "the video was not recognised")
+            expect(first.t == 12.5 && first.dur == 200 && first.paused == false && first.ad == false, "position, length or play state is wrong")
+            expect(first.tr?.count == 2 && first.tr?.map { $0.k ?? "" } == ["", "asr"], "the caption tracks were not listed")
+            expect(first.cs == nil, "a caption download started without being asked")
+            expect(first.n != nil, "no page clock")
+        } else { problems.append("the first read gave nothing usable") }
+
+        let request = CaptionFetchRequest(id: "abc123", language: "en", kind: "")
+        if let started = read(request) {
+            expect(started.cs == "loading", "the caption download did not start (state \(started.cs ?? "none"))")
+        } else { problems.append("the read that starts the caption download gave nothing") }
+        let urls = context.evaluateScript("fetched.join(' ')")?.toString() ?? ""
+        expect(urls.contains("fmt=json3") && !urls.contains("fmt=srv3") && urls.contains("lang=en"), "the caption address was wrong: \(urls)")
+        if let done = read(request) {
+            expect(done.cs == "done" && done.cb != nil && done.cb == context.evaluateScript("captionText")?.toString(), "the caption file did not come back (state \(done.cs ?? "none"))")
+            expect(YouTubeCaptions.parse(json3: done.cb ?? "").count == 1, "the caption file could not be read")
+        } else { problems.append("the read that collects the captions gave nothing") }
+        if let after = read(nil) {
+            expect(after.cs == "done" && after.cb == nil, "the caption file came back twice")
+        }
+        // Asked for again (a Reload) it is downloaded again.
+        if let again = read(request) { expect(again.cs == "loading", "captions were not fetched a second time") }
+
+        context.evaluateScript("isAd = true;")
+        if let ad = read(nil) { expect(ad.ad == true, "an advertisement was not noticed") }
+        context.evaluateScript("isAd = false; responseID = 'other';")
+        if let stale = read(nil) { expect(stale.tr?.isEmpty == true, "caption tracks of another video were offered") }
+        context.evaluateScript("responseID = 'abc123'; location.hostname = 'music.youtube.com';")
+        if let music = read(nil) {
+            expect(music.music == true && music.mt == "Blinding Lights" && music.mb?.hasPrefix("The Weeknd") == true, "the YouTube Music player bar was not read")
+        } else { problems.append("YouTube Music gave nothing") }
+        context.evaluateScript("document.querySelector = function(q) { return null; };")
+        if let none = read(nil) { expect(!none.ok, "a page with no video was taken for a video") }
+
+        if !thrown.isEmpty { problems.append("the page script threw: \(thrown.prefix(2).joined(separator: "; "))") }
+        guard problems.isEmpty else { return .fail(problems.joined(separator: "; ")) }
+        return .pass("\(plain.count) characters of script, run against a mock page")
+    }
+
+    private func browserScriptsCompile() -> Outcome {
+        var compiled: [String] = []
+        var problems: [String] = []
+        for browser in VideoBrowser.allCases {
+            guard NSWorkspace.shared.urlForApplication(withBundleIdentifier: browser.bundleID) != nil else { continue }
+            let sources = [
+                BrowserVideoScript.scan(browser, js: BrowserVideoScript.readerJS(fetch: CaptionFetchRequest(id: "abc", language: "en", kind: ""))),
+                BrowserVideoScript.tab(browser, window: 1, tab: 2, js: "1+1"),
+            ]
+            for source in sources {
+                guard let script = NSAppleScript(source: source) else { problems.append("\(browser.displayName): no script"); continue }
+                var error: NSDictionary?
+                if !script.compileAndReturnError(&error) {
+                    problems.append("\(browser.displayName): \((error?["NSAppleScriptErrorMessage"] as? String) ?? "unknown")")
+                }
+            }
+            compiled.append(browser.displayName)
+        }
+        if compiled.isEmpty { return .skip("none of the supported browsers is installed on this Mac") }
+        guard problems.isEmpty else { return .fail(problems.joined(separator: "; ")) }
+        return .pass("compiled for \(compiled.joined(separator: ", "))")
+    }
+
+    /// Hands the app a video as the browser reader would.
+    private func playYouTube(_ id: String, _ title: String, _ artist: String, seconds: Double, at position: Double, captions: CaptionOutcome) {
+        controller.setDemo(false)
+        app.monitor.pollingPausedForTesting = true
+        app.monitor.setSnapshotForTesting(nil)
+        controller.browser.setForTesting(
+            snapshot: PlaybackSnapshot(
+                trackID: "youtube:\(id)", title: title, artist: artist, album: "", duration: seconds,
+                artworkURL: nil, isPlaying: true, position: position, sampledAt: ProcessInfo.processInfo.systemUptime
+            ),
+            outcome: captions
+        )
+    }
+
+    private func youTubeCaptionsAsLyrics() async -> Outcome {
+        let cues = (0..<12).map { CaptionCue(start: Double($0) * 10 + 5, end: Double($0) * 10 + 9, text: "Caption line \($0)") }
+        let lrc = YouTubeCaptions.lrc(from: cues)
+        let expected = LRC.parse(lrc).count
+        playYouTube("selftestcaptions", "Caption Song", "Someone", seconds: 150, at: 27, captions: .ready(lrc: lrc, lineCount: cues.count))
+        let end = Date().addingTimeInterval(8)
+        while Date() < end, controller.lines.count != expected { await settle(0.2) }
+        await settle(0.4)
+        defer { controller.browser.setForTesting(snapshot: nil) }
+        guard controller.lines.count == expected else { return .fail("\(controller.lines.count) lines showed, expected \(expected)") }
+        guard controller.status == .synced else { return .fail("the lyrics are not timed (\(controller.status))") }
+        guard controller.currentText == "Caption line 2" else { return .fail("at 27 s the line is \(controller.currentText ?? "none"), expected Caption line 2") }
+        guard controller.diagnosticLines().contains(where: { $0.contains("used the video's own captions") }) else {
+            return .fail("the report does not say the captions were used")
+        }
+        return .pass("\(cues.count) captions became \(expected) timed lines, no lookup needed")
+    }
+
+    private func youTubeLookup() async -> Outcome {
+        playYouTube("selftestblindinglights", "Blinding Lights", "The Weeknd", seconds: 200, at: 60, captions: .unavailable("self-test: no captions"))
+        defer { controller.browser.setForTesting(snapshot: nil) }
+        guard await waitForLyrics(25) else { return .fail("no lyrics were found for the video. " + lookupSummary()) }
+        guard controller.diagnosticLines().contains(where: { $0.contains("the video's own captions were not used: self-test: no captions") }) else {
+            return .fail("the report does not say why the captions were not used. " + lookupSummary())
+        }
+        return .pass("found by name, with the reason the captions were skipped in the report")
     }
 
     // MARK: Plumbing
@@ -595,7 +766,7 @@ final class SelfTestRunner {
         guard let data = try? JSONEncoder().encode(original),
               let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return .fail("settings could not be encoded") }
         // Tied to the machine or to macOS itself rather than to what LyricBar draws.
-        let skip = ["login", "dock", "launch", "update"]
+        let skip = ["login", "dock", "launch", "update", "youtube"]   // youtube reads the browsers on this Mac
         var flipped = 0
         var problems: [String] = []
         for (key, value) in object {

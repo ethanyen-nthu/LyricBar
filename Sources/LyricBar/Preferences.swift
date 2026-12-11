@@ -299,6 +299,11 @@ struct Preferences: Codable, Equatable {
     var musicApp = MusicApp.spotify
     /// Switch to the other music app by itself when that one is playing and this one is not.
     var followPlayingApp = true
+    /// Testing: follow a YouTube or YouTube Music tab in the browser when no music app is
+    /// playing. Off unless chosen.
+    var youTubeEnabled = false
+    /// With it, captions a person wrote for the video are used as the timed lyrics.
+    var youTubeCaptions = true
     var hideWhenPaused = false
     var hideWhenNoLyrics = true
     var showOverFullscreen = true
@@ -465,6 +470,8 @@ extension Preferences {
         showOverlay = c.value(.showOverlay, showOverlay)
         musicApp = c.value(.musicApp, musicApp)
         followPlayingApp = c.value(.followPlayingApp, followPlayingApp)
+        youTubeEnabled = c.value(.youTubeEnabled, youTubeEnabled)
+        youTubeCaptions = c.value(.youTubeCaptions, youTubeCaptions)
         topBarFollowsActiveDisplay = c.value(.topBarFollowsActiveDisplay, topBarFollowsActiveDisplay)
         useNetEase = c.value(.useNetEase, useNetEase)
         hideWhenPaused = c.value(.hideWhenPaused, hideWhenPaused)

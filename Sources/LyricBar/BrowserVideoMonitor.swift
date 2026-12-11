@@ -1,0 +1,640 @@
+import AppKit
+import Combine
+import LyricBarCore
+
+// MARK: - Browsers
+
+/// The browsers LyricBar can read a YouTube tab from. All but Safari answer the same
+/// AppleScript commands as Chrome.
+enum VideoBrowser: String, CaseIterable, Sendable {
+    case chrome, brave, edge, vivaldi, arc, safari
+
+    var displayName: String {
+        switch self {
+        case .chrome: return "Google Chrome"
+        case .brave: return "Brave"
+        case .edge: return "Microsoft Edge"
+        case .vivaldi: return "Vivaldi"
+        case .arc: return "Arc"
+        case .safari: return "Safari"
+        }
+    }
+
+    var bundleID: String {
+        switch self {
+        case .chrome: return "com.google.Chrome"
+        case .brave: return "com.brave.Browser"
+        case .edge: return "com.microsoft.edgemac"
+        case .vivaldi: return "com.vivaldi.Vivaldi"
+        case .arc: return "company.thebrowser.Browser"
+        case .safari: return "com.apple.Safari"
+        }
+    }
+
+    var isSafari: Bool { self == .safari }
+
+    /// Never launches the browser: a script addressed to an app that is not running opens it.
+    var isRunning: Bool { !NSRunningApplication.runningApplications(withBundleIdentifier: bundleID).isEmpty }
+}
+
+// MARK: - What the page says
+
+/// What the JavaScript run in a YouTube tab sends back, as JSON.
+struct BrowserVideoState: Decodable, Sendable {
+    struct Track: Decodable, Sendable {
+        var lc: String?
+        var k: String?
+    }
+
+    var ok: Bool
+    var why: String?
+    var music: Bool?
+    var id: String?
+    var title: String?
+    var author: String?
+    /// YouTube Music's player bar: the song, and "Artist • Album • Year".
+    var mt: String?
+    var mb: String?
+    /// Seconds into the video, how long it is, and the page's clock when it was read.
+    var t: Double?
+    var dur: Double?
+    var n: Double?
+    var paused: Bool?
+    var ad: Bool?
+    var tr: [Track]?
+    /// The caption download the page was asked to start: its state, and the file once.
+    var cs: String?
+    var cb: String?
+    var cst: Int?
+    var ce: String?
+}
+
+/// The caption track the monitor wants the page to download.
+struct CaptionFetchRequest: Equatable, Sendable {
+    var id: String
+    var language: String
+    var kind: String
+}
+
+/// How the captions of a video stand.
+enum CaptionOutcome: Equatable, Sendable {
+    case pending
+    case ready(lrc: String, lineCount: Int)
+    /// Not used, and why, for the diagnostics.
+    case unavailable(String)
+}
+
+/// What the person sees in Settings about the YouTube option.
+enum BrowserVideoStatus: Equatable {
+    case off
+    case musicPlaying
+    case noBrowser
+    case noVideoTab([String])
+    case watching(browser: String, title: String)
+    case needsAutomation(browser: String)
+    case needsJavaScript(browser: String)
+    case failed(browser: String, message: String)
+}
+
+// MARK: - The scripts
+
+enum BrowserVideoScript {
+    /// Runs in the YouTube page. Single quotes only and no backslashes, so it can sit inside
+    /// an AppleScript string as it is. It returns one line of JSON.
+    private static let reader = #"""
+    (function(W){
+    try{
+    var v=document.querySelector('video');
+    if(!v||!isFinite(v.duration)||!(v.duration>0)) return JSON.stringify({ok:false,why:'no video loaded'});
+    var p=document.getElementById('movie_player');
+    var d={};
+    try{ if(p&&p.getVideoData) d=p.getVideoData()||{}; }catch(e){}
+    var pr=null;
+    try{ if(p&&p.getPlayerResponse) pr=p.getPlayerResponse(); }catch(e){}
+    var id=d.video_id||'';
+    var o={ok:true,music:location.hostname==='music.youtube.com',id:id,title:d.title||document.title||'',author:d.author||'',t:v.currentTime,dur:v.duration,n:Date.now(),paused:!!(v.paused||v.ended),ad:!!(p&&p.classList&&p.classList.contains('ad-showing'))};
+    if(o.music){
+    var te=document.querySelector('ytmusic-player-bar .title');
+    var be=document.querySelector('ytmusic-player-bar .byline');
+    o.mt=te?te.textContent.trim():'';
+    o.mb=be?be.textContent.trim():'';
+    }
+    var ct=null,tr=[];
+    try{
+    var r=pr&&pr.captions&&pr.captions.playerCaptionsTracklistRenderer;
+    if(r&&r.captionTracks&&pr.videoDetails&&pr.videoDetails.videoId===id){
+    ct=r.captionTracks;
+    for(var i=0;i<ct.length;i++){tr.push({lc:ct[i].languageCode||'',k:ct[i].kind||''});}
+    }
+    }catch(e){}
+    o.tr=tr;
+    var C=window.__lbCap=window.__lbCap||{};
+    if(W&&W.id===id&&C[id]&&C[id].taken){delete C[id];}
+    if(W&&W.id===id&&ct&&!C[id]){
+    var t=null;
+    for(var j=0;j<ct.length;j++){if((ct[j].languageCode||'')===W.lc&&(ct[j].kind||'')===W.k){t=ct[j];break;}}
+    if(t&&t.baseUrl){
+    C[id]={s:'loading'};
+    var u=t.baseUrl.replace(/&fmt=[^&]*/,'')+'&fmt=json3';
+    fetch(u,{credentials:'include'}).then(function(x){return x.text().then(function(b){C[id]={s:'done',body:b,status:x.status};});}).catch(function(e){C[id]={s:'fail',err:String(e)};});
+    }else{C[id]={s:'fail',err:'track not found'};}
+    }
+    var c=C[id];
+    if(c){o.cs=c.s;if(c.s==='done'&&!c.taken){c.taken=true;o.cb=c.body;o.cst=c.status;}if(c.s==='fail')o.ce=c.err;}
+    return JSON.stringify(o);
+    }catch(e){return JSON.stringify({ok:false,why:String(e)});}
+    })(WANT)
+    """#
+
+    /// Only letters, digits, dash and underscore reach the script.
+    private static func safe(_ text: String) -> String {
+        String(text.filter { $0.isLetter || $0.isNumber || $0 == "-" || $0 == "_" }.prefix(40))
+    }
+
+    static func readerJS(fetch: CaptionFetchRequest?) -> String {
+        let want = fetch.map { "{id:'\(safe($0.id))',lc:'\(safe($0.language))',k:'\(safe($0.kind))'}" } ?? "null"
+        return reader
+            .replacingOccurrences(of: "WANT", with: want)
+            .split(separator: "\n")
+            .map { $0.trimmingCharacters(in: .whitespaces) }
+            .joined(separator: " ")
+    }
+
+    private static func run(_ browser: VideoBrowser, js: String, in tab: String) -> String {
+        browser.isSafari
+            ? "do JavaScript \"\(js)\" in \(tab)"
+            : "execute \(tab) javascript \"\(js)\""
+    }
+
+    /// Looks through every tab of the browser and runs `js` in each one on YouTube. Each answer
+    /// comes back as "window|tab|reply", or "window|tab|ERR number: message".
+    static func scan(_ browser: VideoBrowser, js: String) -> String {
+        """
+        tell application id "\(browser.bundleID)"
+            with timeout of 6 seconds
+                set lbOut to {}
+                repeat with lbW from 1 to (count of windows)
+                    set lbURLs to {}
+                    try
+                        set lbURLs to URL of every tab of window lbW
+                    end try
+                    if class of lbURLs is not list then set lbURLs to {lbURLs}
+                    repeat with lbT from 1 to (count of lbURLs)
+                        set lbURL to item lbT of lbURLs
+                        if lbURL is not missing value then
+                            if ((lbURL as text) contains "youtube.com/watch") or ((lbURL as text) contains "music.youtube.com") then
+                                try
+                                    set lbReply to \(run(browser, js: js, in: "(tab lbT of window lbW)"))
+                                    set end of lbOut to ((lbW as string) & "|" & (lbT as string) & "|" & lbReply)
+                                on error lbMsg number lbNum
+                                    set end of lbOut to ((lbW as string) & "|" & (lbT as string) & "|ERR " & (lbNum as string) & ": " & lbMsg)
+                                end try
+                            end if
+                        end if
+                    end repeat
+                end repeat
+                return lbOut
+            end timeout
+        end tell
+        """
+    }
+
+    /// Runs `js` in one tab.
+    static func tab(_ browser: VideoBrowser, window: Int, tab: Int, js: String) -> String {
+        """
+        tell application id "\(browser.bundleID)"
+            with timeout of 5 seconds
+                \(run(browser, js: js, in: "(tab \(tab) of window \(window))"))
+            end timeout
+        end tell
+        """
+    }
+}
+
+// MARK: - Scanning (off the main thread)
+
+private let browserQueue = DispatchQueue(label: "app.lyricbar.browser", qos: .userInitiated)
+
+private struct TabReading: Sendable {
+    var browser: VideoBrowser
+    var window: Int
+    var tab: Int
+    var state: BrowserVideoState
+    /// ProcessInfo.systemUptime at the moment the page read the playback time.
+    var sampledAt: TimeInterval
+}
+
+private enum BrowserProblem: Sendable, Equatable {
+    case automationDenied(VideoBrowser)
+    case javascriptOff(VideoBrowser)
+    case other(VideoBrowser, String)
+}
+
+private struct BrowserScan: Sendable {
+    var readings: [TabReading] = []
+    var problems: [BrowserProblem] = []
+    var checked: [VideoBrowser] = []
+    var seconds: TimeInterval = 0
+    var undecodable: String?
+}
+
+private func classify(_ message: String, number: Int, browser: VideoBrowser) -> BrowserProblem {
+    let lower = message.lowercased()
+    if number == -1743 { return .automationDenied(browser) }
+    if lower.contains("javascript"), lower.contains("apple events") || lower.contains("applescript") {
+        return .javascriptOff(browser)
+    }
+    return .other(browser, "\(number): \(message)")
+}
+
+private func scanBlocking(_ browsers: [VideoBrowser], fetch: CaptionFetchRequest?) -> BrowserScan {
+    var result = BrowserScan()
+    let started = ProcessInfo.processInfo.systemUptime
+    let js = BrowserVideoScript.readerJS(fetch: fetch)
+    for browser in browsers {
+        result.checked.append(browser)
+        guard let script = NSAppleScript(source: BrowserVideoScript.scan(browser, js: js)) else {
+            result.problems.append(.other(browser, "the script could not be created"))
+            continue
+        }
+        var error: NSDictionary?
+        let desc = script.executeAndReturnError(&error)
+        if let error {
+            let code = (error["NSAppleScriptErrorNumber"] as? Int) ?? 0
+            let message = (error["NSAppleScriptErrorMessage"] as? String) ?? "unknown error"
+            if code == -600 { continue }     // it quit while we were asking
+            result.problems.append(classify(message, number: code, browser: browser))
+            continue
+        }
+        let count = desc.numberOfItems
+        guard count > 0 else { continue }
+        for index in 1...count {
+            guard let line = desc.atIndex(index)?.stringValue else { continue }
+            let parts = line.split(separator: "|", maxSplits: 2, omittingEmptySubsequences: false)
+            guard parts.count == 3, let window = Int(parts[0]), let tab = Int(parts[1]) else { continue }
+            let payload = String(parts[2])
+            if payload.hasPrefix("ERR ") {
+                let body = payload.dropFirst(4)
+                let pieces = body.split(separator: ":", maxSplits: 1, omittingEmptySubsequences: false)
+                let number = Int(pieces.first ?? "") ?? 0
+                let message = pieces.count > 1 ? String(pieces[1]).trimmingCharacters(in: .whitespaces) : String(body)
+                result.problems.append(classify(message, number: number, browser: browser))
+                continue
+            }
+            guard let data = payload.data(using: .utf8),
+                  let state = try? JSONDecoder().decode(BrowserVideoState.self, from: data) else {
+                result.undecodable = String(payload.prefix(120))
+                continue
+            }
+            // The page's own clock says when it read the time, which is more exact than when
+            // the answer got here.
+            let now = ProcessInfo.processInfo.systemUptime
+            var age = 0.0
+            if let stamp = state.n {
+                age = min(5, max(0, Date().timeIntervalSince1970 - stamp / 1000))
+            }
+            result.readings.append(TabReading(browser: browser, window: window, tab: tab, state: state, sampledAt: now - age))
+        }
+    }
+    result.seconds = ProcessInfo.processInfo.systemUptime - started
+    return result
+}
+
+private func scan(_ browsers: [VideoBrowser], fetch: CaptionFetchRequest?) async -> BrowserScan {
+    await withCheckedContinuation { (continuation: CheckedContinuation<BrowserScan, Never>) in
+        browserQueue.async { continuation.resume(returning: scanBlocking(browsers, fetch: fetch)) }
+    }
+}
+
+private func runInTab(_ browser: VideoBrowser, window: Int, tab: Int, js: String) {
+    browserQueue.async {
+        guard let script = NSAppleScript(source: BrowserVideoScript.tab(browser, window: window, tab: tab, js: js)) else { return }
+        var error: NSDictionary?
+        script.executeAndReturnError(&error)
+    }
+}
+
+// MARK: - Monitor
+
+/// Follows a YouTube or YouTube Music tab in the browser, as a second source of playback next
+/// to Spotify and Apple Music. Off unless the person turns it on in Settings, and quiet while
+/// a music app is playing.
+@MainActor
+final class BrowserVideoMonitor: ObservableObject {
+    @Published private(set) var snapshot: PlaybackSnapshot?
+    @Published private(set) var status: BrowserVideoStatus = .off
+
+    /// Asked every tick: true while Spotify or Apple Music is playing, which the browser then
+    /// is not read for.
+    var musicIsPlaying: () -> Bool = { false }
+
+    private(set) var enabled = false
+    private(set) var useCaptions = true
+
+    private var timer: Timer?
+    private var inFlight = false
+    private var inFlightSince: TimeInterval = 0
+    private var nextScanAt: TimeInterval = 0
+    /// A video must look the same on two reads in a row before it is shown, because the page
+    /// can name the new video a moment before it changes the title.
+    private var candidate: (key: String, count: Int)?
+    private var lastTab: (browser: VideoBrowser, window: Int, tab: Int)?
+    private var outcomes: [String: CaptionOutcome] = [:]
+    private var outcomeOrder: [String] = []
+    private var pendingSince: [String: TimeInterval] = [:]
+    private var fetchRequest: CaptionFetchRequest?
+    private var lastProblem: String?
+    private var lastScanSeconds: TimeInterval = 0
+    private var lastVideo = "none"
+    private var scans = 0
+    /// The self-test and the screenshots show one fixed status instead of reading a browser.
+    private var pinnedStatus: BrowserVideoStatus?
+
+    func configure(enabled newEnabled: Bool, captions: Bool) {
+        useCaptions = captions
+        guard newEnabled != enabled else { return }
+        enabled = newEnabled
+        if enabled {
+            EventLog.shared.note("YouTube in the browser: switched on")
+            let t = Timer(timeInterval: 1.0, target: self, selector: #selector(tickFired), userInfo: nil, repeats: true)
+            t.tolerance = 0.2
+            RunLoop.main.add(t, forMode: .common)
+            timer = t
+            nextScanAt = 0
+            tick()
+        } else {
+            EventLog.shared.note("YouTube in the browser: switched off")
+            timer?.invalidate()
+            timer = nil
+            reset()
+            status = .off
+        }
+    }
+
+    @objc private func tickFired() { tick() }
+
+    private func reset() {
+        if snapshot != nil { snapshot = nil }
+        candidate = nil
+        lastTab = nil
+        fetchRequest = nil
+        inFlight = false
+    }
+
+    private func tick() {
+        guard enabled, pinnedStatus == nil else { return }
+        let now = ProcessInfo.processInfo.systemUptime
+        if musicIsPlaying() {
+            reset()
+            if status != .musicPlaying { status = .musicPlaying }
+            return
+        }
+        if inFlight {
+            guard now - inFlightSince > 12 else { return }
+            inFlight = false       // a scan that never came back must not stop the next
+        }
+        guard now >= nextScanAt else { return }
+        let running = VideoBrowser.allCases.filter(\.isRunning)
+        guard !running.isEmpty else {
+            if snapshot != nil { snapshot = nil }
+            candidate = nil
+            status = .noBrowser
+            nextScanAt = now + 2
+            return
+        }
+        // The browser a video was last found in goes first.
+        let order = running.sorted { a, _ in a == lastTab?.browser }
+        inFlight = true
+        inFlightSince = now
+        let fetch = fetchRequest
+        Task { [weak self] in
+            let result = await scan(order, fetch: fetch)
+            self?.finish(result)
+        }
+    }
+
+    // MARK: Reading
+
+    private func finish(_ scan: BrowserScan) {
+        inFlight = false
+        guard enabled, pinnedStatus == nil else { return }
+        scans += 1
+        lastScanSeconds = scan.seconds
+        let now = ProcessInfo.processInfo.systemUptime
+        let videos = scan.readings.filter { $0.state.ok && !($0.state.id ?? "").isEmpty }
+
+        guard !videos.isEmpty else {
+            if snapshot != nil { snapshot = nil }
+            candidate = nil
+            lastTab = nil
+            nextScanAt = now + 2
+            if let problem = scan.problems.first {
+                status = Self.status(for: problem)
+                lastProblem = Self.describe(problem)
+            } else {
+                let why = scan.readings.compactMap { $0.state.ok ? nil : $0.state.why }.first
+                lastProblem = scan.undecodable.map { "the page answered with something unexpected: \($0)" }
+                    ?? why.map { "a YouTube tab is open but has no video: \($0)" }
+                status = .noVideoTab(scan.checked.map(\.displayName))
+            }
+            return
+        }
+        nextScanAt = 0
+        lastProblem = nil
+
+        // Whatever is playing; otherwise the tab that was being followed; otherwise the first.
+        let playing = videos.filter { $0.state.paused != true && $0.state.ad != true }
+        let followed = videos.first { reading in
+            guard let tab = lastTab else { return false }
+            return reading.browser == tab.browser && reading.window == tab.window && reading.tab == tab.tab
+        }
+        let chosen = playing.first ?? followed ?? videos[0]
+        lastTab = (chosen.browser, chosen.window, chosen.tab)
+        show(chosen, now: now)
+    }
+
+    private func show(_ reading: TabReading, now: TimeInterval) {
+        let s = reading.state
+        guard let id = s.id, let position = s.t, let duration = s.dur else { return }
+        let trackID = "youtube:" + id
+
+        // An advertisement is not the song: keep the song where it was and stop its clock.
+        if s.ad == true {
+            if var current = snapshot {
+                current.position = current.position(at: now)
+                current.sampledAt = now
+                current.isPlaying = false
+                snapshot = current
+            }
+            return
+        }
+
+        var guess: YouTubeTitle.Guess
+        if s.music == true {
+            // The player bar names the song a moment after the video changes.
+            guard let song = s.mt, !song.isEmpty,
+                  let fromBar = YouTubeTitle.fromMusicBar(title: song, byline: s.mb ?? "") else { return }
+            guess = fromBar
+        } else {
+            guess = YouTubeTitle.parse(title: s.title ?? "", channel: s.author ?? "")
+        }
+        if guess.artist.isEmpty { guess.artist = YouTubeTitle.cleanChannel(s.author ?? "") }
+        guard !guess.title.isEmpty else { return }
+
+        if snapshot?.trackID != trackID {
+            let key = [trackID, guess.title, guess.artist].joined(separator: "|")
+            if candidate?.key == key { candidate?.count += 1 } else { candidate = (key, 1) }
+            guard (candidate?.count ?? 0) >= 2 else { return }
+            EventLog.shared.note("YouTube: new video \(id) as \"\(guess.title)\" by \"\(guess.artist)\" (\(reading.browser.displayName), from \"\(s.title ?? "")\")")
+            if useCaptions { decideCaptions(id: id, tracks: s.tr ?? [], now: now) }
+        }
+        candidate = nil
+        if fetchRequest?.id != id { fetchRequest = nil }
+        takeCaptions(from: s, id: id, duration: duration, now: now)
+
+        lastVideo = "\(id) \"\(guess.title)\" by \"\(guess.artist)\", \(reading.browser.displayName), \(String(format: "%.1f", position)) of \(String(format: "%.0f", duration)) s, \(s.paused == true ? "paused" : "playing")"
+        let watching = BrowserVideoStatus.watching(browser: reading.browser.displayName, title: guess.title)
+        if status != watching { status = watching }
+        snapshot = PlaybackSnapshot(
+            trackID: trackID,
+            title: guess.title,
+            artist: guess.artist,
+            album: "",
+            duration: duration,
+            artworkURL: URL(string: "https://i.ytimg.com/vi/\(id)/mqdefault.jpg"),
+            isPlaying: s.paused != true,
+            position: position,
+            sampledAt: reading.sampledAt
+        )
+    }
+
+    // MARK: Captions
+
+    private func setOutcome(_ outcome: CaptionOutcome, for id: String) {
+        if outcomes[id] == nil { outcomeOrder.append(id) }
+        outcomes[id] = outcome
+        while outcomeOrder.count > 12 {
+            let old = outcomeOrder.removeFirst()
+            outcomes[old] = nil
+            pendingSince[old] = nil
+        }
+    }
+
+    /// Chooses the caption track for a video that has just appeared, if any can be trusted.
+    private func decideCaptions(id: String, tracks: [BrowserVideoState.Track], now: TimeInterval) {
+        guard outcomes[id] == nil else { return }
+        guard !tracks.isEmpty else {
+            setOutcome(.unavailable("the video has no captions"), for: id)
+            return
+        }
+        let offered = tracks.map { CaptionTrack(languageCode: $0.lc ?? "", isAutoGenerated: ($0.k ?? "") == "asr") }
+        guard let index = YouTubeCaptions.pick(offered) else {
+            let list = offered.map { "\($0.languageCode)\($0.isAutoGenerated ? " (automatic)" : "")" }.joined(separator: ", ")
+            setOutcome(.unavailable("no caption track a person wrote in the language of the song (tracks: \(list))"), for: id)
+            return
+        }
+        setOutcome(.pending, for: id)
+        pendingSince[id] = now
+        fetchRequest = CaptionFetchRequest(id: id, language: tracks[index].lc ?? "", kind: tracks[index].k ?? "")
+    }
+
+    /// Takes in the caption file when the page has finished downloading it.
+    private func takeCaptions(from s: BrowserVideoState, id: String, duration: Double, now: TimeInterval) {
+        guard outcomes[id] == .pending else { return }
+        if let body = s.cb {
+            fetchRequest = nil
+            if body.isEmpty {
+                setOutcome(.unavailable("YouTube sent an empty caption file (status \(s.cst ?? 0))"), for: id)
+                return
+            }
+            let cues = YouTubeCaptions.parse(json3: body)
+            if cues.isEmpty {
+                setOutcome(.unavailable("the caption file held no lines that could be read (status \(s.cst ?? 0), \(body.count) characters)"), for: id)
+            } else if !YouTubeCaptions.isUsable(cues, duration: duration) {
+                setOutcome(.unavailable("the captions held \(cues.count) lines, too few or too bunched up to be the lyrics"), for: id)
+            } else {
+                let lrc = YouTubeCaptions.lrc(from: cues)
+                setOutcome(.ready(lrc: lrc, lineCount: cues.count), for: id)
+                EventLog.shared.note("YouTube: the video's own captions are ready (\(cues.count) lines)")
+            }
+        } else if s.cs == "fail" {
+            fetchRequest = nil
+            setOutcome(.unavailable("the page could not download the captions: \(s.ce ?? "no reason given")"), for: id)
+        } else if let since = pendingSince[id], now - since > 12 {
+            fetchRequest = nil
+            setOutcome(.unavailable("the captions did not arrive in 12 s"), for: id)
+        }
+    }
+
+    func captionOutcome(for id: String) -> CaptionOutcome {
+        outcomes[id] ?? .unavailable("captions were not looked at for this video")
+    }
+
+    // MARK: Seeking
+
+    /// Jumps the video to `seconds`.
+    func seek(to seconds: TimeInterval) {
+        guard seconds.isFinite, seconds >= 0, var current = snapshot, let tab = lastTab else { return }
+        let target = current.duration > 1 ? min(seconds, current.duration - 0.5) : seconds
+        let now = ProcessInfo.processInfo.systemUptime
+        current.position = target
+        current.sampledAt = now
+        snapshot = current
+        let number = String(format: "%.2f", locale: Locale(identifier: "en_US_POSIX"), target)
+        let js = "(function(){var v=document.querySelector('video');if(v){v.currentTime=\(number);}return 'ok';})()"
+        EventLog.shared.note(String(format: "YouTube: jumped to %.1f s on a click", target))
+        runInTab(tab.browser, window: tab.window, tab: tab.tab, js: js)
+    }
+
+    // MARK: Testing
+
+    /// The self-test has no browser, so it hands over a video and the state of its captions.
+    func setForTesting(snapshot value: PlaybackSnapshot?, outcome: CaptionOutcome? = nil) {
+        if let value, let outcome { setOutcome(outcome, for: String(value.trackID.dropFirst("youtube:".count))) }
+        snapshot = value
+    }
+
+    func pinStatusForTesting(_ value: BrowserVideoStatus?) {
+        pinnedStatus = value
+        if let value { status = value }
+    }
+
+    // MARK: Reports
+
+    private static func status(for problem: BrowserProblem) -> BrowserVideoStatus {
+        switch problem {
+        case .automationDenied(let browser): return .needsAutomation(browser: browser.displayName)
+        case .javascriptOff(let browser): return .needsJavaScript(browser: browser.displayName)
+        case .other(let browser, let message): return .failed(browser: browser.displayName, message: message)
+        }
+    }
+
+    private static func describe(_ problem: BrowserProblem) -> String {
+        switch problem {
+        case .automationDenied(let browser): return "\(browser.displayName): macOS has not allowed LyricBar to control it (-1743)"
+        case .javascriptOff(let browser): return "\(browser.displayName): \"Allow JavaScript from Apple Events\" is off"
+        case .other(let browser, let message): return "\(browser.displayName): \(message)"
+        }
+    }
+
+    func diagnosticLines() -> [String] {
+        guard enabled else { return ["YouTube in the browser: off"] }
+        var out = ["YouTube in the browser: on, captions \(useCaptions ? "on" : "off"), \(scans) scans, the last took \(String(format: "%.2f", lastScanSeconds)) s"]
+        out.append("  browsers running: \(VideoBrowser.allCases.filter(\.isRunning).map(\.displayName).joined(separator: ", ").nilIfEmpty ?? "none")")
+        out.append("  now: \(String(describing: status))")
+        out.append("  last video: \(lastVideo)")
+        if let lastProblem { out.append("  problem: \(lastProblem)") }
+        if let id = snapshot?.trackID.dropFirst("youtube:".count), let outcome = outcomes[String(id)] {
+            switch outcome {
+            case .pending: out.append("  captions: downloading")
+            case .ready(_, let count): out.append("  captions: using the video's own, \(count) lines")
+            case .unavailable(let why): out.append("  captions: not used, \(why)")
+            }
+        }
+        return out
+    }
+}
+
+private extension String {
+    var nilIfEmpty: String? { isEmpty ? nil : self }
+}
