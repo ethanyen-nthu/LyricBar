@@ -115,6 +115,7 @@ final class SelfTestRunner {
         context.exceptionHandler = { _, exception in thrown.append(exception?.toString() ?? "unknown error") }
         var problems: [String] = []
         func expect(_ ok: Bool, _ what: String) { if !ok { problems.append(what) } }
+        func js(_ code: String) -> String { context.evaluateScript(code)?.toString() ?? "" }
 
         let plain = BrowserVideoScript.readerJS(fetch: nil)
         expect(!plain.contains("\"") && !plain.contains("\\") && !plain.contains("\n"), "the script has a double quote, a backslash or a line break, so it cannot sit in an AppleScript string")
@@ -125,13 +126,42 @@ final class SelfTestRunner {
         var captionText = '{"events":[{"tStartMs":1000,"dDurationMs":1000,"segs":[{"utf8":"Hi"}]}]}';
         var isAd = false;
         var responseID = 'abc123';
+        function makeStore(start) {
+          var data = start;
+          return {
+            get length() { return Object.keys(data).length; },
+            key: function(i) { return Object.keys(data)[i]; },
+            getItem: function(k) { return Object.prototype.hasOwnProperty.call(data, k) ? data[k] : null; },
+            setItem: function(k, v) { data[k] = String(v); },
+            removeItem: function(k) { delete data[k]; },
+            dump: function() { return JSON.stringify(data); }
+          };
+        }
+        var localStorage = makeStore({ 'yt-player-caption-sticky-language': 'fr', 'unrelated': '1' });
+        var sessionStorage = makeStore({});
+        var captionsOn = false, selected = {}, entries = [], loadCount = 0, styles = [];
+        var offered = [{ languageCode: 'en', kind: '', vss_id: '.en.x' }, { languageCode: 'en', kind: 'asr', vss_id: 'a.en' }];
         var player = {
           classList: { contains: function(c) { return isAd && c === 'ad-showing'; } },
           getVideoData: function() { return { video_id: 'abc123', title: 'Artist - Song (Official Video)', author: 'Artist' }; },
-          getPlayerResponse: function() { return { videoDetails: { videoId: responseID }, captions: { playerCaptionsTracklistRenderer: { captionTracks: [
+          getPlayerResponse: function() { return { videoDetails: { videoId: responseID }, microformat: { playerMicroformatRenderer: { category: 'Music' } }, captions: { playerCaptionsTracklistRenderer: { captionTracks: [
             { languageCode: 'en', kind: '', baseUrl: 'https://www.youtube.com/api/timedtext?v=abc123&lang=en&fmt=srv3' },
-            { languageCode: 'en', kind: 'asr', baseUrl: 'https://www.youtube.com/api/timedtext?v=abc123&lang=en&kind=asr' } ] } } }; }
+            { languageCode: 'en', kind: 'asr', baseUrl: 'https://www.youtube.com/api/timedtext?v=abc123&lang=en&kind=asr' } ] } } }; },
+          loadModule: function(m) { if (m === 'captions') { captionsOn = true; loadCount++; } },
+          unloadModule: function(m) { if (m === 'captions') { captionsOn = false; selected = {}; } },
+          getOption: function(m, o) { if (o === 'tracklist') return captionsOn ? offered : []; if (o === 'track') return selected; return null; },
+          setOption: function(m, o, t) {
+            if (o !== 'track') return;
+            selected = t;
+            localStorage.setItem('yt-player-caption-persistence', 'true');
+            sessionStorage.setItem('yt-player-caption-language-preferences', 'en');
+            entries.push({ name: 'https://www.youtube.com/api/timedtext?v=abc123&caps=asr&lang=' + t.languageCode + (t.kind === 'asr' ? '&kind=asr' : '') + '&potc=1&pot=PLAYERTOKEN&fmt=json3&c=WEB' });
+          }
         };
+        var performance = { getEntriesByType: function() { return entries; }, setResourceTimingBufferSize: function() {} };
+        var setTimeout = function(f) { f(); };
+        var fakeNow = 1700000000000;
+        Date.now = function() { fakeNow += 250; return fakeNow; };
         var bar = {};
         var document = {
           title: 'tab title',
@@ -141,7 +171,9 @@ final class SelfTestRunner {
             if (q === 'ytmusic-player-bar .byline') return { textContent: 'The Weeknd • After Hours • 2020' };
             return null;
           },
-          getElementById: function(i) { return i === 'movie_player' ? player : null; }
+          getElementById: function(i) { return i === 'movie_player' ? player : null; },
+          createElement: function(tag) { var el = { tag: tag, textContent: '', remove: function() { var i = styles.indexOf(el); if (i >= 0) styles.splice(i, 1); } }; return el; },
+          head: { appendChild: function(el) { styles.push(el); } }
         };
         var fetched = [];
         function fetch(url) { fetched.push(url); return Promise.resolve({ status: 200, text: function() { return Promise.resolve(captionText); } }); }
@@ -157,6 +189,7 @@ final class SelfTestRunner {
             expect(first.ok && first.id == "abc123" && first.music == false, "the video was not recognised")
             expect(first.t == 12.5 && first.dur == 200 && first.paused == false && first.ad == false, "position, length or play state is wrong")
             expect(first.tr?.count == 2 && first.tr?.map { $0.k ?? "" } == ["", "asr"], "the caption tracks were not listed")
+            expect(first.cat == "Music", "the video's category was not read")
             expect(first.cs == nil, "a caption download started without being asked")
             expect(first.n != nil, "no page clock")
         } else { problems.append("the first read gave nothing usable") }
@@ -167,6 +200,12 @@ final class SelfTestRunner {
         } else { problems.append("the read that starts the caption download gave nothing") }
         let urls = context.evaluateScript("fetched.join(' ')")?.toString() ?? ""
         expect(urls.contains("fmt=json3") && !urls.contains("fmt=srv3") && urls.contains("lang=en"), "the caption address was wrong: \(urls)")
+        expect(urls.contains("pot=PLAYERTOKEN"), "the address the player made for itself was not the one fetched: \(urls)")
+        let storedBefore = #"{"yt-player-caption-sticky-language":"fr","unrelated":"1"}"#
+        expect(js("String(captionsOn)") == "false" && js("String(selected.languageCode)") == "undefined", "the player was left showing captions")
+        expect(js("String(styles.length)") == "0", "the style that hides the captions was left in the page")
+        expect(js("localStorage.dump()") == storedBefore, "the page's stored caption settings were not put back: \(js("localStorage.dump()"))")
+        expect(js("sessionStorage.dump()") == "{}", "the session's caption settings were not put back")
         if let done = read(request) {
             expect(done.cs == "done" && done.cb != nil && done.cb == context.evaluateScript("captionText")?.toString(), "the caption file did not come back (state \(done.cs ?? "none"))")
             expect(YouTubeCaptions.parse(json3: done.cb ?? "").count == 1, "the caption file could not be read")
@@ -176,6 +215,39 @@ final class SelfTestRunner {
         }
         // Asked for again (a Reload) it is downloaded again.
         if let again = read(request) { expect(again.cs == "loading", "captions were not fetched a second time") }
+
+        // The player does not list the track: the page says why and puts everything back.
+        context.evaluateScript("delete window.__lbCap; offered = []; entries = []; fetched = [];")
+        _ = read(request)
+        if let missing = read(request) {
+            expect(missing.cs == "fail" && missing.ce?.contains("no caption tracks") == true, "an empty track list was not reported (state \(missing.cs ?? "none"), \(missing.ce ?? ""))")
+        } else { problems.append("the read after an empty track list gave nothing") }
+        expect(js("String(captionsOn)") == "false" && js("String(styles.length)") == "0" && js("localStorage.dump()") == storedBefore, "a failed download left the page changed")
+
+        // Captions the person already switched on are left alone.
+        context.evaluateScript("""
+        delete window.__lbCap; fetched = []; loadCount = 0; offered = [{ languageCode: 'en', kind: '', vss_id: '.en.x' }];
+        captionsOn = true; selected = { languageCode: 'fr', kind: '' };
+        """)
+        _ = read(request)
+        if let on = read(request) {
+            expect(on.cs == "fail" && on.ce?.contains("already showing captions") == true, "captions switched on by the person were not left alone (state \(on.cs ?? "none"), \(on.ce ?? ""))")
+        }
+        expect(js("String(loadCount)") == "0" && js("selected.languageCode") == "fr", "the person's captions were changed")
+        // ...and when they are on in the right language the player's own request is used as it is.
+        context.evaluateScript("""
+        delete window.__lbCap; fetched = []; selected = { languageCode: 'en', kind: '' };
+        entries = [{ name: 'https://www.youtube.com/api/timedtext?v=abc123&lang=en&pot=ALREADY&fmt=json3' }];
+        """)
+        _ = read(request)
+        _ = read(request)
+        expect(js("fetched.join(' ')").contains("pot=ALREADY") && js("String(loadCount)") == "0", "captions that were already on were not read from the player's own request")
+        context.evaluateScript("captionsOn = false; selected = {}; entries = []; offered = [{ languageCode: 'en', kind: '', vss_id: '.en.x' }];")
+
+        // An advertisement is not the video: nothing is started while it plays.
+        context.evaluateScript("delete window.__lbCap; fetched = []; isAd = true;")
+        if let during = read(request) { expect(during.cs == nil, "captions were started during an advertisement") }
+        context.evaluateScript("isAd = false;")
 
         context.evaluateScript("isAd = true;")
         if let ad = read(nil) { expect(ad.ad == true, "an advertisement was not noticed") }

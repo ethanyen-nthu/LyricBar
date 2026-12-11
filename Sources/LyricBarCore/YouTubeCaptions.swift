@@ -71,6 +71,38 @@ public enum YouTubeCaptions {
         return cues.sorted { $0.start < $1.start }
     }
 
+    private static let noteMarks: Set<Character> = ["♪", "♫", "♬", "♩"]
+
+    private static func marks(in text: String) -> Int { text.filter { noteMarks.contains($0) }.count }
+
+    /// The captions that are sung words. Captions are only taken for lyrics when most of them
+    /// are marked with ♪, which is how lyrics are told apart from a story's dialogue and
+    /// sound notes ("(door creaking)"). A line a caption splits in two ("♪ I was wondering
+    /// if" and "after all these years ♪") stays together, and anything outside the notes,
+    /// such as the spoken opening of a music video, is dropped. Empty when they are not lyrics.
+    public static func lyricCues(_ cues: [CaptionCue]) -> [CaptionCue] {
+        let marked = cues.filter { marks(in: $0.text) > 0 }.count
+        guard marked >= 4, Double(marked) >= 0.4 * Double(cues.count) else { return [] }
+        var open = false
+        var kept: [CaptionCue] = []
+        for cue in cues {
+            let count = marks(in: cue.text)
+            if count > 0 || open { kept.append(cue) }
+            if count % 2 == 1 { open.toggle() }
+        }
+        return kept
+    }
+
+    /// The caption lines to follow as lyrics. Captions marked with ♪ are the sung words and
+    /// nothing else is kept. Without those marks the captions of a video in YouTube's Music
+    /// category are taken whole, since that is how an artist's own captions usually look. Any
+    /// other video (a talk, a film scene) gives nothing, so its words never pass for a song.
+    public static func songLines(_ cues: [CaptionCue], isMusic: Bool) -> [CaptionCue] {
+        let sung = lyricCues(cues)
+        if !sung.isEmpty { return sung }
+        return isMusic ? cues : []
+    }
+
     /// Whether the captions are lyrics to follow: enough lines, spread over the song.
     public static func isUsable(_ cues: [CaptionCue], duration: Double) -> Bool {
         let lined = cues.filter { !lines(of: $0.text).isEmpty }

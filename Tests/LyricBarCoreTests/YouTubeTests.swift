@@ -184,6 +184,50 @@ final class YouTubeCaptionTests: XCTestCase {
         XCTAssertTrue(YouTubeCaptions.isUsable(squeezed, duration: 0))
     }
 
+    func testOnlyCaptionsMarkedWithNotesAreTakenForLyrics() {
+        let dialogue = (0..<20).map { cue(Double($0) * 5, Double($0) * 5 + 3, "Spoken line \($0)") }
+        XCTAssertTrue(YouTubeCaptions.lyricCues(dialogue).isEmpty)
+        XCTAssertTrue(YouTubeCaptions.songLines(dialogue, isMusic: false).isEmpty, "a talk's words are not lyrics")
+        XCTAssertEqual(YouTubeCaptions.songLines(dialogue, isMusic: true).count, 20, "an artist's plain captions in the Music category are kept whole")
+    }
+
+    func testNoteMarkedCaptionsKeepSplitLinesAndDropTheSpokenOpening() {
+        var cues = [
+            cue(5, 8, "- I just got here, and I think\nI'm losing signal already."),
+            cue(9, 11, "(door creaking)"),
+        ]
+        // Lines marked with notes, some split over two captions, 12 of them.
+        for i in 0..<12 {
+            let start = 20 + Double(i) * 10
+            if i % 2 == 0 {
+                cues.append(cue(start, start + 4, "♪ Whole line \(i) ♪"))
+            } else {
+                cues.append(cue(start, start + 2, "♪ First half \(i)"))
+                cues.append(cue(start + 2, start + 4, "second half \(i) ♪"))
+            }
+        }
+        cues.append(cue(150, 153, "(somber music)"))
+        let sung = YouTubeCaptions.lyricCues(cues)
+        XCTAssertEqual(sung.count, 12 + 6)
+        XCTAssertFalse(sung.contains { $0.text.contains("signal") || $0.text.contains("door") || $0.text.contains("somber") })
+        XCTAssertTrue(sung.contains { $0.text == "second half 1 ♪" })
+        XCTAssertEqual(YouTubeCaptions.songLines(cues, isMusic: false).count, 18)
+        XCTAssertEqual(YouTubeCaptions.songLines(cues, isMusic: true).count, 18, "notes win over the Music category")
+        XCTAssertTrue(YouTubeCaptions.isUsable(sung, duration: 200))
+        let lrc = YouTubeCaptions.lrc(from: sung)
+        XCTAssertTrue(lrc.contains("[00:20.00]Whole line 0"), lrc)
+        XCTAssertTrue(lrc.contains("First half 1"), lrc)
+        XCTAssertFalse(lrc.contains("♪"), lrc)
+        XCTAssertFalse(lrc.contains("signal"), lrc)
+    }
+
+    func testFewNoteMarksAreNotLyrics() {
+        var cues = (0..<20).map { cue(Double($0) * 5, Double($0) * 5 + 3, "Spoken line \($0)") }
+        cues.append(cue(200, 203, "♪ one ♪"))
+        cues.append(cue(210, 213, "♪ two ♪"))
+        XCTAssertTrue(YouTubeCaptions.lyricCues(cues).isEmpty)
+    }
+
     func testImportedCaptionLyricsAreTimedLyrics() {
         let cues = (0..<9).map { cue(Double($0) * 10 + 5, Double($0) * 10 + 8, "Line \($0)") }
         let record = LyricsImport.record(fromFile: YouTubeCaptions.lrc(from: cues), title: "T", artist: "A", album: "", duration: 100)

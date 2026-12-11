@@ -61,6 +61,8 @@ struct BrowserVideoState: Decodable, Sendable {
     var n: Double?
     var paused: Bool?
     var ad: Bool?
+    /// YouTube's category for the video ("Music", "Education", …).
+    var cat: String?
     var tr: [Track]?
     /// The caption download the page was asked to start: its state, and the file once.
     var cs: String?
@@ -103,6 +105,68 @@ enum BrowserVideoScript {
     /// an AppleScript string as it is. It returns one line of JSON.
     private static let reader = #"""
     (function(W){
+    var drive=function(p,id,lc,k,st){
+    var sleep=function(ms){return new Promise(function(r){setTimeout(r,ms);});};
+    var poll=async function(f,ms){var end=Date.now()+ms;for(;;){var r=null;try{r=f();}catch(e){}if(r)return r;if(Date.now()>end)return null;await sleep(150);}};
+    var isCap=function(a){a=String(a).toLowerCase();return a.indexOf('caption')>=0||a.indexOf('subtitle')>=0;};
+    var keep=function(store){var m={};try{for(var i=0;i<store.length;i++){var a=store.key(i);if(isCap(a))m[a]=store.getItem(a);}}catch(e){}return m;};
+    var put=function(store,was){try{var gone=[];for(var i=0;i<store.length;i++){var a=store.key(i);if(isCap(a)&&!Object.prototype.hasOwnProperty.call(was,a))gone.push(a);}for(var g=0;g<gone.length;g++){store.removeItem(gone[g]);}for(var b in was){if(Object.prototype.hasOwnProperty.call(was,b)&&store.getItem(b)!==was[b])store.setItem(b,was[b]);}}catch(e){}};
+    var find=function(){
+    var es=performance.getEntriesByType('resource');
+    for(var j=es.length-1;j>=0;j--){
+    var nm=es[j].name;
+    if(nm.indexOf('/api/timedtext')<0) continue;
+    var q='&'+nm.slice(nm.indexOf('?')+1)+'&';
+    if(q.indexOf('&v='+id+'&')<0||q.indexOf('&lang='+lc+'&')<0||q.indexOf('&tlang=')>=0) continue;
+    if((q.indexOf('&kind=asr&')>=0)!==(k==='asr')) continue;
+    return nm;
+    }
+    return null;
+    };
+    var saved=null,style=null,loaded=false;
+    var restore=function(){
+    if(loaded){loaded=false;try{p.unloadModule('captions');}catch(e){}}
+    if(saved){put(localStorage,saved.l);put(sessionStorage,saved.s);saved=null;}
+    if(style){try{style.remove();}catch(e){}style=null;}
+    };
+    return (async function(){
+    try{
+    var url=find();
+    if(!url){
+    var on=false;
+    try{var cur=p.getOption('captions','track');on=!!(cur&&cur.languageCode);}catch(e){}
+    if(on){
+    url=await poll(find,5000);
+    if(!url) throw new Error('the player is already showing captions in another track');
+    }else{
+    saved={l:keep(localStorage),s:keep(sessionStorage)};
+    style=document.createElement('style');
+    style.textContent='.ytp-caption-window-container,.caption-window{display:none!important}';
+    document.head.appendChild(style);
+    if(performance.setResourceTimingBufferSize) performance.setResourceTimingBufferSize(1500);
+    p.loadModule('captions');
+    loaded=true;
+    var tl=await poll(function(){var l=p.getOption('captions','tracklist');return l&&l.length?l:null;},4000);
+    if(!tl) throw new Error('the player listed no caption tracks');
+    var want=null;
+    for(var i=0;i<tl.length;i++){if((tl[i].languageCode||'')===lc&&(tl[i].kind||'')===k){want=tl[i];break;}}
+    if(!want) throw new Error('the player did not offer that caption track');
+    p.setOption('captions','track',want);
+    url=await poll(find,6000);
+    if(!url) throw new Error('the player did not ask for the captions');
+    }
+    }
+    restore();
+    var u=url.replace(/&fmt=[^&]*/,'')+'&fmt=json3';
+    var x=await fetch(u,{credentials:'include'});
+    var b=await x.text();
+    st.s='done';st.body=b;st.status=x.status;
+    }catch(e){
+    restore();
+    st.s='fail';st.err=String((e&&e.message)||e);
+    }
+    })();
+    };
     try{
     var v=document.querySelector('video');
     if(!v||!isFinite(v.duration)||!(v.duration>0)) return JSON.stringify({ok:false,why:'no video loaded'});
@@ -125,21 +189,24 @@ enum BrowserVideoScript {
     if(r&&r.captionTracks&&pr.videoDetails&&pr.videoDetails.videoId===id){
     ct=r.captionTracks;
     for(var i=0;i<ct.length;i++){tr.push({lc:ct[i].languageCode||'',k:ct[i].kind||''});}
+    var mf=pr.microformat&&pr.microformat.playerMicroformatRenderer;
+    o.cat=(mf&&mf.category)||'';
     }
     }catch(e){}
     o.tr=tr;
     var C=window.__lbCap=window.__lbCap||{};
     if(W&&W.id===id&&C[id]&&C[id].taken){delete C[id];}
-    if(W&&W.id===id&&ct&&!C[id]){
+    if(W&&W.id===id&&ct&&!C[id]&&!o.ad){
     var t=null;
     for(var j=0;j<ct.length;j++){if((ct[j].languageCode||'')===W.lc&&(ct[j].kind||'')===W.k){t=ct[j];break;}}
-    if(t&&t.baseUrl){
-    C[id]={s:'loading'};
-    var u=t.baseUrl.replace(/&fmt=[^&]*/,'')+'&fmt=json3';
-    fetch(u,{credentials:'include'}).then(function(x){return x.text().then(function(b){C[id]={s:'done',body:b,status:x.status};});}).catch(function(e){C[id]={s:'fail',err:String(e)};});
+    if(t&&p){
+    var st={s:'loading',at:Date.now()};
+    C[id]=st;
+    drive(p,id,W.lc,W.k,st);
     }else{C[id]={s:'fail',err:'track not found'};}
     }
     var c=C[id];
+    if(c&&c.s==='loading'&&Date.now()-c.at>40000){c.s='fail';c.err='timed out in the page';}
     if(c){o.cs=c.s;if(c.s==='done'&&!c.taken){c.taken=true;o.cb=c.body;o.cst=c.status;}if(c.s==='fail')o.ce=c.err;}
     return JSON.stringify(o);
     }catch(e){return JSON.stringify({ok:false,why:String(e)});}
@@ -548,21 +615,26 @@ final class BrowserVideoMonitor: ObservableObject {
                 return
             }
             let cues = YouTubeCaptions.parse(json3: body)
+            let isMusic = s.music == true || s.cat == "Music"
+            let sung = YouTubeCaptions.songLines(cues, isMusic: isMusic)
             if cues.isEmpty {
                 setOutcome(.unavailable("the caption file held no lines that could be read (status \(s.cst ?? 0), \(body.count) characters)"), for: id)
-            } else if !YouTubeCaptions.isUsable(cues, duration: duration) {
-                setOutcome(.unavailable("the captions held \(cues.count) lines, too few or too bunched up to be the lyrics"), for: id)
+            } else if sung.isEmpty {
+                let category = (s.cat ?? "").isEmpty ? "unknown" : (s.cat ?? "")
+                setOutcome(.unavailable("the captions are not marked with ♪ and the video's category is \(category), not Music"), for: id)
+            } else if !YouTubeCaptions.isUsable(sung, duration: duration) {
+                setOutcome(.unavailable("the captions held \(sung.count) sung lines, too few or too bunched up to be the lyrics"), for: id)
             } else {
-                let lrc = YouTubeCaptions.lrc(from: cues)
-                setOutcome(.ready(lrc: lrc, lineCount: cues.count), for: id)
-                EventLog.shared.note("YouTube: the video's own captions are ready (\(cues.count) lines)")
+                let lrc = YouTubeCaptions.lrc(from: sung)
+                setOutcome(.ready(lrc: lrc, lineCount: sung.count), for: id)
+                EventLog.shared.note("YouTube: the video's own captions are ready (\(sung.count) lines)")
             }
         } else if s.cs == "fail" {
             fetchRequest = nil
             setOutcome(.unavailable("the page could not download the captions: \(s.ce ?? "no reason given")"), for: id)
-        } else if let since = pendingSince[id], now - since > 12 {
+        } else if let since = pendingSince[id], now - since > 16 {
             fetchRequest = nil
-            setOutcome(.unavailable("the captions did not arrive in 12 s"), for: id)
+            setOutcome(.unavailable("the captions did not arrive in 16 s"), for: id)
         }
     }
 

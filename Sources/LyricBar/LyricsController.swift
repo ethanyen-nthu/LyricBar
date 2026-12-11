@@ -531,8 +531,8 @@ final class LyricsController: ObservableObject {
                 let videoID = String(id.dropFirst("youtube:".count))
                 var outcome = browser.captionOutcome(for: videoID)
                 var waited = 0.0
-                // The page downloads the captions a second or two after the video is noticed.
-                while outcome == .pending, waited < 14 {
+                // The page has YouTube's player fetch the captions, a second or three after the video is noticed.
+                while outcome == .pending, waited < 18 {
                     try? await Task.sleep(nanoseconds: 250_000_000)
                     waited += 0.25
                     guard !Task.isCancelled, self?.loadedTrackID == id else { return true }
@@ -552,7 +552,7 @@ final class LyricsController: ObservableObject {
                 case .unavailable(let why):
                     captionNote = "the video's own captions were not used: \(why)"
                 case .pending:
-                    captionNote = "the video's own captions were still downloading after 14 s"
+                    captionNote = "the video's own captions were still downloading after 18 s"
                 }
                 return false
             }
