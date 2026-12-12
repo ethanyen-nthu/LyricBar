@@ -544,7 +544,7 @@ final class LyricsController: ObservableObject {
                     guard !Task.isCancelled, self?.loadedTrackID == id else { return true }
                     cache.save(record, key: id)
                     cache.save(record, key: Self.handPickedKey(id))
-                    cache.removeMiss(key: id)
+                    cache.removeMiss(key: Self.missKey(id))
                     self?.lookupTrace = ["used the video's own captions as the lyrics (\(count) lines)"]
                     EventLog.shared.note("lyrics: used the video's own captions (\(count) lines)")
                     self?.apply(record: record, trackID: id)
@@ -571,7 +571,7 @@ final class LyricsController: ObservableObject {
 
             let cached = cache.load(key: id)
             if cached == nil, isYouTube, await useCaptions() { return }
-            if cached == nil, cache.isRecentMiss(key: id, maxAge: missWait) {
+            if cached == nil, cache.isRecentMiss(key: Self.missKey(id), maxAge: missWait) {
                 if await useSongTags() { return }
                 guard !Task.isCancelled, self?.loadedTrackID == id else { return }
                 self?.lookupTrace = ["no lyrics were found for this song recently; use Reload to look again"]
@@ -623,7 +623,7 @@ final class LyricsController: ObservableObject {
                     EventLog.shared.note("lyrics: found online in \(took) (\(record.hasSynced ? "timed" : "text only"))")
                     cache.save(record, key: id)
                     cache.save(record, key: Self.timingCheckedKey(id))
-                    cache.removeMiss(key: id)
+                    cache.removeMiss(key: Self.missKey(id))
                     self?.apply(record: record, trackID: id)
                 } else if let cached {
                     cache.save(cached, key: id)    // nothing better; check again in a few days
@@ -635,7 +635,7 @@ final class LyricsController: ObservableObject {
                     self?.status = .error(failure)
                 } else {
                     EventLog.shared.note("lyrics: none found online (\(took))")
-                    cache.saveMiss(key: id)
+                    cache.saveMiss(key: Self.missKey(id))
                     self?.status = .notFound
                 }
             } catch is CancellationError {
@@ -680,7 +680,7 @@ final class LyricsController: ObservableObject {
         guard let id = loadedTrackID else { return }
         cache.save(record, key: id)
         cache.save(record, key: Self.handPickedKey(id))
-        cache.removeMiss(key: id)
+        cache.removeMiss(key: Self.missKey(id))
         apply(record: record, trackID: id)
     }
 
@@ -712,6 +712,12 @@ final class LyricsController: ObservableObject {
     private static func timingCheckedKey(_ trackID: String) -> String { "timing-checked-" + trackID }
 
     /// Where the note that a match was picked by hand is kept.
+    /// Where "no lyrics found" is remembered. A YouTube video's title is read more ways since 0.7.9, so a miss
+    /// saved by an older version is not trusted: the video is looked up again once.
+    static func missKey(_ id: String) -> String {
+        id.hasPrefix("youtube:") ? id + "#titles2" : id
+    }
+
     private static func handPickedKey(_ trackID: String) -> String { "hand-picked-" + trackID }
 
     /// A short message on the floating lyrics, for actions that have no window of their own.
@@ -728,12 +734,12 @@ final class LyricsController: ObservableObject {
         if let id = loadedTrackID {
             cache.remove(key: id)
             cache.remove(key: Self.handPickedKey(id))
-            cache.removeMiss(key: id)
+            cache.removeMiss(key: Self.missKey(id))
         }
         cache.remove(key: snap.trackID)
         cache.remove(key: Self.handPickedKey(snap.trackID))
         cache.remove(key: Self.timingCheckedKey(snap.trackID))
-        cache.removeMiss(key: snap.trackID)
+        cache.removeMiss(key: Self.missKey(snap.trackID))
         showToast(tr("Reloading lyrics…"))
         showNotice(for: 4)      // so "Loading lyrics…" is seen even when empty windows hide
         loadLyrics(for: snap)

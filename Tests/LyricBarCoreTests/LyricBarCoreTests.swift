@@ -1526,6 +1526,36 @@ final class AppRulesTests: XCTestCase {
         XCTAssertEqual(idle(900), .open)
     }
 
+    private func lock(_ seconds: Double, enabled: Bool = true, locked: Bool = true, playing: Bool = true,
+                      showing: Bool = false, byLock: Bool = false, touched: Bool = false) -> LockScreenLyrics.Action {
+        LockScreenLyrics.action(enabled: enabled, locked: locked, playing: playing, showing: showing,
+                                shownByLock: byLock, touchedSinceLock: touched, idle: seconds)
+    }
+
+    func testLyricsComeUpOnTheLockScreenAfterAFewSecondsOfMusic() {
+        XCTAssertEqual(lock(3), .nothing)
+        XCTAssertEqual(lock(4), .open)
+    }
+
+    func testLyricsStayOffTheLockScreenWhenOffUnlockedSilentOrAlreadyShowing() {
+        XCTAssertEqual(lock(30, enabled: false), .nothing)
+        XCTAssertEqual(lock(30, locked: false), .nothing)
+        XCTAssertEqual(lock(30, playing: false), .nothing)
+        XCTAssertEqual(lock(30, showing: true), .nothing)
+    }
+
+    func testTouchingTheMacTakesTheLyricsOffTheLockScreenAndTheyWaitLongerToReturn() {
+        XCTAssertEqual(lock(0.5, showing: true, byLock: true), .close)
+        XCTAssertEqual(lock(5, showing: true, byLock: true), .nothing)
+        XCTAssertEqual(lock(10, touched: true), .nothing)
+        XCTAssertEqual(lock(20, touched: true), .open)
+    }
+
+    func testSigningInClosesWhatTheLockOpenedAndNothingElse() {
+        XCTAssertEqual(lock(30, locked: false, showing: true, byLock: true), .close)
+        XCTAssertEqual(lock(0.5, locked: true, showing: true, byLock: false), .nothing)
+    }
+
     func testDoesNotOpenWhenOffNotPlayingAlreadyShowingOrNotArmed() {
         XCTAssertEqual(idle(900, enabled: false), .nothing)
         XCTAssertEqual(idle(900, playing: false), .nothing)

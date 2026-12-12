@@ -625,5 +625,7 @@ enum JapaneseStrings {
         ("Turn on “Allow JavaScript from Apple Events”: in Chrome, Brave and Edge under View, Developer; in Vivaldi under Tools, Developer; in Safari under Develop, Developer Settings.", "「Apple Events からの JavaScript を許可」をオンにしてください：Chrome・Brave・Edge では「表示」→「デベロッパー」、Vivaldi では「ツール」→「デベロッパー」、Safari では「開発」→「開発者設定」にあります。"),
         ("Open a YouTube video in your browser and press play.", "ブラウザで YouTube の動画を開いて再生してください。"),
         ("Set up once per browser: turn on “Allow JavaScript from Apple Events” (Chrome, Brave and Edge: View, Developer. Vivaldi: Tools, Developer. Safari: Develop, Developer Settings). macOS also asks once whether LyricBar may control the browser. LyricBar reads only the title and the playing time from the page; the song's name is sent for the lyrics lookup, as usual.", "ブラウザごとに一度だけ設定します：「Apple Events からの JavaScript を許可」をオンにします（Chrome・Brave・Edge：表示→デベロッパー、Vivaldi：ツール→デベロッパー、Safari：開発→開発者設定）。macOS からも、LyricBar がブラウザを操作してよいか一度確認されます。LyricBar がページから読み取るのはタイトルと再生時間だけで、曲名はこれまでどおり歌詞の検索に送られます。"),
+        ("Show on the lock screen", "ロック画面に表示"),
+        ("Experimental: when you lock the Mac with music playing, the lyrics cover the lock screen until you touch the keyboard or mouse. It may not show on every macOS version.", "試験機能：音楽の再生中に Mac をロックすると、キーボードやマウスに触れるまで、歌詞がロック画面の上に表示されます。macOS のバージョンによっては表示されないことがあります。"),
     ]
 }

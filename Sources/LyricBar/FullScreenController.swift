@@ -6,9 +6,11 @@ import SwiftUI
 /// A borderless window that covers one display and can take key presses.
 final class FullScreenWindow: NSWindow {
     var onKey: ((NSEvent) -> Bool)?
+    /// Drawn above the lock screen: it never takes keys or the mouse, so the password field keeps them.
+    var isOverLockScreen = false
 
-    override var canBecomeKey: Bool { true }
-    override var canBecomeMain: Bool { true }
+    override var canBecomeKey: Bool { !isOverLockScreen }
+    override var canBecomeMain: Bool { !isOverLockScreen }
 
     override func keyDown(with event: NSEvent) {
         if onKey?(event) == true { return }
@@ -60,9 +62,9 @@ final class FullScreenController: NSObject {
         if isShowing { hide() } else { show() }
     }
 
-    func show() {
+    func show(overLockScreen: Bool = false) {
         if let window {
-            window.makeKeyAndOrderFront(nil)
+            if !window.isOverLockScreen { window.makeKeyAndOrderFront(nil) }
             return
         }
         guard let screen = targetScreen() else { return }
@@ -76,6 +78,11 @@ final class FullScreenController: NSObject {
         w.isOpaque = true
         w.hasShadow = false
         w.title = tr("Full-Screen Lyrics")
+        if overLockScreen {
+            w.level = NSWindow.Level(rawValue: Int(CGShieldingWindowLevel()) + 1)
+            w.ignoresMouseEvents = true
+            w.isOverLockScreen = true
+        }
 
         let actions = FullScreenActions(
             close: { [weak self] in self?.hide() },
@@ -98,9 +105,13 @@ final class FullScreenController: NSObject {
             Task { @MainActor in self?.displaysChanged() }
         }
 
-        NSApp.activate(ignoringOtherApps: true)
-        w.makeKeyAndOrderFront(nil)
-        EventLog.shared.note("full-screen lyrics opened on \(screen.localizedName), style \(store.prefs.fullScreenStyle.rawValue)")
+        if overLockScreen {
+            w.orderFrontRegardless()
+        } else {
+            NSApp.activate(ignoringOtherApps: true)
+            w.makeKeyAndOrderFront(nil)
+        }
+        EventLog.shared.note("full-screen lyrics\(overLockScreen ? " over the lock screen" : "") opened on \(screen.localizedName), style \(store.prefs.fullScreenStyle.rawValue)")
     }
 
     func hide() {

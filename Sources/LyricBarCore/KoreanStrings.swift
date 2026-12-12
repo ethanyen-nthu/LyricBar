@@ -625,5 +625,7 @@ enum KoreanStrings {
         ("Turn on “Allow JavaScript from Apple Events”: in Chrome, Brave and Edge under View, Developer; in Vivaldi under Tools, Developer; in Safari under Develop, Developer Settings.", "“Apple 이벤트의 JavaScript 허용”을 켜세요: Chrome, Brave, Edge는 보기 > 개발자, Vivaldi는 도구 > 개발자, Safari는 개발 > 개발자 설정에 있습니다."),
         ("Open a YouTube video in your browser and press play.", "브라우저에서 YouTube 영상을 열고 재생하세요."),
         ("Set up once per browser: turn on “Allow JavaScript from Apple Events” (Chrome, Brave and Edge: View, Developer. Vivaldi: Tools, Developer. Safari: Develop, Developer Settings). macOS also asks once whether LyricBar may control the browser. LyricBar reads only the title and the playing time from the page; the song's name is sent for the lyrics lookup, as usual.", "브라우저마다 한 번만 설정하면 됩니다: “Apple 이벤트의 JavaScript 허용”을 켜세요(Chrome, Brave, Edge: 보기, 개발자 / Vivaldi: 도구, 개발자 / Safari: 개발, 개발자 설정). macOS도 LyricBar가 브라우저를 제어해도 되는지 한 번 묻습니다. LyricBar는 페이지에서 제목과 재생 시간만 읽으며, 곡 이름은 평소처럼 가사 검색에 전송됩니다."),
+        ("Show on the lock screen", "잠금 화면에 표시"),
+        ("Experimental: when you lock the Mac with music playing, the lyrics cover the lock screen until you touch the keyboard or mouse. It may not show on every macOS version.", "실험 기능: 음악을 재생하는 중에 Mac을 잠그면, 키보드나 마우스를 만질 때까지 가사가 잠금 화면 위에 표시됩니다. macOS 버전에 따라 표시되지 않을 수 있습니다."),
     ]
 }

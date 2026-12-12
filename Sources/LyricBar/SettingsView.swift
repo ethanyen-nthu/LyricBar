@@ -984,6 +984,11 @@ private struct FullScreenPage: View {
                 if store.prefs.fullScreenWhenIdle {
                     StepperRow(title: tr("After"), value: $store.prefs.fullScreenIdleMinutes, range: 1...60, unit: tr(" min"))
                 }
+                ToggleRow(
+                    title: tr("Show on the lock screen"),
+                    detail: tr("Experimental: when you lock the Mac with music playing, the lyrics cover the lock screen until you touch the keyboard or mouse. It may not show on every macOS version."),
+                    isOn: $store.prefs.fullScreenOnLockScreen
+                )
             }
         }
     }

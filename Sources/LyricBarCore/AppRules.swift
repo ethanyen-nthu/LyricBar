@@ -45,6 +45,35 @@ public enum IdleFullScreen {
     }
 }
 
+/// Full-screen lyrics over the lock screen. When the Mac is locked with music playing they come up
+/// after a few seconds. The first key, click or movement takes them away, because the person is
+/// about to sign in and needs the password field; they come back once the Mac has been left alone
+/// for a while again. Signing in closes them.
+public enum LockScreenLyrics {
+    public enum Action: Equatable, Sendable {
+        case nothing
+        case open
+        case close
+    }
+
+    public static func action(
+        enabled: Bool,
+        locked: Bool,
+        playing: Bool,
+        showing: Bool,
+        shownByLock: Bool,
+        touchedSinceLock: Bool,
+        idle: TimeInterval
+    ) -> Action {
+        if showing && shownByLock {
+            return (!locked || idle < 1.5) ? .close : .nothing
+        }
+        guard enabled, locked, playing, !showing else { return .nothing }
+        let wait: TimeInterval = touchedSinceLock ? 20 : 4
+        return idle >= wait ? .open : .nothing
+    }
+}
+
 /// The current lyric line as text for the menu bar.
 public enum MenuBarLyric {
     /// The line cut to `limit` characters with an ellipsis, with line breaks turned into spaces.

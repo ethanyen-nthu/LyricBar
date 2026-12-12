@@ -28,6 +28,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// may open again (not until the Mac has been used since).
     private var idleOpened = false
     private var idleArmed = true
+    /// Lyrics over the lock screen: whether the Mac is locked, whether the view on screen was
+    /// opened by the lock, and whether the person has touched the Mac since it locked.
+    private var screenLocked = false
+    private var lockOpened = false
+    private var lockTouched = false
     private var equalizerTask: Task<Void, Never>?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -140,6 +145,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         startFrontAppWatcher()
         startIdleWatcher()
+        startLockWatcher()
         startEqualizerSync()
 
         if store.isFirstRun {
@@ -391,10 +397,62 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         idleTimer = timer
     }
 
+    // MARK: Full-screen over the lock screen
+
+    /// macOS posts these when the screen locks and unlocks. They are not documented, but every
+    /// app that reacts to the lock screen listens for them.
+    private func startLockWatcher() {
+        let center = DistributedNotificationCenter.default()
+        center.addObserver(forName: Notification.Name("com.apple.screenIsLocked"), object: nil, queue: .main) { [weak self] _ in
+            Task { @MainActor [weak self] in self?.screenLockChanged(locked: true) }
+        }
+        center.addObserver(forName: Notification.Name("com.apple.screenIsUnlocked"), object: nil, queue: .main) { [weak self] _ in
+            Task { @MainActor [weak self] in self?.screenLockChanged(locked: false) }
+        }
+    }
+
+    private func screenLockChanged(locked: Bool) {
+        screenLocked = locked
+        lockTouched = false
+        EventLog.shared.note(locked ? "the screen locked" : "the screen unlocked")
+        if !locked, lockOpened {
+            fullScreen?.hide()
+            lockOpened = false
+        }
+    }
+
+    private func checkLock(idle: TimeInterval) {
+        guard screenLocked || lockOpened else { return }
+        let showing = fullScreen?.isShowing == true
+        let action = LockScreenLyrics.action(
+            enabled: store.prefs.fullScreenOnLockScreen,
+            locked: screenLocked,
+            playing: controller.snapshot?.isPlaying == true && !controller.demoMode,
+            showing: showing,
+            shownByLock: lockOpened,
+            touchedSinceLock: lockTouched,
+            idle: idle
+        )
+        switch action {
+        case .open:
+            EventLog.shared.note("locked and idle for \(Int(idle)) s with music playing: showing the lyrics over the lock screen")
+            fullScreen?.show(overLockScreen: true)
+            lockOpened = true
+        case .close:
+            EventLog.shared.note("the Mac was touched or unlocked: taking the lyrics off the lock screen")
+            fullScreen?.hide()
+            lockOpened = false
+            if screenLocked { lockTouched = true }
+        case .nothing:
+            break
+        }
+    }
+
     private func checkIdle() {
         let p = store.prefs
         guard let anyInput = CGEventType(rawValue: ~0) else { return }
         let idle = CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: anyInput)
+        checkLock(idle: idle)
         let showing = fullScreen?.isShowing == true
         let action = IdleFullScreen.action(
             enabled: p.fullScreenWhenIdle,
