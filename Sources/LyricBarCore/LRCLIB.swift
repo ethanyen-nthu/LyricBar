@@ -168,7 +168,13 @@ public struct LRCLIBClient: Sendable {
         // remembered must never hide lyrics that were added later, or that a reload asks for.
         req.cachePolicy = .reloadIgnoringLocalCacheData
         req.setValue(userAgent, forHTTPHeaderField: "User-Agent")
-        let (data, response) = try await URLSession.shared.data(for: req)
+        var (data, response) = try await URLSession.shared.data(for: req)
+        // Asked too often: wait a moment, as the server says, and ask once more.
+        if let busy = response as? HTTPURLResponse, busy.statusCode == 429 {
+            let said = busy.value(forHTTPHeaderField: "Retry-After").flatMap(Double.init) ?? 1.5
+            try await Task.sleep(nanoseconds: UInt64(min(max(said, 0.5), 4) * 1_000_000_000))
+            (data, response) = try await URLSession.shared.data(for: req)
+        }
         guard let http = response as? HTTPURLResponse else { throw LyricsError.invalidResponse }
         return (data, http.statusCode)
     }
@@ -182,7 +188,8 @@ public struct LRCLIBClient: Sendable {
             URLQueryItem(name: "duration", value: String(Int(q.duration.rounded()))),
         ])
         if status == 200 { return try JSONDecoder().decode(LRCLIBRecord.self, from: data) }
-        if (400...499).contains(status) { return nil }
+        // "Too many requests" and "timed out" say nothing about the song, so they are not "not found".
+        if status != 429, status != 408, (400...499).contains(status) { return nil }
         throw LyricsError.http(status)
     }
 
@@ -196,7 +203,7 @@ public struct LRCLIBClient: Sendable {
 
         let (data, status) = try await request("search", items)
         if status == 200 { return try JSONDecoder().decode([LRCLIBRecord].self, from: data) }
-        if (400...499).contains(status) { return [] }
+        if status != 429, status != 408, (400...499).contains(status) { return [] }
         throw LyricsError.http(status)
     }
 }

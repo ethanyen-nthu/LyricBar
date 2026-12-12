@@ -227,7 +227,7 @@ public enum YouTubeTitle {
     // MARK: Cleaning
 
     private static let noisePattern = try! NSRegularExpression(
-        pattern: #"\b(official|music\s+video|lyrics?|lyric\s+video|audio|video|mv|m/v|hd|hq|4k|8k|1080p|720p|visuali[sz]er|live|performance|remaster(ed)?|full\s+version|clip|explicit|prod\.?)\b"#,
+        pattern: #"\b(official|music\s+video|lyrics?|lyric\s+video|audio|video|mv|m/v|hd|hq|4k|8k|1080p|720p|visuali[sz]er|live|performance|remaster(ed)?|full\s+version|clip|explicit|prod\.?|side\s+[ab]|teaser|oficial|officiel|offiziell|ufficiale|vietsub|engsub|eng\s+sub|color\s+coded|letra|paroles|sub\s+espa[nñ]ol)\b"#,
         options: [.caseInsensitive]
     )
     private static let noiseCJK = ["官方", "歌詞", "歌词", "完整版", "高音質", "高音质", "字幕", "中字", "動態歌詞", "动态歌词", "歌詞付き", "公式", "現場", "现场", "無損", "无损", "純享", "纯享", "MV"]

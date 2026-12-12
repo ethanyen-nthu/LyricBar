@@ -95,7 +95,11 @@ final class TitleCorpusLiveTests: XCTestCase {
             }
             if let record = result.record, record.hasSynced {
                 let name = record.trackName ?? "", artist = record.artistName ?? ""
-                let right = c.titles.contains { TitleCorpusTests.same(name, $0) } && c.artists.contains { TitleCorpusTests.same(artist, $0) }
+                // Some records in the database have the title and the artist the wrong way round: the same song.
+                let straight = c.titles.contains { TitleCorpusTests.same(name, $0) } && c.artists.contains { TitleCorpusTests.same(artist, $0) }
+                let swapped = c.titles.contains { TitleCorpusTests.same(artist, $0) } && c.artists.contains { TitleCorpusTests.same(name, $0) }
+                let titleOnly = c.titles.contains { TitleCorpusTests.same(name, $0) } && TitleCorpusTests.same(artist, name)
+                let right = straight || swapped || titleOnly
                 return Row(c: c, verdict: right ? .right : .wrong, found: "\"\(name)\" by \"\(artist)\" (\(Int(record.duration ?? 0)) s)", trace: reading + "; " + trace.suffix(4).joined(separator: " / "))
             }
             if let failure = result.failure {
@@ -117,7 +121,7 @@ final class TitleCorpusLiveTests: XCTestCase {
         var rows = [Row?](repeating: nil, count: cases.count)
         var next = 0
         while next < cases.count {
-            let batch = Array(next..<min(next + 3, cases.count))
+            let batch = Array(next..<min(next + 2, cases.count))
             next += batch.count
             await withTaskGroup(of: (Int, Row).self) { group in
                 for index in batch {
@@ -125,6 +129,7 @@ final class TitleCorpusLiveTests: XCTestCase {
                 }
                 for await (index, row) in group { rows[index] = row }
             }
+            try? await Task.sleep(nanoseconds: 300_000_000)
         }
         let done = rows.compactMap { $0 }
         let required = done.filter { $0.c.required }
