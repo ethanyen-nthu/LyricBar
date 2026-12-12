@@ -51,14 +51,14 @@ struct SettingsView: View {
     @ViewBuilder
     private var page: some View {
         switch router.tab {
-        case .general: GeneralPage(store: store, controller: controller, openTopBarSettings: { router.tab = .topBar })
+        case .general: GeneralPage(store: store, controller: controller, browser: controller.browser, openTopBarSettings: { router.tab = .topBar })
         case .appearance: AppearancePage(store: store)
         case .topBar: TopBarPage(store: store, controller: controller)
         case .fullScreen: FullScreenPage(store: store, openFullScreen: actions.openFullScreen)
         case .position: PositionPage(store: store, editLayout: actions.editLayout)
         case .lyrics: LyricsPage(store: store, controller: controller, openSearch: actions.openSearch, importFile: actions.importLyrics, syncLyrics: actions.syncLyrics)
         case .hotkeys: HotKeysPage(store: store)
-        case .app: AppPage(store: store, browser: controller.browser, exportSettings: actions.exportSettings, importSettings: actions.importSettings)
+        case .app: AppPage(store: store, exportSettings: actions.exportSettings, importSettings: actions.importSettings)
         case .about: AboutPage(copyDiagnostics: actions.copyDiagnostics, showWelcome: actions.showWelcome, reportProblem: actions.reportProblem)
         }
     }
@@ -69,6 +69,7 @@ struct SettingsView: View {
 private struct GeneralPage: View {
     @ObservedObject var store: PreferencesStore
     @ObservedObject var controller: LyricsController
+    @ObservedObject var browser: BrowserVideoMonitor
     var openTopBarSettings: () -> Void
 
     // What each way of showing lyrics is doing right now, in words.
@@ -119,6 +120,25 @@ private struct GeneralPage: View {
                     detail: tr("If the other music app starts playing while this one isn't, LyricBar switches to it."),
                     isOn: $store.prefs.followPlayingApp
                 )
+            }
+
+            SettingsSection(
+                tr("Music in the browser"),
+                footnote: tr("Set up once per browser: turn on “Allow JavaScript from Apple Events” (Chrome, Brave and Edge: View, Developer. Vivaldi: Tools, Developer. Safari: Develop, Developer Settings). macOS also asks once whether LyricBar may control the browser. LyricBar reads only the title and the playing time from the page; the song's name is sent for the lyrics lookup, as usual.")
+            ) {
+                ToggleRow(
+                    title: tr("Follow YouTube and YouTube Music"),
+                    detail: tr("When Spotify and Apple Music aren't playing, follow the YouTube or YouTube Music tab that is playing in Chrome, Brave, Edge, Vivaldi, Arc or Safari. Still in beta: it can miss a song or get a title wrong."),
+                    isOn: $store.prefs.youTubeEnabled
+                )
+                if store.prefs.youTubeEnabled {
+                    ToggleRow(
+                        title: tr("Use the video's own captions"),
+                        detail: tr("When a person wrote captions for the video, they become the timed lyrics, so live and fan versions match. YouTube's automatic captions are never used."),
+                        isOn: $store.prefs.youTubeCaptions
+                    )
+                    BrowserStatusRow(browser: browser)
+                }
             }
 
             SettingsSection(tr("Where do you want lyrics?"), footnote: tr("Turn on as many as you like."), card: false) {
@@ -207,7 +227,6 @@ private struct GeneralPage: View {
 /// Lyric style.
 private struct AppPage: View {
     @ObservedObject var store: PreferencesStore
-    @ObservedObject var browser: BrowserVideoMonitor
     var exportSettings: () -> Void
     var importSettings: () -> Void
 
@@ -271,25 +290,6 @@ private struct AppPage: View {
                         options: UILanguage.allCases.map { (value: $0, title: $0.nativeName ?? tr("Same as the system")) },
                         width: 200
                     )
-                }
-            }
-
-            SettingsSection(
-                tr("Testing"),
-                footnote: tr("Set up once per browser: turn on “Allow JavaScript from Apple Events” (Chrome, Brave and Edge: View, Developer. Vivaldi: Tools, Developer. Safari: Develop, Developer Settings). macOS also asks once whether LyricBar may control the browser. LyricBar reads only the title and the playing time from the page; the song's name is sent for the lyrics lookup, as usual.")
-            ) {
-                ToggleRow(
-                    title: tr("YouTube and YouTube Music in the browser"),
-                    detail: tr("When Spotify and Apple Music aren't playing, follow the YouTube or YouTube Music tab that is playing in Chrome, Brave, Edge, Vivaldi, Arc or Safari. It is a test: it can miss songs or get a title wrong."),
-                    isOn: $store.prefs.youTubeEnabled
-                )
-                if store.prefs.youTubeEnabled {
-                    ToggleRow(
-                        title: tr("Use the video's own captions"),
-                        detail: tr("When a person wrote captions for the video, they become the timed lyrics, so live and fan versions match. YouTube's automatic captions are never used."),
-                        isOn: $store.prefs.youTubeCaptions
-                    )
-                    BrowserStatusRow(browser: browser)
                 }
             }
         }

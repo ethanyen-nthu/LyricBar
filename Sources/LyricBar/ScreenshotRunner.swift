@@ -61,20 +61,20 @@ final class ScreenshotRunner {
             window.close()
         }
 
-        // The testing option for YouTube in the browser, switched on, with what it can say.
+        // The option for YouTube and YouTube Music in the browser, switched on, with what it can say.
         store.prefs.youTubeEnabled = true
         let youTubeWindow = AuxWindow(title: "LyricBar Settings", size: CGSize(width: 840, height: 1500)) {
             SettingsView(store: store, controller: controller, router: router)
         }
         youTubeWindow.show()
-        router.tab = .app
+        router.tab = .general
         for (name, status) in [
             ("following", BrowserVideoStatus.watching(browser: "Google Chrome", title: "Blinding Lights")),
             ("javascript", BrowserVideoStatus.needsJavaScript(browser: "Google Chrome")),
         ] {
             controller.browser.pinStatusForTesting(status)
             await settle(0.7)
-            if let w = youTubeWindow.nsWindow { snapshot(w, name: "settings-app-youtube-\(name)") }
+            if let w = youTubeWindow.nsWindow { snapshot(w, name: "settings-general-youtube-\(name)") }
         }
         youTubeWindow.close()
         controller.browser.pinStatusForTesting(nil)
