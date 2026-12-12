@@ -36,6 +36,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var lockTouched = false
     /// When and how the lock state last changed, and how often the look at the session disagreed in a row.
     private var lockSeenBy = "no lock or unlock seen since LyricBar started"
+    private var lockedSince: Date?
     private var lockPollDisagreements = 0
     private var equalizerTask: Task<Void, Never>?
 
@@ -453,7 +454,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let when = Date.now.formatted(date: .omitted, time: .standard)
         lockSeenBy = "\(locked ? "locked" : "unlocked") at \(when), seen by \(source)"
         let displayAsleep = CGDisplayIsAsleep(CGMainDisplayID()) != 0
-        EventLog.shared.note("the screen \(locked ? "locked" : "unlocked") (seen by \(source); display \(displayAsleep ? "asleep" : "awake"))")
+        var stayed = ""
+        if locked {
+            lockedSince = Date()
+        } else if let since = lockedSince {
+            stayed = String(format: ", locked for %.0f s", Date().timeIntervalSince(since))
+            lockedSince = nil
+        }
+        EventLog.shared.note("the screen \(locked ? "locked" : "unlocked") (seen by \(source); display \(displayAsleep ? "asleep" : "awake")\(stayed))")
         let wantsWindows = store.prefs.fullScreenOnLockScreen || store.prefs.lockScreenLines || store.prefs.lockScreenMiddle
         spaceGuard?.lockChanged(locked: locked, stepAside: wantsWindows)
         applyLockLevels()
