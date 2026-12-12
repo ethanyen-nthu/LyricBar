@@ -72,7 +72,7 @@ public enum YouTubeTitle {
         if let range = text.range(of: " by ", options: .caseInsensitive) {
             let left = unwrap(tidy(String(text[..<range.lowerBound])))
             let right = unwrap(tidy(String(text[range.upperBound...])))
-            if !left.isEmpty, !right.isEmpty, !channelName.isEmpty, matches(right, channelName) {
+            if !left.isEmpty, key(right).count >= 4, !channelName.isEmpty, matches(right, channelName) {
                 return Guess(title: left, artist: right, splitFromTitle: true)
             }
         }
