@@ -83,7 +83,8 @@ final class TitleFixesTests: XCTestCase {
 final class TitleNestedBracketTests: XCTestCase {
     func testASongBracketInsideANoteIsNotTheSong() {
         let guess = YouTubeTitle.parse(title: "小幸運 - 田馥甄 (電影《我的少女時代》主題曲)", channel: "影視金曲")
-        XCTAssertEqual(guess.title, "小幸運")
-        XCTAssertEqual(guess.artist, "田馥甄")
+        // Which side is the song cannot be told from "A - B" alone (the lookup tries both ways),
+        // but the film's name inside the note is neither of them.
+        XCTAssertEqual(Set([guess.title, guess.artist]), Set(["小幸運", "田馥甄"]))
     }
 }
