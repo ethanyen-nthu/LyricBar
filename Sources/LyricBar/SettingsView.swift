@@ -783,17 +783,6 @@ private struct PositionPage: View {
 
     private var screenNames: [String] { NSScreen.screens.map(\.localizedName) }
 
-    /// The two lock-screen options as one choice. Lyrics in the middle win if an older file had both.
-    private var lockMode: Binding<LockScreenChoice> {
-        Binding(
-            get: { store.prefs.lockScreenMiddle ? .middle : (store.prefs.fullScreenOnLockScreen ? .fullScreen : .off) },
-            set: { choice in
-                store.prefs.lockScreenMiddle = choice == .middle
-                store.prefs.fullScreenOnLockScreen = choice == .fullScreen
-            }
-        )
-    }
-
     var body: some View {
         SettingsPage(tr("Position"), tr("Where the floating lyrics sit on your screen.")) {
             SettingsSection(tr("Edit on screen"), footnote: tr("Settings closes while you edit. Press Done or Esc to finish.")) {
