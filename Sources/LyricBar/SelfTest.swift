@@ -463,7 +463,7 @@ final class SelfTestRunner {
         await settle(0.5)
         app.copyDiagnostics()
         let text = NSPasteboard.general.string(forType: .string) ?? ""
-        let wanted = ["Music app:", "Playing:", "Lyrics:", "Lyric clock:"]
+        let wanted = ["Music app:", "Playing:", "Lyrics:", "Lyric clock:", "Window watch:"]
         let missing = wanted.filter { !text.contains($0) }
         guard missing.isEmpty else { return .fail("report lacks: \(missing.joined(separator: ", "))") }
         return .pass("\(text.split(separator: "\n").count) lines copied")

@@ -1360,6 +1360,39 @@ final class TapSyncTests: XCTestCase {
     }
 }
 
+// MARK: - A lyric window the system is not drawing
+
+final class DrawRecoveryTests: XCTestCase {
+    func testNothingToDoWhileDrawn() {
+        XCTAssertEqual(DrawRecovery.action(failures: 0, canStepDockAside: true), .nothing)
+        XCTAssertEqual(DrawRecovery.action(failures: 0, canStepDockAside: false), .nothing)
+    }
+
+    func testFirstMissOrdersTheWindowInAgain() {
+        XCTAssertEqual(DrawRecovery.action(failures: 1, canStepDockAside: true), .orderAgain)
+    }
+
+    func testSecondMissStepsTheDockIconAsideWhenThereIsOne() {
+        XCTAssertEqual(DrawRecovery.action(failures: 2, canStepDockAside: true), .dockIconAside)
+        XCTAssertEqual(DrawRecovery.action(failures: 2, canStepDockAside: false), .registerAgain)
+    }
+
+    func testItKeepsTryingWithoutGivingUp() {
+        for failures in 3...30 {
+            let action = DrawRecovery.action(failures: failures, canStepDockAside: false)
+            XCTAssertEqual(action, failures % 3 == 0 ? .registerAgain : .orderAgain, "failure \(failures)")
+        }
+    }
+
+    func testLogsTheFirstMissesThenOnlyNowAndThen() {
+        XCTAssertTrue(DrawRecovery.worthLogging(failures: 1))
+        XCTAssertTrue(DrawRecovery.worthLogging(failures: 4))
+        XCTAssertFalse(DrawRecovery.worthLogging(failures: 5))
+        XCTAssertFalse(DrawRecovery.worthLogging(failures: 19))
+        XCTAssertTrue(DrawRecovery.worthLogging(failures: 20))
+    }
+}
+
 // MARK: - lyricbar:// links
 
 final class LyricBarURLTests: XCTestCase {

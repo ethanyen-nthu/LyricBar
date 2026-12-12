@@ -398,6 +398,9 @@ final class TopBarController: NSObject {
         isShown = visible
 
         if visible {
+            // Say again where this window may go, in case something changed it, then order it in.
+            panel.level = .lyricsOverFullscreen
+            panel.collectionBehavior = .lyricPanel(overFullscreen: true)
             panel.alphaValue = 0
             panel.orderFrontRegardless()
             NSAnimationContext.runAnimationGroup { context in

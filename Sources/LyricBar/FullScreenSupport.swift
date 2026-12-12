@@ -1,4 +1,5 @@
 import AppKit
+import LyricBarCore
 
 // Everything that decides whether a lyric window can be seen over another app's
 // full-screen window lives here, so the floating window, the top bar and the layout
@@ -36,6 +37,17 @@ enum WindowProbe {
         let number = UInt32(window.windowNumber)
         return infos.contains { ($0[kCGWindowNumber as String] as? NSNumber)?.uint32Value == number }
     }
+
+    /// Of these windows, the ones the system is not drawing right now. One look at the window
+    /// list serves them all. When the list can't be read, none are reported: a guess that a
+    /// window is missing would only make the guard fiddle with windows that are fine.
+    static func notDrawn(_ windows: [NSWindow]) -> [NSWindow] {
+        guard !windows.isEmpty,
+              let infos = CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as? [[String: Any]]
+        else { return [] }
+        let drawn = Set(infos.compactMap { ($0[kCGWindowNumber as String] as? NSNumber)?.uint32Value })
+        return windows.filter { $0.windowNumber <= 0 || !drawn.contains(UInt32($0.windowNumber)) }
+    }
 }
 
 /// Keeps the lyric windows on screen when the Space changes, and writes down what happened.
@@ -64,6 +76,13 @@ final class SpaceGuard {
     private(set) var lastCheck = "no Space change seen yet"
     /// The last few Space changes and wake-ups, and what the lyric windows did, oldest first.
     private(set) var history: [String] = []
+    /// True while the Mac is locked or its display is asleep, when nothing is drawn anyway.
+    var isPaused: () -> Bool = { false }
+    /// How many checks in a row found a lyric window ordered in but not drawn.
+    private var misses = 0
+    /// How many times the watch has had to put a window right, since LyricBar started.
+    private(set) var recoveries = 0
+    private var watchTimer: Timer?
 
     init(lyricWindows: @escaping () -> [Watched], wantsDockIcon: @escaping () -> Bool) {
         self.lyricWindows = lyricWindows
@@ -73,6 +92,12 @@ final class SpaceGuard {
     func start() {
         guard !observing else { return }
         observing = true
+        // Not only after a Space change: a window can be ordered in later, such as when the
+        // music starts while a full-screen app is in front, and nothing would look at it then.
+        let timer = Timer(timeInterval: 0.5, target: self, selector: #selector(watchTick), userInfo: nil, repeats: true)
+        timer.tolerance = 0.15
+        RunLoop.main.add(timer, forMode: .common)
+        watchTimer = timer
         NSWorkspace.shared.notificationCenter.addObserver(
             self,
             selector: #selector(spaceChanged),
@@ -92,8 +117,61 @@ final class SpaceGuard {
     }
 
     func diagnosticLines() -> [String] {
-        guard !history.isEmpty else { return ["Full-screen log: nothing yet, no Space change since LyricBar started"] }
-        return ["Full-screen log, oldest first:"] + history.map { "  " + $0 }
+        let watch = "Window watch: every 0.5 s while a lyric window is up; \(recoveries) repair\(recoveries == 1 ? "" : "s") so far, \(misses == 0 ? "windows drawn right now" : "a window is NOT drawn right now (\(misses) checks)")"
+        guard !history.isEmpty else { return [watch, "Full-screen log: nothing yet, no Space change since LyricBar started"] }
+        return [watch, "Full-screen log, oldest first:"] + history.map { "  " + $0 }
+    }
+
+    /// Looks at the lyric windows that are up and puts right any the system isn't drawing.
+    @objc private func watchTick() {
+        guard !isPaused(), CGDisplayIsAsleep(CGMainDisplayID()) == 0 else { misses = 0; return }
+        let up = lyricWindows().filter { $0.window.isVisible && $0.window.alphaValue > 0.01 }
+        guard !up.isEmpty else { misses = 0; return }
+        let missing = WindowProbe.notDrawn(up.map { $0.window })
+        guard !missing.isEmpty else {
+            if misses > 0 { note("watch: drawn again after \(misses) check\(misses == 1 ? "" : "s")") }
+            misses = 0
+            return
+        }
+        misses += 1
+        let names = up.filter { item in missing.contains { $0 === item.window } }.map { $0.name }.joined(separator: ", ")
+        // In LyricBar's own window (Settings) the app is active, so this isn't another app's full-screen Space.
+        let canStep = wantsDockIcon() && NSApp.activationPolicy() == .regular && !NSApp.isActive
+        let action = DrawRecovery.action(failures: misses, canStepDockAside: canStep)
+        recover(missing, shown: up.map { $0.window }, action: action)
+        recoveries += 1
+        let what: String
+        switch action {
+        case .nothing: what = "nothing"
+        case .orderAgain: what = "ordered in again"
+        case .dockIconAside: what = "ordered in again, and the Dock icon stepped aside"
+        case .registerAgain: what = "registered with the Space again and ordered in"
+        }
+        lastCheck = "\(names) not drawn; \(what)"
+        if DrawRecovery.worthLogging(failures: misses) {
+            note("watch: NOT drawn: \(names) (check \(misses)); \(what). \(context())")
+        }
+    }
+
+    private func recover(_ missing: [NSWindow], shown: [NSWindow], action: DrawRecovery.Action) {
+        switch action {
+        case .nothing:
+            return
+        case .orderAgain:
+            for window in missing { window.orderFrontRegardless() }
+        case .dockIconAside:
+            NSApp.setActivationPolicy(.accessory)
+            dockIconSuspended = true
+            for window in shown { window.orderFrontRegardless() }
+        case .registerAgain:
+            for window in missing {
+                let behavior = window.collectionBehavior
+                window.collectionBehavior = []
+                window.collectionBehavior = behavior
+                window.orderOut(nil)
+                window.orderFrontRegardless()
+            }
+        }
     }
 
     /// The Mac woke up, the screen unlocked or the session came back. Windows can be lost

@@ -71,13 +71,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let guardian = SpaceGuard(
             lyricWindows: { [weak self] in
                 var windows: [SpaceGuard.Watched] = []
-                if let window = self?.overlay?.window { windows.append((name: "floating window", window: window)) }
+                // The floating window is only expected in a full-screen Space when it is set to go there.
+                if let window = self?.overlay?.window, self?.store.prefs.showOverFullscreen == true {
+                    windows.append((name: "floating window", window: window))
+                }
                 if let window = self?.topBar?.window { windows.append((name: "top bar", window: window)) }
                 return windows
             },
             wantsDockIcon: { [weak self] in self?.store.prefs.showInDock == true }
         )
         guardian.context = { [weak self] in self?.topBar?.statusSummary ?? "" }
+        guardian.isPaused = { [weak self] in self?.screenLocked == true }
         guardian.start()
         spaceGuard = guardian
 

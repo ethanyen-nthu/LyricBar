@@ -87,3 +87,41 @@ public enum MenuBarLyric {
         return cut + "…"
     }
 }
+
+/// What to do when a lyric window is ordered in but the system is not drawing it, which is
+/// what happens when macOS leaves it out of another app's full-screen Space.
+///
+/// The window is looked at about twice a second while it should be showing. The first miss
+/// is answered gently (order it in again, since a Space may still be sliding in), the second
+/// by stepping the Dock icon aside when there is one (macOS keeps a regular app's windows out
+/// of other apps' full-screen Spaces), then by registering the window with the Space again.
+public enum DrawRecovery {
+    public enum Action: Equatable, Sendable {
+        /// Nothing is wrong.
+        case nothing
+        /// Order the window in again.
+        case orderAgain
+        /// Become an app without a Dock icon, then order the window in again.
+        case dockIconAside
+        /// Clear and set the window's Space behaviour, then order it in again.
+        case registerAgain
+    }
+
+    /// - Parameters:
+    ///   - failures: how many checks in a row found the window not drawn, this one included; 0 when it is drawn.
+    ///   - canStepDockAside: the Dock icon is on, the app is still a regular one, and the person is not in LyricBar's own window.
+    public static func action(failures: Int, canStepDockAside: Bool) -> Action {
+        switch failures {
+        case ..<1: return .nothing
+        case 1: return .orderAgain
+        case 2: return canStepDockAside ? .dockIconAside : .registerAgain
+        default: return failures % 3 == 0 ? .registerAgain : .orderAgain
+        }
+    }
+
+    /// Whether this miss is worth a line in the report: the first few, then now and then, so a
+    /// window that never comes back doesn't fill the log.
+    public static func worthLogging(failures: Int) -> Bool {
+        failures <= 4 || failures % 20 == 0
+    }
+}
