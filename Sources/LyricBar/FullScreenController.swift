@@ -79,7 +79,8 @@ final class FullScreenController: NSObject {
         w.hasShadow = false
         w.title = tr("Full-Screen Lyrics")
         if overLockScreen {
-            w.level = NSWindow.Level(rawValue: Int(CGShieldingWindowLevel()) + 1)
+            w.level = .aboveLockScreen
+            w.collectionBehavior = .lyricPanel(overFullscreen: true)
             w.ignoresMouseEvents = true
             w.isOverLockScreen = true
         }
@@ -112,6 +113,12 @@ final class FullScreenController: NSObject {
             w.makeKeyAndOrderFront(nil)
         }
         EventLog.shared.note("full-screen lyrics\(overLockScreen ? " over the lock screen" : "") opened on \(screen.localizedName), style \(store.prefs.fullScreenStyle.rawValue)")
+    }
+
+    /// What the window server says about the window over the lock screen, for the report.
+    func drawnReport() -> String {
+        guard let w = window else { return "the full-screen window is not open" }
+        return "full-screen window over the lock screen: drawn by the system \(WindowProbe.isOnScreen(w) ? "yes" : "NO"), level \(w.level.rawValue), app is \(NSApp.activationPolicy() == .regular ? "regular (Dock icon)" : "accessory (no Dock icon)")"
     }
 
     func hide() {

@@ -25,6 +25,8 @@ extension NSWindow.Level {
     /// Windows at the status-bar or floating level sit below a full-screen app's content.
     /// Apple's own advice for overlays is the screen saver level.
     static let lyricsOverFullscreen = NSWindow.Level.screenSaver
+    /// Above the shield window macOS puts over the screen while it is locked.
+    static var aboveLockScreen: NSWindow.Level { NSWindow.Level(rawValue: Int(CGShieldingWindowLevel()) + 1) }
 }
 
 /// Asks the Window Server, which knows what is really on screen, instead of AppKit.
@@ -104,6 +106,23 @@ final class SpaceGuard {
             name: NSWorkspace.activeSpaceDidChangeNotification,
             object: nil
         )
+    }
+
+    /// The Mac locked or unlocked. A Dock icon makes LyricBar a regular app, and macOS keeps a regular
+    /// app's windows out of other apps' full-screen Spaces on some versions and may do the same with
+    /// the lock screen, so while the Mac is locked and lyrics are meant to show there, the icon steps
+    /// aside; it comes back on unlock.
+    func lockChanged(locked: Bool, stepAside: Bool) {
+        if locked {
+            guard stepAside, wantsDockIcon(), NSApp.activationPolicy() == .regular else { return }
+            NSApp.setActivationPolicy(.accessory)
+            dockIconSuspended = true
+            note("locked: the Dock icon stepped aside so lyrics can be drawn over the lock screen")
+        } else if dockIconSuspended {
+            if wantsDockIcon() { NSApp.setActivationPolicy(.regular) }
+            dockIconSuspended = false
+            note("unlocked: the Dock icon is back")
+        }
     }
 
     /// The Dock setting changed (or something else worth looking again at).

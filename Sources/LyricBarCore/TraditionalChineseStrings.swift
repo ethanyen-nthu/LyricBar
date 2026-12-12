@@ -632,5 +632,7 @@ enum TraditionalChineseStrings {
         ("LyricBar On", "LyricBar 開啟"),
         ("Turn off to stop everything: nothing is shown, the music app and browser aren't asked what's playing, and no lyrics are looked up. Your settings are kept.", "關閉後會停止所有動作：不顯示任何內容、不詢問音樂 App 與瀏覽器正在播放什麼，也不查詢歌詞。你的設定會保留。"),
         ("LyricBar is off: nothing is read, looked up or shown.", "LyricBar 已關閉：不讀取、不查詢也不顯示任何內容。"),
+        ("Show lines on the lock screen", "在鎖定畫面顯示歌詞行"),
+        ("Experimental: while the Mac is locked with music playing, the top bar and the floating lyrics show over the lock screen at once, and the password box stays visible.", "實驗功能：Mac 鎖定且正在播放音樂時，頂部列和浮動歌詞會立即顯示在鎖定畫面上，密碼欄仍然看得到。"),
     ]
 }

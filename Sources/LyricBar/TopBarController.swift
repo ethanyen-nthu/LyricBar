@@ -120,6 +120,9 @@ final class TopBarController: NSObject {
     private var isShown = false
     private var pointerAtTop = false
     private var lastWanted = false
+    /// The Mac is locked and the person asked for lines on the lock screen: the window sits above it,
+    /// and the "only while the menu bar is hidden" rule doesn't apply there.
+    private var overLockScreen = false
     private let layoutModel = TopBarLayout()
     private var probe: (time: TimeInterval, reading: MenuBarReading) = (0, .unchecked)
     // What the last look found while the pointer was away from the top edge. Reaching
@@ -201,14 +204,14 @@ final class TopBarController: NSObject {
         if atTop {
             // Pointing at the top slides the menu bar down, which would fool the check.
             menuText = "not checked while the pointer is at the top"
-        } else if hasContent && p.topBarOnlyWhenMenuBarHidden {
+        } else if hasContent && p.topBarOnlyWhenMenuBarHidden && !overLockScreen {
             let reading = menuBarHidden(on: screen)
             hidden = reading
             menuText = reading ? "hidden" : "showing"
         }
         let outcome = TopBarDecision.decide(
             hasContent: hasContent,
-            onlyWhenMenuBarHidden: p.topBarOnlyWhenMenuBarHidden,
+            onlyWhenMenuBarHidden: p.topBarOnlyWhenMenuBarHidden && !overLockScreen,
             menuBarHidden: hidden,
             pointerAtTop: atTop,
             previouslyWanted: lastWanted
@@ -391,6 +394,15 @@ final class TopBarController: NSObject {
         return "\(Int(rect.width)) x \(Int(rect.height))"
     }
 
+    /// Raises the window above the lock screen while the Mac is locked, and puts it back after.
+    func setOverLockScreen(_ on: Bool) {
+        guard on != overLockScreen else { return }
+        overLockScreen = on
+        panel.level = on ? .aboveLockScreen : .lyricsOverFullscreen
+        if isShown { panel.orderFrontRegardless() }
+        refresh()
+    }
+
     // MARK: Showing and hiding
 
     private func setShown(_ visible: Bool) {
@@ -399,7 +411,7 @@ final class TopBarController: NSObject {
 
         if visible {
             // Say again where this window may go, in case something changed it, then order it in.
-            panel.level = .lyricsOverFullscreen
+            panel.level = overLockScreen ? .aboveLockScreen : .lyricsOverFullscreen
             panel.collectionBehavior = .lyricPanel(overFullscreen: true)
             panel.alphaValue = 0
             panel.orderFrontRegardless()

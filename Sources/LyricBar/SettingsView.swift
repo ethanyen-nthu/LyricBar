@@ -1000,6 +1000,11 @@ private struct FullScreenPage: View {
                     detail: tr("Experimental: when you lock the Mac with music playing, the lyrics cover the lock screen until you touch the keyboard or mouse. It may not show on every macOS version."),
                     isOn: $store.prefs.fullScreenOnLockScreen
                 )
+                ToggleRow(
+                    title: tr("Show lines on the lock screen"),
+                    detail: tr("Experimental: while the Mac is locked with music playing, the top bar and the floating lyrics show over the lock screen at once, and the password box stays visible."),
+                    isOn: $store.prefs.lockScreenLines
+                )
             }
         }
     }

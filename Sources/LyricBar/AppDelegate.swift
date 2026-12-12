@@ -33,6 +33,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var screenLocked = false
     private var lockOpened = false
     private var lockTouched = false
+    /// When and how the lock state last changed, and how often the look at the session disagreed in a row.
+    private var lockSeenBy = "no lock or unlock seen since LyricBar started"
+    private var lockPollDisagreements = 0
     private var equalizerTask: Task<Void, Never>?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -406,10 +409,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// setting on, music playing and the Mac left alone long enough, full-screen lyrics open;
     /// the first key, click or movement closes them again.
     private func startIdleWatcher() {
-        let timer = Timer(timeInterval: 3, repeats: true) { [weak self] _ in
+        let timer = Timer(timeInterval: 2, repeats: true) { [weak self] _ in
             Task { @MainActor [weak self] in self?.checkIdle() }
         }
-        timer.tolerance = 1
+        timer.tolerance = 0.5
         RunLoop.main.add(timer, forMode: .common)
         idleTimer = timer
     }
@@ -421,21 +424,54 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func startLockWatcher() {
         let center = DistributedNotificationCenter.default()
         center.addObserver(forName: Notification.Name("com.apple.screenIsLocked"), object: nil, queue: .main) { [weak self] _ in
-            Task { @MainActor [weak self] in self?.screenLockChanged(locked: true) }
+            Task { @MainActor [weak self] in self?.screenLockChanged(locked: true, source: "the macOS notification") }
         }
         center.addObserver(forName: Notification.Name("com.apple.screenIsUnlocked"), object: nil, queue: .main) { [weak self] _ in
-            Task { @MainActor [weak self] in self?.screenLockChanged(locked: false) }
+            Task { @MainActor [weak self] in self?.screenLockChanged(locked: false, source: "the macOS notification") }
         }
+        // Raise or lower the lyric windows when the choice is made or taken back while locked, or the app is switched off.
+        store.$prefs
+            .map { $0.lockScreenLines && $0.appEnabled }
+            .removeDuplicates()
+            .sink { [weak self] _ in self?.applyLockLevels() }
+            .store(in: &cancellables)
     }
 
-    private func screenLockChanged(locked: Bool) {
+    /// True while the session says the screen is locked. This is a second way to know, for the case
+    /// that the notification does not arrive.
+    private static func sessionIsLocked() -> Bool {
+        guard let info = CGSessionCopyCurrentDictionary() as? [String: Any] else { return false }
+        return (info["CGSSessionScreenIsLocked"] as? NSNumber)?.boolValue == true
+    }
+
+    private func screenLockChanged(locked: Bool, source: String) {
+        guard locked != screenLocked else { return }
         screenLocked = locked
         lockTouched = false
-        EventLog.shared.note(locked ? "the screen locked" : "the screen unlocked")
+        let when = Date.now.formatted(date: .omitted, time: .standard)
+        lockSeenBy = "\(locked ? "locked" : "unlocked") at \(when), seen by \(source)"
+        EventLog.shared.note("the screen \(locked ? "locked" : "unlocked") (seen by \(source))")
+        let wantsWindows = store.prefs.fullScreenOnLockScreen || store.prefs.lockScreenLines
+        spaceGuard?.lockChanged(locked: locked, stepAside: wantsWindows)
+        applyLockLevels()
         if !locked, lockOpened {
             fullScreen?.hide()
             lockOpened = false
         }
+    }
+
+    /// The top bar and the floating lyrics sit above the lock screen while it is showing, if asked.
+    private func applyLockLevels() {
+        let on = screenLocked && store.prefs.lockScreenLines && store.prefs.appEnabled
+        topBar?.setOverLockScreen(on)
+        overlay?.setOverLockScreen(on)
+        if on { EventLog.shared.note("locked: the top bar and floating lyrics were raised above the lock screen") }
+    }
+
+    /// For the self-test: pretend the Mac locked or unlocked, and say where the lyric windows sit.
+    func simulateLockForTesting(_ locked: Bool) -> (topBar: Int, floating: Int) {
+        screenLockChanged(locked: locked, source: "the self-test")
+        return (topBar?.window.level.rawValue ?? 0, overlay?.window.level.rawValue ?? 0)
     }
 
     private func checkLock(idle: TimeInterval) {
@@ -455,6 +491,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             EventLog.shared.note("locked and idle for \(Int(idle)) s with music playing: showing the lyrics over the lock screen")
             fullScreen?.show(overLockScreen: true)
             lockOpened = true
+            // Write down whether the system really draws it, a moment after and a while after.
+            Task { @MainActor [weak self] in
+                for delay in [1.0, 4.0] {
+                    try? await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000))
+                    guard let self, self.lockOpened else { return }
+                    EventLog.shared.note("lock screen, \(Int(delay)) s after opening: \(self.fullScreen?.drawnReport() ?? "no full-screen controller")")
+                }
+            }
         case .close:
             EventLog.shared.note("the Mac was touched or unlocked: taking the lyrics off the lock screen")
             fullScreen?.hide()
@@ -469,6 +513,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let p = store.prefs
         guard let anyInput = CGEventType(rawValue: ~0) else { return }
         let idle = CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: anyInput)
+        // Look at the session too: when it disagrees with what the notifications said twice in a row, believe it.
+        let sessionLocked = Self.sessionIsLocked()
+        if sessionLocked != screenLocked {
+            lockPollDisagreements += 1
+            if lockPollDisagreements >= 2 {
+                lockPollDisagreements = 0
+                screenLockChanged(locked: sessionLocked, source: "looking at the session (no notification came)")
+            }
+        } else {
+            lockPollDisagreements = 0
+        }
         checkLock(idle: idle)
         let showing = fullScreen?.isShowing == true
         let action = IdleFullScreen.action(
@@ -627,6 +682,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let p = store.prefs
         let policy = NSApp.activationPolicy() == .regular ? "regular (Dock icon)" : "accessory (no Dock icon)"
         out.append("App type: \(policy); Dock icon setting: \(p.showInDock ? "on" : "off"); Dock icon stepped aside for a full-screen Space: \(spaceGuard?.dockIconSuspended == true ? "yes" : "no")")
+        out.append("Lock screen: full-screen lyrics \(p.fullScreenOnLockScreen ? "on" : "off"), lines (top bar and floating) \(p.lockScreenLines ? "on" : "off"); locked now: \(screenLocked ? "yes" : "no"), session says: \(Self.sessionIsLocked() ? "locked" : "unlocked"); last change: \(lockSeenBy)")
         out.append("Full-screen check: \(spaceGuard?.lastCheck ?? "not running")")
         out += spaceGuard?.diagnosticLines() ?? []
         out.append("Frontmost app: \(NSWorkspace.shared.frontmostApplication?.localizedName ?? "unknown")")

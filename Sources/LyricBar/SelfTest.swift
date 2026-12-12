@@ -82,6 +82,7 @@ final class SelfTestRunner {
         await check("Real song", "per-song timing nudges, resets and follows lyricbar://offset") { await self.offsets() }
         await check("Real song", "a song with no lyrics: notice, then hidden, and the menu says why") { await self.noLyricsSong() }
         await check("Real song", "the master switch stops showing and reading, and turns back on") { await self.masterSwitch() }
+        await check("Real song", "lines on the lock screen raise the top bar and floating lyrics, and put them back") { await self.lockScreenLines() }
 
         // The lookup itself, for a spread of songs.
         await check("Lookup", "live lookup finds timed lyrics for English and Chinese songs") { await self.lookups() }
@@ -748,6 +749,31 @@ final class SelfTestRunner {
         }
         out += lines.suffix(8)
         return out.joined(separator: " // ")
+    }
+
+    private func lockScreenLines() async -> Outcome {
+        let was = store.prefs.lockScreenLines
+        defer {
+            store.prefs.lockScreenLines = was
+            _ = app.simulateLockForTesting(false)
+        }
+        let shield = Int(CGShieldingWindowLevel())
+        var problems: [String] = []
+        store.prefs.lockScreenLines = true
+        await settle(0.2)
+        let locked = app.simulateLockForTesting(true)
+        if locked.topBar <= shield { problems.append("locked: the top bar is not above the lock screen (level \(locked.topBar))") }
+        if locked.floating <= shield { problems.append("locked: the floating lyrics are not above the lock screen (level \(locked.floating))") }
+        let unlocked = app.simulateLockForTesting(false)
+        if unlocked.topBar > shield { problems.append("unlocked: the top bar stayed above the lock screen") }
+        if unlocked.floating > shield { problems.append("unlocked: the floating lyrics stayed above the lock screen") }
+        // With the option off, locking raises nothing.
+        store.prefs.lockScreenLines = false
+        await settle(0.2)
+        let off = app.simulateLockForTesting(true)
+        if off.topBar > shield || off.floating > shield { problems.append("raised above the lock screen with the option off") }
+        guard problems.isEmpty else { return .fail(problems.joined(separator: "; ")) }
+        return .pass("locked: above the lock screen (level \(locked.topBar)); unlocked: back to \(unlocked.topBar); option off: nothing raised")
     }
 
     private func masterSwitch() async -> Outcome {

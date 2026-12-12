@@ -54,6 +54,8 @@ final class OverlayWindowController: NSObject {
     private var applyingFrame = false
     private var interacting = false
     private var isShown = false
+    /// The Mac is locked and the person asked for lines on the lock screen.
+    private var overLockScreen = false
     private var isEditing = false
     private var demoBeforeEditing = false
     private var shadowTask: Task<Void, Never>?
@@ -232,11 +234,19 @@ final class OverlayWindowController: NSObject {
         }
     }
 
+    /// Raises the window above the lock screen while the Mac is locked, and puts it back after.
+    func setOverLockScreen(_ on: Bool) {
+        guard on != overLockScreen else { return }
+        overLockScreen = on
+        applyWindowSettings(store.prefs)
+        if isShown { panel.orderFrontRegardless() }
+    }
+
     // MARK: Window attributes and placement
 
     private func applyWindowSettings(_ p: Preferences) {
-        panel.level = p.showOverFullscreen ? .lyricsOverFullscreen : .floating
-        panel.collectionBehavior = .lyricPanel(overFullscreen: p.showOverFullscreen)
+        panel.level = overLockScreen ? .aboveLockScreen : (p.showOverFullscreen ? .lyricsOverFullscreen : .floating)
+        panel.collectionBehavior = .lyricPanel(overFullscreen: p.showOverFullscreen || overLockScreen)
 
         // A soft system shadow lifts the glass off whatever is behind it. With no background
         // there is no shape to shadow, and the lyrics sit directly on the desktop.
