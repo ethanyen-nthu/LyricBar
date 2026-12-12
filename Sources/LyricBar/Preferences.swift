@@ -352,6 +352,15 @@ struct Preferences: Codable, Equatable {
     var lockScreenMiddle = false
     /// How far down the screen the middle of those lines sits, from the top (0...1).
     var lockScreenMiddleHeight = 0.46
+    /// What the lines in the middle of the lock screen carry besides the lyrics.
+    var lockScreenCover = true
+    var lockScreenSong = true
+    var lockScreenProgress = false
+    var lockScreenTimes = false
+    var lockScreenNext = true
+    var lockScreenTextSize = 32.0
+    /// How dark the panel behind them is (0 = none).
+    var lockScreenBacking = 0.0
     /// Which display the full-screen view opens on. Empty: the one with the pointer.
     var fullScreenDisplayName = ""
 
@@ -542,6 +551,13 @@ extension Preferences {
         fullScreenOnLockScreen = c.value(.fullScreenOnLockScreen, fullScreenOnLockScreen)
         lockScreenMiddle = c.value(.lockScreenMiddle, lockScreenMiddle)
         lockScreenMiddleHeight = c.value(.lockScreenMiddleHeight, lockScreenMiddleHeight)
+        lockScreenCover = c.value(.lockScreenCover, lockScreenCover)
+        lockScreenSong = c.value(.lockScreenSong, lockScreenSong)
+        lockScreenProgress = c.value(.lockScreenProgress, lockScreenProgress)
+        lockScreenTimes = c.value(.lockScreenTimes, lockScreenTimes)
+        lockScreenNext = c.value(.lockScreenNext, lockScreenNext)
+        lockScreenTextSize = c.value(.lockScreenTextSize, lockScreenTextSize)
+        lockScreenBacking = c.value(.lockScreenBacking, lockScreenBacking)
         fullScreenDisplayName = c.value(.fullScreenDisplayName, fullScreenDisplayName)
         uiAppearance = c.value(.uiAppearance, uiAppearance)
         uiAccent = c.value(.uiAccent, uiAccent)

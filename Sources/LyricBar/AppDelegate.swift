@@ -96,6 +96,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         resume.onResume = { [weak self] reason in
             self?.spaceGuard?.systemResumed(reason)
             self?.controller.systemResumed(reason)
+            self?.lockLyrics?.reassert()
         }
         resume.start()
         resumeWatcher = resume
@@ -465,6 +466,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
+    /// For the self-test: run the lock-screen check as if the Mac had been left alone for `idle` seconds,
+    /// and say whether the full-screen view opened.
+    func lockIdleCheckForTesting(idle: TimeInterval) -> Bool {
+        checkLock(idle: idle)
+        return fullScreen?.isShowing == true
+    }
+
     /// For the self-test: pretend the Mac locked or unlocked.
     func simulateLockForTesting(_ locked: Bool) {
         screenLockChanged(locked: locked, source: "the self-test")
@@ -474,7 +482,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         guard screenLocked || lockOpened else { return }
         let showing = fullScreen?.isShowing == true
         let action = LockScreenLyrics.action(
-            enabled: store.prefs.fullScreenOnLockScreen,
+            // One or the other: with lyrics in the middle, the screen never switches to the full-screen view.
+            enabled: store.prefs.fullScreenOnLockScreen && !store.prefs.lockScreenMiddle,
             locked: screenLocked,
             playing: controller.snapshot?.isPlaying == true && !controller.demoMode,
             showing: showing,

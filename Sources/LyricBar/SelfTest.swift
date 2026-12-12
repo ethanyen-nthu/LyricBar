@@ -83,6 +83,7 @@ final class SelfTestRunner {
         await check("Real song", "a song with no lyrics: notice, then hidden, and the menu says why") { await self.noLyricsSong() }
         await check("Real song", "the master switch stops showing and reading, and turns back on") { await self.masterSwitch() }
         await check("Real song", "lyrics in the middle of the lock screen show when locked, sit where asked, and go on unlock") { await self.lockLyricsInTheMiddle() }
+        await check("Real song", "with lyrics in the middle, a quiet lock screen never switches to the full-screen view") { await self.lockScreenNeverSwitches() }
 
         // The lookup itself, for a spread of songs.
         await check("Lookup", "live lookup finds timed lyrics for English and Chinese songs") { await self.lookups() }
@@ -890,6 +891,35 @@ final class SelfTestRunner {
         if state().shown { problems.append("showing with the option off") }
         guard problems.isEmpty else { return .fail(problems.joined(separator: "; ") + ". " + (app.lockLyrics?.report() ?? "")) }
         return .pass("locked: shown above the lock screen (level \(locked.level)) at the chosen height, followed a change of height, hidden when paused, unlocked or off")
+    }
+
+    private func lockScreenNeverSwitches() async -> Outcome {
+        let was = (store.prefs.fullScreenOnLockScreen, store.prefs.lockScreenMiddle)
+        defer {
+            store.prefs.fullScreenOnLockScreen = was.0
+            store.prefs.lockScreenMiddle = was.1
+            app.simulateLockForTesting(false)
+            app.fullScreen?.hide()
+        }
+        playBlindingLights(at: 40)
+        await settle(0.6)
+        guard controller.snapshot?.isPlaying == true else { return .fail("no song was playing for the test") }
+        var problems: [String] = []
+        store.prefs.fullScreenOnLockScreen = true
+        store.prefs.lockScreenMiddle = true
+        await settle(0.3)
+        app.simulateLockForTesting(true)
+        if app.lockIdleCheckForTesting(idle: 30) { problems.append("switched to the full-screen view with lyrics in the middle on") }
+        app.fullScreen?.hide()
+        // Without the middle lyrics, the full-screen takeover still works, so the test above means something.
+        store.prefs.lockScreenMiddle = false
+        await settle(0.3)
+        if !app.lockIdleCheckForTesting(idle: 30) { problems.append("the full-screen view did not open on a quiet lock screen when it was the choice") }
+        app.simulateLockForTesting(false)
+        await settle(0.3)
+        if app.fullScreen?.isShowing == true { problems.append("the full-screen view stayed open after the unlock") }
+        guard problems.isEmpty else { return .fail(problems.joined(separator: "; ")) }
+        return .pass("with both options set, the middle lyrics win and nothing switches; with only full screen it opens, and it closes on unlock")
     }
 
     private func masterSwitch() async -> Outcome {

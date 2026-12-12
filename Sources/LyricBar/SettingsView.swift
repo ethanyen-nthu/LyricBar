@@ -783,6 +783,17 @@ private struct PositionPage: View {
 
     private var screenNames: [String] { NSScreen.screens.map(\.localizedName) }
 
+    /// The two lock-screen options as one choice. Lyrics in the middle win if an older file had both.
+    private var lockMode: Binding<LockScreenChoice> {
+        Binding(
+            get: { store.prefs.lockScreenMiddle ? .middle : (store.prefs.fullScreenOnLockScreen ? .fullScreen : .off) },
+            set: { choice in
+                store.prefs.lockScreenMiddle = choice == .middle
+                store.prefs.fullScreenOnLockScreen = choice == .fullScreen
+            }
+        )
+    }
+
     var body: some View {
         SettingsPage(tr("Position"), tr("Where the floating lyrics sit on your screen.")) {
             SettingsSection(tr("Edit on screen"), footnote: tr("Settings closes while you edit. Press Done or Esc to finish.")) {
@@ -842,6 +853,10 @@ private struct PositionPage: View {
 }
 
 // MARK: - Full screen
+
+private enum LockScreenChoice: Hashable {
+    case off, middle, fullScreen
+}
 
 private struct FullScreenPage: View {
     @ObservedObject var store: PreferencesStore
@@ -1000,21 +1015,42 @@ private struct FullScreenPage: View {
                 if store.prefs.fullScreenWhenIdle {
                     StepperRow(title: tr("After"), value: $store.prefs.fullScreenIdleMinutes, range: 1...60, unit: tr(" min"))
                 }
-                ToggleRow(
-                    title: tr("Show on the lock screen"),
-                    detail: tr("Experimental: when you lock the Mac with music playing, the lyrics cover the lock screen until you touch the keyboard or mouse. It may not show on every macOS version."),
-                    isOn: $store.prefs.fullScreenOnLockScreen
-                )
-                ToggleRow(
-                    title: tr("Show lyrics in the middle of the lock screen"),
-                    detail: tr("Experimental: while the Mac is locked with music playing, the current and next line show between the clock and the password box. It shows at once and stays until you unlock."),
-                    isOn: $store.prefs.lockScreenMiddle
-                )
+            }
+
+            SettingsSection(
+                tr("On the lock screen"),
+                footnote: tr("Experimental. Shows while the Mac is locked with music playing. Lyrics in the middle are drawn between the clock and the password box, and never take keys or clicks.")
+            ) {
+                Row(
+                    tr("Show lyrics"),
+                    detail: tr("In the middle: shows at once and stays until you unlock. Full screen: covers the lock screen after a few seconds of being left alone, and the first key or movement takes it away.")
+                ) {
+                    MenuPicker(
+                        selection: lockMode,
+                        options: [
+                            (value: LockScreenChoice.off, title: tr("Off")),
+                            (value: LockScreenChoice.middle, title: tr("In the middle")),
+                            (value: LockScreenChoice.fullScreen, title: tr("Full screen")),
+                        ],
+                        width: 150
+                    )
+                }
                 if store.prefs.lockScreenMiddle {
                     SliderRow(
                         title: tr("Height on the lock screen"),
                         detail: tr("How far down the screen the lines sit. Move them if they cover the clock or the password box."),
                         value: $store.prefs.lockScreenMiddleHeight, range: 0.25...0.7, step: 0.01, suffix: "%", scaled: true
+                    )
+                    SliderRow(title: tr("Text size"), value: $store.prefs.lockScreenTextSize, range: 20...64, suffix: " pt")
+                    ToggleRow(title: tr("Album cover"), isOn: $store.prefs.lockScreenCover)
+                    ToggleRow(title: tr("Song and artist"), isOn: $store.prefs.lockScreenSong)
+                    ToggleRow(title: tr("Next line"), isOn: $store.prefs.lockScreenNext)
+                    ToggleRow(title: tr("Progress bar"), isOn: $store.prefs.lockScreenProgress)
+                    ToggleRow(title: tr("Time played and left"), isOn: $store.prefs.lockScreenTimes)
+                    SliderRow(
+                        title: tr("Darken the background"),
+                        detail: tr("A soft dark panel behind the lines, for bright wallpapers."),
+                        value: $store.prefs.lockScreenBacking, range: 0...0.7, step: 0.05, format: "%.0f", suffix: "%", scaled: true
                     )
                 }
             }
