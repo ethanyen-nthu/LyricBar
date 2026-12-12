@@ -1,0 +1,20 @@
+name: Titles
+
+# Asks the real lyric database about a wide spread of real YouTube titles (see
+# Tests/LyricBarCoreTests/TitleCorpus.swift) and shows what came back for each one.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  titles:
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Ask the lyric database about every title
+        env:
+          LYRICBAR_LIVE_TITLES: "1"
+        run: swift test --filter "TitleCorpus"
