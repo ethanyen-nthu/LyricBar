@@ -99,7 +99,9 @@ final class TitleCorpusLiveTests: XCTestCase {
                 let straight = c.titles.contains { TitleCorpusTests.same(name, $0) } && c.artists.contains { TitleCorpusTests.same(artist, $0) }
                 let swapped = c.titles.contains { TitleCorpusTests.same(artist, $0) } && c.artists.contains { TitleCorpusTests.same(name, $0) }
                 let titleOnly = c.titles.contains { TitleCorpusTests.same(name, $0) } && TitleCorpusTests.same(artist, name)
-                let right = straight || swapped || titleOnly
+                // Some records carry both in the track name ("Singer - Song") with a made-up artist.
+                let combined = c.titles.contains { TitleCorpusTests.same(name, $0) } && c.artists.contains { TitleCorpusTests.same(name, $0) }
+                let right = straight || swapped || titleOnly || combined
                 return Row(c: c, verdict: right ? .right : .wrong, found: "\"\(name)\" by \"\(artist)\" (\(Int(record.duration ?? 0)) s)", trace: reading + "; " + trace.suffix(4).joined(separator: " / "))
             }
             if let failure = result.failure {
