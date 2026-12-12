@@ -864,6 +864,17 @@ private struct FullScreenPage: View {
 
     private var screenNames: [String] { NSScreen.screens.map(\.localizedName) }
 
+    /// The two lock-screen options as one choice. Lyrics in the middle win if an older file had both.
+    private var lockMode: Binding<LockScreenChoice> {
+        Binding(
+            get: { store.prefs.lockScreenMiddle ? .middle : (store.prefs.fullScreenOnLockScreen ? .fullScreen : .off) },
+            set: { choice in
+                store.prefs.lockScreenMiddle = choice == .middle
+                store.prefs.fullScreenOnLockScreen = choice == .fullScreen
+            }
+        )
+    }
+
     /// The demo frame, drawn with the options as they are set now.
     private var previewScene: FullScreenScene {
         var scene = FullScreenScene.demo(style: store.prefs.fullScreenStyle, time: 40)
