@@ -508,7 +508,7 @@ final class LyricAlignmentTests: XCTestCase {
     func testWordsComeOutOfAnAutomaticCaptionFileWithTheirOwnTimes() {
         let json = """
         {"events":[{"tStartMs":1000,"dDurationMs":3000,"segs":[{"utf8":"hello"},{"utf8":" there","tOffsetMs":400},{"utf8":" friend","tOffsetMs":900}]},
-                   {"tStartMs":5000,"segs":[{"utf8":"\n"}]},
+                   {"tStartMs":5000,"segs":[{"utf8":"\\n"}]},
                    {"tStartMs":6000,"segs":[{"utf8":"again"}]}]}
         """
         let words = YouTubeCaptions.words(json3: json)
