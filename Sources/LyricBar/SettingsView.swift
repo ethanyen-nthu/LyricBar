@@ -51,15 +51,29 @@ struct SettingsView: View {
     @ViewBuilder
     private var page: some View {
         switch router.tab {
-        case .general: GeneralPage(store: store, controller: controller, browser: controller.browser, openTopBarSettings: { router.tab = .topBar })
-        case .appearance: AppearancePage(store: store)
+        case .general: GeneralPage(store: store, controller: controller)
+        case .music: MusicPage(store: store, controller: controller, browser: controller.browser)
+        case .floating: FloatingPage(store: store, editLayout: actions.editLayout)
         case .topBar: TopBarPage(store: store, controller: controller)
-        case .fullScreen: FullScreenPage(store: store, openFullScreen: actions.openFullScreen, placeLockLyrics: actions.placeLockLyrics)
-        case .position: PositionPage(store: store, editLayout: actions.editLayout)
+        case .lockScreen: LockScreenPage(store: store, placeLockLyrics: actions.placeLockLyrics)
+        case .fullScreen: FullScreenPage(store: store, openFullScreen: actions.openFullScreen)
         case .lyrics: LyricsPage(store: store, controller: controller, openSearch: actions.openSearch, importFile: actions.importLyrics, syncLyrics: actions.syncLyrics)
         case .hotkeys: HotKeysPage(store: store)
         case .app: AppPage(store: store, exportSettings: actions.exportSettings, importSettings: actions.importSettings)
         case .about: AboutPage(copyDiagnostics: actions.copyDiagnostics, showWelcome: actions.showWelcome, reportProblem: actions.reportProblem)
+        }
+    }
+}
+
+/// The small tabs at the top of a long page: one part of the page at a time.
+private struct PartTabs<T: Hashable>: View {
+    @Binding var selection: T
+    let options: [(value: T, title: String)]
+
+    var body: some View {
+        HStack(spacing: 0) {
+            SegmentedPicker(selection: $selection, options: options)
+            Spacer(minLength: 0)
         }
     }
 }
@@ -69,8 +83,6 @@ struct SettingsView: View {
 private struct GeneralPage: View {
     @ObservedObject var store: PreferencesStore
     @ObservedObject var controller: LyricsController
-    @ObservedObject var browser: BrowserVideoMonitor
-    var openTopBarSettings: () -> Void
 
     // What each way of showing lyrics is doing right now, in words.
 
@@ -101,7 +113,7 @@ private struct GeneralPage: View {
         let floating = floatingStatus
         let topBar = topBarStatus
 
-        SettingsPage(tr("General"), tr("Where lyrics appear, and when.")) {
+        SettingsPage(tr("General"), tr("What is on, and when lyrics hide. Each place lyrics show has its own page on the left.")) {
             if controller.accessMissing && controller.playerRunning {
                 AccessBanner(controller: controller)
             }
@@ -115,6 +127,74 @@ private struct GeneralPage: View {
                     detail: tr("Turn off to stop everything: nothing is shown, the music app and browser aren't asked what's playing, and no lyrics are looked up. Your settings are kept."),
                     isOn: $store.prefs.appEnabled
                 )
+            }
+
+            SettingsSection(tr("Where do you want lyrics?"), footnote: tr("Turn on as many as you like. The look and layout of each is on its own page."), card: false) {
+                VStack(spacing: 10) {
+                    ModeCard(
+                        kind: .floating,
+                        title: tr("Floating window"),
+                        detail: tr("A window that stays above your other apps. Drag it anywhere."),
+                        state: floating.0, status: floating.1,
+                        isOn: $store.prefs.showOverlay
+                    )
+                    ModeCard(
+                        kind: .topBar,
+                        title: tr("Top bar"),
+                        detail: tr("Lyrics across the top of the screen, on either side of the camera notch."),
+                        state: topBar.0, status: topBar.1,
+                        isOn: $store.prefs.showTopBar
+                    )
+                }
+            }
+
+            if store.prefs.showOverlay && store.prefs.showTopBar {
+                SettingsSection(tr("When both are on"), footnote: tr("Both show lyrics. Turn this on if you only want the top bar while it is showing.")) {
+                    ToggleRow(
+                        title: tr("Hide the floating window while the top bar shows"),
+                        isOn: $store.prefs.hideFloatingBehindTopBar
+                    )
+                }
+            }
+
+            CollapsibleSection(tr("Visibility")) {
+                ToggleRow(title: tr("Hide when paused"), isOn: $store.prefs.hideWhenPaused)
+                ToggleRow(title: tr("Hide when a song has no lyrics"), isOn: $store.prefs.hideWhenNoLyrics)
+            }
+
+            HideInAppsSettings(store: store)
+
+            CollapsibleSection(tr("Menu bar")) {
+                ToggleRow(
+                    title: tr("Show the current line in the menu bar"),
+                    detail: tr("Next to the LyricBar icon. On a Mac with a notch, a wider icon can end up hidden behind it."),
+                    isOn: $store.prefs.menuBarLyric
+                )
+            }
+
+            CollapsibleSection(tr("Try it")) {
+                ToggleRow(
+                    title: tr("Show demo lyrics"),
+                    detail: tr("Test the look and position without playing a song. Drag the window to place it. Turns off when you close Settings."),
+                    isOn: Binding(get: { controller.demoMode }, set: { controller.setDemo($0) })
+                )
+            }
+        }
+    }
+}
+
+// MARK: - Music
+
+/// Which app LyricBar follows: Spotify, Apple Music, or music playing in a browser.
+private struct MusicPage: View {
+    @ObservedObject var store: PreferencesStore
+    @ObservedObject var controller: LyricsController
+    @ObservedObject var browser: BrowserVideoMonitor
+
+    var body: some View {
+        SettingsPage(tr("Music"), tr("Which music LyricBar follows.")) {
+            if controller.accessMissing && controller.playerRunning {
+                AccessBanner(controller: controller)
             }
 
             SettingsSection(
@@ -170,82 +250,7 @@ private struct GeneralPage: View {
                 }
             }
 
-            SettingsSection(tr("Where do you want lyrics?"), footnote: tr("Turn on as many as you like."), card: false) {
-                VStack(spacing: 10) {
-                    ModeCard(
-                        kind: .floating,
-                        title: tr("Floating window"),
-                        detail: tr("A window that stays above your other apps. Drag it anywhere."),
-                        state: floating.0, status: floating.1,
-                        isOn: $store.prefs.showOverlay
-                    )
-                    ModeCard(
-                        kind: .topBar,
-                        title: tr("Top bar"),
-                        detail: tr("Lyrics across the top of the screen, on either side of the camera notch."),
-                        state: topBar.0, status: topBar.1,
-                        isOn: $store.prefs.showTopBar
-                    )
-                }
-            }
-
-            if store.prefs.showOverlay && store.prefs.showTopBar {
-                SettingsSection(tr("When both are on"), footnote: tr("Both show lyrics. Turn this on if you only want the top bar while it is showing.")) {
-                    ToggleRow(
-                        title: tr("Hide the floating window while the top bar shows"),
-                        isOn: $store.prefs.hideFloatingBehindTopBar
-                    )
-                }
-            }
-
-            if store.prefs.showOverlay {
-                SettingsSection(tr("Floating window")) {
-                    ToggleRow(
-                        title: tr("Over full-screen apps"),
-                        detail: tr("Keep the window visible when an app is full screen."),
-                        isOn: $store.prefs.showOverFullscreen
-                    )
-                    ToggleRow(
-                        title: tr("Click a line to jump there"),
-                        detail: tr("Jumps the song to that line. Needs timed lyrics. While this is on, the window handles the mouse itself to tell a click from a drag. New, so tell me if dragging feels off."),
-                        isOn: $store.prefs.clickToSeek
-                    )
-                }
-            }
-
-            if store.prefs.showTopBar {
-                SettingsSection(tr("Top bar")) {
-                    Row(tr("Look and layout"), detail: tr("When it appears, the next line, colors, font and position.")) {
-                        Button(tr("Customize…"), action: openTopBarSettings)
-                            .buttonStyle(PillButtonStyle())
-                    }
-                }
-            }
-
-            CollapsibleSection(tr("Visibility")) {
-                ToggleRow(title: tr("Hide when paused"), isOn: $store.prefs.hideWhenPaused)
-                ToggleRow(title: tr("Hide when a song has no lyrics"), isOn: $store.prefs.hideWhenNoLyrics)
-            }
-
-            HideInAppsSettings(store: store)
-
-            CollapsibleSection(tr("Menu bar")) {
-                ToggleRow(
-                    title: tr("Show the current line in the menu bar"),
-                    detail: tr("Next to the LyricBar icon. On a Mac with a notch, a wider icon can end up hidden behind it."),
-                    isOn: $store.prefs.menuBarLyric
-                )
-            }
-
             SoundSettings(store: store)
-
-            CollapsibleSection(tr("Try it")) {
-                ToggleRow(
-                    title: tr("Show demo lyrics"),
-                    detail: tr("Test the look and position without playing a song. Drag the window to place it. Turns off when you close Settings."),
-                    isOn: Binding(get: { controller.demoMode }, set: { controller.setDemo($0) })
-                )
-            }
         }
     }
 }
@@ -253,7 +258,7 @@ private struct GeneralPage: View {
 // MARK: - App
 
 /// How LyricBar's own windows look, and how the app starts. The lyrics are styled under
-/// Lyric style.
+/// each lyrics page.
 private struct AppPage: View {
     @ObservedObject var store: PreferencesStore
     var exportSettings: () -> Void
@@ -261,7 +266,7 @@ private struct AppPage: View {
 
     var body: some View {
         SettingsPage(tr("App"), tr("Theme, language and startup.")) {
-            SettingsSection(tr("Interface"), footnote: tr("Applies to Settings and the other LyricBar windows. The lyrics keep their own colors, set under Lyric style.")) {
+            SettingsSection(tr("Interface"), footnote: tr("Applies to Settings and the other LyricBar windows. The lyrics keep their own colors, set on each lyrics page.")) {
                 Row(tr("Appearance"), detail: tr("Light, dark, or the same as macOS.")) {
                     SegmentedPicker(
                         selection: $store.prefs.uiAppearance,
@@ -462,9 +467,71 @@ private struct LaunchAtLoginRow: View {
     }
 }
 
-// MARK: - Appearance
+// MARK: - Floating window
 
-private struct AppearancePage: View {
+private enum FloatingPart: Hashable {
+    case look, position, behavior
+}
+
+/// The floating window's own page. It is long, so it is split into three small tabs.
+private struct FloatingPage: View {
+    @ObservedObject var store: PreferencesStore
+    var editLayout: () -> Void
+    @State private var part: FloatingPart = .look
+
+    var body: some View {
+        SettingsPage(tr("Floating window"), tr("A window that stays above your other apps. Drag it anywhere.")) {
+            SettingsSection(tr("Show")) {
+                ToggleRow(title: tr("Show the floating window"), isOn: $store.prefs.showOverlay)
+            }
+
+            PartTabs(
+                selection: $part,
+                options: [
+                    (value: FloatingPart.look, title: tr("Look")),
+                    (value: FloatingPart.position, title: tr("Position")),
+                    (value: FloatingPart.behavior, title: tr("Behavior")),
+                ]
+            )
+
+            switch part {
+            case .look: FloatingLook(store: store)
+            case .position: FloatingPosition(store: store, editLayout: editLayout)
+            case .behavior: FloatingBehavior(store: store)
+            }
+        }
+    }
+}
+
+/// What the window does: over full-screen apps, clicks, dragging.
+private struct FloatingBehavior: View {
+    @ObservedObject var store: PreferencesStore
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 28) {
+            SettingsSection(tr("Behavior")) {
+                ToggleRow(
+                    title: tr("Over full-screen apps"),
+                    detail: tr("Keep the window visible when an app is full screen."),
+                    isOn: $store.prefs.showOverFullscreen
+                )
+                ToggleRow(
+                    title: tr("Click a line to jump there"),
+                    detail: tr("Jumps the song to that line. Needs timed lyrics. While this is on, the window handles the mouse itself to tell a click from a drag. New, so tell me if dragging feels off."),
+                    isOn: $store.prefs.clickToSeek
+                )
+            }
+
+            SettingsSection(tr("Interaction"), footnote: tr("Click-through turns dragging off. Use the menu bar icon or its hotkey to turn it back on.")) {
+                ToggleRow(title: tr("Lock position"), detail: tr("Stop the window from being dragged."), isOn: $store.prefs.lockPosition)
+                ToggleRow(title: tr("Click-through"), detail: tr("Mouse clicks pass through the lyrics to the app underneath."), isOn: $store.prefs.clickThrough)
+            }
+        }
+    }
+}
+
+/// How the floating lyrics look.
+private struct FloatingLook: View {
     @ObservedObject var store: PreferencesStore
     private static let fontFamilies = NSFontManager.shared.availableFontFamilies
     private static var fontOptions: [(value: String, title: String)] {
@@ -472,7 +539,7 @@ private struct AppearancePage: View {
     }
 
     var body: some View {
-        SettingsPage(tr("Lyric style"), tr("How the floating lyrics look.")) {
+        VStack(alignment: .leading, spacing: 28) {
             PreviewStage(store: store)
 
             SettingsSection(tr("Theme"), card: false) {
@@ -568,9 +635,14 @@ private struct AppearancePage: View {
 
 // MARK: - Top bar
 
+private enum TopBarPart: Hashable {
+    case show, text, colors, size
+}
+
 private struct TopBarPage: View {
     @ObservedObject var store: PreferencesStore
     @ObservedObject var controller: LyricsController
+    @State private var part: TopBarPart = .show
     private static let fontFamilies = NSFontManager.shared.availableFontFamilies
     private static var fontOptions: [(value: String, title: String)] {
         [(value: "System", title: tr("System"))] + fontFamilies.map { (value: $0, title: $0) }
@@ -581,6 +653,18 @@ private struct TopBarPage: View {
         SettingsPage(tr("Top bar"), tr("One or two lines of lyrics across the top of the screen.")) {
             TopBarPreview(store: store)
 
+            PartTabs(
+                selection: $part,
+                options: [
+                    (value: TopBarPart.show, title: tr("Show")),
+                    (value: TopBarPart.text, title: tr("Text")),
+                    (value: TopBarPart.colors, title: tr("Colors")),
+                    (value: TopBarPart.size, title: tr("Size")),
+                ]
+            )
+
+            switch part {
+            case .show:
             SettingsSection(
                 tr("Show"),
                 footnote: p.topBarOnlyWhenMenuBarHidden ? nil : tr("Always: the bar covers the menu bar and its icons. Point at the top edge to see them.")
@@ -650,11 +734,12 @@ private struct TopBarPage: View {
                 )
             }
 
-            CollapsibleSection(tr("Text")) {
+            case .text:
+            SettingsSection(tr("Text")) {
                 StepperRow(title: tr("Size"), value: $store.prefs.topBarFontSize, range: 9...32, unit: tr(" pt"))
                 ToggleRow(
                     title: tr("Use a different font here"),
-                    detail: p.topBarOwnFont ? nil : tr("The top bar uses the font from Lyric style."),
+                    detail: p.topBarOwnFont ? nil : tr("The top bar uses the floating window's font."),
                     isOn: $store.prefs.topBarOwnFont
                 )
                 if p.topBarOwnFont {
@@ -695,7 +780,8 @@ private struct TopBarPage: View {
                 }
             }
 
-            CollapsibleSection(tr("Colors")) {
+            case .colors:
+            SettingsSection(tr("Colors")) {
                 ToggleRow(
                     title: tr("Solid bar across the top"),
                     detail: tr("Pure black by default, so it blends with the notch."),
@@ -720,7 +806,8 @@ private struct TopBarPage: View {
                 }
             }
 
-            CollapsibleSection(tr("Size and position")) {
+            case .size:
+            SettingsSection(tr("Size and position")) {
                 Row(tr("Bar height")) {
                     SegmentedPicker(
                         selection: $store.prefs.topBarAutoHeight,
@@ -743,6 +830,7 @@ private struct TopBarPage: View {
                     }
                     .buttonStyle(PillButtonStyle())
                 }
+            }
             }
         }
     }
@@ -809,16 +897,14 @@ private struct TopBarPreview: View {
     }
 }
 
-// MARK: - Position
-
-private struct PositionPage: View {
+private struct FloatingPosition: View {
     @ObservedObject var store: PreferencesStore
     var editLayout: () -> Void
 
     private var screenNames: [String] { NSScreen.screens.map(\.localizedName) }
 
     var body: some View {
-        SettingsPage(tr("Position"), tr("Where the floating lyrics sit on your screen.")) {
+        VStack(alignment: .leading, spacing: 28) {
             SettingsSection(tr("Edit on screen"), footnote: tr("Settings closes while you edit. Press Done or Esc to finish.")) {
                 Row(tr("Drag and resize"), detail: tr("Move the lyrics, pull the edges to resize them, and change the background, all on your screen.")) {
                     Button(tr("Edit layout")) { editLayout() }
@@ -852,7 +938,7 @@ private struct PositionPage: View {
                     .disabled(store.prefs.anchor == .custom)
             }
 
-            CollapsibleSection(tr("Size")) {
+            CollapsibleSection(tr("Size"), open: true) {
                 SliderRow(title: tr("Width"), value: $store.prefs.overlayWidth, range: 280...1600, step: 10, suffix: " px")
                 SliderRow(title: tr("Height"), value: $store.prefs.overlayHeight, range: 60...500, step: 5, suffix: " px")
             }
@@ -866,38 +952,22 @@ private struct PositionPage: View {
                     )
                 }
             }
-
-            CollapsibleSection(tr("Interaction"), footnote: tr("Click-through turns dragging off. Use the menu bar icon or its hotkey to turn it back on.")) {
-                ToggleRow(title: tr("Lock position"), detail: tr("Stop the window from being dragged."), isOn: $store.prefs.lockPosition)
-                ToggleRow(title: tr("Click-through"), detail: tr("Mouse clicks pass through the lyrics to the app underneath."), isOn: $store.prefs.clickThrough)
-            }
         }
     }
 }
 
 // MARK: - Full screen
 
-private enum LockScreenChoice: Hashable {
-    case off, middle, fullScreen
+private enum FullScreenPart: Hashable {
+    case lyrics, text, show, display
 }
 
 private struct FullScreenPage: View {
     @ObservedObject var store: PreferencesStore
     var openFullScreen: () -> Void
-    var placeLockLyrics: () -> Void = {}
+    @State private var part: FullScreenPart = .lyrics
 
     private var screenNames: [String] { NSScreen.screens.map(\.localizedName) }
-
-    /// The two lock-screen options as one choice. Lyrics in the middle win if an older file had both.
-    private var lockMode: Binding<LockScreenChoice> {
-        Binding(
-            get: { store.prefs.lockScreenMiddle ? .middle : (store.prefs.fullScreenOnLockScreen ? .fullScreen : .off) },
-            set: { choice in
-                store.prefs.lockScreenMiddle = choice == .middle
-                store.prefs.fullScreenOnLockScreen = choice == .fullScreen
-            }
-        )
-    }
 
     /// The demo frame, drawn with the options as they are set now.
     private var previewScene: FullScreenScene {
@@ -910,7 +980,7 @@ private struct FullScreenPage: View {
     }
 
     var body: some View {
-        SettingsPage(tr("Full screen"), tr("The lyrics across a whole display, for a second monitor, a TV or a party.")) {
+        SettingsPage(tr("Full screen"), tr("The lyrics across a whole display, for a second monitor, a TV or a party. The lock screen has its own page.")) {
             SettingsSection(
                 tr("Start"),
                 footnote: String(format: tr("Esc closes it. The shortcut is %@, and you can change it under Hotkeys."), store.prefs.hotKey(for: .toggleFullScreen).display)
@@ -948,7 +1018,19 @@ private struct FullScreenPage: View {
                 .frame(maxWidth: 520)
             }
 
-            CollapsibleSection(tr("Lyric effects"), footnote: tr("The macOS Reduce motion setting always wins: with it on, effects that move stay off and the background stays almost still.")) {
+            PartTabs(
+                selection: $part,
+                options: [
+                    (value: FullScreenPart.lyrics, title: tr("Lyrics")),
+                    (value: FullScreenPart.text, title: tr("Text")),
+                    (value: FullScreenPart.show, title: tr("Show")),
+                    (value: FullScreenPart.display, title: tr("Display")),
+                ]
+            )
+
+            switch part {
+            case .lyrics:
+            SettingsSection(tr("Lyric effects"), footnote: tr("The macOS Reduce motion setting always wins: with it on, effects that move stay off and the background stays almost still.")) {
                 Row(tr("Words as they are sung"), detail: store.prefs.fullScreenWordEffect.detail) {
                     MenuPicker(
                         selection: $store.prefs.fullScreenWordEffect,
@@ -977,7 +1059,8 @@ private struct FullScreenPage: View {
                 }
             }
 
-            CollapsibleSection(tr("Text and background")) {
+            case .text:
+            SettingsSection(tr("Text and background")) {
                 SliderRow(
                     title: tr("Text size"),
                     value: $store.prefs.fullScreenTextScale, range: 0.6...1.6, step: 0.05, format: "%.0f", suffix: "%", scaled: true
@@ -996,7 +1079,8 @@ private struct FullScreenPage: View {
                 )
             }
 
-            CollapsibleSection(tr("On screen")) {
+            case .show:
+            SettingsSection(tr("On screen")) {
                 ToggleRow(title: tr("Song and artist"), detail: tr("Small, in a corner."), isOn: $store.prefs.fullScreenShowInfo)
                 ToggleRow(
                     title: tr("Album cover"),
@@ -1022,7 +1106,8 @@ private struct FullScreenPage: View {
                 )
             }
 
-            CollapsibleSection(tr("Display"), footnote: tr("The song, clock and bar shift a little over time, to be gentle on OLED screens.")) {
+            case .display:
+            SettingsSection(tr("Display"), footnote: tr("The song, clock and bar shift a little over time, to be gentle on OLED screens.")) {
                 Row(tr("Show on")) {
                     MenuPicker(
                         selection: $store.prefs.fullScreenDisplayName,
@@ -1038,7 +1123,7 @@ private struct FullScreenPage: View {
                 )
             }
 
-            CollapsibleSection(
+            SettingsSection(
                 tr("When you're away"),
                 footnote: tr("Any key, click or movement closes it again. Pick a time shorter than your Mac's display sleep time, or the screen is already off by then.")
             ) {
@@ -1051,9 +1136,42 @@ private struct FullScreenPage: View {
                     StepperRow(title: tr("After"), value: $store.prefs.fullScreenIdleMinutes, range: 1...60, unit: tr(" min"))
                 }
             }
+            }
+        }
+    }
+}
 
+// MARK: - Lock screen
+
+private enum LockScreenChoice: Hashable {
+    case off, middle, fullScreen
+}
+
+private enum LockPart: Hashable {
+    case lines, look, show, size
+}
+
+/// Lyrics on the lock screen, with a small picture of it that follows every choice.
+private struct LockScreenPage: View {
+    @ObservedObject var store: PreferencesStore
+    var placeLockLyrics: () -> Void
+    @State private var part: LockPart = .lines
+
+    /// The two lock-screen options as one choice. Lyrics in the middle win if an older file had both.
+    private var lockMode: Binding<LockScreenChoice> {
+        Binding(
+            get: { store.prefs.lockScreenMiddle ? .middle : (store.prefs.fullScreenOnLockScreen ? .fullScreen : .off) },
+            set: { choice in
+                store.prefs.lockScreenMiddle = choice == .middle
+                store.prefs.fullScreenOnLockScreen = choice == .fullScreen
+            }
+        )
+    }
+
+    var body: some View {
+        SettingsPage(tr("Lock screen"), tr("Lyrics while the Mac is locked and music is playing.")) {
             SettingsSection(
-                tr("On the lock screen"),
+                tr("Show"),
                 footnote: tr("Experimental. Shows while the Mac is locked with music playing. Lyrics in the middle are drawn between the clock and the password box, and never take keys or clicks.")
             ) {
                 Row(
@@ -1082,67 +1200,84 @@ private struct FullScreenPage: View {
             }
 
             if store.prefs.lockScreenMiddle {
-                CollapsibleSection(tr("Lock screen: lines")) {
-                    SliderRow(title: tr("Text size"), value: $store.prefs.lockScreenTextSize, range: 20...64, suffix: " pt")
-                    ToggleRow(title: tr("Line before"), isOn: $store.prefs.lockScreenPrevious)
-                    ToggleRow(title: tr("Next line"), isOn: $store.prefs.lockScreenNext)
-                    Row(
-                        tr("Word by word"),
-                        detail: tr("Light up brightens each word as it is sung. Reveal shows each word only when it is sung. Needs timed lyrics: lyrics with word timing are followed exactly, others at an even pace.")
-                    ) {
-                        MenuPicker(
-                            selection: $store.prefs.lockScreenWordMode,
-                            options: TopBarWordMode.allCases.map { (value: $0, title: $0.title) },
-                            width: 140
-                        )
-                    }
-                }
+                LockSettingsPreview(store: store)
 
-                CollapsibleSection(tr("Lock screen: look")) {
-                    ColorRow(title: tr("Text color"), selection: store.colorBinding(\.lockScreenColor))
-                    Row(tr("Align text")) {
-                        MenuPicker(
-                            selection: $store.prefs.lockScreenAlign,
-                            options: TextAlignChoice.allCases.map { (value: $0, title: $0.title) },
-                            width: 140
-                        )
-                    }
-                    SliderRow(
-                        title: tr("Darken the background"),
-                        detail: tr("A soft dark panel behind the lines, for bright wallpapers."),
-                        value: $store.prefs.lockScreenBacking, range: 0...0.7, step: 0.05, format: "%.0f", suffix: "%", scaled: true
-                    )
-                }
+                PartTabs(
+                    selection: $part,
+                    options: [
+                        (value: LockPart.lines, title: tr("Lines")),
+                        (value: LockPart.look, title: tr("Look")),
+                        (value: LockPart.show, title: tr("Show")),
+                        (value: LockPart.size, title: tr("Size")),
+                    ]
+                )
 
-                CollapsibleSection(tr("Lock screen: what shows")) {
-                    ToggleRow(title: tr("Album cover"), isOn: $store.prefs.lockScreenCover)
-                    ToggleRow(title: tr("Song and artist"), isOn: $store.prefs.lockScreenSong)
-                    if store.prefs.lockScreenSong {
-                        ToggleRow(title: tr("Song and artist below the lines"), isOn: $store.prefs.lockScreenSongBelow)
-                    }
-                    ToggleRow(title: tr("Progress bar"), isOn: $store.prefs.lockScreenProgress)
-                    ToggleRow(title: tr("Time played and left"), isOn: $store.prefs.lockScreenTimes)
-                }
-
-                CollapsibleSection(
-                    tr("Lock screen: size and cover"),
-                    footnote: tr("The size is the space the lyrics have. Use Place on screen to see it and move it.")
-                ) {
-                    SliderRow(
-                        title: tr("Width"),
-                        detail: tr("As a share of the screen's width."),
-                        value: $store.prefs.lockScreenWidth, range: 0.25...0.95, step: 0.05, format: "%.0f", suffix: "%", scaled: true
-                    )
-                    SliderRow(title: tr("Height"), value: $store.prefs.lockScreenBlockHeight, range: 200...700, step: 10, suffix: " pt")
-                    if store.prefs.lockScreenCover {
-                        Row(tr("Cover goes")) {
+                switch part {
+                case .lines:
+                    SettingsSection(tr("Lines shown")) {
+                        SliderRow(title: tr("Text size"), value: $store.prefs.lockScreenTextSize, range: 20...64, suffix: " pt")
+                        ToggleRow(title: tr("Line before"), isOn: $store.prefs.lockScreenPrevious)
+                        ToggleRow(title: tr("Next line"), isOn: $store.prefs.lockScreenNext)
+                        Row(
+                            tr("Word by word"),
+                            detail: tr("Light up brightens each word as it is sung. Reveal shows each word only when it is sung. Needs timed lyrics: lyrics with word timing are followed exactly, others at an even pace.")
+                        ) {
                             MenuPicker(
-                                selection: $store.prefs.lockScreenCoverPlace,
-                                options: LockCoverPlace.allCases.map { (value: $0, title: $0.title) },
-                                width: 170
+                                selection: $store.prefs.lockScreenWordMode,
+                                options: TopBarWordMode.allCases.map { (value: $0, title: $0.title) },
+                                width: 140
                             )
                         }
-                        SliderRow(title: tr("Cover size"), value: $store.prefs.lockScreenCoverSize, range: 56...220, step: 4, suffix: " pt")
+                    }
+                case .look:
+                    SettingsSection(tr("Text and background")) {
+                        ColorRow(title: tr("Text color"), selection: store.colorBinding(\.lockScreenColor))
+                        Row(tr("Align text")) {
+                            MenuPicker(
+                                selection: $store.prefs.lockScreenAlign,
+                                options: TextAlignChoice.allCases.map { (value: $0, title: $0.title) },
+                                width: 140
+                            )
+                        }
+                        SliderRow(
+                            title: tr("Darken the background"),
+                            detail: tr("A soft dark panel behind the lines, for bright wallpapers."),
+                            value: $store.prefs.lockScreenBacking, range: 0...0.7, step: 0.05, format: "%.0f", suffix: "%", scaled: true
+                        )
+                    }
+                case .show:
+                    SettingsSection(tr("On screen")) {
+                        ToggleRow(title: tr("Album cover"), isOn: $store.prefs.lockScreenCover)
+                        ToggleRow(title: tr("Song and artist"), isOn: $store.prefs.lockScreenSong)
+                        if store.prefs.lockScreenSong {
+                            ToggleRow(title: tr("Song and artist below the lines"), isOn: $store.prefs.lockScreenSongBelow)
+                        }
+                        ToggleRow(title: tr("Progress bar"), isOn: $store.prefs.lockScreenProgress)
+                        ToggleRow(title: tr("Time played and left"), isOn: $store.prefs.lockScreenTimes)
+                    }
+                case .size:
+                    SettingsSection(
+                        tr("Size"),
+                        footnote: tr("The size is the space the lyrics have. Use Place on screen to see it and move it.")
+                    ) {
+                        SliderRow(
+                            title: tr("Width"),
+                            detail: tr("As a share of the screen's width."),
+                            value: $store.prefs.lockScreenWidth, range: 0.25...0.95, step: 0.05, format: "%.0f", suffix: "%", scaled: true
+                        )
+                        SliderRow(title: tr("Height"), value: $store.prefs.lockScreenBlockHeight, range: 200...700, step: 10, suffix: " pt")
+                    }
+                    if store.prefs.lockScreenCover {
+                        SettingsSection(tr("Album cover")) {
+                            Row(tr("Cover goes")) {
+                                MenuPicker(
+                                    selection: $store.prefs.lockScreenCoverPlace,
+                                    options: LockCoverPlace.allCases.map { (value: $0, title: $0.title) },
+                                    width: 170
+                                )
+                            }
+                            SliderRow(title: tr("Cover size"), value: $store.prefs.lockScreenCoverSize, range: 56...220, step: 4, suffix: " pt")
+                        }
                     }
                 }
             }

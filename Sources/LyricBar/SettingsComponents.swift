@@ -806,16 +806,17 @@ struct ScreenPicker: View {
 // MARK: - Sidebar
 
 enum SettingsTab: String, CaseIterable, Identifiable {
-    case general, appearance, topBar, fullScreen, position, lyrics, hotkeys, app, about
+    case general, music, floating, topBar, lockScreen, fullScreen, lyrics, hotkeys, app, about
     var id: String { rawValue }
 
     var title: String {
         switch self {
         case .general: return tr("General")
-        case .appearance: return tr("Lyric style")
+        case .music: return tr("Music")
+        case .floating: return tr("Floating window")
         case .topBar: return tr("Top bar")
+        case .lockScreen: return tr("Lock screen")
         case .fullScreen: return tr("Full screen")
-        case .position: return tr("Position")
         case .lyrics: return tr("Lyrics")
         case .hotkeys: return tr("Hotkeys")
         case .app: return tr("App")
@@ -826,15 +827,26 @@ enum SettingsTab: String, CaseIterable, Identifiable {
     var symbol: String {
         switch self {
         case .general: return "slider.horizontal.3"
-        case .appearance: return "paintpalette"
+        case .music: return "music.note"
+        case .floating: return "macwindow.on.rectangle"
         case .topBar: return "rectangle.topthird.inset.filled"
+        case .lockScreen: return "lock"
         case .fullScreen: return "display"
-        case .position: return "rectangle.dashed"
         case .lyrics: return "text.quote"
         case .hotkeys: return "command"
         case .app: return "macwindow"
         case .about: return "info.circle"
         }
+    }
+
+    /// The pages in the sidebar's groups: the basics, then one page for each place lyrics show,
+    /// then the rest.
+    static var groups: [(title: String?, tabs: [SettingsTab])] {
+        [
+            (nil, [.general, .music]),
+            (tr("Where lyrics show"), [.floating, .topBar, .lockScreen, .fullScreen]),
+            (tr("More"), [.lyrics, .hotkeys, .app, .about]),
+        ]
     }
 }
 
@@ -916,8 +928,21 @@ struct SettingsSidebar: View {
             .padding(.bottom, 24)
 
             VStack(spacing: 2) {
-                ForEach(SettingsTab.allCases) { tab in
-                    SidebarRow(tab: tab, selected: router.tab == tab, highlight: highlight) { router.tab = tab }
+                ForEach(SettingsTab.groups.indices, id: \.self) { index in
+                    let group = SettingsTab.groups[index]
+                    if let title = group.title {
+                        Text(title)
+                            .font(.system(size: 11, weight: .medium))
+                            .foregroundStyle(UI.textTertiary)
+                            .padding(.horizontal, 10)
+                            .padding(.top, 14)
+                            .padding(.bottom, 4)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .accessibilityAddTraits(.isHeader)
+                    }
+                    ForEach(group.tabs) { tab in
+                        SidebarRow(tab: tab, selected: router.tab == tab, highlight: highlight) { router.tab = tab }
+                    }
                 }
             }
             .animation(.lbOut(0.22), value: router.tab)
@@ -927,7 +952,7 @@ struct SettingsSidebar: View {
 
             UpdateBadge(store: store)
 
-            ConnectionBadge(controller: controller, store: store, showGeneral: { router.tab = .general })
+            ConnectionBadge(controller: controller, store: store, showGeneral: { router.tab = .music })
                 .padding(.horizontal, 12)
                 .padding(.top, 12)
 

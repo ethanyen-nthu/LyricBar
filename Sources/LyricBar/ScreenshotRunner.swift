@@ -48,6 +48,8 @@ final class ScreenshotRunner {
         // Settings at the size people see, and tall enough to show a whole page. The top bar
         // is on while these are taken, so its options show.
         store.prefs.showTopBar = true
+        // The lock-screen page only shows its options with the lyrics in the middle switched on.
+        store.prefs.lockScreenMiddle = true
         for (suffix, height) in [("", CGFloat(640)), ("-folded", CGFloat(1500)), ("-tall", CGFloat(1500))] {
             // The page as people first see it (groups folded, tall enough to show it all), then every option at once.
             SettingsDisclosure.openAll = suffix == "-tall"
@@ -87,6 +89,15 @@ final class ScreenshotRunner {
         await settle(0.6)
         if let w = placer.window { snapshot(w, name: "lock-position-preview-left") }
         placer.close()
+        // The Lock screen page with that layout: its own small picture of the lock screen follows the choices.
+        let lockPage = AuxWindow(title: "LyricBar Settings", size: CGSize(width: 840, height: 900)) {
+            SettingsView(store: store, controller: controller, router: router)
+        }
+        lockPage.show()
+        router.tab = .lockScreen
+        await settle(0.8)
+        if let w = lockPage.nsWindow { snapshot(w, name: "settings-lockScreen-left") }
+        lockPage.close()
         store.prefs.lockScreenCoverPlace = lockLook.0
         store.prefs.lockScreenPrevious = lockLook.1
         store.prefs.lockScreenAlign = lockLook.2
@@ -102,7 +113,7 @@ final class ScreenshotRunner {
             SettingsView(store: store, controller: controller, router: router)
         }
         youTubeWindow.show()
-        router.tab = .general
+        router.tab = .music
         for (name, status) in [
             ("following", BrowserVideoStatus.watching(browser: "Google Chrome", title: "Blinding Lights")),
             ("javascript", BrowserVideoStatus.needsJavaScript(browser: "Google Chrome")),
@@ -127,7 +138,7 @@ final class ScreenshotRunner {
                 SettingsView(store: store, controller: controller, router: router)
             }
             window.show()
-            router.tab = .general
+            router.tab = .music
             await settle(0.7)
             if let w = window.nsWindow { snapshot(w, name: "\(language.rawValue)-settings-sound-tall") }
             window.close()
@@ -154,8 +165,8 @@ final class ScreenshotRunner {
         // Simplified Chinese, Japanese and Korean (to check that longer text still fits).
         for (language, tabs) in [(UILanguage.traditionalChinese, SettingsTab.allCases),
                                  (UILanguage.simplifiedChinese, [SettingsTab.general, SettingsTab.lyrics]),
-                                 (UILanguage.japanese, [SettingsTab.general, SettingsTab.lyrics, SettingsTab.fullScreen, SettingsTab.topBar]),
-                                 (UILanguage.korean, [SettingsTab.general, SettingsTab.lyrics, SettingsTab.fullScreen, SettingsTab.topBar])] {
+                                 (UILanguage.japanese, [SettingsTab.general, SettingsTab.music, SettingsTab.lyrics, SettingsTab.fullScreen, SettingsTab.topBar, SettingsTab.lockScreen]),
+                                 (UILanguage.korean, [SettingsTab.general, SettingsTab.music, SettingsTab.lyrics, SettingsTab.fullScreen, SettingsTab.topBar, SettingsTab.lockScreen])] {
             store.prefs.language = language
             await settle(0.4)
             let window = AuxWindow(title: tr("LyricBar Settings"), size: CGSize(width: 840, height: 1500)) {
@@ -256,7 +267,7 @@ final class ScreenshotRunner {
             SettingsView(store: store, controller: controller, router: router)
         }
         themed.show()
-        router.tab = .appearance
+        router.tab = .floating
         for theme in LyricTheme.all {
             theme.apply(to: &store.prefs)
             await settle(0.7)
