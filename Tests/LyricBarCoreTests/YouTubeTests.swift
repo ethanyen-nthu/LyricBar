@@ -24,6 +24,34 @@ final class YouTubeTitleTests: XCTestCase {
         XCTAssertEqual(guess.artist, "周杰倫 Jay Chou")
     }
 
+    func testChineseProgrammeTitleWithTheSongInAngleBrackets() {
+        let guess = parse("【纯享】薛之谦《租购》眼神传递故事 酣畅淋漓道尽矛盾与挣扎 | 音乐缘计划 | Melody Journey | iQIYI奇艺音悦台", "iQIYI奇艺音悦台")
+        XCTAssertEqual(guess.title, "租购")
+        XCTAssertEqual(guess.artist, "薛之谦")
+        XCTAssertTrue(guess.splitFromTitle)
+    }
+
+    func testAngleBracketSongKeepsItsArtistWhateverFollows() {
+        let live = parse("周杰伦《晴天》Live", "")
+        XCTAssertEqual(live.title, "晴天")
+        XCTAssertEqual(live.artist, "周杰伦")
+        let dashed = parse("周杰倫 - 「七里香」 官方MV", "")
+        XCTAssertEqual(dashed.title, "七里香")
+        XCTAssertEqual(dashed.artist, "周杰倫")
+    }
+
+    func testABracketWithNothingBeforeItIsNotASong() {
+        let guess = parse("《流浪地球》主题曲 | 某频道", "某频道")
+        XCTAssertNotEqual(guess.artist, "")
+        XCTAssertFalse(guess.title.isEmpty)
+    }
+
+    func testWhatFollowsABarAfterTheSongIsTheProgrammeNotTheTitle() {
+        let guess = parse("薛之谦 - 租购 | 音乐缘计划 | iQIYI奇艺音悦台", "iQIYI奇艺音悦台")
+        XCTAssertEqual(guess.title, "租购")
+        XCTAssertEqual(guess.artist, "薛之谦")
+    }
+
     func testQuotedSongAndMVLabel() {
         let guess = parse("BLACKPINK - 'How You Like That' M/V", "BLACKPINK")
         XCTAssertEqual(guess.title, "How You Like That")

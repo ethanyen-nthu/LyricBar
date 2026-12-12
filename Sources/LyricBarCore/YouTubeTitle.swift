@@ -38,6 +38,12 @@ public enum YouTubeTitle {
         text = tidy(text)
         guard !text.isEmpty else { return Guess(title: tidy(rawTitle), artist: channelName) }
 
+        // "Artist《Song》 description | programme | channel": the artist stands before the
+        // brackets, and what follows is a description and the names of the show and channel.
+        if let song = bracketedSong(in: text) {
+            return Guess(title: song.title, artist: song.artist, splitFromTitle: true)
+        }
+
         // "Artist【Song】" or "Artist《Song》": the bracket holds the song.
         if let split = splitAtContainer(text) {
             return Guess(title: split.title, artist: split.artist.isEmpty ? channelName : split.artist, splitFromTitle: !split.artist.isEmpty)
@@ -47,7 +53,10 @@ public enum YouTubeTitle {
         for separator in [" - ", " – ", " — ", " ‐ ", " | ", "｜", " ~ "] {
             guard let range = text.range(of: separator) else { continue }
             let left = unwrap(tidy(String(text[..<range.lowerBound])))
-            let right = unwrap(tidy(String(text[range.upperBound...])))
+            // After a bar come the programme and channel names ("Artist - Song | Show | Channel"),
+            // unless the bar itself is the separator.
+            let rest = String(text[range.upperBound...])
+            let right = unwrap(tidy(separator.contains("|") || separator.contains("｜") ? rest : barHead(rest)))
             guard !left.isEmpty, !right.isEmpty else { continue }
             if !channelName.isEmpty, matches(right, channelName), !matches(left, channelName) {
                 return Guess(title: left, artist: right, splitFromTitle: true)
@@ -74,7 +83,7 @@ public enum YouTubeTitle {
         pattern: #"\b(official|music\s+video|lyrics?|lyric\s+video|audio|video|mv|m/v|hd|hq|4k|8k|1080p|720p|visuali[sz]er|live|performance|remaster(ed)?|full\s+version|clip|explicit|prod\.?)\b"#,
         options: [.caseInsensitive]
     )
-    private static let noiseCJK = ["官方", "歌詞", "歌词", "完整版", "高音質", "高音质", "字幕", "中字", "動態歌詞", "动态歌词", "歌詞付き", "公式", "現場", "现场", "無損", "无损", "MV"]
+    private static let noiseCJK = ["官方", "歌詞", "歌词", "完整版", "高音質", "高音质", "字幕", "中字", "動態歌詞", "动态歌词", "歌詞付き", "公式", "現場", "现场", "無損", "无损", "純享", "纯享", "MV"]
     private static let trailingLabel = try! NSRegularExpression(
         pattern: #"[\s\-–—|｜:~]*(?<![\p{L}\p{N}])(official\s+)?(music\s+)?(video|mv|m/v|audio|lyric\s+video|lyrics?|visuali[sz]er)\s*$"#,
         options: [.caseInsensitive]
@@ -143,6 +152,43 @@ public enum YouTubeTitle {
             if result == before { break }
         }
         return result
+    }
+
+    /// The part of a title before the first bar, where the rest names a programme or a channel.
+    private static func barHead(_ text: String) -> String {
+        var head = text
+        for bar in [" | ", "｜"] {
+            if let range = head.range(of: bar) { head = String(head[..<range.lowerBound]) }
+        }
+        return head
+    }
+
+    /// Takes off notes such as 【纯享】 at the very start.
+    private static func dropLeadingNotes(_ text: String) -> String {
+        var result = text.trimmingCharacters(in: .whitespaces)
+        while let first = result.first,
+              let pair = noteBrackets.first(where: { $0.open == first }),
+              let close = result.firstIndex(of: pair.close) {
+            result = String(result[result.index(after: close)...]).trimmingCharacters(in: .whitespaces)
+        }
+        return result
+    }
+
+    /// "【纯享】薛之谦《租购》眼神传递故事 | 音乐缘计划 | iQIYI" gives 薛之谦 and 租购: the song is in
+    /// 《》, 「」 or 『』 and the artist stands right before it. Without an artist before it, the
+    /// bracket is a work or a phrase and is left alone.
+    private static func bracketedSong(in text: String) -> (artist: String, title: String)? {
+        let head = barHead(text)
+        let pairs: [(open: Character, close: Character)] = [("《", "》"), ("「", "」"), ("『", "』")]
+        for (open, close) in pairs {
+            guard let start = head.firstIndex(of: open),
+                  let end = head[head.index(after: start)...].firstIndex(of: close) else { continue }
+            let inside = tidy(String(head[head.index(after: start)..<end]))
+            let before = tidy(dropLeadingNotes(String(head[..<start])))
+            guard !inside.isEmpty, !before.isEmpty, before.count <= 24 else { continue }
+            return (before, inside)
+        }
+        return nil
     }
 
     /// "周杰倫 Jay Chou【七里香】" gives the artist before the bracket and the song inside it.
