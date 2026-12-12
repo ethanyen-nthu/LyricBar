@@ -71,6 +71,12 @@ struct BrowserVideoState: Decodable, Sendable {
     var cb: String?
     var cst: Int?
     var ce: String?
+    /// A page that is not YouTube: its host name, and what its media session says about the
+    /// album and the cover.
+    var web: Bool?
+    var site: String?
+    var album: String?
+    var art: String?
 }
 
 /// The caption track the monitor wants the page to download.
@@ -179,6 +185,16 @@ enum BrowserVideoScript {
     })();
     };
     try{
+    if(location.hostname.indexOf('youtube.com')<0){
+    var md=null;try{md=navigator.mediaSession&&navigator.mediaSession.metadata;}catch(e){}
+    if(!md||!md.title) return JSON.stringify({ok:false,why:'the page does not say what is playing (no media session)'});
+    var ms=[].slice.call(document.querySelectorAll('audio,video')),pick=null;
+    for(var q=0;q<ms.length;q++){var e=ms[q];if(!isFinite(e.duration)||!(e.duration>0)||e.duration>14400)continue;
+    if(!pick||(pick.paused&&!e.paused)||(pick.paused===e.paused&&e.currentTime>pick.currentTime))pick=e;}
+    if(!pick) return JSON.stringify({ok:false,why:'the page has no playing media with a length'});
+    var aw='';try{if(md.artwork&&md.artwork.length){aw=md.artwork[md.artwork.length-1].src||'';}}catch(e){}
+    return JSON.stringify({ok:true,web:true,site:location.hostname,id:location.hostname,title:String(md.title),author:String(md.artist||''),album:String(md.album||''),art:aw,t:pick.currentTime,dur:pick.duration,n:Date.now(),paused:!!(pick.paused||pick.ended),ad:false});
+    }
     var v=document.querySelector('video');
     if(!v||!isFinite(v.duration)||!(v.duration>0)) return JSON.stringify({ok:false,why:'no video loaded'});
     var p=document.getElementById('movie_player');
@@ -251,8 +267,11 @@ enum BrowserVideoScript {
 
     /// Looks through every tab of the browser and runs `js` in each one on YouTube. Each answer
     /// comes back as "window|tab|reply", or "window|tab|ERR number: message".
-    static func scan(_ browser: VideoBrowser, js: String) -> String {
-        """
+    static func scan(_ browser: VideoBrowser, js: String, sites web: Bool = true, extraSites: [String] = []) -> String {
+        let sites = (web ? WebPlayerSites.addressPieces(extra: extraSites) : [])
+            .map { "or ((lbURL as text) contains \"\($0)\")" }
+            .joined(separator: " ")
+        return """
         tell application id "\(browser.bundleID)"
             with timeout of 6 seconds
                 set lbOut to {}
@@ -267,7 +286,7 @@ enum BrowserVideoScript {
                     repeat with lbT from 1 to (count of lbURLs)
                         set lbURL to item lbT of lbURLs
                         if lbURL is not missing value then
-                            if ((lbURL as text) contains "youtube.com/watch") or ((lbURL as text) contains "music.youtube.com") then
+                            if ((lbURL as text) contains "youtube.com/watch") or ((lbURL as text) contains "music.youtube.com") \(sites) then
                                 try
                                     set lbReply to \(run(browser, js: js, in: "(tab lbT of window lbW)"))
                                     set end of lbOut to ((lbW as string) & "|" & (lbT as string) & "|" & lbReply)
@@ -335,13 +354,13 @@ private func classify(_ message: String, number: Int, browser: VideoBrowser) -> 
     return .other(browser, "\(number): \(message)")
 }
 
-private func scanBlocking(_ browsers: [VideoBrowser], fetch: CaptionFetchRequest?) -> BrowserScan {
+private func scanBlocking(_ browsers: [VideoBrowser], fetch: CaptionFetchRequest?, web: Bool, extraSites: [String]) -> BrowserScan {
     var result = BrowserScan()
     let started = ProcessInfo.processInfo.systemUptime
     let js = BrowserVideoScript.readerJS(fetch: fetch)
     for browser in browsers {
         result.checked.append(browser)
-        guard let script = NSAppleScript(source: BrowserVideoScript.scan(browser, js: js)) else {
+        guard let script = NSAppleScript(source: BrowserVideoScript.scan(browser, js: js, sites: web, extraSites: extraSites)) else {
             result.problems.append(.other(browser, "the script could not be created"))
             continue
         }
@@ -392,9 +411,9 @@ private func scanBlocking(_ browsers: [VideoBrowser], fetch: CaptionFetchRequest
     return result
 }
 
-private func scan(_ browsers: [VideoBrowser], fetch: CaptionFetchRequest?) async -> BrowserScan {
+private func scan(_ browsers: [VideoBrowser], fetch: CaptionFetchRequest?, web: Bool, extraSites: [String]) async -> BrowserScan {
     await withCheckedContinuation { (continuation: CheckedContinuation<BrowserScan, Never>) in
-        browserQueue.async { continuation.resume(returning: scanBlocking(browsers, fetch: fetch)) }
+        browserQueue.async { continuation.resume(returning: scanBlocking(browsers, fetch: fetch, web: web, extraSites: extraSites)) }
     }
 }
 
@@ -422,6 +441,9 @@ final class BrowserVideoMonitor: ObservableObject {
 
     private(set) var enabled = false
     private(set) var useCaptions = true
+    /// Other music sites (Amazon Music, TIDAL, Deezer and so on) are read as well as YouTube.
+    private(set) var useWebPlayers = true
+    private var extraSites: [String] = []
 
     private var timer: Timer?
     private var inFlight = false
@@ -455,9 +477,11 @@ final class BrowserVideoMonitor: ObservableObject {
     /// The self-test and the screenshots show one fixed status instead of reading a browser.
     private var pinnedStatus: BrowserVideoStatus?
 
-    func configure(enabled newEnabled: Bool, captions: Bool, aligning: Bool = true) {
+    func configure(enabled newEnabled: Bool, captions: Bool, aligning: Bool = true, webPlayers: Bool = true, extraSites extra: [String] = []) {
         useCaptions = captions
         useAlignment = aligning
+        useWebPlayers = webPlayers
+        extraSites = extra
         guard newEnabled != enabled else { return }
         enabled = newEnabled
         if enabled {
@@ -513,8 +537,10 @@ final class BrowserVideoMonitor: ObservableObject {
         inFlight = true
         inFlightSince = now
         let fetch = fetchRequest
+        let web = useWebPlayers
+        let extra = extraSites
         Task { [weak self] in
-            let result = await scan(order, fetch: fetch)
+            let result = await scan(order, fetch: fetch, web: web, extraSites: extra)
             self?.finish(result)
         }
     }
@@ -564,7 +590,11 @@ final class BrowserVideoMonitor: ObservableObject {
             guard let tab = lastTab else { return false }
             return reading.browser == tab.browser && reading.window == tab.window && reading.tab == tab.tab
         }
-        let chosen = playing.first ?? followed ?? videos[0]
+        let stillPlaying = playing.first { reading in
+            guard let tab = lastTab else { return false }
+            return reading.browser == tab.browser && reading.window == tab.window && reading.tab == tab.tab
+        }
+        let chosen = stillPlaying ?? playing.first ?? followed ?? videos[0]
         lastTab = (chosen.browser, chosen.window, chosen.tab)
         show(chosen, now: now)
     }
@@ -572,6 +602,10 @@ final class BrowserVideoMonitor: ObservableObject {
     private func show(_ reading: TabReading, now: TimeInterval) {
         let s = reading.state
         guard let id = s.id, let position = s.t, let duration = s.dur else { return }
+        if s.web == true {
+            showWebPlayer(reading, site: s.site ?? id, position: position, duration: duration)
+            return
+        }
         let trackID = "youtube:" + id
 
         // An advertisement is not the song: keep the song where it was and stop its clock.
@@ -623,6 +657,38 @@ final class BrowserVideoMonitor: ObservableObject {
             album: "",
             duration: duration,
             artworkURL: URL(string: "https://i.ytimg.com/vi/\(id)/mqdefault.jpg"),
+            isPlaying: s.paused != true,
+            position: position,
+            sampledAt: reading.sampledAt
+        )
+    }
+
+    /// A song playing on another music site: the page's media session names it, the player says where it is.
+    private func showWebPlayer(_ reading: TabReading, site: String, position: Double, duration: Double) {
+        let s = reading.state
+        let title = (s.title ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        let artist = (s.author ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !title.isEmpty else { return }
+        let trackID = "web:" + site + ":" + title + "|" + artist
+        let name = WebPlayerSites.name(forHost: site, extra: extraSites)
+        if snapshot?.trackID != trackID {
+            if candidate?.key == trackID { candidate?.count += 1 } else { candidate = (trackID, 1) }
+            guard (candidate?.count ?? 0) >= 2 else { return }
+            EventLog.shared.note("\(name): new song \"\(title)\" by \"\(artist)\" (\(reading.browser.displayName), \(String(format: "%.0f", duration)) s long)")
+        }
+        candidate = nil
+        fetchRequest = nil
+        lastText = nil
+        lastVideo = "\(name) \"\(title)\" by \"\(artist)\", \(reading.browser.displayName), \(String(format: "%.1f", position)) of \(String(format: "%.0f", duration)) s, \(s.paused == true ? "paused" : "playing")"
+        let watching = BrowserVideoStatus.watching(browser: "\(name), \(reading.browser.displayName)", title: title)
+        if status != watching { status = watching }
+        snapshot = PlaybackSnapshot(
+            trackID: trackID,
+            title: title,
+            artist: artist,
+            album: s.album ?? "",
+            duration: duration,
+            artworkURL: s.art.flatMap { $0.hasPrefix("https://") || $0.hasPrefix("http://") ? URL(string: $0) : nil },
             isPlaying: s.paused != true,
             position: position,
             sampledAt: reading.sampledAt
@@ -791,7 +857,7 @@ final class BrowserVideoMonitor: ObservableObject {
         current.sampledAt = now
         snapshot = current
         let number = String(format: "%.2f", locale: Locale(identifier: "en_US_POSIX"), target)
-        let js = "(function(){var v=document.querySelector('video');if(v){v.currentTime=\(number);}return 'ok';})()"
+        let js = "(function(){var v=document.querySelector('video');if(!v||!(v.duration>0)){v=document.querySelector('audio');}if(v){v.currentTime=\(number);}return 'ok';})()"
         EventLog.shared.note(String(format: "YouTube: jumped to %.1f s on a click", target))
         runInTab(tab.browser, window: tab.window, tab: tab.tab, js: js)
     }

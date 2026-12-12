@@ -320,6 +320,10 @@ struct Preferences: Codable, Equatable {
     var youTubeCaptions = true
     /// Compare the lyrics with the video's captions and move them when the video starts with an intro.
     var youTubeAlign = true
+    /// Also follow Amazon Music, TIDAL, Deezer, SoundCloud and the other music sites open in a browser tab.
+    var webPlayersEnabled = true
+    /// More sites to follow, typed by the person (host names, separated by commas).
+    var webPlayerSites = ""
     var hideWhenPaused = false
     var hideWhenNoLyrics = true
     var showOverFullscreen = true
@@ -523,6 +527,8 @@ extension Preferences {
         youTubeEnabled = c.value(.youTubeEnabled, youTubeEnabled)
         youTubeCaptions = c.value(.youTubeCaptions, youTubeCaptions)
         youTubeAlign = c.value(.youTubeAlign, youTubeAlign)
+        webPlayersEnabled = c.value(.webPlayersEnabled, webPlayersEnabled)
+        webPlayerSites = c.value(.webPlayerSites, webPlayerSites)
         topBarFollowsActiveDisplay = c.value(.topBarFollowsActiveDisplay, topBarFollowsActiveDisplay)
         useNetEase = c.value(.useNetEase, useNetEase)
         hideWhenPaused = c.value(.hideWhenPaused, hideWhenPaused)

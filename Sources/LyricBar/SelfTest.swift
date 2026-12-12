@@ -97,6 +97,7 @@ final class SelfTestRunner {
         await check("YouTube", "a video's own captions become the lyrics and the lines follow the clock") { await self.youTubeCaptionsAsLyrics() }
         await check("YouTube", "lyrics are lined up with the video's captions when it starts with an intro") { await self.youTubeAlignment() }
         await check("YouTube", "a video without usable captions is looked up by name, and the report says why") { await self.youTubeLookup() }
+        await check("Music sites", "a song from another music site is looked up by name") { await self.webPlayerLookup() }
 
         finish(took: Date().timeIntervalSince(started))
     }
@@ -300,6 +301,29 @@ final class SelfTestRunner {
         context.evaluateScript("document.querySelector = function(q) { return null; };")
         if let none = read(nil) { expect(!none.ok, "a page with no video was taken for a video") }
 
+        // Another music site: the page's media session names the song, its audio element gives the time.
+        context.evaluateScript("""
+        location.hostname = 'music.amazon.com';
+        var navigator = { mediaSession: { metadata: { title: 'Blinding Lights', artist: 'The Weeknd', album: 'After Hours', artwork: [{ src: 'https://example.com/s.jpg' }, { src: 'https://example.com/l.jpg' }] } } };
+        var mediaOnPage = [{ duration: 200, currentTime: 61.5, paused: false, ended: false }];
+        document.querySelectorAll = function(q) { return mediaOnPage; };
+        """)
+        if let web = read(nil) {
+            expect(web.ok && web.web == true && web.site == "music.amazon.com", "a music site's page was not recognised as one")
+            expect(web.title == "Blinding Lights" && web.author == "The Weeknd" && web.album == "After Hours", "the song, artist and album were not read from the media session")
+            expect(web.art == "https://example.com/l.jpg", "the cover was not read from the media session")
+            expect(web.t == 61.5 && web.dur == 200 && web.paused == false, "the time or length was not read from the page's player")
+        } else { problems.append("a music site gave nothing") }
+        context.evaluateScript("mediaOnPage = [{ duration: 200, currentTime: 61.5, paused: true, ended: false }, { duration: 30, currentTime: 2, paused: false, ended: false }];")
+        if let playing = read(nil) { expect(playing.dur == 30 && playing.paused == false, "the player that is playing was not preferred to a paused one") }
+        context.evaluateScript("mediaOnPage = [{ duration: 200, currentTime: 61.5, paused: true, ended: false }];")
+        if let paused = read(nil) { expect(paused.ok && paused.paused == true, "a paused song was not reported as paused") }
+        context.evaluateScript("mediaOnPage = [];")
+        if let empty = read(nil) { expect(!empty.ok, "a page with a media session but no player was taken for a song") }
+        context.evaluateScript("mediaOnPage = [{ duration: 200, currentTime: 5, paused: false, ended: false }]; navigator = {};")
+        if let silent = read(nil) { expect(!silent.ok, "a page that does not say what is playing was taken for a song") }
+        context.evaluateScript("location.hostname = 'music.youtube.com';")
+
         if !thrown.isEmpty { problems.append("the page script threw: \(thrown.prefix(2).joined(separator: "; "))") }
         guard problems.isEmpty else { return .fail(problems.joined(separator: "; ")) }
         return .pass("\(plain.count) characters of script, run against a mock page")
@@ -443,6 +467,25 @@ final class SelfTestRunner {
             return .fail("the report does not say why the captions were not used. " + lookupSummary())
         }
         return .pass("found by name, with the reason the captions were skipped in the report")
+    }
+
+    /// A song from another music site comes through as an ordinary song: found by its name and length.
+    private func webPlayerLookup() async -> Outcome {
+        let site = "music.amazon.com"
+        controller.setDemo(false)
+        app.monitor.pollingPausedForTesting = true
+        app.monitor.setSnapshotForTesting(nil)
+        controller.browser.setForTesting(
+            snapshot: PlaybackSnapshot(
+                trackID: "web:\(site):Blinding Lights|The Weeknd", title: "Blinding Lights", artist: "The Weeknd", album: "After Hours", duration: 200,
+                artworkURL: nil, isPlaying: true, position: 60, sampledAt: ProcessInfo.processInfo.systemUptime
+            ),
+            outcome: nil
+        )
+        defer { controller.browser.setForTesting(snapshot: nil) }
+        guard await waitForLyrics(25) else { return .fail("no lyrics were found for a song from a music site. " + lookupSummary()) }
+        guard controller.snapshot?.trackID.hasPrefix("web:") == true else { return .fail("the song is not the one from the music site: \(controller.snapshot?.trackID ?? "none")") }
+        return .pass("a song from a music site is looked up by its name and length like any other")
     }
 
     // MARK: Plumbing

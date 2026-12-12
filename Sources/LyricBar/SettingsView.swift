@@ -135,14 +135,27 @@ private struct GeneralPage: View {
 
             SettingsSection(
                 tr("Music in the browser"),
-                footnote: tr("Set up once per browser: turn on “Allow JavaScript from Apple Events” (Chrome, Brave and Edge: View, Developer. Vivaldi: Tools, Developer. Safari: Develop, Developer Settings). macOS also asks once whether LyricBar may control the browser. LyricBar reads only the title and the playing time from the page; the song's name is sent for the lyrics lookup, as usual.")
+                footnote: tr("Set up once per browser: turn on “Allow JavaScript from Apple Events” (Chrome, Brave and Edge: View, Developer. Vivaldi: Tools, Developer. Safari: Develop, Developer Settings). macOS also asks once whether LyricBar may control the browser. LyricBar reads only what is playing from the page (the title, the artist, the cover and the playing time), and only on YouTube and the music sites listed here; the song's name is sent for the lyrics lookup, as usual.")
             ) {
                 ToggleRow(
-                    title: tr("Follow YouTube and YouTube Music"),
-                    detail: tr("When Spotify and Apple Music aren't playing, follow the YouTube or YouTube Music tab that is playing in Chrome, Brave, Edge, Vivaldi, Arc or Safari. Still in beta: it can miss a song or get a title wrong."),
+                    title: tr("Follow music in the browser"),
+                    detail: tr("When Spotify and Apple Music aren't playing, follow what plays in a tab of Chrome, Brave, Edge, Vivaldi, Arc or Safari: YouTube and YouTube Music, and the music sites below. Still in beta: it can miss a song or get a title wrong."),
                     isOn: $store.prefs.youTubeEnabled
                 )
                 if store.prefs.youTubeEnabled {
+                    ToggleRow(
+                        title: tr("Other music sites"),
+                        detail: tr("Amazon Music, TIDAL, Deezer, SoundCloud, KKBOX, LINE MUSIC, NetEase, QQ Music, Pandora, Bandcamp, Qobuz, and Apple Music and Spotify on the web. These sites tell the browser what is playing, and LyricBar reads that. The site has to be open in a tab."),
+                        isOn: $store.prefs.webPlayersEnabled
+                    )
+                    if store.prefs.webPlayersEnabled {
+                        Row(
+                            tr("More sites"),
+                            detail: tr("Another music site's address, such as music.example.com. Separate several with commas.")
+                        ) {
+                            SiteListField(text: $store.prefs.webPlayerSites)
+                        }
+                    }
                     ToggleRow(
                         title: tr("Use the video's own captions"),
                         detail: tr("When a person wrote captions for the video, they become the timed lyrics, so live and fan versions match. YouTube's automatic captions are never used as the lyrics."),
@@ -312,6 +325,27 @@ private struct AppPage: View {
     }
 }
 
+/// A line to type site addresses in.
+private struct SiteListField: View {
+    @Binding var text: String
+    @FocusState private var focused: Bool
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: 8, style: .continuous)
+        TextField("music.example.com", text: $text)
+            .textFieldStyle(.plain)
+            .font(.system(size: 12.5))
+            .foregroundStyle(UI.textPrimary)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 6)
+            .frame(width: 210)
+            .background(shape.fill(UI.surface))
+            .overlay(shape.strokeBorder(focused ? UI.accent.opacity(0.75) : UI.ink.opacity(0.09), lineWidth: focused ? 1.5 : 1))
+            .focused($focused)
+            .animation(.lbOut(0.15), value: focused)
+    }
+}
+
 /// What the YouTube option sees right now, and what to do when it can't see anything.
 private struct BrowserStatusRow: View {
     @ObservedObject var browser: BrowserVideoMonitor
@@ -319,14 +353,14 @@ private struct BrowserStatusRow: View {
     private var copy: (label: String, detail: String, dot: Color) {
         switch browser.status {
         case .off:
-            return (tr("Looking…"), tr("Open a YouTube video in your browser and press play."), UI.textTertiary)
+            return (tr("Looking…"), tr("Play a song in your browser and LyricBar will pick it up."), UI.textTertiary)
         case .musicPlaying:
-            return (tr("Waiting"), tr("A music app is playing, so LyricBar follows that. YouTube is read when it isn't."), UI.textTertiary)
+            return (tr("Waiting"), tr("A music app is playing, so LyricBar follows that. The browser is read when it isn't."), UI.textTertiary)
         case .noBrowser:
-            return (tr("No browser open"), tr("Open Chrome, Brave, Edge, Vivaldi, Arc or Safari and play a video."), UI.accent)
+            return (tr("No browser open"), tr("Open Chrome, Brave, Edge, Vivaldi, Arc or Safari and play a song."), UI.accent)
         case .noVideoTab(let names):
-            return (tr("No YouTube video found"),
-                    String(format: tr("Looked in %@. Open a video or a YouTube Music song and press play."), names.joined(separator: ", ")),
+            return (tr("No song found in the browser"),
+                    String(format: tr("Looked in %@. Play a YouTube video or a song on one of the music sites."), names.joined(separator: ", ")),
                     UI.accent)
         case .watching(let browserName, let title):
             return (tr("Following"), String(format: tr("“%@” in %@"), title, browserName), UI.ok)

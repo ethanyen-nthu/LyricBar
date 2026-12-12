@@ -127,9 +127,11 @@ final class LyricsController: ObservableObject {
             }
             .store(in: &cancellables)
         store.$prefs
-            .map { ($0.youTubeEnabled && $0.appEnabled, $0.youTubeCaptions, $0.youTubeAlign) }
+            .map { ($0.youTubeEnabled && $0.appEnabled, $0.youTubeCaptions, $0.youTubeAlign, $0.webPlayersEnabled, $0.webPlayerSites) }
             .removeDuplicates { $0 == $1 }
-            .sink { [weak self] on, captions, aligning in self?.browser.configure(enabled: on, captions: captions, aligning: aligning) }
+            .sink { [weak self] on, captions, aligning, web, sites in
+                self?.browser.configure(enabled: on, captions: captions, aligning: aligning, webPlayers: web, extraSites: WebPlayerSites.extraHosts(from: sites))
+            }
             .store(in: &cancellables)
         monitor.$access.assign(to: &$access)
         monitor.$playerRunning.assign(to: &$playerRunning)
@@ -243,7 +245,7 @@ final class LyricsController: ObservableObject {
     func seekToLine(_ index: Int) {
         guard !demoMode, status == .synced, lines.indices.contains(index), let snap = snapshot else { return }
         let target = max(0, lines[index].time + effectiveOffset(for: snap.trackID) + 0.02)
-        if snap.trackID.hasPrefix("youtube:") { browser.seek(to: target) } else { monitor.seek(to: target) }
+        if snap.trackID.hasPrefix("youtube:") || snap.trackID.hasPrefix("web:") { browser.seek(to: target) } else { monitor.seek(to: target) }
     }
 
     /// The followed app's name, for the sentences that mention it.
@@ -510,7 +512,7 @@ final class LyricsController: ObservableObject {
 
         // Ads and podcast episodes have no lyrics.
         guard snap.trackID.hasPrefix("spotify:track:") || snap.trackID.hasPrefix("spotify:local:")
-                || snap.trackID.hasPrefix("applemusic:") || snap.trackID.hasPrefix("youtube:") else {
+                || snap.trackID.hasPrefix("applemusic:") || snap.trackID.hasPrefix("youtube:") || snap.trackID.hasPrefix("web:") else {
             status = .idle
             return
         }
