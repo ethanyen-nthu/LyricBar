@@ -70,6 +70,32 @@ final class ScreenshotRunner {
         if let w = placer.window { snapshot(w, name: "lock-position-preview") }
         placer.close()
 
+        // The same preview, set up another way: cover on the left, the line before, left-aligned, a colour.
+        let lockLook = (
+            store.prefs.lockScreenCoverPlace, store.prefs.lockScreenPrevious, store.prefs.lockScreenAlign, store.prefs.lockScreenColor,
+            store.prefs.lockScreenWidth, store.prefs.lockScreenBlockHeight, store.prefs.lockScreenProgress, store.prefs.lockScreenSongBelow
+        )
+        store.prefs.lockScreenCoverPlace = .left
+        store.prefs.lockScreenPrevious = true
+        store.prefs.lockScreenAlign = .leading
+        store.prefs.lockScreenColor = RGBAColor(hex: 0xFFD166)
+        store.prefs.lockScreenWidth = 0.6
+        store.prefs.lockScreenBlockHeight = 300
+        store.prefs.lockScreenProgress = true
+        store.prefs.lockScreenSongBelow = true
+        placer.begin()
+        await settle(0.6)
+        if let w = placer.window { snapshot(w, name: "lock-position-preview-left") }
+        placer.close()
+        store.prefs.lockScreenCoverPlace = lockLook.0
+        store.prefs.lockScreenPrevious = lockLook.1
+        store.prefs.lockScreenAlign = lockLook.2
+        store.prefs.lockScreenColor = lockLook.3
+        store.prefs.lockScreenWidth = lockLook.4
+        store.prefs.lockScreenBlockHeight = lockLook.5
+        store.prefs.lockScreenProgress = lockLook.6
+        store.prefs.lockScreenSongBelow = lockLook.7
+
         // The option for YouTube and YouTube Music in the browser, switched on, with what it can say.
         store.prefs.youTubeEnabled = true
         let youTubeWindow = AuxWindow(title: "LyricBar Settings", size: CGSize(width: 840, height: 1500)) {

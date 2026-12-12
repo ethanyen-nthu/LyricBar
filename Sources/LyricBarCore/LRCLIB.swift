@@ -98,6 +98,37 @@ public struct TrackQuery: Sendable, Hashable {
         return TrackQuery(title: t, artist: a, album: album, duration: duration)
     }
 
+    /// "七里香 Qi-Li-Xiang" by "周杰倫 Jay Chou" is 七里香 by 周杰倫 in the lyrics database: the
+    /// Chinese, Japanese or Korean words alone, when the rest is plain Latin words (a translation
+    /// or a romanisation). Nil when neither the title nor the artist is written that way.
+    public func cjkHead() -> TrackQuery? {
+        let t = Self.cjkWords(title), a = Self.cjkWords(artist)
+        guard t != nil || a != nil else { return nil }
+        return TrackQuery(title: t ?? title, artist: a ?? artist, album: album, duration: duration)
+    }
+
+    private static func isCJK(_ scalar: Unicode.Scalar) -> Bool {
+        switch scalar.value {
+        case 0x3040...0x30FF, 0x1100...0x11FF, 0xAC00...0xD7AF: return true
+        default: return ChineseScript.containsHan(String(scalar))
+        }
+    }
+
+    private static func cjkWords(_ text: String) -> String? {
+        let words = text.split(separator: " ").map(String.init)
+        guard words.count >= 2 else { return nil }
+        let kept = words.filter { $0.unicodeScalars.contains(where: isCJK) }
+        let dropped = words.filter { !$0.unicodeScalars.contains(where: isCJK) }
+        guard !kept.isEmpty, !dropped.isEmpty else { return nil }
+        guard dropped.allSatisfy({ $0.unicodeScalars.allSatisfy { $0.isASCII } }) else { return nil }
+        // What is kept is Chinese, Japanese or Korean only: no Latin letters mixed into a word, no brackets.
+        for word in kept {
+            if word.unicodeScalars.contains(where: { $0.isASCII && CharacterSet.letters.contains($0) }) { return nil }
+            if word.contains(where: { "([{（【《「『".contains($0) }) { return nil }
+        }
+        return kept.joined(separator: " ")
+    }
+
     /// The same song with its title and artist converted between Traditional and
     /// Simplified Chinese. LRCLIB stores whatever script the uploader used, and its
     /// search needs an exact script match, so Spotify's 說好不哭 never finds 说好不哭.
@@ -381,7 +412,8 @@ private struct LookupRun {
     mutating func find(_ query: TrackQuery) async throws -> LRCLIBRecord? {
         let cleaned = query.cleaned()
         var variants: [TrackQuery] = []
-        for candidate in [query, cleaned] + cleaned.scriptVariants() + query.scriptVariants() where !variants.contains(candidate) {
+        let heads = [query, cleaned].compactMap { $0.cjkHead() }
+        for candidate in [query, cleaned] + cleaned.scriptVariants() + query.scriptVariants() + heads + heads.flatMap { $0.scriptVariants() } where !variants.contains(candidate) {
             variants.append(candidate)
         }
 

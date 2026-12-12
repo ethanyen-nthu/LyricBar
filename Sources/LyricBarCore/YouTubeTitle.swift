@@ -35,7 +35,7 @@ public enum YouTubeTitle {
         let channelName = cleanChannel(channel)
         var text = removeNoise(from: rawTitle)
         text = removeTrailingLabels(from: text)
-        text = tidy(text)
+        text = tidy(removeLeadingLabel(from: tidy(text)))
         guard !text.isEmpty else { return Guess(title: tidy(rawTitle), artist: channelName) }
 
         // "Artist《Song》 description | programme | channel": the artist stands before the
@@ -47,6 +47,11 @@ public enum YouTubeTitle {
         // "Artist【Song】" or "Artist《Song》": the bracket holds the song.
         if let split = splitAtContainer(text) {
             return Guess(title: split.title, artist: split.artist.isEmpty ? channelName : split.artist, splitFromTitle: !split.artist.isEmpty)
+        }
+
+        // "Artist 'Song'": the song stands in quotes at the end, the artist before it.
+        if let quoted = quotedSong(in: text) {
+            return Guess(title: quoted.title, artist: quoted.artist, splitFromTitle: true)
         }
 
         // "Artist - Song". Either order is seen; the uploader's name settles it when it can.
@@ -62,6 +67,14 @@ public enum YouTubeTitle {
                 return Guess(title: left, artist: right, splitFromTitle: true)
             }
             return Guess(title: right, artist: left, splitFromTitle: true)
+        }
+        // "Song by Artist", when the uploader is the artist.
+        if let range = text.range(of: " by ", options: .caseInsensitive) {
+            let left = unwrap(tidy(String(text[..<range.lowerBound])))
+            let right = unwrap(tidy(String(text[range.upperBound...])))
+            if !left.isEmpty, !right.isEmpty, !channelName.isEmpty, matches(right, channelName) {
+                return Guess(title: left, artist: right, splitFromTitle: true)
+            }
         }
         return Guess(title: unwrap(text), artist: channelName)
     }
@@ -171,7 +184,10 @@ public enum YouTubeTitle {
         let channelKey = key(cleanChannel(video.channel))
         let han = ChineseScript.containsHan(record.trackName ?? "")
         guard name.count >= (han ? 2 : 3), titleKey.contains(name) else { return nil }
-        let artistKnown = !artist.isEmpty
+        // An artist whose name is the track's name again ("=LOVE" by "=LOVE") is found wherever the
+        // track's name is, so it says nothing about who sings.
+        let artistIsTheName = artist == name || name.contains(artist) || artist.contains(name)
+        let artistKnown = !artist.isEmpty && !artistIsTheName
             && (titleKey.contains(artist) || (!channelKey.isEmpty && (channelKey.contains(artist) || artist.contains(channelKey))))
         let tooShortToTrust = han ? name.count < 3 : name.count < 6
         if !artistKnown, tooShortToTrust { return nil }
@@ -206,7 +222,7 @@ public enum YouTubeTitle {
     /// The pieces a title is made of, cut at dashes, bars and slashes, with the notes about the
     /// upload ("(Official Video)", 【纯享】) taken out.
     private static func pieces(of rawTitle: String) -> [String] {
-        var text = tidy(removeTrailingLabels(from: removeNoise(from: rawTitle)))
+        var text = tidy(removeLeadingLabel(from: tidy(removeTrailingLabels(from: removeNoise(from: rawTitle)))))
         for separator in [" - ", " – ", " — ", " ‐ ", " | ", "｜", " ~ ", " / ", "／"] {
             text = text.replacingOccurrences(of: separator, with: "\u{1F}")
         }
@@ -350,6 +366,36 @@ public enum YouTubeTitle {
             // Only when the bracket closes the title: "Artist【Song】". A bracket in the
             // middle of other words is a phrase, not a song name.
             if after.isEmpty { return (before, inside) }
+        }
+        return nil
+    }
+
+    /// A note at the very start of a title that says what kind of upload it is: "Lyrics | Artist - Song".
+    private static let leadingLabel = try! NSRegularExpression(
+        pattern: #"^\s*(official\s+)?(music\s+video|lyric\s+video|lyrics?|audio|video|mv|m/v|karaoke|visuali[sz]er)\s*[|:\-–—｜~]\s*(?=\S)"#,
+        options: [.caseInsensitive]
+    )
+
+    private static func removeLeadingLabel(from text: String) -> String {
+        guard let match = leadingLabel.firstMatch(in: text, options: [], range: NSRange(text.startIndex..., in: text)),
+              let range = Range(match.range, in: text), match.range.length > 0 else { return text }
+        return String(text[range.upperBound...])
+    }
+
+    /// "aespa 에스파 'Supernova'" gives the artist before the quotes and the song inside them. The
+    /// opening quote must start a word and the closing one end the title, so apostrophes in
+    /// words ("Don't Stop") are left alone.
+    private static func quotedSong(in text: String) -> (artist: String, title: String)? {
+        let pairs: [(open: Character, close: Character)] = [("'", "'"), ("\"", "\""), ("“", "”"), ("‘", "’")]
+        for (open, close) in pairs {
+            guard text.last == close, let start = text.firstIndex(of: open), start != text.index(before: text.endIndex) else { continue }
+            if start != text.startIndex, text[text.index(before: start)] != " " { continue }
+            let inside = tidy(String(text[text.index(after: start)..<text.index(before: text.endIndex)]))
+            let before = tidy(String(text[..<start]))
+            guard !inside.isEmpty, !before.isEmpty, before.count <= 40, !inside.contains(String(open)) else { continue }
+            // "Artist - Song 'Remix'" is not an artist and a song in quotes.
+            if [" - ", " – ", " — ", " | ", "｜"].contains(where: { before.contains($0) }) { continue }
+            return (before, inside)
         }
         return nil
     }
