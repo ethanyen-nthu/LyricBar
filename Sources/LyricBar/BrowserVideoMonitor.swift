@@ -61,6 +61,8 @@ struct BrowserVideoState: Decodable, Sendable {
     var n: Double?
     var paused: Bool?
     var ad: Bool?
+    /// Whether the page's player could be asked about the video (false: only the page itself was read).
+    var api: Bool?
     /// YouTube's category for the video ("Music", "Education", …).
     var cat: String?
     var tr: [Track]?
@@ -176,8 +178,13 @@ enum BrowserVideoScript {
     try{ if(p&&p.getVideoData) d=p.getVideoData()||{}; }catch(e){}
     var pr=null;
     try{ if(p&&p.getPlayerResponse) pr=p.getPlayerResponse(); }catch(e){}
+    var api=!!(p&&p.getVideoData);
     var id=d.video_id||'';
-    var o={ok:true,music:location.hostname==='music.youtube.com',id:id,title:d.title||document.title||'',author:d.author||'',t:v.currentTime,dur:v.duration,n:Date.now(),paused:!!(v.paused||v.ended),ad:!!(p&&p.classList&&p.classList.contains('ad-showing'))};
+    if(!id){var mv=/[?&]v=([^&#]+)/.exec(location.search||'');if(mv)id=mv[1];}
+    var ttl=d.title||String(document.title||'').replace(/^[(][0-9]+[)] /,'').replace(/ - YouTube( Music)?$/,'');
+    var au=d.author||'';
+    if(!au){try{var ae=document.querySelector('ytd-watch-metadata #owner ytd-channel-name a, #owner #channel-name a');if(ae)au=String(ae.textContent||'').trim();}catch(e){}}
+    var o={ok:true,api:api,music:location.hostname==='music.youtube.com',id:id,title:ttl,author:au,t:v.currentTime,dur:v.duration,n:Date.now(),paused:!!(v.paused||v.ended),ad:!!(p&&p.classList&&p.classList.contains('ad-showing'))};
     if(o.music){
     var te=document.querySelector('ytmusic-player-bar .title');
     var be=document.querySelector('ytmusic-player-bar .byline');
@@ -241,12 +248,14 @@ enum BrowserVideoScript {
         tell application id "\(browser.bundleID)"
             with timeout of 6 seconds
                 set lbOut to {}
+                set lbTotal to 0
                 repeat with lbW from 1 to (count of windows)
                     set lbURLs to {}
                     try
                         set lbURLs to URL of every tab of window lbW
                     end try
                     if class of lbURLs is not list then set lbURLs to {lbURLs}
+                    set lbTotal to lbTotal + (count of lbURLs)
                     repeat with lbT from 1 to (count of lbURLs)
                         set lbURL to item lbT of lbURLs
                         if lbURL is not missing value then
@@ -261,6 +270,7 @@ enum BrowserVideoScript {
                         end if
                     end repeat
                 end repeat
+                set end of lbOut to ("0|0|META " & ((count of windows) as string) & " windows, " & (lbTotal as string) & " tabs")
                 return lbOut
             end timeout
         end tell
@@ -304,6 +314,8 @@ private struct BrowserScan: Sendable {
     var checked: [VideoBrowser] = []
     var seconds: TimeInterval = 0
     var undecodable: String?
+    /// What each browser said about how many windows and tabs it has.
+    var notes: [String] = []
 }
 
 private func classify(_ message: String, number: Int, browser: VideoBrowser) -> BrowserProblem {
@@ -341,6 +353,10 @@ private func scanBlocking(_ browsers: [VideoBrowser], fetch: CaptionFetchRequest
             let parts = line.split(separator: "|", maxSplits: 2, omittingEmptySubsequences: false)
             guard parts.count == 3, let window = Int(parts[0]), let tab = Int(parts[1]) else { continue }
             let payload = String(parts[2])
+            if window == 0, tab == 0 {
+                result.notes.append("\(browser.displayName) has \(payload.dropFirst(5))")
+                continue
+            }
             if payload.hasPrefix("ERR ") {
                 let body = payload.dropFirst(4)
                 let pieces = body.split(separator: ":", maxSplits: 1, omittingEmptySubsequences: false)
@@ -501,8 +517,18 @@ final class BrowserVideoMonitor: ObservableObject {
                 lastProblem = Self.describe(problem)
             } else {
                 let why = scan.readings.compactMap { $0.state.ok ? nil : $0.state.why }.first
-                lastProblem = scan.undecodable.map { "the page answered with something unexpected: \($0)" }
-                    ?? why.map { "a YouTube tab is open but has no video: \($0)" }
+                let tabs = scan.notes.isEmpty ? "" : " (" + scan.notes.joined(separator: "; ") + ")"
+                if let odd = scan.undecodable {
+                    lastProblem = "the page answered with something unexpected: \(odd)\(tabs)"
+                } else if let why {
+                    lastProblem = "a YouTube tab is open but has no video: \(why)\(tabs)"
+                } else if let first = scan.readings.first {
+                    let title = String((first.state.title ?? "").prefix(40))
+                    let reachable = first.state.api == true ? "yes" : "no"
+                    lastProblem = "\(scan.readings.count) YouTube tab(s) answered but none had a video id (player reachable: \(reachable), title: \(title))\(tabs)"
+                } else {
+                    lastProblem = "no tab with a YouTube video address was found\(tabs)"
+                }
                 status = .noVideoTab(scan.checked.map(\.displayName))
             }
             return

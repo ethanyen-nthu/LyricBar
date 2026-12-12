@@ -122,7 +122,7 @@ final class SelfTestRunner {
 
         context.evaluateScript("""
         var window = this;
-        var location = { hostname: 'www.youtube.com' };
+        var location = { hostname: 'www.youtube.com', search: '' };
         var captionText = '{"events":[{"tStartMs":1000,"dDurationMs":1000,"segs":[{"utf8":"Hi"}]}]}';
         var isAd = false;
         var responseID = 'abc123';
@@ -199,6 +199,21 @@ final class SelfTestRunner {
             expect(first.cs == nil, "a caption download started without being asked")
             expect(first.n != nil, "no page clock")
         } else { problems.append("the first read gave nothing usable") }
+
+        // Chrome may run the script where the page's own objects can't be seen: the page's address
+        // and text still say which video it is.
+        context.evaluateScript("""
+        var savedVideoData = player.getVideoData, savedResponse = player.getPlayerResponse;
+        player.getVideoData = undefined; player.getPlayerResponse = undefined;
+        location.search = '?v=abc123&list=RDabc123&start_radio=1';
+        document.title = '(2) Artist - Song (Official Video) - YouTube';
+        """)
+        if let bare = read(nil) {
+            expect(bare.ok && bare.id == "abc123" && bare.api == false, "without the player's objects the video was not recognised from the page address")
+            expect(bare.title == "Artist - Song (Official Video)", "the title was not taken from the page's own title: \(bare.title ?? "none")")
+            expect(bare.tr?.isEmpty == true && bare.t == 12.5, "the bare read should list no caption tracks but still give the position")
+        } else { problems.append("the read without the player's objects gave nothing") }
+        context.evaluateScript("player.getVideoData = savedVideoData; player.getPlayerResponse = savedResponse; location.search = ''; document.title = 'tab title';")
 
         let request = CaptionFetchRequest(id: "abc123", language: "en", kind: "")
         if let started = read(request) {
