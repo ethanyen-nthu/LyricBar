@@ -327,7 +327,9 @@ final class YouTubeVideoLookupTests: XCTestCase {
     func testARecordWhoseNameStandsInTheTitleAndWhoseLengthAgreesFits() {
         let record = timedRecord(1, "租購", "薛之謙", 250)
         XCTAssertNotNil(YouTubeTitle.score(record, for: programme, duration: 252))
-        XCTAssertNil(YouTubeTitle.score(record, for: programme, duration: 260), "a different length is a different recording")
+        XCTAssertNotNil(YouTubeTitle.score(record, for: programme, duration: 260), "a stage clip is not the studio length, and the words are the same")
+        let ordinary = YouTubeTitle.VideoText(title: "薛之谦《租购》官方MV", channel: "薛之谦")
+        XCTAssertNil(YouTubeTitle.score(record, for: ordinary, duration: 260), "an ordinary video of a different length is a different recording")
     }
 
     func testAnotherSongOrAWordInsideTheTitleDoesNotFit() {

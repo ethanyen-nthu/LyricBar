@@ -770,6 +770,12 @@ final class BrowserVideoMonitor: ObservableObject {
         lastText?.id == id ? lastText?.text : nil
     }
 
+    /// The language of the video's automatic captions, which YouTube makes by listening: the
+    /// language that is spoken or sung. Nil when the video has none.
+    func spokenLanguage(for id: String) -> String? {
+        tracksSeen[id]?.first { ($0.k ?? "") == "asr" }?.lc
+    }
+
     func captionOutcome(for id: String) -> CaptionOutcome {
         outcomes[id] ?? .unavailable("captions were not looked at for this video")
     }

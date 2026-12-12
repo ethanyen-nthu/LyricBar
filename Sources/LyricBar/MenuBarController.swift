@@ -109,51 +109,61 @@ final class MenuBarController: NSObject, NSMenuDelegate {
         menu.addItem(item(tr("Floating Lyrics"), #selector(toggleOverlay), checked: p.showOverlay, symbol: "text.alignleft", hotKey: .toggleOverlay))
         menu.addItem(item(tr("Top Bar Lyrics"), #selector(toggleTopBar), checked: p.showTopBar, symbol: "rectangle.topthird.inset.filled", hotKey: .toggleTopBar))
         menu.addItem(item(tr("Full-Screen Lyrics"), #selector(toggleFullScreen), checked: app.fullScreen?.isShowing == true, symbol: "display", hotKey: .toggleFullScreen))
-        menu.addItem(item(tr("Click-Through"), #selector(toggleClickThrough), checked: p.clickThrough, symbol: "cursorarrow.click", hotKey: .toggleClickThrough))
-        menu.addItem(item(tr("Lock Position"), #selector(toggleLock), checked: p.lockPosition, symbol: "lock"))
-        menu.addItem(item(
+        menu.addItem(.separator())
+
+        // Everything that corrects the lyrics for the song playing, in one place.
+        let offset = c.currentTrackOffset
+        let fixTitle = offset == 0 ? tr("Fix the Lyrics") : String(format: tr("Fix the Lyrics (%+.1f s)"), offset)
+        let fix = NSMenuItem(title: fixTitle, action: nil, keyEquivalent: "")
+        fix.image = Self.symbol("slider.horizontal.3")
+        let fixMenu = NSMenu()
+        fixMenu.addItem(item(tr("Lyrics Earlier (−0.5 s)"), #selector(nudgeEarlier), hotKey: .offsetEarlier))
+        fixMenu.addItem(item(tr("Lyrics Later (+0.5 s)"), #selector(nudgeLater), hotKey: .offsetLater))
+        fixMenu.addItem(item(tr("Reset for This Song"), #selector(resetOffset)))
+        fixMenu.addItem(.separator())
+        fixMenu.addItem(item(tr("Time the Lyrics Yourself…"), #selector(syncLyrics), symbol: "hand.tap"))
+        fixMenu.addItem(item(tr("Share Timing Fix…"), #selector(shareTimingFix), symbol: "arrow.up.circle"))
+        fixMenu.addItem(.separator())
+        fixMenu.addItem(item(tr("Try Another Version"), #selector(anotherVersion), symbol: "arrow.left.arrow.right"))
+        fixMenu.addItem(item(tr("Find Lyrics…"), #selector(findLyrics), symbol: "magnifyingglass"))
+        fixMenu.addItem(item(tr("Import Lyrics File…"), #selector(importLyrics), symbol: "square.and.arrow.down"))
+        fixMenu.addItem(item(tr("Reload Lyrics"), #selector(reloadLyrics), symbol: "arrow.clockwise", hotKey: .reloadLyrics))
+        fix.submenu = fixMenu
+        menu.addItem(fix)
+
+        // The floating window's own controls.
+        let window = NSMenuItem(title: tr("Floating Window"), action: nil, keyEquivalent: "")
+        window.image = Self.symbol("macwindow")
+        let windowMenu = NSMenu()
+        windowMenu.addItem(item(tr("Click-Through"), #selector(toggleClickThrough), checked: p.clickThrough, symbol: "cursorarrow.click", hotKey: .toggleClickThrough))
+        windowMenu.addItem(item(tr("Lock Position"), #selector(toggleLock), checked: p.lockPosition, symbol: "lock"))
+        windowMenu.addItem(item(
             app.layoutEditor.isEditing ? tr("Done Editing Layout") : tr("Edit Layout…"),
             #selector(editLayout),
             symbol: "arrow.up.left.and.arrow.down.right",
             hotKey: .toggleEditLayout
         ))
-
-        let move = NSMenuItem(title: tr("Move To"), action: nil, keyEquivalent: "")
-        move.image = Self.symbol("arrow.up.and.down.and.arrow.left.and.right")
-        let moveMenu = NSMenu()
+        windowMenu.addItem(.separator())
         for anchor in ScreenAnchor.allCases {
             let entry = item(anchor.title, #selector(moveTo(_:)), checked: p.anchor == anchor)
             entry.representedObject = anchor.rawValue
-            moveMenu.addItem(entry)
-            if anchor == .bottomRight { moveMenu.addItem(.separator()) }
+            windowMenu.addItem(entry)
+            if anchor == .bottomRight { windowMenu.addItem(.separator()) }
         }
-        move.submenu = moveMenu
-        menu.addItem(move)
+        window.submenu = windowMenu
+        menu.addItem(window)
         menu.addItem(.separator())
 
-        let offset = c.currentTrackOffset
-        let offsetTitle = offset == 0 ? tr("Lyric Timing") : String(format: tr("Lyric Timing (%+.1f s)"), offset)
-        let timing = NSMenuItem(title: offsetTitle, action: nil, keyEquivalent: "")
-        timing.image = Self.symbol("timer")
-        let timingMenu = NSMenu()
-        timingMenu.addItem(item(tr("Lyrics Earlier (−0.5 s)"), #selector(nudgeEarlier), hotKey: .offsetEarlier))
-        timingMenu.addItem(item(tr("Lyrics Later (+0.5 s)"), #selector(nudgeLater), hotKey: .offsetLater))
-        timingMenu.addItem(item(tr("Reset for This Song"), #selector(resetOffset)))
-        timingMenu.addItem(.separator())
-        timingMenu.addItem(item(tr("Time the Lyrics Yourself…"), #selector(syncLyrics), symbol: "hand.tap"))
-        timingMenu.addItem(item(tr("Share Timing Fix…"), #selector(shareTimingFix), symbol: "arrow.up.circle"))
-        timing.submenu = timingMenu
-        menu.addItem(timing)
-
-        menu.addItem(item(tr("Find Lyrics…"), #selector(findLyrics), symbol: "magnifyingglass"))
-        menu.addItem(item(tr("Import Lyrics File…"), #selector(importLyrics), symbol: "square.and.arrow.down"))
-        menu.addItem(item(tr("Reload Lyrics"), #selector(reloadLyrics), symbol: "arrow.clockwise", hotKey: .reloadLyrics))
-        menu.addItem(.separator())
-        menu.addItem(item(tr("Check for Updates…"), #selector(checkForUpdates), symbol: "arrow.triangle.2.circlepath"))
-        menu.addItem(item(tr("Report a Problem…"), #selector(reportProblem), symbol: "exclamationmark.bubble"))
-        menu.addItem(item(tr("Copy Diagnostics"), #selector(copyDiagnostics), symbol: "doc.on.clipboard", hotKey: .copyDiagnostics))
         menu.addItem(item(tr("Settings…"), #selector(openSettings), symbol: "gearshape", hotKey: .openSettings))
-        menu.addItem(item(tr("Welcome Guide…"), #selector(openWelcome), symbol: "questionmark.circle"))
+        let help = NSMenuItem(title: tr("Help"), action: nil, keyEquivalent: "")
+        help.image = Self.symbol("questionmark.circle")
+        let helpMenu = NSMenu()
+        helpMenu.addItem(item(tr("Welcome Guide…"), #selector(openWelcome), symbol: "questionmark.circle"))
+        helpMenu.addItem(item(tr("Check for Updates…"), #selector(checkForUpdates), symbol: "arrow.triangle.2.circlepath"))
+        helpMenu.addItem(item(tr("Report a Problem…"), #selector(reportProblem), symbol: "exclamationmark.bubble"))
+        helpMenu.addItem(item(tr("Copy Diagnostics"), #selector(copyDiagnostics), symbol: "doc.on.clipboard", hotKey: .copyDiagnostics))
+        help.submenu = helpMenu
+        menu.addItem(help)
         menu.addItem(item(tr("Quit LyricBar"), #selector(quit), key: "q"))
     }
 
@@ -256,10 +266,12 @@ final class MenuBarController: NSObject, NSMenuDelegate {
     /// "Share Timing Fix…" is only on when this song has a correction worth sharing.
     @objc func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
         if menuItem.action == #selector(shareTimingFix) { return app.controller.timingFix != nil }
+        if menuItem.action == #selector(anotherVersion) { return app.controller.currentRecord != nil && !app.controller.demoMode }
         if menuItem.action == #selector(syncLyrics) { return app.controller.snapshot != nil && !app.controller.demoMode }
         return true
     }
     @objc private func findLyrics() { app.showLyricSearch() }
+    @objc private func anotherVersion() { Task { await app.controller.tryAnotherVersion() } }
     @objc private func importLyrics() { app.importLyricsFile() }
     @objc private func reportProblem() { app.reportProblem() }
     @objc private func reloadLyrics() { app.controller.reloadLyrics() }

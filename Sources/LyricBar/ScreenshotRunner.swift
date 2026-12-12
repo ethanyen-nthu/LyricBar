@@ -49,6 +49,8 @@ final class ScreenshotRunner {
         // is on while these are taken, so its options show.
         store.prefs.showTopBar = true
         for (suffix, height) in [("", CGFloat(640)), ("-tall", CGFloat(1500))] {
+            // The page as people first see it (groups folded), then every option at once.
+            SettingsDisclosure.openAll = suffix == "-tall"
             let window = AuxWindow(title: "LyricBar Settings", size: CGSize(width: 840, height: height)) {
                 SettingsView(store: store, controller: controller, router: router)
             }

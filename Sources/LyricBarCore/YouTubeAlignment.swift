@@ -95,7 +95,15 @@ public enum LyricAlignment {
     }
 
     /// The shift that most lines agree on, or nil when too few lines turn up in the captions to say.
-    public static func estimate(lines: [(time: Double, text: String)], words: [CaptionWord]) -> AlignmentEstimate? {
+    /// A live performance or a clip cut from a longer song can start anywhere in the song, so it
+    /// is given a wider range of shifts to look through (`performanceRange`).
+    public static let performanceRange: ClosedRange<Double> = -300...90
+
+    public static func estimate(
+        lines: [(time: Double, text: String)],
+        words: [CaptionWord],
+        range: ClosedRange<Double> = LyricAlignment.range
+    ) -> AlignmentEstimate? {
         var heard: [(time: Double, token: String)] = []
         for word in words {
             for token in tokens(word.text) { heard.append((word.time, token)) }

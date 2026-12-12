@@ -635,6 +635,19 @@ final class LyricsController: ObservableObject {
                 }
                 guard !Task.isCancelled, self?.loadedTrackID == id else { return }
                 let took = String(format: "%.1f s", ProcessInfo.processInfo.systemUptime - started)
+                if let found = result.record, let wanted = self?.wantedVariety(for: id, query: query) {
+                    // The title or the video says Cantonese or Mandarin: use the copy that matches.
+                    let versions = LyricsVersions.versions(of: found, among: result.candidates, duration: query.duration)
+                    if let better = LyricsVersions.preferred(wanted, current: found, among: versions) {
+                        result.trace.append("  the title says \(wanted.rawValue): using #\(better.record.id) (starts \"\(better.firstLine)\") instead of #\(found.id)")
+                        result.record = better.record
+                    } else if versions.count > 1 {
+                        result.trace.append("  \(versions.count) versions of these lyrics exist; \(wanted.rawValue) is what the title says, and the one in use fits")
+                    }
+                } else if let found = result.record {
+                    let count = LyricsVersions.versions(of: found, among: result.candidates, duration: query.duration).count
+                    if count > 1 { result.trace.append("  \(count) different versions of these lyrics exist (for example Mandarin and Cantonese); \"Try Another Version\" in the menu switches") }
+                }
                 self?.lookupTrace = (captionNote.map { [$0] } ?? []) + result.trace
                 if let record = result.record {
                     EventLog.shared.note("lyrics: found online in \(took) (\(record.hasSynced ? "timed" : "text only"))")
@@ -730,7 +743,11 @@ final class LyricsController: ObservableObject {
             case .ready(let json):
                 let words = YouTubeCaptions.words(json3: json)
                 let source = self.lines.map { (time: $0.time, text: $0.text) }
-                guard let estimate = LyricAlignment.estimate(lines: source, words: words) else {
+                // A live clip or a cover can start anywhere in the song, so it gets a wider search.
+                let performance = YouTubeTitle.isPerformance(self.browser.videoText(for: videoID)?.title ?? "")
+                guard let estimate = LyricAlignment.estimate(
+                    lines: source, words: words, range: performance ? LyricAlignment.performanceRange : LyricAlignment.range
+                ) else {
                     self.alignNotes[id] = "the video's automatic captions (\(words.count) words) did not match enough lyric lines to tell"
                     return
                 }
@@ -756,6 +773,46 @@ final class LyricsController: ObservableObject {
     private func reapplyRecord() {
         guard let record = currentRecord, let id = loadedTrackID else { return }
         apply(record: record, trackID: id)
+    }
+
+    // MARK: Versions of the lyrics
+
+    /// Mandarin or Cantonese, when the song's title or the video says which. Nothing here hears
+    /// the audio, so with nothing said the first copy found stands and the person can switch.
+    private func wantedVariety(for id: String, query: TrackQuery) -> ChineseVariety? {
+        if let said = LyricsVersions.stated(in: query.title + " " + query.album) { return said }
+        guard id.hasPrefix("youtube:") else { return nil }
+        let videoID = String(id.dropFirst("youtube:".count))
+        if let text = browser.videoText(for: videoID), let said = LyricsVersions.stated(in: text.title + " " + text.channel) { return said }
+        if let spoken = browser.spokenLanguage(for: videoID) { return LyricsVersions.variety(ofSpokenCaptionLanguage: spoken) }
+        return nil
+    }
+
+    /// Every distinct version of the lyrics for the song playing, the one in use first.
+    func otherVersions() async -> [LyricsVersions.Version] {
+        guard let record = currentRecord, let snap = snapshot else { return [] }
+        let query = TrackQuery(title: snap.title, artist: YouTubeTitle.cleanChannel(snap.artist), album: snap.album, duration: snap.duration).cleaned()
+        var names = LyricsVersions.searchNames(for: query.title)
+        for name in LyricsVersions.searchNames(for: record.trackName ?? "") where !names.contains(name) { names.append(name) }
+        var pool: [LRCLIBRecord] = []
+        for name in names.prefix(8) {
+            if let found = try? await provider.client.search(title: name, artist: nil, query: nil) { pool += found }
+        }
+        return LyricsVersions.versions(of: record, among: pool, duration: snap.duration)
+    }
+
+    /// Switches to the next version of the lyrics (Mandarin to Cantonese and back, say). The
+    /// choice is kept for this song like any pick by hand.
+    func tryAnotherVersion() async {
+        guard !demoMode, let record = currentRecord, let id = loadedTrackID else { return }
+        let versions = await otherVersions()
+        guard id == loadedTrackID, let next = LyricsVersions.next(after: record, in: versions) else {
+            showToast(tr("No other version of these lyrics was found"))
+            return
+        }
+        applyManual(record: next.record)
+        showToast(String(format: tr("Other version: %@"), next.firstLine))
+        EventLog.shared.note("lyrics: switched to another version (#\(next.record.id), \(versions.count) exist)")
     }
 
     /// The user picked a different match in the manual search window.

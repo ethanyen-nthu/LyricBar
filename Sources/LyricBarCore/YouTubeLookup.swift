@@ -56,12 +56,12 @@ extension LyricsProvider {
         for step in steps {
             if let record = try await run.search(step) {
                 run.trace.append("  found by the song's name in the video's title: \(VideoSearch.describe(record))")
-                return LookupResult(record: record, failure: nil, trace: run.trace)
+                return LookupResult(record: record, failure: nil, trace: run.trace, candidates: run.seen)
             }
             if run.failures >= 2 { break }
         }
         if run.trace.isEmpty { run.trace.append("  no other reading of the video's title to try") }
-        return LookupResult(record: nil, failure: run.firstFailure, trace: run.trace)
+        return LookupResult(record: nil, failure: run.firstFailure, trace: run.trace, candidates: run.seen)
     }
 
     private static func pairKey(_ title: String, _ artist: String) -> String {
@@ -91,6 +91,7 @@ private struct VideoSearch {
     var trace: [String] = []
     var failures = 0
     var firstFailure: String?
+    var seen: [LRCLIBRecord] = []
 
     init(source: any LyricsSource, video: YouTubeTitle.VideoText, duration: TimeInterval) {
         self.source = source
@@ -103,6 +104,7 @@ private struct VideoSearch {
         try Task.checkCancellation()
         do {
             let records = try await source.search(title: step.title, artist: step.artist, query: step.text)
+            seen.append(contentsOf: records)
             var best: (record: LRCLIBRecord, score: Double)?
             for record in records {
                 guard let score = YouTubeTitle.score(record, for: video, duration: duration) else { continue }

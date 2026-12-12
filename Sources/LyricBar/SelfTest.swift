@@ -84,6 +84,7 @@ final class SelfTestRunner {
         await check("Real song", "the master switch stops showing and reading, and turns back on") { await self.masterSwitch() }
         await check("Real song", "lyrics in the middle of the lock screen show when locked, sit where asked, and go on unlock") { await self.lockLyricsInTheMiddle() }
         await check("Real song", "with lyrics in the middle, a quiet lock screen never switches to the full-screen view") { await self.lockScreenNeverSwitches() }
+        await check("Real song", "the lock-screen lyrics can be placed by dragging a preview, and the place is kept") { await self.lockLyricsPlaced() }
 
         // The lookup itself, for a spread of songs.
         await check("Lookup", "live lookup finds timed lyrics for English and Chinese songs") { await self.lookups() }
@@ -830,10 +831,11 @@ final class SelfTestRunner {
 
     private func lockLyricsInTheMiddle() async -> Outcome {
         guard let screen = NSScreen.screens.first else { return .skip("no screen on this machine") }
-        let was = (store.prefs.lockScreenMiddle, store.prefs.lockScreenMiddleHeight)
+        let was = (store.prefs.lockScreenMiddle, store.prefs.lockScreenMiddleHeight, store.prefs.lockScreenMiddleX)
         defer {
             store.prefs.lockScreenMiddle = was.0
             store.prefs.lockScreenMiddleHeight = was.1
+            store.prefs.lockScreenMiddleX = was.2
             _ = app.simulateLockForTesting(false)
         }
         play("Lock Lyrics Song", "Nobody", seconds: 120, at: 20)
@@ -856,6 +858,7 @@ final class SelfTestRunner {
         if !LockScreenSpace.shared.prepare() { problems.append("the layer above the lock screen could not be made: \(LockScreenSpace.shared.status)") }
         store.prefs.lockScreenMiddle = true
         store.prefs.lockScreenMiddleHeight = 0.5
+        store.prefs.lockScreenMiddleX = 0.5
         await settle(0.3)
         if state().shown { problems.append("showing before the Mac was locked") }
         _ = app.simulateLockForTesting(true)
@@ -872,6 +875,11 @@ final class SelfTestRunner {
         await settle(0.4)
         let moved = state()
         if abs(moved.frame.midY - (screen.frame.maxY - screen.frame.height * 0.38)) > 1.5 { problems.append("did not move when the height was changed") }
+        store.prefs.lockScreenMiddleX = 0.6
+        await settle(0.4)
+        let across = state()
+        let wanted = LockLyricsLayout.frame(on: screen, x: 0.6, y: 0.38)
+        if abs(across.frame.midX - wanted.midX) > 1.5 { problems.append("did not move across when the position was changed (middle at \(across.frame.midX), expected \(wanted.midX))") }
 
         // Paused music: nothing to show.
         play("Lock Lyrics Song", "Nobody", seconds: 120, at: 20, playing: false)
@@ -891,6 +899,43 @@ final class SelfTestRunner {
         if state().shown { problems.append("showing with the option off") }
         guard problems.isEmpty else { return .fail(problems.joined(separator: "; ") + ". " + (app.lockLyrics?.report() ?? "")) }
         return .pass("locked: shown above the lock screen (level \(locked.level)) at the chosen height, followed a change of height, hidden when paused, unlocked or off")
+    }
+
+    private func lockLyricsPlaced() async -> Outcome {
+        guard let screen = NSScreen.screens.first, let editor = app.lockPositionEditor else { return .skip("no screen on this machine") }
+        let was = (store.prefs.lockScreenMiddleX, store.prefs.lockScreenMiddleHeight)
+        defer {
+            store.prefs.lockScreenMiddleX = was.0
+            store.prefs.lockScreenMiddleHeight = was.1
+            editor.close()
+        }
+        store.prefs.lockScreenMiddleX = 0.5
+        store.prefs.lockScreenMiddleHeight = 0.46
+        var problems: [String] = []
+        editor.begin()
+        await settle(0.3)
+        guard editor.isEditing, let preview = editor.window else { return .fail("the preview did not open") }
+        let start = LockLyricsLayout.frame(on: screen, x: 0.5, y: 0.46)
+        if abs(preview.frame.midX - start.midX) > 1.5 || abs(preview.frame.midY - start.midY) > 1.5 { problems.append("the preview did not open where the lyrics are now") }
+        if preview.ignoresMouseEvents { problems.append("the preview cannot be dragged: it ignores the mouse") }
+        if !preview.isMovableByWindowBackground { problems.append("the preview is not movable by its background") }
+
+        // Dragging it somewhere else, then pressing Done.
+        let goal = LockLyricsLayout.frame(on: screen, x: 0.62, y: 0.3)
+        preview.setFrame(goal, display: true)
+        editor.finish()
+        await settle(0.2)
+        if editor.isEditing { problems.append("the preview stayed up after Done") }
+        if abs(store.prefs.lockScreenMiddleX - 0.62) > 0.01 { problems.append("the place across was not kept (\(store.prefs.lockScreenMiddleX))") }
+        if abs(store.prefs.lockScreenMiddleHeight - 0.3) > 0.01 { problems.append("the height was not kept (\(store.prefs.lockScreenMiddleHeight))") }
+
+        // A drag that leaves the edge of the screen still gives a place on it.
+        let off = NSRect(x: screen.frame.maxX - 40, y: screen.frame.maxY - 40, width: goal.width, height: goal.height)
+        let place = LockLyricsLayout.fractions(of: off, on: screen)
+        let back = LockLyricsLayout.frame(on: screen, x: place.x, y: place.y)
+        if !screen.frame.insetBy(dx: -1, dy: -1).contains(back) { problems.append("a drag off the edge was kept off the screen") }
+        guard problems.isEmpty else { return .fail(problems.joined(separator: "; ")) }
+        return .pass("the preview opens where the lyrics are, keeps the place it was dragged to, and cannot leave the screen")
     }
 
     private func lockScreenNeverSwitches() async -> Outcome {

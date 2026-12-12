@@ -216,6 +216,8 @@ public struct LookupResult: Sendable {
     /// can't be trusted and the lookup is worth repeating.
     public var failure: String?
     public var trace: [String]
+    /// Every copy of the song the searches turned up, for offering the other versions.
+    public var candidates: [LRCLIBRecord] = []
 }
 
 private struct TooManyFailures: Error {}
@@ -254,21 +256,22 @@ public struct LyricsProvider: Sendable {
             // Fall through with whatever was found so far.
         }
         if let primary {
-            return LookupResult(record: primary, failure: nil, trace: run.trace)
+            return LookupResult(record: primary, failure: nil, trace: run.trace, candidates: run.seen)
         }
         // LRCLIB had nothing timed. Another source, if the person turned one on, gets a go
         // before settling for plain text or for "not found".
         if let extra {
             if let found = await extra.find(query), found.hasSynced {
                 run.trace.append("\(extra.name): found timed lyrics")
-                return LookupResult(record: found, failure: nil, trace: run.trace)
+                return LookupResult(record: found, failure: nil, trace: run.trace, candidates: run.seen)
             }
             run.trace.append("\(extra.name): nothing for this song")
         }
         return LookupResult(
             record: run.fallback,
             failure: run.fallback == nil ? run.firstFailure : nil,
-            trace: run.trace
+            trace: run.trace,
+            candidates: run.seen
         )
     }
 

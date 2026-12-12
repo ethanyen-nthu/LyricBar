@@ -352,6 +352,8 @@ struct Preferences: Codable, Equatable {
     var lockScreenMiddle = false
     /// How far down the screen the middle of those lines sits, from the top (0...1).
     var lockScreenMiddleHeight = 0.46
+    /// Where the middle of the lyrics sits across the lock screen, from the left edge.
+    var lockScreenMiddleX = 0.5
     /// What the lines in the middle of the lock screen carry besides the lyrics.
     var lockScreenCover = true
     var lockScreenSong = true
@@ -551,6 +553,7 @@ extension Preferences {
         fullScreenOnLockScreen = c.value(.fullScreenOnLockScreen, fullScreenOnLockScreen)
         lockScreenMiddle = c.value(.lockScreenMiddle, lockScreenMiddle)
         lockScreenMiddleHeight = c.value(.lockScreenMiddleHeight, lockScreenMiddleHeight)
+        lockScreenMiddleX = c.value(.lockScreenMiddleX, lockScreenMiddleX)
         lockScreenCover = c.value(.lockScreenCover, lockScreenCover)
         lockScreenSong = c.value(.lockScreenSong, lockScreenSong)
         lockScreenProgress = c.value(.lockScreenProgress, lockScreenProgress)

@@ -176,9 +176,24 @@ public enum YouTubeTitle {
         let tooShortToTrust = han ? name.count < 3 : name.count < 6
         if !artistKnown, tooShortToTrust { return nil }
         let difference = abs(length - duration)
-        guard difference <= 4 else { return nil }
+        // A live performance or a cover is not the studio recording, and a television clip is
+        // often cut short, so its length can be far from the record's. The studio words are
+        // still the right words; their timing is then lined up with the video's captions.
+        let allowance = isPerformance(video.title) && artistKnown ? 0.65 * max(length, duration) : 4
+        guard difference <= allowance else { return nil }
         // A longer name that fits is more likely to be the song than a word inside it.
         return difference - Double(min(name.count, 24)) * 0.15 - (artistKnown ? 1.5 : 0)
+    }
+
+    /// True when the title says the video is a live performance, a cover or a television
+    /// clip of a song, not the song's own recording.
+    public static func isPerformance(_ title: String) -> Bool {
+        let lower = title.lowercased()
+        let cjk = ["翻唱", "現場", "现场", "纯享", "純享", "演唱會", "演唱会", "舞台", "彈唱", "弹唱", "清唱", "改編", "改编", "合唱版"]
+        if cjk.contains(where: { lower.contains($0) }) { return true }
+        let words = ["live", "cover", "performance", "acoustic", "unplugged", "concert", "session", "tv show"]
+        let letters = lower.split(whereSeparator: { !$0.isLetter }).map(String.init)
+        return words.contains { word in word.contains(" ") ? lower.contains(word) : letters.contains(word) }
     }
 
     /// The same text whether it is written in Traditional or Simplified Chinese: lower case,

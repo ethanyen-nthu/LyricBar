@@ -75,7 +75,8 @@ struct LyricSearchView: View {
         .onAppear {
             if let snap = controller.snapshot {
                 title = snap.title
-                artist = snap.artist
+                // "Jia Wei Li - Topic" is a channel's name, not the artist's.
+                artist = YouTubeTitle.cleanChannel(snap.artist)
                 search()
             }
         }
@@ -112,8 +113,26 @@ struct LyricSearchView: View {
                         .font(.system(size: 11.5))
                         .foregroundStyle(UI.textSecondary)
                         .lineLimit(1)
+                    // The first words are what tells two versions of one song apart (a Mandarin
+                    // and a Cantonese version are filed under nearly the same name and length).
+                    let preview = Self.firstWords(of: record)
+                    if !preview.isEmpty {
+                        Text(preview)
+                            .font(.system(size: 11.5))
+                            .foregroundStyle(UI.textTertiary)
+                            .lineLimit(1)
+                    }
                 }
                 Spacer(minLength: 8)
+                if controller.currentRecord?.id == record.id {
+                    Text(tr("In use"))
+                        .font(.system(size: 11.5, weight: .semibold))
+                        .foregroundStyle(UI.accent)
+                } else if let variety = LyricsVersions.variety(of: record) {
+                    Text(variety == .cantonese ? tr("Cantonese") : tr("Mandarin"))
+                        .font(.system(size: 11.5))
+                        .foregroundStyle(UI.textSecondary)
+                }
                 Text(record.hasSynced ? tr("Synced") : (record.instrumental == true ? tr("Instrumental") : tr("Text only")))
                     .font(.system(size: 11.5, weight: .medium))
                     .accentForeground(record.hasSynced, otherwise: UI.textTertiary)
@@ -145,8 +164,18 @@ struct LyricSearchView: View {
         let a = artist
         Task {
             do {
-                let found = try await provider.client.search(title: t, artist: a, query: nil)
-                results = found.filter { $0.hasContent }
+                var found = try await provider.client.search(title: t, artist: a, query: nil)
+                // The same song is often filed under a slightly different name (a Mandarin and a
+                // Cantonese version, "Song" and "Song Strangers"): look under those names too.
+                var ids = Set(found.map(\.id))
+                for name in LyricsVersions.searchNames(for: t).dropFirst().prefix(4) where !t.isEmpty {
+                    guard let more = try? await provider.client.search(title: name, artist: nil, query: nil) else { continue }
+                    for record in more where ids.insert(record.id).inserted { found.append(record) }
+                }
+                let inUse = controller.currentRecord?.id
+                results = found.filter { $0.hasContent }.sorted { lhs, rhs in
+                    (lhs.id == inUse ? 0 : 1) < (rhs.id == inUse ? 0 : 1)
+                }
                 message = results.isEmpty ? tr("No matches. Try a shorter title or drop the artist.") : nil
             } catch {
                 results = []
@@ -154,6 +183,13 @@ struct LyricSearchView: View {
             }
             searching = false
         }
+    }
+
+    /// The first line sung (or written, for text without timing).
+    private static func firstWords(of record: LRCLIBRecord) -> String {
+        if record.hasSynced { return LyricsVersions.firstSungLine(record) }
+        let first = (record.plainLyrics ?? "").split(whereSeparator: \.isNewline).first.map(String.init) ?? ""
+        return first.trimmingCharacters(in: .whitespaces)
     }
 
     private static func format(_ seconds: Double) -> String {

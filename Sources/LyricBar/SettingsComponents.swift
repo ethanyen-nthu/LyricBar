@@ -14,6 +14,7 @@ struct SettingsActions {
     var syncLyrics: () -> Void = {}
     var exportSettings: () -> Void = {}
     var importSettings: () -> Void = {}
+    var placeLockLyrics: () -> Void = {}
 }
 
 /// "Made by Ethanyen-nthu", linking to the author's GitHub page.
@@ -172,6 +173,62 @@ struct SettingsSection<Content: View>: View {
                     .foregroundStyle(UI.textTertiary)
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.horizontal, 4)
+            }
+        }
+    }
+}
+
+enum SettingsDisclosure {
+    /// The screenshots open every group, to show all the options at once.
+    static var openAll = false
+}
+
+/// A group of options that starts folded away, for the ones most people never touch. Tapping its
+/// title opens it. Nothing in it is removed: it is the same rows as in `SettingsSection`.
+struct CollapsibleSection<Content: View>: View {
+    let title: String
+    let footnote: String?
+    let content: Content
+    @State private var isOpen: Bool
+
+    init(_ title: String, footnote: String? = nil, open: Bool = false, @ViewBuilder content: () -> Content) {
+        self.title = title
+        self.footnote = footnote
+        self.content = content()
+        _isOpen = State(initialValue: open || SettingsDisclosure.openAll)
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 9) {
+            Button {
+                withAnimation(.lbOut(0.16)) { isOpen.toggle() }
+            } label: {
+                HStack(spacing: 6) {
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 9.5, weight: .bold))
+                        .foregroundStyle(UI.textTertiary)
+                        .rotationEffect(.degrees(isOpen ? 90 : 0))
+                        .frame(width: 10)
+                    Text(title)
+                        .font(.system(size: 12.5, weight: .medium))
+                        .foregroundStyle(UI.textSecondary)
+                    Spacer(minLength: 0)
+                }
+                .padding(.leading, 4)
+                .padding(.vertical, 3)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityValue(isOpen ? tr("Open") : tr("Closed"))
+            if isOpen {
+                SettingsCard { content }
+                if let footnote {
+                    Text(footnote)
+                        .font(.system(size: 11.5))
+                        .foregroundStyle(UI.textTertiary)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .padding(.horizontal, 4)
+                }
             }
         }
     }

@@ -11,7 +11,7 @@ struct SoundSettings: View {
     @ObservedObject var store: PreferencesStore
 
     var body: some View {
-        SettingsSection(
+        CollapsibleSection(
             tr("Sound"),
             footnote: tr("This changes Apple Music's own equalizer, so it applies to everything Music plays, even after you quit LyricBar. The sounds are starting points: tune them by ear. A preset called “LyricBar” is made in Music's equalizer, and boosts lower the overall level a little so the music doesn't clip.")
         ) {
@@ -118,7 +118,7 @@ struct HideInAppsSettings: View {
     @ObservedObject var store: PreferencesStore
 
     var body: some View {
-        SettingsSection(
+        CollapsibleSection(
             tr("Hide in these apps"),
             footnote: tr("The lyrics stay out of sight while one of these apps is in front, for example during a video call or a presentation, and come back when you switch away.")
         ) {

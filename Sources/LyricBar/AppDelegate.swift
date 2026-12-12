@@ -14,6 +14,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var topBar: TopBarController?
     private(set) var fullScreen: FullScreenController?
     private(set) var lockLyrics: LockLyricsController?
+    private(set) var lockPositionEditor: LockPositionEditor?
     private var menuBar: MenuBarController?
     private var spaceGuard: SpaceGuard?
     private var resumeWatcher: ResumeWatcher?
@@ -71,6 +72,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         topBar = TopBarController(controller: controller, store: store)
         fullScreen = FullScreenController(controller: controller, store: store)
         lockLyrics = LockLyricsController(controller: controller, store: store)
+        lockPositionEditor = LockPositionEditor(store: store)
         menuBar = MenuBarController(app: self)
 
         // Lyrics over other apps' full-screen windows, even with the Dock icon on.
@@ -351,7 +353,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             openFullScreen: { [weak self] in self?.fullScreen?.show() },
             syncLyrics: { [weak self] in self?.showSyncEditor() },
             exportSettings: { [weak self] in self?.exportSettings() },
-            importSettings: { [weak self] in self?.importSettings() }
+            importSettings: { [weak self] in self?.importSettings() },
+            placeLockLyrics: { [weak self] in self?.lockPositionEditor?.begin() }
         )
     }
 

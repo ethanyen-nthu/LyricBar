@@ -35,7 +35,7 @@ final class LockLyricsController {
         self.store = store
         // A published value changes after its sink runs, so look on the next turn.
         store.$prefs
-            .map { [$0.lockScreenMiddle ? 1 : 0, $0.appEnabled ? 1 : 0, $0.lockScreenMiddleHeight, $0.lockScreenCover ? 1 : 0] }
+            .map { [$0.lockScreenMiddle ? 1 : 0, $0.appEnabled ? 1 : 0, $0.lockScreenMiddleHeight, $0.lockScreenMiddleX, $0.lockScreenCover ? 1 : 0] }
             .removeDuplicates()
             .sink { [weak self] _ in DispatchQueue.main.async { self?.refresh() } }
             .store(in: &cancellables)
@@ -69,8 +69,8 @@ final class LockLyricsController {
             return "on, locked, but the window was not made"
         }
         let f = panel.frame
-        return String(format: "showing %.0f x %.0f at %.0f, %.0f (%.0f%% down the screen), level %d, drawn by the system: %@, layer above the lock screen: %@",
-                      f.width, f.height, f.minX, f.minY, Double(p.lockScreenMiddleHeight) * 100, panel.level.rawValue,
+        return String(format: "showing %.0f x %.0f at %.0f, %.0f (%.0f%% across, %.0f%% down the screen), level %d, drawn by the system: %@, layer above the lock screen: %@",
+                      f.width, f.height, f.minX, f.minY, Double(p.lockScreenMiddleX) * 100, Double(p.lockScreenMiddleHeight) * 100, panel.level.rawValue,
                       WindowProbe.isOnScreen(panel) ? "yes" : "NO", LockScreenSpace.shared.status)
     }
 
@@ -96,14 +96,9 @@ final class LockLyricsController {
         NSScreen.screens.first ?? NSScreen.main
     }
 
-    /// Centred across the screen, at the chosen height from the top.
+    /// Where the person put it (the middle of the screen, a little above halfway, until they choose).
     private func frame(on screen: NSScreen) -> NSRect {
-        let area = screen.frame
-        let width = min(area.width - 80, max(560, area.width * 0.55))
-        let height: CGFloat = 360
-        let fraction = CGFloat(min(max(store.prefs.lockScreenMiddleHeight, 0.2), 0.8))
-        let centre = area.maxY - area.height * fraction
-        return NSRect(x: area.midX - width / 2, y: centre - height / 2, width: width, height: height)
+        LockLyricsLayout.frame(on: screen, x: store.prefs.lockScreenMiddleX, y: store.prefs.lockScreenMiddleHeight)
     }
 
     private func show() {
