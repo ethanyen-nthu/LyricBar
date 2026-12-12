@@ -263,6 +263,130 @@ final class YouTubeCaptionTests: XCTestCase {
     }
 }
 
+// MARK: - Reading a title by what the lyric database holds
+
+private final class SearchLog: @unchecked Sendable {
+    private let lock = NSLock()
+    private var entries: [String] = []
+    func add(_ entry: String) { lock.lock(); entries.append(entry); lock.unlock() }
+    var all: [String] { lock.lock(); defer { lock.unlock() }; return entries }
+}
+
+private struct VideoStubSource: LyricsSource {
+    var log = SearchLog()
+    var answer: @Sendable (_ title: String?, _ artist: String?, _ text: String?) throws -> [LRCLIBRecord]
+
+    func get(_ q: TrackQuery) async throws -> LRCLIBRecord? { nil }
+
+    func search(title: String?, artist: String?, query: String?) async throws -> [LRCLIBRecord] {
+        log.add("\(title ?? "-")|\(artist ?? "-")|\(query ?? "-")")
+        return try answer(title, artist, query)
+    }
+}
+
+private func timedRecord(_ id: Int, _ name: String, _ artist: String, _ length: Double) -> LRCLIBRecord {
+    LRCLIBRecord(id: id, trackName: name, artistName: artist, albumName: nil, duration: length, plainLyrics: nil, syncedLyrics: "[00:01.00]one\n[00:05.00]two")
+}
+
+final class YouTubeVideoLookupTests: XCTestCase {
+    private let programme = YouTubeTitle.VideoText(
+        title: "【纯享】薛之谦《租购》眼神传递故事 酣畅淋漓道尽矛盾与挣扎 | 音乐缘计划 | Melody Journey | iQIYI奇艺音悦台",
+        channel: "iQIYI奇艺音悦台")
+
+    func testEveryNeighbouringPairOfPiecesIsOneReadingInBothOrders() {
+        let video = YouTubeTitle.VideoText(title: "Midnight Rain | Taylor Swift | Studio Session", channel: "Studio Sessions TV")
+        let list = YouTubeTitle.candidates(video)
+        XCTAssertTrue(list.contains { $0.title == "Midnight Rain" && $0.artist == "Taylor Swift" })
+        XCTAssertTrue(list.contains { $0.title == "Taylor Swift" && $0.artist == "Midnight Rain" })
+        XCTAssertTrue(list.contains { $0.title == "Midnight Rain" && $0.artist == "Studio Sessions TV" })
+    }
+
+    func testTheUsualReadingComesFirstAndNothingIsListedTwice() {
+        let video = YouTubeTitle.VideoText(title: "Taylor Swift - Anti-Hero (Official Music Video)", channel: "Taylor Swift")
+        let list = YouTubeTitle.candidates(video)
+        XCTAssertEqual(list.first, YouTubeTitle.parse(title: video.title, channel: video.channel))
+        let keys = list.map { "\($0.title.lowercased())|\($0.artist.lowercased())" }
+        XCTAssertEqual(keys.count, Set(keys).count)
+        XCTAssertLessThanOrEqual(list.count, 10)
+    }
+
+    func testAnArtistAndSongWithNoSeparatorAreSplitAfterTheFirstWord() {
+        let video = YouTubeTitle.VideoText(title: "Adele Hello live", channel: "Some Channel")
+        let list = YouTubeTitle.candidates(video)
+        XCTAssertTrue(list.contains { $0.artist == "Adele" && $0.title == "Hello live" })
+    }
+
+    func testBracketedWordsAreSearchedFirstThenTheRestOfTheFirstPiece() {
+        let texts = YouTubeTitle.searchTexts(programme)
+        XCTAssertEqual(texts.first, "租购")
+        XCTAssertTrue(texts.contains("薛之谦"))
+        XCTAssertTrue(texts.contains("音乐缘计划"))
+        XCTAssertFalse(texts.contains("iQIYI奇艺音悦台"), "the channel is not a song")
+    }
+
+    func testARecordWhoseNameStandsInTheTitleAndWhoseLengthAgreesFits() {
+        let record = timedRecord(1, "租購", "薛之謙", 250)
+        XCTAssertNotNil(YouTubeTitle.score(record, for: programme, duration: 252))
+        XCTAssertNil(YouTubeTitle.score(record, for: programme, duration: 260), "a different length is a different recording")
+    }
+
+    func testAnotherSongOrAWordInsideTheTitleDoesNotFit() {
+        XCTAssertNil(YouTubeTitle.score(timedRecord(2, "Another Song", "薛之谦", 250), for: programme, duration: 250))
+        let video = YouTubeTitle.VideoText(title: "Pick it up now", channel: "Someone")
+        XCTAssertNil(YouTubeTitle.score(timedRecord(3, "Up", "Band", 200), for: video, duration: 200))
+        let plain = LRCLIBRecord(id: 4, trackName: "Pick it up now", artistName: "Band", albumName: nil, duration: 200, plainLyrics: "words", syncedLyrics: nil)
+        XCTAssertNil(YouTubeTitle.score(plain, for: video, duration: 200), "untimed text would be shown against the wrong moments")
+    }
+
+    func testAShortNameNeedsItsArtistInTheTitleOrTheChannel() {
+        let video = YouTubeTitle.VideoText(title: "Night Walk (Live)", channel: "Studio")
+        XCTAssertNil(YouTubeTitle.score(timedRecord(5, "Night", "Band", 200), for: video, duration: 200))
+        let named = YouTubeTitle.VideoText(title: "Band - Night (Live)", channel: "Studio")
+        XCTAssertNotNil(YouTubeTitle.score(timedRecord(5, "Night", "Band", 200), for: named, duration: 200))
+    }
+
+    func testTheLongerNameWinsOverAWordInsideIt() {
+        let video = YouTubeTitle.VideoText(title: "The Beatles - Hello Goodbye", channel: "The Beatles")
+        let short = YouTubeTitle.score(timedRecord(6, "Hello", "The Beatles", 200), for: video, duration: 200)!
+        let long = YouTubeTitle.score(timedRecord(7, "Hello Goodbye", "The Beatles", 200), for: video, duration: 200)!
+        XCTAssertLessThan(long, short)
+    }
+
+    func testTheSongIsFoundWhereverItsNameStandsInTheTitle() async throws {
+        let source = VideoStubSource { _, _, text in
+            text == "租购" ? [timedRecord(10, "Not It", "Other", 250), timedRecord(11, "租購", "薛之謙", 250)] : []
+        }
+        let result = try await LyricsProvider(client: source).lookupVideo(programme, duration: 251)
+        XCTAssertEqual(result.record?.id, 11)
+        XCTAssertNil(result.failure)
+        XCTAssertTrue(result.trace.contains { $0.contains("found by the song's name") })
+    }
+
+    func testNothingFittingIsNotFoundAndNotAnError() async throws {
+        let source = VideoStubSource { _, _, _ in [timedRecord(12, "Another Song", "Other", 251)] }
+        let result = try await LyricsProvider(client: source).lookupVideo(programme, duration: 251)
+        XCTAssertNil(result.record)
+        XCTAssertNil(result.failure)
+    }
+
+    func testReadingsAlreadyTriedAreNotSearchedAgain() async throws {
+        let source = VideoStubSource { _, _, _ in [] }
+        let video = YouTubeTitle.VideoText(title: "Taylor Swift - Anti-Hero", channel: "Taylor Swift")
+        let tried = TrackQuery(title: "Anti-Hero", artist: "Taylor Swift", album: "", duration: 200)
+        _ = try await LyricsProvider(client: source).lookupVideo(video, duration: 200, tried: [tried])
+        XCTAssertFalse(source.log.all.contains("Anti-Hero|Taylor Swift|-"), "\(source.log.all)")
+    }
+
+    func testTwoFailedRequestsEndTheSearchWithAFailure() async throws {
+        struct Down: Error {}
+        let source = VideoStubSource { _, _, _ in throw Down() }
+        let result = try await LyricsProvider(client: source).lookupVideo(programme, duration: 251)
+        XCTAssertNil(result.record)
+        XCTAssertNotNil(result.failure)
+        XCTAssertEqual(source.log.all.count, 2)
+    }
+}
+
 final class PlaybackSourcePickTests: XCTestCase {
     func testWhateverIsPlayingWinsAndTheMusicAppComesFirst() {
         XCTAssertEqual(PlaybackSourcePick.pick(musicPlaying: true, browserPlaying: true), .music)

@@ -276,10 +276,10 @@ private struct AppPage: View {
 
             SettingsSection(
                 tr("Testing"),
-                footnote: tr("Set up once per browser: turn on “Allow JavaScript from Apple Events” (Chrome, Brave, Edge, Vivaldi and Arc: View, Developer. Safari: Develop, Developer Settings). macOS also asks once whether LyricBar may control the browser. LyricBar reads only the title and the playing time from the page; the song's name is sent for the lyrics lookup, as usual.")
+                footnote: tr("Set up once per browser: turn on “Allow JavaScript from Apple Events” (Chrome, Brave and Edge: View, Developer. Vivaldi: Tools, Developer. Safari: Develop, Developer Settings). macOS also asks once whether LyricBar may control the browser. LyricBar reads only the title and the playing time from the page; the song's name is sent for the lyrics lookup, as usual.")
             ) {
                 ToggleRow(
-                    title: tr("YouTube in the browser"),
+                    title: tr("YouTube and YouTube Music in the browser"),
                     detail: tr("When Spotify and Apple Music aren't playing, follow the YouTube or YouTube Music tab that is playing in Chrome, Brave, Edge, Vivaldi, Arc or Safari. It is a test: it can miss songs or get a title wrong."),
                     isOn: $store.prefs.youTubeEnabled
                 )
@@ -320,7 +320,7 @@ private struct BrowserStatusRow: View {
                     UI.warn)
         case .needsJavaScript(let browserName):
             return (String(format: tr("Needs a setting in %@"), browserName),
-                    tr("Turn on “Allow JavaScript from Apple Events”: in Chrome, Brave, Edge, Vivaldi and Arc under View, Developer; in Safari under Develop, Developer Settings."),
+                    tr("Turn on “Allow JavaScript from Apple Events”: in Chrome, Brave and Edge under View, Developer; in Vivaldi under Tools, Developer; in Safari under Develop, Developer Settings."),
                     UI.warn)
         case .failed(let browserName, let message):
             return (String(format: tr("Can't read %@"), browserName), message, UI.warn)

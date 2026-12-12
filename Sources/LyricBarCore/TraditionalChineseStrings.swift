@@ -608,7 +608,7 @@ enum TraditionalChineseStrings {
         ("Dots in breaks", "間奏時顯示圓點"),
         ("Three dots fill up while nobody is singing, so you can see when the next line comes.", "沒人演唱時，三個圓點會逐一填滿，讓你知道下一句何時開始。"),
         ("Testing", "測試功能"),
-        ("YouTube in the browser", "瀏覽器中的 YouTube"),
+        ("YouTube and YouTube Music in the browser", "瀏覽器中的 YouTube 與 YouTube Music"),
         ("When Spotify and Apple Music aren't playing, follow the YouTube or YouTube Music tab that is playing in Chrome, Brave, Edge, Vivaldi, Arc or Safari. It is a test: it can miss songs or get a title wrong.", "當 Spotify 與 Apple Music 沒有在播放時，改為跟隨 Chrome、Brave、Edge、Vivaldi、Arc 或 Safari 中正在播放的 YouTube 或 YouTube Music 分頁。這是測試功能，可能漏掉歌曲或判斷錯歌名。"),
         ("Use the video's own captions", "使用影片本身的字幕"),
         ("When a person wrote captions for the video, they become the timed lyrics, so live and fan versions match. YouTube's automatic captions are never used.", "如果影片有人工撰寫的字幕，就會直接當作對時的歌詞，因此現場版與粉絲上傳的版本也能對上。YouTube 自動產生的字幕一律不使用。"),
@@ -622,8 +622,8 @@ enum TraditionalChineseStrings {
         ("“%@” in %@", "「%@」，來自 %@"),
         ("Allow LyricBar to control %@: System Settings, Privacy & Security, Automation.", "請允許 LyricBar 控制 %@：系統設定、隱私權與安全性、自動化。"),
         ("Needs a setting in %@", "需要在 %@ 中開啟一項設定"),
-        ("Turn on “Allow JavaScript from Apple Events”: in Chrome, Brave, Edge, Vivaldi and Arc under View, Developer; in Safari under Develop, Developer Settings.", "請開啟「允許來自 Apple 事件的 JavaScript」：Chrome、Brave、Edge、Vivaldi 與 Arc 在「檢視」、「開發者」；Safari 在「開發」、「開發者設定」。"),
+        ("Turn on “Allow JavaScript from Apple Events”: in Chrome, Brave and Edge under View, Developer; in Vivaldi under Tools, Developer; in Safari under Develop, Developer Settings.", "請開啟「允許來自 Apple 事件的 JavaScript」：Chrome、Brave 與 Edge 在「檢視」、「開發者」；Vivaldi 在「工具」、「開發者」；Safari 在「開發」、「開發者設定」。"),
         ("Open a YouTube video in your browser and press play.", "請在瀏覽器中開啟 YouTube 影片並按下播放。"),
-        ("Set up once per browser: turn on “Allow JavaScript from Apple Events” (Chrome, Brave, Edge, Vivaldi and Arc: View, Developer. Safari: Develop, Developer Settings). macOS also asks once whether LyricBar may control the browser. LyricBar reads only the title and the playing time from the page; the song's name is sent for the lyrics lookup, as usual.", "每個瀏覽器只需設定一次：開啟「允許來自 Apple 事件的 JavaScript」（Chrome、Brave、Edge、Vivaldi、Arc：檢視、開發者；Safari：開發、開發者設定）。macOS 也會詢問一次是否允許 LyricBar 控制該瀏覽器。LyricBar 只會從網頁讀取標題與播放時間；歌名會照常送去查詢歌詞。"),
+        ("Set up once per browser: turn on “Allow JavaScript from Apple Events” (Chrome, Brave and Edge: View, Developer. Vivaldi: Tools, Developer. Safari: Develop, Developer Settings). macOS also asks once whether LyricBar may control the browser. LyricBar reads only the title and the playing time from the page; the song's name is sent for the lyrics lookup, as usual.", "每個瀏覽器只需設定一次：開啟「允許來自 Apple 事件的 JavaScript」（Chrome、Brave、Edge：檢視、開發者；Vivaldi：工具、開發者；Safari：開發、開發者設定）。macOS 也會詢問一次是否允許 LyricBar 控制該瀏覽器。LyricBar 只會從網頁讀取標題與播放時間；歌名會照常送去查詢歌詞。"),
     ]
 }

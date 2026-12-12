@@ -1,0 +1,127 @@
+import Foundation
+
+extension LyricsProvider {
+    /// For a video whose title could not be read as a song and an artist: looks the song up the
+    /// other way round. It searches the lyric database for each plausible reading of the title
+    /// and for each word group in it, and takes a timed record only when the record's own track
+    /// name appears in the video's title and its length agrees (`YouTubeTitle.score`). So it does
+    /// not matter where in the title the song's name stands, or how much is written around it.
+    ///
+    /// `tried` are the readings an ordinary lookup has already been through. The search stops at
+    /// the first record that fits, and after two failed requests.
+    public func lookupVideo(
+        _ video: YouTubeTitle.VideoText,
+        duration: TimeInterval,
+        tried: [TrackQuery] = []
+    ) async throws -> LookupResult {
+        var run = VideoSearch(source: client, video: video, duration: duration)
+        let done = Set(tried.map { Self.pairKey($0.title, $0.artist) })
+
+        var steps: [VideoSearch.Step] = []
+        var queued = Set<String>()
+        func queue(title: String?, artist: String?, text: String?) {
+            let step = VideoSearch.Step(title: title, artist: artist, text: text)
+            guard queued.insert(step.id).inserted, steps.count < 18 else { return }
+            steps.append(step)
+        }
+        func queueWithScripts(title: String?, artist: String?, text: String?) {
+            queue(title: title, artist: artist, text: text)
+            let all = [title, artist, text].compactMap { $0 }
+            guard all.contains(where: ChineseScript.containsHan) else { return }
+            for direction in [ChineseScript.Direction.toSimplified, .toTraditional] {
+                let converted = (
+                    title.map { ChineseScript.convert($0, direction) },
+                    artist.map { ChineseScript.convert($0, direction) },
+                    text.map { ChineseScript.convert($0, direction) }
+                )
+                if converted.0 != title || converted.1 != artist || converted.2 != text {
+                    queue(title: converted.0, artist: converted.1, text: converted.2)
+                }
+            }
+        }
+
+        // The likeliest readings first, then each word group of the title (that is the part that
+        // does not depend on guessing the split), then a few more readings.
+        let guesses = YouTubeTitle.candidates(video).filter { !done.contains(Self.pairKey($0.title, $0.artist)) }
+        for guess in guesses.prefix(2) {
+            queueWithScripts(title: guess.title, artist: guess.artist.isEmpty ? nil : guess.artist, text: nil)
+        }
+        for text in YouTubeTitle.searchTexts(video) {
+            queueWithScripts(title: nil, artist: nil, text: text)
+        }
+        for guess in guesses.dropFirst(2).prefix(2) {
+            queue(title: guess.title, artist: guess.artist.isEmpty ? nil : guess.artist, text: nil)
+        }
+
+        for step in steps {
+            if let record = try await run.search(step) {
+                run.trace.append("  found by the song's name in the video's title: \(VideoSearch.describe(record))")
+                return LookupResult(record: record, failure: nil, trace: run.trace)
+            }
+            if run.failures >= 2 { break }
+        }
+        if run.trace.isEmpty { run.trace.append("  no other reading of the video's title to try") }
+        return LookupResult(record: nil, failure: run.firstFailure, trace: run.trace)
+    }
+
+    private static func pairKey(_ title: String, _ artist: String) -> String {
+        YouTubeTitle.key(title) + "|" + YouTubeTitle.key(artist)
+    }
+}
+
+private struct VideoSearch {
+    struct Step {
+        var title: String?
+        var artist: String?
+        var text: String?
+
+        var id: String { "\(title ?? "")|\(artist ?? "")|\(text ?? "")" }
+
+        var label: String {
+            if let text { return "text \"\(text)\"" }
+            guard let title else { return "nothing" }
+            guard let artist else { return "\"\(title)\"" }
+            return "\"\(title)\" by \"\(artist)\""
+        }
+    }
+
+    let source: any LyricsSource
+    let video: YouTubeTitle.VideoText
+    let duration: TimeInterval
+    var trace: [String] = []
+    var failures = 0
+    var firstFailure: String?
+
+    init(source: any LyricsSource, video: YouTubeTitle.VideoText, duration: TimeInterval) {
+        self.source = source
+        self.video = video
+        self.duration = duration
+    }
+
+    /// The best record among a step's results that fits the video, if any.
+    mutating func search(_ step: Step) async throws -> LRCLIBRecord? {
+        try Task.checkCancellation()
+        do {
+            let records = try await source.search(title: step.title, artist: step.artist, query: step.text)
+            var best: (record: LRCLIBRecord, score: Double)?
+            for record in records {
+                guard let score = YouTubeTitle.score(record, for: video, duration: duration) else { continue }
+                if best == nil || score < best!.score { best = (record, score) }
+            }
+            trace.append("  search \(step.label): \(records.count) result\(records.count == 1 ? "" : "s")\(best == nil ? "" : ", one fits")")
+            return best?.record
+        } catch {
+            if Task.isCancelled || error is CancellationError { throw CancellationError() }
+            failures += 1
+            let message = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+            if firstFailure == nil { firstFailure = message }
+            trace.append("  search \(step.label): failed (\(message))")
+            return nil
+        }
+    }
+
+    static func describe(_ r: LRCLIBRecord) -> String {
+        let length = r.duration.map { "\(Int($0.rounded())) s" } ?? "unknown length"
+        return "#\(r.id) \"\(r.trackName ?? "?")\" by \"\(r.artistName ?? "?")\", timed, \(length)"
+    }
+}

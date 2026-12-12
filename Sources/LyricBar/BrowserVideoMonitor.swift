@@ -430,6 +430,9 @@ final class BrowserVideoMonitor: ObservableObject {
     private var lastProblem: String?
     private var lastScanSeconds: TimeInterval = 0
     private var lastVideo = "none"
+    /// What the video in front is called and who uploaded it, as the page says, so a lookup that
+    /// cannot read the title as a song and an artist can read it again.
+    private var lastText: (id: String, text: YouTubeTitle.VideoText)?
     private var scans = 0
     /// The self-test and the screenshots show one fixed status instead of reading a browser.
     private var pinnedStatus: BrowserVideoStatus?
@@ -586,6 +589,9 @@ final class BrowserVideoMonitor: ObservableObject {
         if fetchRequest?.id != id { fetchRequest = nil }
         takeCaptions(from: s, id: id, duration: duration, now: now)
 
+        lastText = (id, s.music == true
+            ? YouTubeTitle.VideoText(title: s.mt ?? "", channel: guess.artist)
+            : YouTubeTitle.VideoText(title: s.title ?? "", channel: s.author ?? ""))
         lastVideo = "\(id) \"\(guess.title)\" by \"\(guess.artist)\", \(reading.browser.displayName), \(String(format: "%.1f", position)) of \(String(format: "%.0f", duration)) s, \(s.paused == true ? "paused" : "playing")"
         let watching = BrowserVideoStatus.watching(browser: reading.browser.displayName, title: guess.title)
         if status != watching { status = watching }
@@ -663,6 +669,10 @@ final class BrowserVideoMonitor: ObservableObject {
             fetchRequest = nil
             setOutcome(.unavailable("the captions did not arrive in 16 s"), for: id)
         }
+    }
+
+    func videoText(for id: String) -> YouTubeTitle.VideoText? {
+        lastText?.id == id ? lastText?.text : nil
     }
 
     func captionOutcome(for id: String) -> CaptionOutcome {

@@ -66,6 +66,138 @@ public enum YouTubeTitle {
         return Guess(title: unwrap(text), artist: channelName)
     }
 
+    // MARK: Candidates and checking
+
+    /// What a video shows: its title and the name of the channel that uploaded it.
+    public struct VideoText: Equatable, Sendable {
+        public var title: String
+        public var channel: String
+
+        public init(title: String, channel: String) {
+            self.title = title
+            self.channel = channel
+        }
+    }
+
+    /// A title is written for people, so no single rule reads every one. This lists the
+    /// plausible readings as a song and an artist, the likeliest first: the usual guess, the
+    /// same with the sides swapped, every neighbouring pair of the pieces the title is made of
+    /// ("Artist | Song | Show | Channel" in either order), each piece alone with the channel as
+    /// the artist, and "Artist Song" split after its first word. None of them has to be right:
+    /// the lyric database decides, by what it holds (`score`).
+    public static func candidates(_ video: VideoText) -> [Guess] {
+        let channelName = cleanChannel(video.channel)
+        let primary = parse(title: video.title, channel: video.channel)
+        var list: [Guess] = [primary]
+        if !primary.artist.isEmpty { list.append(Guess(title: primary.artist, artist: primary.title, splitFromTitle: true)) }
+
+        let channelKey = key(channelName)
+        let parts = pieces(of: video.title).filter { channelKey.isEmpty || key($0) != channelKey }
+        for (index, part) in parts.prefix(4).enumerated() {
+            list.append(Guess(title: part, artist: channelName))
+            if index + 1 < parts.count, index < 3 {
+                list.append(Guess(title: parts[index + 1], artist: part, splitFromTitle: true))
+                list.append(Guess(title: part, artist: parts[index + 1], splitFromTitle: true))
+            }
+        }
+        if let first = parts.first {
+            let words = first.split(separator: " ").map(String.init)
+            if (2...5).contains(words.count) {
+                list.append(Guess(title: words.dropFirst().joined(separator: " "), artist: words[0], splitFromTitle: true))
+                list.append(Guess(title: words.dropLast().joined(separator: " "), artist: words[words.count - 1], splitFromTitle: true))
+            }
+        }
+
+        var seen = Set<String>()
+        var out: [Guess] = []
+        for guess in list where !guess.title.isEmpty {
+            guard seen.insert(key(guess.title) + "|" + key(guess.artist)).inserted else { continue }
+            out.append(guess)
+            if out.count == 10 { break }
+        }
+        return out
+    }
+
+    /// Words and phrases from the title to look up as they are: whatever stands inside
+    /// brackets first (that is where a song's name usually is), then each word group of the
+    /// first piece, then the other pieces. A search for the song's name finds it however much
+    /// is written around it; `score` then checks that it really is that song.
+    public static func searchTexts(_ video: VideoText) -> [String] {
+        let channelKey = key(cleanChannel(video.channel))
+        let parts = pieces(of: video.title).filter { channelKey.isEmpty || key($0) != channelKey }
+        var texts: [String] = []
+        if let first = parts.first {
+            var inside: [String] = []
+            var outside: [String] = []
+            var current = ""
+            var depth = 0
+            let opens: Set<Character> = ["《", "「", "『", "【", "(", "（", "[", "“", "\""]
+            let closes: Set<Character> = ["》", "」", "』", "】", ")", "）", "]", "”"]
+            func flush() {
+                let text = tidy(current)
+                current = ""
+                guard !text.isEmpty else { return }
+                if depth > 0 { inside.append(text) } else { outside.append(text) }
+            }
+            for character in first {
+                if opens.contains(character) {
+                    flush(); depth += 1
+                } else if closes.contains(character) {
+                    flush(); depth = max(0, depth - 1)
+                } else if character == " " || character == "\u{3000}" {
+                    flush()
+                } else {
+                    current.append(character)
+                }
+            }
+            flush()
+            texts += inside + outside
+        }
+        texts += parts.dropFirst().prefix(2)
+        var seen = Set<String>()
+        return texts.filter { $0.count >= 2 && $0.count <= 60 && seen.insert($0.lowercased()).inserted }.prefix(6).map { $0 }
+    }
+
+    /// How well a lyric record fits the video, lower being better, or nil when it is not the
+    /// song in it. The record's own track name has to stand somewhere in the video's title, a
+    /// short name also needs its artist in the title or the channel, and the lengths have to
+    /// agree to within four seconds, because timed lyrics follow one particular recording.
+    /// Only timed lyrics count: untimed text would be shown against the wrong moments.
+    public static func score(_ record: LRCLIBRecord, for video: VideoText, duration: TimeInterval) -> Double? {
+        guard record.hasSynced, duration > 0, let length = record.duration else { return nil }
+        let name = key(record.trackName ?? "")
+        let artist = key(record.artistName ?? "")
+        let titleKey = key(video.title)
+        let channelKey = key(cleanChannel(video.channel))
+        let han = ChineseScript.containsHan(record.trackName ?? "")
+        guard name.count >= (han ? 2 : 3), titleKey.contains(name) else { return nil }
+        let artistKnown = !artist.isEmpty
+            && (titleKey.contains(artist) || (!channelKey.isEmpty && (channelKey.contains(artist) || artist.contains(channelKey))))
+        let tooShortToTrust = han ? name.count < 3 : name.count < 6
+        if !artistKnown, tooShortToTrust { return nil }
+        let difference = abs(length - duration)
+        guard difference <= 4 else { return nil }
+        // A longer name that fits is more likely to be the song than a word inside it.
+        return difference - Double(min(name.count, 24)) * 0.15 - (artistKnown ? 1.5 : 0)
+    }
+
+    /// The same text whether it is written in Traditional or Simplified Chinese: lower case,
+    /// letters and numbers only. Brackets are kept, because a song's name often stands in them.
+    static func key(_ text: String) -> String {
+        let simplified = ChineseScript.convert(text, .toSimplified).lowercased()
+        return String(simplified.unicodeScalars.filter { CharacterSet.alphanumerics.contains($0) })
+    }
+
+    /// The pieces a title is made of, cut at dashes, bars and slashes, with the notes about the
+    /// upload ("(Official Video)", 【纯享】) taken out.
+    private static func pieces(of rawTitle: String) -> [String] {
+        var text = tidy(removeTrailingLabels(from: removeNoise(from: rawTitle)))
+        for separator in [" - ", " – ", " — ", " ‐ ", " | ", "｜", " ~ ", " / ", "／"] {
+            text = text.replacingOccurrences(of: separator, with: "\u{1F}")
+        }
+        return text.split(separator: "\u{1F}").map { unwrap(tidy(String($0))) }.filter { !$0.isEmpty }
+    }
+
     /// The uploader's name without "- Topic", "VEVO" or "Official".
     public static func cleanChannel(_ channel: String) -> String {
         var name = tidy(channel)

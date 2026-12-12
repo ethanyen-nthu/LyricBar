@@ -608,7 +608,7 @@ enum JapaneseStrings {
         ("Dots in breaks", "間奏中のドット"),
         ("Three dots fill up while nobody is singing, so you can see when the next line comes.", "誰も歌っていない間は 3 つのドットが順に埋まり、次の行がいつ来るか分かります。"),
         ("Testing", "テスト機能"),
-        ("YouTube in the browser", "ブラウザの YouTube"),
+        ("YouTube and YouTube Music in the browser", "ブラウザの YouTube と YouTube Music"),
         ("When Spotify and Apple Music aren't playing, follow the YouTube or YouTube Music tab that is playing in Chrome, Brave, Edge, Vivaldi, Arc or Safari. It is a test: it can miss songs or get a title wrong.", "Spotify と Apple Music が再生されていないとき、Chrome・Brave・Edge・Vivaldi・Arc・Safari で再生中の YouTube または YouTube Music のタブに合わせます。テスト機能のため、曲を見逃したり、曲名を取り違えたりすることがあります。"),
         ("Use the video's own captions", "動画自身の字幕を使う"),
         ("When a person wrote captions for the video, they become the timed lyrics, so live and fan versions match. YouTube's automatic captions are never used.", "動画に人が書いた字幕があれば、それをタイミング付きの歌詞として使うので、ライブ版やファン投稿の動画でも合います。YouTube の自動字幕は使いません。"),
@@ -622,8 +622,8 @@ enum JapaneseStrings {
         ("“%@” in %@", "「%@」（%@）"),
         ("Allow LyricBar to control %@: System Settings, Privacy & Security, Automation.", "LyricBar に %@ の操作を許可してください：システム設定、プライバシーとセキュリティ、オートメーション。"),
         ("Needs a setting in %@", "%@ で設定が必要です"),
-        ("Turn on “Allow JavaScript from Apple Events”: in Chrome, Brave, Edge, Vivaldi and Arc under View, Developer; in Safari under Develop, Developer Settings.", "「Apple Events からの JavaScript を許可」をオンにしてください：Chrome・Brave・Edge・Vivaldi・Arc では「表示」→「デベロッパー」、Safari では「開発」→「開発者設定」にあります。"),
+        ("Turn on “Allow JavaScript from Apple Events”: in Chrome, Brave and Edge under View, Developer; in Vivaldi under Tools, Developer; in Safari under Develop, Developer Settings.", "「Apple Events からの JavaScript を許可」をオンにしてください：Chrome・Brave・Edge では「表示」→「デベロッパー」、Vivaldi では「ツール」→「デベロッパー」、Safari では「開発」→「開発者設定」にあります。"),
         ("Open a YouTube video in your browser and press play.", "ブラウザで YouTube の動画を開いて再生してください。"),
-        ("Set up once per browser: turn on “Allow JavaScript from Apple Events” (Chrome, Brave, Edge, Vivaldi and Arc: View, Developer. Safari: Develop, Developer Settings). macOS also asks once whether LyricBar may control the browser. LyricBar reads only the title and the playing time from the page; the song's name is sent for the lyrics lookup, as usual.", "ブラウザごとに一度だけ設定します：「Apple Events からの JavaScript を許可」をオンにします（Chrome・Brave・Edge・Vivaldi・Arc：表示→デベロッパー、Safari：開発→開発者設定）。macOS からも、LyricBar がブラウザを操作してよいか一度確認されます。LyricBar がページから読み取るのはタイトルと再生時間だけで、曲名はこれまでどおり歌詞の検索に送られます。"),
+        ("Set up once per browser: turn on “Allow JavaScript from Apple Events” (Chrome, Brave and Edge: View, Developer. Vivaldi: Tools, Developer. Safari: Develop, Developer Settings). macOS also asks once whether LyricBar may control the browser. LyricBar reads only the title and the playing time from the page; the song's name is sent for the lyrics lookup, as usual.", "ブラウザごとに一度だけ設定します：「Apple Events からの JavaScript を許可」をオンにします（Chrome・Brave・Edge：表示→デベロッパー、Vivaldi：ツール→デベロッパー、Safari：開発→開発者設定）。macOS からも、LyricBar がブラウザを操作してよいか一度確認されます。LyricBar がページから読み取るのはタイトルと再生時間だけで、曲名はこれまでどおり歌詞の検索に送られます。"),
     ]
 }

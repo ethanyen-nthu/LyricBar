@@ -600,15 +600,20 @@ final class LyricsController: ObservableObject {
             let started = ProcessInfo.processInfo.systemUptime
             do {
                 var result = try await provider.lookup(query, extra: extra)
-                if isYouTube, result.record == nil, result.failure == nil, !query.artist.isEmpty {
-                    // "Song - Artist" is as common in video titles as "Artist - Song".
-                    let turned = TrackQuery(title: query.artist, artist: query.title, album: "", duration: query.duration)
-                    let again = try await provider.lookup(turned, extra: nil)
-                    if again.record != nil {
-                        result.record = again.record
-                        result.trace += ["found with the title and the artist the other way round"] + again.trace
-                    } else {
-                        result.trace += ["tried the title and the artist the other way round: nothing either"]
+                if isYouTube, result.record == nil, result.failure == nil {
+                    // The title may not have been read as a song and an artist the right way (or
+                    // at all): search the database for what the title says, and keep a record only
+                    // when its own track name stands in the title and its length agrees.
+                    let videoID = String(id.dropFirst("youtube:".count))
+                    let text = await MainActor.run { browser.videoText(for: videoID) }
+                    if let text, !Task.isCancelled {
+                        let again = try await provider.lookupVideo(text, duration: query.duration, tried: [query, query.cleaned()])
+                        result.trace += ["looked at the video's title again, not only as \"\(query.title)\" by \"\(query.artist)\":"] + again.trace
+                        if let found = again.record {
+                            result.record = found
+                        } else {
+                            result.failure = again.failure
+                        }
                     }
                 }
                 guard !Task.isCancelled, self?.loadedTrackID == id else { return }
