@@ -246,7 +246,7 @@ public enum YouTubeTitle {
         pattern: #"\b(official|music\s+video|lyrics?|lyric\s+video|audio|video|mv|m/v|hd|hq|4k|8k|1080p|720p|visuali[sz]er|live|performance|remaster(ed)?|full\s+version|clip|explicit|prod\.?|side\s+[ab]|teaser|oficial|officiel|offiziell|ufficiale|vietsub|engsub|eng\s+sub|color\s+coded|letra|paroles|sub\s+espa[nñ]ol)\b"#,
         options: [.caseInsensitive]
     )
-    private static let noiseCJK = ["官方", "歌詞", "歌词", "完整版", "高音質", "高音质", "字幕", "中字", "動態歌詞", "动态歌词", "歌詞付き", "公式", "現場", "现场", "無損", "无损", "純享", "纯享", "MV"]
+    private static let noiseCJK = ["官方", "歌詞", "歌词", "完整版", "高音質", "高音质", "字幕", "中字", "動態歌詞", "动态歌词", "歌詞付き", "公式", "現場", "现场", "無損", "无损", "純享", "纯享", "MV", "主題曲", "主题曲", "插曲", "片尾曲", "片頭曲", "片头曲", "原聲帶", "原声带"]
     private static let trailingLabel = try! NSRegularExpression(
         pattern: #"[\s\-–—|｜:~]*(?<![\p{L}\p{N}])(official\s+)?(music\s+)?(video|mv|m/v|audio|lyric\s+video|lyrics?|visuali[sz]er)\s*$"#,
         options: [.caseInsensitive]
@@ -276,8 +276,20 @@ public enum YouTubeTitle {
         return result
     }
 
+    /// Brackets that usually hold a song's name, so one is only a note about the upload when it holds nothing else.
+    private static let strictBrackets: [(open: Character, close: Character)] = [("《", "》"), ("「", "」"), ("『", "』")]
+
+    /// True when the text is nothing but notes about the upload ("歌词版", "Official Video").
+    private static func isOnlyNoise(_ text: String) -> Bool {
+        var rest = noisePattern.stringByReplacingMatches(in: text, options: [], range: NSRange(text.startIndex..., in: text), withTemplate: " ")
+        for word in noiseCJK + ["版本", "版"] { rest = rest.replacingOccurrences(of: word, with: " ", options: .caseInsensitive) }
+        return !rest.contains { $0.isLetter || $0.isNumber }
+    }
+
     private static func firstNoiseGroup(in text: String) -> ClosedRange<String.Index>? {
-        for (open, close) in noteBrackets {
+        var all: [(open: Character, close: Character, strict: Bool)] = noteBrackets.map { (open: $0.open, close: $0.close, strict: false) }
+        all += strictBrackets.map { (open: $0.open, close: $0.close, strict: true) }
+        for (open, close, strict) in all {
             var searchFrom = text.startIndex
             while searchFrom < text.endIndex, let start = text[searchFrom...].firstIndex(of: open) {
                 var depth = 0
@@ -291,7 +303,8 @@ public enum YouTubeTitle {
                     i = text.index(after: i)
                 }
                 guard let end else { break }
-                if isNoise(String(text[text.index(after: start)..<end])) { return start...end }
+                let inside = String(text[text.index(after: start)..<end])
+                if strict ? isOnlyNoise(inside) : isNoise(inside) { return start...end }
                 searchFrom = text.index(after: start)
             }
         }
@@ -349,6 +362,8 @@ public enum YouTubeTitle {
             let inside = tidy(String(head[head.index(after: start)..<end]))
             let before = tidy(dropLeadingNotes(String(head[..<start])))
             guard !inside.isEmpty, !before.isEmpty, before.count <= 24 else { continue }
+            // A bracket inside other brackets ("(電影《Film》主題曲)") is part of a note, not the song.
+            guard isBalanced(before), !isOnlyNoise(inside) else { continue }
             return (before, inside)
         }
         return nil
@@ -362,7 +377,7 @@ public enum YouTubeTitle {
             let inside = tidy(String(text[text.index(after: start)..<end]))
             let before = tidy(String(text[..<start]))
             let after = tidy(String(text[text.index(after: end)...]))
-            guard !inside.isEmpty else { continue }
+            guard !inside.isEmpty, isBalanced(before), !isOnlyNoise(inside) else { continue }
             // Only when the bracket closes the title: "Artist【Song】". A bracket in the
             // middle of other words is a phrase, not a song name.
             if after.isEmpty { return (before, inside) }
@@ -400,6 +415,14 @@ public enum YouTubeTitle {
             return (before, inside)
         }
         return nil
+    }
+
+    /// True when every bracket opened in the text is closed in it.
+    private static func isBalanced(_ text: String) -> Bool {
+        for (open, close) in noteBrackets {
+            if text.filter({ $0 == open }).count != text.filter({ $0 == close }).count { return false }
+        }
+        return true
     }
 
     /// "Song" for 《Song》 or "Song" in quotes.

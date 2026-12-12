@@ -64,4 +64,26 @@ final class TitleFixesTests: XCTestCase {
         XCTAssertNil(TrackQuery(title: "Pretender", artist: "Official髭男dism", album: "", duration: 1).cjkHead())
         XCTAssertNil(TrackQuery(title: "Blinding Lights", artist: "The Weeknd", album: "", duration: 1).cjkHead())
     }
+
+    func testANoteInTitleBracketsIsDroppedButASongIsKept() {
+        let note = parse("【高音质】周杰伦 - 晴天 『歌词版』", "经典老歌")
+        XCTAssertEqual(note.title, "晴天")
+        XCTAssertEqual(note.artist, "周杰伦")
+        let song = parse("周杰倫《Live and Let Die》", "周杰倫")
+        XCTAssertEqual(song.title, "Live and Let Die")
+    }
+
+    func testTheSongBeforeTheArtistInBrackets() {
+        let guess = parse("《十年》陳奕迅 動態歌詞", "動態歌詞庫")
+        XCTAssertEqual(guess.title, "十年")
+        XCTAssertEqual(guess.artist, "陳奕迅")
+    }
+}
+
+final class TitleNestedBracketTests: XCTestCase {
+    func testASongBracketInsideANoteIsNotTheSong() {
+        let guess = YouTubeTitle.parse(title: "小幸運 - 田馥甄 (電影《我的少女時代》主題曲)", channel: "影視金曲")
+        XCTAssertEqual(guess.title, "小幸運")
+        XCTAssertEqual(guess.artist, "田馥甄")
+    }
 }

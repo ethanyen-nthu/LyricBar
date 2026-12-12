@@ -125,7 +125,15 @@ final class TitleCorpusLiveTests: XCTestCase {
             next += batch.count
             await withTaskGroup(of: (Int, Row).self) { group in
                 for index in batch {
-                    group.addTask { (index, await self.look(cases[index], with: provider)) }
+                    group.addTask {
+                        var row = await self.look(cases[index], with: provider)
+                        if row.verdict == .error {
+                            // The server was busy: wait and ask again once.
+                            try? await Task.sleep(nanoseconds: 6_000_000_000)
+                            row = await self.look(cases[index], with: provider)
+                        }
+                        return (index, row)
+                    }
                 }
                 for await (index, row) in group { rows[index] = row }
             }

@@ -147,7 +147,7 @@ enum TitleCorpus {
         TitleCase(raw: "海闊天空 - Beyond [歌詞]", channel: "粵語經典", titles: ["海闊天空"], artists: ["Beyond"], seconds: 240),
         TitleCase(raw: "雨愛 - 楊丞琳 Rainie Yang (Lyrics)", channel: "華語歌詞", titles: ["雨愛"], artists: ["楊丞琳"], seconds: 260),
         TitleCase(raw: "盧廣仲 Crowd Lu - 魚仔 Little Fish 歌詞", channel: "Crowd Lu", titles: ["魚仔"], artists: ["盧廣仲", "Crowd Lu"], seconds: 281),
-        TitleCase(raw: "Utada Hikaru - First Love (Official Audio)", channel: "Hikaru Utada", titles: ["First Love"], artists: ["Hikaru Utada", "宇多田ヒカル"], seconds: 258),
+        TitleCase(raw: "Utada Hikaru - First Love (Official Audio)", channel: "Hikaru Utada", titles: ["First Love"], artists: ["Hikaru Utada", "宇多田ヒカル", "Utada Hikaru"], seconds: 258),
         TitleCase(raw: "LiSA - 紅蓮華 (Gurenge) [Official Music Video]", channel: "LiSA Official", titles: ["紅蓮華"], artists: ["LiSA"], seconds: 238),
         TitleCase(raw: "King Gnu - 白日 (Lyrics/歌詞/Eng Sub)", channel: "J-Pop Lyrics", titles: ["白日"], artists: ["King Gnu"], seconds: 280),
         TitleCase(raw: "Fujii Kaze - Shinunoga E-Wa (死ぬのがいいわ) Official Video", channel: "Fujii Kaze", titles: ["死ぬのがいいわ"], artists: ["Fujii Kaze", "藤井風", "藤井 風"], seconds: 186),
