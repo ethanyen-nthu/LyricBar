@@ -198,29 +198,31 @@ struct CollapsibleSection<Content: View>: View {
         _isOpen = State(initialValue: open || SettingsDisclosure.openAll)
     }
 
+    private func toggle() {
+        withAnimation(.lbOut(0.16)) { isOpen.toggle() }
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 9) {
-            Button {
-                withAnimation(.lbOut(0.16)) { isOpen.toggle() }
-            } label: {
-                HStack(spacing: 6) {
-                    Image(systemName: "chevron.right")
-                        .font(.system(size: 9.5, weight: .bold))
-                        .foregroundStyle(UI.textTertiary)
-                        .rotationEffect(.degrees(isOpen ? 90 : 0))
-                        .frame(width: 10)
-                    Text(title)
-                        .font(.system(size: 12.5, weight: .medium))
-                        .foregroundStyle(UI.textSecondary)
-                    Spacer(minLength: 0)
-                }
-                .padding(.leading, 4)
-                .padding(.vertical, 3)
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityValue(isOpen ? tr("Open") : tr("Closed"))
             if isOpen {
+                // Open: the group's own title, which closes it again, then the rows.
+                Button(action: toggle) {
+                    HStack(spacing: 6) {
+                        Image(systemName: "chevron.down")
+                            .font(.system(size: 9.5, weight: .bold))
+                            .foregroundStyle(UI.textTertiary)
+                            .frame(width: 10)
+                        Text(title)
+                            .font(.system(size: 12.5, weight: .medium))
+                            .foregroundStyle(UI.textSecondary)
+                        Spacer(minLength: 0)
+                    }
+                    .padding(.leading, 4)
+                    .padding(.vertical, 3)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityValue(tr("Open"))
                 SettingsCard { content }
                 if let footnote {
                     Text(footnote)
@@ -229,6 +231,19 @@ struct CollapsibleSection<Content: View>: View {
                         .fixedSize(horizontal: false, vertical: true)
                         .padding(.horizontal, 4)
                 }
+            } else {
+                // Closed: one quiet row to tap.
+                Button(action: toggle) {
+                    SettingsCard {
+                        Row(title) {
+                            Image(systemName: "chevron.right")
+                                .font(.system(size: 11, weight: .semibold))
+                                .foregroundStyle(UI.textTertiary)
+                        }
+                    }
+                }
+                .buttonStyle(.plain)
+                .accessibilityValue(tr("Closed"))
             }
         }
     }

@@ -236,7 +236,6 @@ enum KoreanStrings {
         ("Lyrics come from LRCLIB. Unsynced lyrics are spread evenly across the song, so their timing is only approximate.", "가사는 LRCLIB에서 가져옵니다. 싱크 없는 가사는 곡 전체에 고르게 나뉘므로 타이밍은 대략적입니다."),
         ("Use unsynced lyrics as a fallback", "싱크 없는 가사를 대체로 사용"),
         ("Wrong lyrics?", "가사가 틀렸나요?"),
-        ("Search LRCLIB and pick the right match for this song.", "LRCLIB을 검색해 이 곡에 맞는 결과를 고릅니다."),
         ("Find lyrics…", "가사 찾기…"),
         ("Lyrics cache", "가사 캐시"),
         ("Cleared", "삭제했음"),
@@ -655,5 +654,7 @@ enum KoreanStrings {
         ("Closed", "접힘"),
         ("Drag a preview to where the lines should sit, away from the clock and the password box.", "미리보기를 끌어 시계와 암호 입력란을 피한 자리에 가사를 놓으세요."),
         ("Place on screen…", "화면에서 배치…"),
+        ("Fix this song's lyrics", "이 곡의 가사 바로잡기"),
+        ("Search LRCLIB and pick the right match for this song, for example the Mandarin or the Cantonese version.", "LRCLIB에서 이 곡에 맞는 것을 골라 보세요. 예를 들어 표준 중국어판이나 광둥어판입니다."),
     ]
 }

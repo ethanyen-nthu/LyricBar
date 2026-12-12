@@ -236,7 +236,6 @@ enum TraditionalChineseStrings {
         ("Lyrics come from LRCLIB. Unsynced lyrics are spread evenly across the song, so their timing is only approximate.", "歌詞來自 LRCLIB。沒有時間軸的歌詞會平均分配在整首歌上，所以時間只是大概。"),
         ("Use unsynced lyrics as a fallback", "沒有同步歌詞時改用純文字歌詞"),
         ("Wrong lyrics?", "歌詞不對？"),
-        ("Search LRCLIB and pick the right match for this song.", "到 LRCLIB 搜尋，替這首歌選出正確的歌詞。"),
         ("Find lyrics…", "尋找歌詞…"),
         ("Lyrics cache", "歌詞快取"),
         ("Cleared", "已清除"),
@@ -655,5 +654,7 @@ enum TraditionalChineseStrings {
         ("Closed", "已收合"),
         ("Drag a preview to where the lines should sit, away from the clock and the password box.", "拖曳預覽到歌詞要擺的位置，避開時鐘和密碼框。"),
         ("Place on screen…", "在畫面上擺放…"),
+        ("Fix this song's lyrics", "修正這首歌的歌詞"),
+        ("Search LRCLIB and pick the right match for this song, for example the Mandarin or the Cantonese version.", "搜尋 LRCLIB 並為這首歌選出正確的版本，例如國語或粵語版。"),
     ]
 }

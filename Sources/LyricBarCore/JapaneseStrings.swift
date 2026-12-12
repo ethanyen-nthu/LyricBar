@@ -236,7 +236,6 @@ enum JapaneseStrings {
         ("Lyrics come from LRCLIB. Unsynced lyrics are spread evenly across the song, so their timing is only approximate.", "歌詞は LRCLIB から取得します。タイミングのない歌詞は曲全体に均等に割り振られるため、タイミングはおおよそです。"),
         ("Use unsynced lyrics as a fallback", "タイミングのない歌詞を代わりに使う"),
         ("Wrong lyrics?", "歌詞が違う?"),
-        ("Search LRCLIB and pick the right match for this song.", "LRCLIB を検索して、この曲に合うものを選びます。"),
         ("Find lyrics…", "歌詞を探す…"),
         ("Lyrics cache", "歌詞のキャッシュ"),
         ("Cleared", "消去しました"),
@@ -655,5 +654,7 @@ enum JapaneseStrings {
         ("Closed", "閉じています"),
         ("Drag a preview to where the lines should sit, away from the clock and the password box.", "プレビューをドラッグして、時計とパスワード欄を避けた位置に歌詞を置きます。"),
         ("Place on screen…", "画面上で配置…"),
+        ("Fix this song's lyrics", "この曲の歌詞を直す"),
+        ("Search LRCLIB and pick the right match for this song, for example the Mandarin or the Cantonese version.", "LRCLIB を検索して、この曲に合うものを選びます。たとえば標準中国語版か広東語版です。"),
     ]
 }

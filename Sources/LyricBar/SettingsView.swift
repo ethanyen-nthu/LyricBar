@@ -1147,12 +1147,16 @@ private struct LyricsPage: View {
                     detail: tr("Helps with Chinese songs LRCLIB doesn't have. Sends the song's name and artist to music.163.com."),
                     isOn: $store.prefs.useNetEase
                 )
+            }
+
+            // What to do when this song's lyrics are wrong, early or missing.
+            CollapsibleSection(tr("Fix this song's lyrics")) {
                 Row(tr("Reload lyrics"), detail: tr("Look for this song's lyrics again. Shortcut: ⌘R.")) {
                     Button(tr("Reload")) { controller.reloadLyrics() }
                         .buttonStyle(PillButtonStyle())
                         .disabled(controller.snapshot == nil || controller.demoMode)
                 }
-                Row(tr("Wrong lyrics?"), detail: tr("Search LRCLIB and pick the right match for this song.")) {
+                Row(tr("Wrong lyrics?"), detail: tr("Search LRCLIB and pick the right match for this song, for example the Mandarin or the Cantonese version.")) {
                     Button(tr("Find lyrics…"), action: openSearch)
                         .buttonStyle(PillButtonStyle())
                         .disabled(controller.snapshot == nil || controller.demoMode)

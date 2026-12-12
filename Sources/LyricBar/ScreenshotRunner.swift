@@ -48,8 +48,8 @@ final class ScreenshotRunner {
         // Settings at the size people see, and tall enough to show a whole page. The top bar
         // is on while these are taken, so its options show.
         store.prefs.showTopBar = true
-        for (suffix, height) in [("", CGFloat(640)), ("-tall", CGFloat(1500))] {
-            // The page as people first see it (groups folded), then every option at once.
+        for (suffix, height) in [("", CGFloat(640)), ("-folded", CGFloat(1500)), ("-tall", CGFloat(1500))] {
+            // The page as people first see it (groups folded, tall enough to show it all), then every option at once.
             SettingsDisclosure.openAll = suffix == "-tall"
             let window = AuxWindow(title: "LyricBar Settings", size: CGSize(width: 840, height: height)) {
                 SettingsView(store: store, controller: controller, router: router)
@@ -62,6 +62,13 @@ final class ScreenshotRunner {
             }
             window.close()
         }
+
+        // The preview that is dragged to place the lyrics on the lock screen.
+        let placer = LockPositionEditor(store: store)
+        placer.begin()
+        await settle(0.6)
+        if let w = placer.window { snapshot(w, name: "lock-position-preview") }
+        placer.close()
 
         // The option for YouTube and YouTube Music in the browser, switched on, with what it can say.
         store.prefs.youTubeEnabled = true
