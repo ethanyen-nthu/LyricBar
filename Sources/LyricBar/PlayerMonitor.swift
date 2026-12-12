@@ -475,6 +475,7 @@ final class PlayerMonitor: ObservableObject {
     }
 
     @objc private func playbackChanged(_ note: Notification) {
+        if suspended { return }
         let source = MusicApp.allCases.first { $0.notificationName == note.name.rawValue }
         if let source {
             let state = note.userInfo?["Player State"] as? String ?? ""
@@ -521,10 +522,34 @@ final class PlayerMonitor: ObservableObject {
     /// The self-test (`--self-test`) has no music app to ask, so it plays songs by handing the
     /// monitor a snapshot and switching polling off (a poll finding no player would clear it).
     var pollingPausedForTesting = false
+
+    /// The master switch is off: the music app is not asked anything and nothing is announced.
+    private(set) var suspended = false
+
+    func setSuspended(_ on: Bool) {
+        guard on != suspended else { return }
+        suspended = on
+        if on {
+            EventLog.shared.note("LyricBar switched off: no longer asking \(app.displayName) what is playing")
+            if snapshot != nil { snapshot = nil }
+            if let activity { ProcessInfo.processInfo.endActivity(activity) }
+            activity = nil
+        } else {
+            EventLog.shared.note("LyricBar switched on")
+            if started, activity == nil {
+                activity = ProcessInfo.processInfo.beginActivity(
+                    options: .userInitiatedAllowingIdleSystemSleep,
+                    reason: "Following the music app so lyrics stay in time"
+                )
+            }
+            if started { poll() }
+        }
+    }
     func setSnapshotForTesting(_ value: PlaybackSnapshot?) { snapshot = value }
 
     private func poll() {
         if pollingPausedForTesting { return }
+        if suspended { return }
         evaluateFollow()
         let running = !NSRunningApplication.runningApplications(withBundleIdentifier: app.bundleID).isEmpty
         if playerRunning != running {

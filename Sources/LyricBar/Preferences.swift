@@ -447,6 +447,8 @@ struct Preferences: Codable, Equatable {
     var musicEQBands = [Double](repeating: 0, count: MusicEQ.bandCount)
 
     // Hotkeys
+    /// The master switch: off, nothing is shown and nothing is read or looked up.
+    var appEnabled = true
     var hotKeysEnabled = true
     /// Register the hotkeys only while Spotify or LyricBar is the app in front.
     var hotKeysOnlyWithSpotify = false
@@ -577,6 +579,7 @@ extension Preferences {
         translationInOverlay = c.value(.translationInOverlay, translationInOverlay)
         fallbackUnsynced = c.value(.fallbackUnsynced, fallbackUnsynced)
         showNoteForGaps = c.value(.showNoteForGaps, showNoteForGaps)
+        appEnabled = c.value(.appEnabled, appEnabled)
         hotKeysEnabled = c.value(.hotKeysEnabled, hotKeysEnabled)
         hotKeysOnlyWithSpotify = c.value(.hotKeysOnlyWithSpotify, hotKeysOnlyWithSpotify)
         hotKeys = c.value(.hotKeys, hotKeys)

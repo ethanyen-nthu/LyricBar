@@ -107,6 +107,17 @@ private struct GeneralPage: View {
             }
 
             SettingsSection(
+                tr("Master switch"),
+                footnote: tr("The menu bar icon turns it back on.")
+            ) {
+                ToggleRow(
+                    title: tr("LyricBar On"),
+                    detail: tr("Turn off to stop everything: nothing is shown, the music app and browser aren't asked what's playing, and no lyrics are looked up. Your settings are kept."),
+                    isOn: $store.prefs.appEnabled
+                )
+            }
+
+            SettingsSection(
                 tr("Music app"),
                 footnote: tr("LyricBar follows one app at a time. macOS asks for your OK once per app."),
                 card: false

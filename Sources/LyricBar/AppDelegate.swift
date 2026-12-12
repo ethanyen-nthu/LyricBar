@@ -93,8 +93,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         HotKeyCenter.shared.onAction = { [weak self] action in
             self?.perform(action)
         }
+        // Switching LyricBar off closes whatever it has on screen.
         store.$prefs
-            .map { HotKeyConfig(enabled: $0.hotKeysEnabled, bindings: $0.hotKeys, onlyWithApp: $0.hotKeysOnlyWithSpotify ? $0.musicApp.bundleID : nil) }
+            .map(\.appEnabled)
+            .removeDuplicates()
+            .sink { [weak self] on in
+                guard !on else { return }
+                self?.fullScreen?.hide()
+                self?.lockOpened = false
+                self?.idleOpened = false
+            }
+            .store(in: &cancellables)
+        store.$prefs
+            .map { HotKeyConfig(enabled: $0.hotKeysEnabled && $0.appEnabled, bindings: $0.hotKeys, onlyWithApp: $0.hotKeysOnlyWithSpotify ? $0.musicApp.bundleID : nil) }
             .removeDuplicates()
             .sink { config in
                 HotKeyCenter.shared.apply(enabled: config.enabled, bindings: config.bindings, onlyWithApp: config.onlyWithApp)
@@ -216,6 +227,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             store.prefs.showOverlay = resolved(value, current: store.prefs.showOverlay)
         case .topBar(let value):
             store.prefs.showTopBar = resolved(value, current: store.prefs.showTopBar)
+        case .power(let value):
+            store.prefs.appEnabled = resolved(value, current: store.prefs.appEnabled)
         case .reload:
             controller.reloadLyrics()
         case .offset(let seconds):

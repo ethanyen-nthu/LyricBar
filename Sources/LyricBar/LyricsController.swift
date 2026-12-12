@@ -115,11 +115,19 @@ final class LyricsController: ObservableObject {
         }
 
         browser.musicIsPlaying = { [weak self] in self?.monitor.snapshot?.isPlaying == true }
-        Publishers.CombineLatest(monitor.$snapshot, browser.$snapshot)
-            .sink { [weak self] music, web in self?.handleMonitorSnapshot(Self.choose(music: music, web: web)) }
+        // The master switch: off, nothing is chosen, so nothing is shown and no lyrics are looked up.
+        let switchedOn = store.$prefs.map(\.appEnabled).removeDuplicates()
+        Publishers.CombineLatest3(monitor.$snapshot, browser.$snapshot, switchedOn)
+            .sink { [weak self] music, web, on in self?.handleMonitorSnapshot(on ? Self.choose(music: music, web: web) : nil) }
+            .store(in: &cancellables)
+        switchedOn
+            .sink { [weak self] on in
+                self?.monitor.setSuspended(!on)
+                if !on { self?.setDemo(false) }
+            }
             .store(in: &cancellables)
         store.$prefs
-            .map { ($0.youTubeEnabled, $0.youTubeCaptions) }
+            .map { ($0.youTubeEnabled && $0.appEnabled, $0.youTubeCaptions) }
             .removeDuplicates { $0 == $1 }
             .sink { [weak self] on, captions in self?.browser.configure(enabled: on, captions: captions) }
             .store(in: &cancellables)
@@ -171,7 +179,9 @@ final class LyricsController: ObservableObject {
         }
     }
 
-    private func chosenSnapshot() -> PlaybackSnapshot? { Self.choose(music: monitor.snapshot, web: browser.snapshot) }
+    private func chosenSnapshot() -> PlaybackSnapshot? {
+        store.prefs.appEnabled ? Self.choose(music: monitor.snapshot, web: browser.snapshot) : nil
+    }
 
     // MARK: Derived state
 
@@ -309,6 +319,7 @@ final class LyricsController: ObservableObject {
     var hasLyrics: Bool { status == .synced || status == .estimated }
 
     func shouldShowOverlay(prefs: Preferences) -> Bool {
+        guard prefs.appEnabled else { return false }
         // One set of lyrics at a time: the top bar takes over while it is showing.
         if prefs.showTopBar && prefs.hideFloatingBehindTopBar && topBarActive { return false }
         if demoMode { return true }
@@ -319,6 +330,7 @@ final class LyricsController: ObservableObject {
     /// Whether lyrics (or a hint about why there are none) are worth putting on screen
     /// right now, whichever window shows them.
     func hasSomethingToShow(prefs: Preferences) -> Bool {
+        guard prefs.appEnabled else { return false }
         if frontAppHidden { return false }
         let noticeActive = ProcessInfo.processInfo.systemUptime < noticeUntil
         guard let snap = snapshot else {
@@ -391,6 +403,7 @@ final class LyricsController: ObservableObject {
             out.append(contentsOf: lookupTrace.prefix(40).map { "  " + $0 })
         }
         out.append("Demo mode: \(demoMode ? "on" : "off")")
+        if !store.prefs.appEnabled { out.append("LyricBar master switch: OFF (nothing is shown, read or looked up)") }
         out.append(contentsOf: EventLog.shared.diagnosticLines())
         return out
     }

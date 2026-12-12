@@ -81,6 +81,7 @@ final class SelfTestRunner {
         await check("Real song", "Time-the-lyrics window opens") { await self.syncEditorReal() }
         await check("Real song", "per-song timing nudges, resets and follows lyricbar://offset") { await self.offsets() }
         await check("Real song", "a song with no lyrics: notice, then hidden, and the menu says why") { await self.noLyricsSong() }
+        await check("Real song", "the master switch stops showing and reading, and turns back on") { await self.masterSwitch() }
 
         // The lookup itself, for a spread of songs.
         await check("Lookup", "live lookup finds timed lyrics for English and Chinese songs") { await self.lookups() }
@@ -749,6 +750,32 @@ final class SelfTestRunner {
         return out.joined(separator: " // ")
     }
 
+    private func masterSwitch() async -> Outcome {
+        defer { store.prefs.appEnabled = true }
+        playBlindingLights(at: 40)
+        await settle(0.6)
+        guard controller.snapshot != nil else { return .fail("no song shown before the switch was turned off") }
+        store.prefs.appEnabled = false
+        await settle(0.6)
+        var problems: [String] = []
+        if controller.snapshot != nil { problems.append("a song is still held with the switch off") }
+        if controller.shouldShowOverlay(prefs: store.prefs) { problems.append("the floating window would still show") }
+        if !app.monitor.suspended { problems.append("the music app is still being asked") }
+        // A song that starts while it is off is not picked up either.
+        playBlindingLights(at: 50)
+        await settle(0.6)
+        if controller.snapshot != nil { problems.append("a song that started while off was picked up") }
+        let offMenu = menuTexts()
+        if !offMenu.contains(tr("LyricBar On")) { problems.append("the menu has no way to turn it back on") }
+        if offMenu.contains(tr("Floating Lyrics")) { problems.append("the menu still lists the lyric windows while off") }
+        store.prefs.appEnabled = true
+        await settle(0.6)
+        if controller.snapshot == nil { problems.append("the song did not come back when switched on") }
+        if app.monitor.suspended { problems.append("the music app is still not being asked after switching on") }
+        guard problems.isEmpty else { return .fail(problems.joined(separator: "; ")) }
+        return .pass("off: nothing held, shown or read, menu offers On; on: the song is back")
+    }
+
     private func realSongTiming() async -> Outcome {
         playBlindingLights(at: 24)
         guard await waitForLyrics(25) else { return .fail("no lyrics after 25 s (\(controller.statusText)). \(lookupSummary())") }
@@ -873,7 +900,7 @@ final class SelfTestRunner {
         guard let data = try? JSONEncoder().encode(original),
               let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return .fail("settings could not be encoded") }
         // Tied to the machine or to macOS itself rather than to what LyricBar draws.
-        let skip = ["login", "dock", "launch", "update", "youtube"]   // youtube reads the browsers on this Mac
+        let skip = ["login", "dock", "launch", "update", "youtube", "appenabled"]   // youtube reads the browsers on this Mac; the master switch has its own check
         var flipped = 0
         var problems: [String] = []
         for (key, value) in object {

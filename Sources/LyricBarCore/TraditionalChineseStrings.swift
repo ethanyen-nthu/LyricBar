@@ -627,5 +627,10 @@ enum TraditionalChineseStrings {
         ("Set up once per browser: turn on “Allow JavaScript from Apple Events” (Chrome, Brave and Edge: View, Developer. Vivaldi: Tools, Developer. Safari: Develop, Developer Settings). macOS also asks once whether LyricBar may control the browser. LyricBar reads only the title and the playing time from the page; the song's name is sent for the lyrics lookup, as usual.", "每個瀏覽器只需設定一次：開啟「允許來自 Apple 事件的 JavaScript」（Chrome、Brave、Edge：檢視、開發者；Vivaldi：工具、開發者；Safari：開發、開發者設定）。macOS 也會詢問一次是否允許 LyricBar 控制該瀏覽器。LyricBar 只會從網頁讀取標題與播放時間；歌名會照常送去查詢歌詞。"),
         ("Show on the lock screen", "在鎖定畫面顯示"),
         ("Experimental: when you lock the Mac with music playing, the lyrics cover the lock screen until you touch the keyboard or mouse. It may not show on every macOS version.", "實驗功能：在播放音樂時鎖定 Mac，歌詞會蓋在鎖定畫面上，直到你碰鍵盤或滑鼠。不一定能在每個 macOS 版本上顯示。"),
+        ("Master switch", "總開關"),
+        ("The menu bar icon turns it back on.", "選單列的圖示可以重新開啟。"),
+        ("LyricBar On", "LyricBar 開啟"),
+        ("Turn off to stop everything: nothing is shown, the music app and browser aren't asked what's playing, and no lyrics are looked up. Your settings are kept.", "關閉後會停止所有動作：不顯示任何內容、不詢問音樂 App 與瀏覽器正在播放什麼，也不查詢歌詞。你的設定會保留。"),
+        ("LyricBar is off: nothing is read, looked up or shown.", "LyricBar 已關閉：不讀取、不查詢也不顯示任何內容。"),
     ]
 }

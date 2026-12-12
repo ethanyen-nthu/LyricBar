@@ -39,6 +39,7 @@ final class MenuBarController: NSObject, NSMenuDelegate {
     /// Shows the line being sung beside the icon (cut to a short length), or just the icon.
     private func refreshTitle() {
         guard let button = statusItem.button else { return }
+        button.appearsDisabled = !app.store.prefs.appEnabled
         let c = app.controller
         var line = ""
         if app.store.prefs.menuBarLyric, !c.demoMode, c.snapshot?.isPlaying == true, !c.frontAppHidden, c.hasLyrics,
@@ -67,6 +68,16 @@ final class MenuBarController: NSObject, NSMenuDelegate {
         let c = app.controller
         let p = app.store.prefs
 
+        // The master switch is off: only the way back on, Settings and Quit.
+        if !p.appEnabled {
+            menu.addItem(item(tr("LyricBar On"), #selector(toggleMaster), checked: false, symbol: "power"))
+            menu.addItem(note(tr("LyricBar is off: nothing is read, looked up or shown.")))
+            menu.addItem(.separator())
+            menu.addItem(item(tr("Settings…"), #selector(openSettings), symbol: "gearshape"))
+            menu.addItem(item(tr("Quit LyricBar"), #selector(quit), key: "q"))
+            return
+        }
+
         let name = c.playerName
         if let snap = c.snapshot, !c.demoMode {
             menu.addItem(header(title: snap.title, subtitle: snap.artist.isEmpty ? c.statusText : "\(snap.artist) · \(c.statusText)"))
@@ -93,6 +104,8 @@ final class MenuBarController: NSObject, NSMenuDelegate {
         }
         menu.addItem(.separator())
 
+        menu.addItem(item(tr("LyricBar On"), #selector(toggleMaster), checked: true, symbol: "power"))
+        menu.addItem(.separator())
         menu.addItem(item(tr("Floating Lyrics"), #selector(toggleOverlay), checked: p.showOverlay, symbol: "text.alignleft", hotKey: .toggleOverlay))
         menu.addItem(item(tr("Top Bar Lyrics"), #selector(toggleTopBar), checked: p.showTopBar, symbol: "rectangle.topthird.inset.filled", hotKey: .toggleTopBar))
         menu.addItem(item(tr("Full-Screen Lyrics"), #selector(toggleFullScreen), checked: app.fullScreen?.isShowing == true, symbol: "display", hotKey: .toggleFullScreen))
@@ -169,6 +182,10 @@ final class MenuBarController: NSObject, NSMenuDelegate {
         )
         entry.isEnabled = false
         return entry
+    }
+
+    @objc private func toggleMaster() {
+        app.store.prefs.appEnabled.toggle()
     }
 
     @objc private func followOtherApp(_ sender: NSMenuItem) {

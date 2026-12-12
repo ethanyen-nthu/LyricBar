@@ -183,6 +183,7 @@ LyricBar answers to `lyricbar://` links, so Shortcuts ("Open URLs"), Raycast, St
 | `lyricbar://fullscreen` | Full-screen lyrics on or off (add `/on` or `/off` to set it instead of toggling) |
 | `lyricbar://lyrics` | Floating lyrics on or off (`/on`, `/off`) |
 | `lyricbar://topbar` | Top bar on or off (`/on`, `/off`) |
+| `lyricbar://power` | The whole app on or off: the master switch (`/on`, `/off`) |
 | `lyricbar://reload` | Look for this song's lyrics again |
 | `lyricbar://offset?by=0.5` | Move this song's lyrics later by that many seconds (negative for earlier, up to 5) |
 | `lyricbar://settings` | Open Settings |

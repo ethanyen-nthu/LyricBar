@@ -1372,6 +1372,9 @@ final class LyricBarURLTests: XCTestCase {
         XCTAssertEqual(parse("lyricbar://lyrics/on"), .floatingLyrics(.on))
         XCTAssertEqual(parse("lyricbar://topbar/off"), .topBar(.off))
         XCTAssertEqual(parse("lyricbar://topbar/toggle"), .topBar(.toggle))
+        XCTAssertEqual(parse("lyricbar://power"), .power(.toggle))
+        XCTAssertEqual(parse("lyricbar://power/off"), .power(.off))
+        XCTAssertEqual(parse("lyricbar://power/on"), .power(.on))
     }
 
     func testHostAndSwitchAreNotCaseSensitive() {

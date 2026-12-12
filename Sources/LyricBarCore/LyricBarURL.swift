@@ -19,6 +19,8 @@ public enum LyricBarURL {
         case fullScreen(Switch)
         case floatingLyrics(Switch)
         case topBar(Switch)
+        /// The master switch: the whole app on or off.
+        case power(Switch)
         case reload
         case offset(Double)
         case settings
@@ -46,6 +48,8 @@ public enum LyricBarURL {
             return switchValue().map(Command.floatingLyrics)
         case "topbar":
             return switchValue().map(Command.topBar)
+        case "power":
+            return switchValue().map(Command.power)
         case "reload":
             return .reload
         case "settings":
