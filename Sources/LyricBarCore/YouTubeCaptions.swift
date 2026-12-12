@@ -71,6 +71,26 @@ public enum YouTubeCaptions {
         return cues.sorted { $0.start < $1.start }
     }
 
+    /// The words in a caption file in YouTube's `json3` format, each with the time it was said.
+    /// Automatic captions time every word; written ones give the time of the caption.
+    public static func words(json3 text: String) -> [CaptionWord] {
+        guard let data = text.data(using: .utf8),
+              let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let events = root["events"] as? [[String: Any]] else { return [] }
+        var out: [CaptionWord] = []
+        for event in events {
+            guard let start = (event["tStartMs"] as? NSNumber)?.doubleValue,
+                  let segments = event["segs"] as? [[String: Any]] else { continue }
+            for segment in segments {
+                guard let word = segment["utf8"] as? String,
+                      !word.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { continue }
+                let offset = (segment["tOffsetMs"] as? NSNumber)?.doubleValue ?? 0
+                out.append(CaptionWord(time: (start + offset) / 1000, text: word))
+            }
+        }
+        return out.sorted { $0.time < $1.time }
+    }
+
     private static let noteMarks: Set<Character> = ["♪", "♫", "♬", "♩"]
 
     private static func marks(in text: String) -> Int { text.filter { noteMarks.contains($0) }.count }

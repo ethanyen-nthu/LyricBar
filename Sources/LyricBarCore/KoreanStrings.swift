@@ -611,7 +611,7 @@ enum KoreanStrings {
         ("Follow YouTube and YouTube Music", "YouTube 및 YouTube Music 따라가기"),
         ("When Spotify and Apple Music aren't playing, follow the YouTube or YouTube Music tab that is playing in Chrome, Brave, Edge, Vivaldi, Arc or Safari. Still in beta: it can miss a song or get a title wrong.", "Spotify와 Apple Music이 재생 중이 아닐 때, Chrome, Brave, Edge, Vivaldi, Arc 또는 Safari에서 재생 중인 YouTube 또는 YouTube Music 탭을 따라갑니다. 아직 베타 단계라 곡을 놓치거나 제목을 잘못 읽을 수 있습니다."),
         ("Use the video's own captions", "영상 자체 자막 사용"),
-        ("When a person wrote captions for the video, they become the timed lyrics, so live and fan versions match. YouTube's automatic captions are never used.", "영상에 사람이 직접 쓴 자막이 있으면 그것을 타이밍이 맞는 가사로 사용하므로 라이브 버전이나 팬 영상에도 맞습니다. YouTube 자동 자막은 사용하지 않습니다."),
+        ("When a person wrote captions for the video, they become the timed lyrics, so live and fan versions match. YouTube's automatic captions are never used as the lyrics.", "영상에 사람이 직접 쓴 자막이 있으면 그것을 타이밍이 맞는 가사로 사용하므로 라이브 버전이나 팬 영상에도 맞습니다. YouTube 자동 자막은 가사로는 사용하지 않습니다."),
         ("Looking…", "찾는 중…"),
         ("A music app is playing, so LyricBar follows that. YouTube is read when it isn't.", "음악 앱이 재생 중이라 LyricBar가 그쪽을 따라갑니다. 재생 중이 아닐 때 YouTube를 읽습니다."),
         ("No browser open", "열려 있는 브라우저 없음"),
@@ -634,5 +634,7 @@ enum KoreanStrings {
         ("LyricBar is off: nothing is read, looked up or shown.", "LyricBar가 꺼져 있습니다. 아무것도 읽거나 검색하거나 표시하지 않습니다."),
         ("Show lines on the lock screen", "잠금 화면에 가사 줄 표시"),
         ("Experimental: while the Mac is locked with music playing, the top bar and the floating lyrics show over the lock screen at once, and the password box stays visible.", "실험 기능: 음악을 재생하는 중에 Mac을 잠그면 상단 바와 플로팅 가사가 바로 잠금 화면 위에 표시되고, 암호 입력란은 그대로 보입니다."),
+        ("Line the lyrics up with the video", "가사를 영상에 맞추기"),
+        ("Some videos start with an intro, so the lyrics come too early. LyricBar compares the video's automatic captions with the lyrics and moves them to match. The captions are used only for timing, and a time you set yourself is left alone.", "영상 앞부분에 인트로가 있으면 가사가 너무 일찍 나옵니다. LyricBar는 영상의 자동 자막과 가사를 비교해 어긋남을 맞춥니다. 자막은 타이밍 확인에만 쓰이며, 직접 설정한 시간은 건드리지 않습니다."),
     ]
 }

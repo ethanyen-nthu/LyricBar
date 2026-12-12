@@ -611,7 +611,7 @@ enum JapaneseStrings {
         ("Follow YouTube and YouTube Music", "YouTube と YouTube Music に合わせる"),
         ("When Spotify and Apple Music aren't playing, follow the YouTube or YouTube Music tab that is playing in Chrome, Brave, Edge, Vivaldi, Arc or Safari. Still in beta: it can miss a song or get a title wrong.", "Spotify と Apple Music が再生されていないとき、Chrome・Brave・Edge・Vivaldi・Arc・Safari で再生中の YouTube または YouTube Music のタブに合わせます。まだベータ版のため、曲を見逃したり、曲名を取り違えたりすることがあります。"),
         ("Use the video's own captions", "動画自身の字幕を使う"),
-        ("When a person wrote captions for the video, they become the timed lyrics, so live and fan versions match. YouTube's automatic captions are never used.", "動画に人が書いた字幕があれば、それをタイミング付きの歌詞として使うので、ライブ版やファン投稿の動画でも合います。YouTube の自動字幕は使いません。"),
+        ("When a person wrote captions for the video, they become the timed lyrics, so live and fan versions match. YouTube's automatic captions are never used as the lyrics.", "動画に人が書いた字幕があれば、それをタイミング付きの歌詞として使うので、ライブ版やファン投稿の動画でも合います。YouTube の自動字幕は歌詞としては使いません。"),
         ("Looking…", "探しています…"),
         ("A music app is playing, so LyricBar follows that. YouTube is read when it isn't.", "音楽アプリが再生中なので、LyricBar はそちらに合わせます。再生していないときに YouTube を読み取ります。"),
         ("No browser open", "開いているブラウザがありません"),
@@ -634,5 +634,7 @@ enum JapaneseStrings {
         ("LyricBar is off: nothing is read, looked up or shown.", "LyricBar はオフです。何も読み取らず、検索も表示もしません。"),
         ("Show lines on the lock screen", "ロック画面に歌詞の行を表示"),
         ("Experimental: while the Mac is locked with music playing, the top bar and the floating lyrics show over the lock screen at once, and the password box stays visible.", "試験機能：音楽の再生中にMacをロックすると、トップバーとフローティング歌詞がすぐにロック画面の上に表示されます。パスワード欄は見えたままです。"),
+        ("Line the lyrics up with the video", "歌詞を動画に合わせる"),
+        ("Some videos start with an intro, so the lyrics come too early. LyricBar compares the video's automatic captions with the lyrics and moves them to match. The captions are used only for timing, and a time you set yourself is left alone.", "動画の冒頭にイントロがあると、歌詞が早く出すぎます。LyricBar は動画の自動字幕と歌詞を比べて、ずれを直します。字幕はタイミングの確認だけに使い、自分で設定した時間は変更しません。"),
     ]
 }

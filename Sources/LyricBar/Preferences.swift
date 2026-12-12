@@ -304,6 +304,8 @@ struct Preferences: Codable, Equatable {
     var youTubeEnabled = false
     /// With it, captions a person wrote for the video are used as the timed lyrics.
     var youTubeCaptions = true
+    /// Compare the lyrics with the video's captions and move them when the video starts with an intro.
+    var youTubeAlign = true
     var hideWhenPaused = false
     var hideWhenNoLyrics = true
     var showOverFullscreen = true
@@ -479,6 +481,7 @@ extension Preferences {
         followPlayingApp = c.value(.followPlayingApp, followPlayingApp)
         youTubeEnabled = c.value(.youTubeEnabled, youTubeEnabled)
         youTubeCaptions = c.value(.youTubeCaptions, youTubeCaptions)
+        youTubeAlign = c.value(.youTubeAlign, youTubeAlign)
         topBarFollowsActiveDisplay = c.value(.topBarFollowsActiveDisplay, topBarFollowsActiveDisplay)
         useNetEase = c.value(.useNetEase, useNetEase)
         hideWhenPaused = c.value(.hideWhenPaused, hideWhenPaused)

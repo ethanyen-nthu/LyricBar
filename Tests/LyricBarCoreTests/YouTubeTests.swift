@@ -401,3 +401,118 @@ final class PlaybackSourcePickTests: XCTestCase {
         XCTAssertEqual(PlaybackSourcePick.pick(musicPlaying: nil, browserPlaying: nil), .none)
     }
 }
+
+// MARK: - Lining lyrics up with a video's captions
+
+final class LyricAlignmentTests: XCTestCase {
+    private let sung = [
+        "midnight skyline burning bright", "carry every secret downtown", "whisper through the broken window",
+        "silver thunder rolling slowly", "paper airplane crashing softly", "velvet shadows dancing backwards",
+        "golden whiskey melting sunrise", "lantern shadows chasing heartbeats", "crimson oceans swallowing planets",
+        "marble staircase leading nowhere", "tangled wires humming lullabies", "frozen carousel spinning forever",
+        "thirsty rivers searching mountains", "restless engines dreaming highways"
+    ]
+
+    private func timed(_ texts: [String], start: Double = 12, gap: Double = 7) -> [(time: Double, text: String)] {
+        texts.enumerated().map { (time: start + Double($0.offset) * gap, text: $0.element) }
+    }
+
+    /// What the captions would say if the video ran `shift` seconds ahead of the lyrics.
+    private func heard(_ lines: [(time: Double, text: String)], shift: Double, skipEvery: Int = 0) -> [CaptionWord] {
+        var out: [CaptionWord] = []
+        for (index, line) in lines.enumerated() where skipEvery == 0 || index % skipEvery != 0 {
+            for (k, word) in line.text.split(separator: " ").enumerated() {
+                out.append(CaptionWord(time: line.time + shift + Double(k) * 0.5, text: String(word)))
+            }
+        }
+        return out
+    }
+
+    func testAnIntroShowsUpAsTheShift() throws {
+        let lines = timed(sung)
+        let estimate = try XCTUnwrap(LyricAlignment.estimate(lines: lines, words: heard(lines, shift: 8)))
+        XCTAssertEqual(estimate.offset, 8, accuracy: 0.6)
+        XCTAssertGreaterThanOrEqual(estimate.agreeing, 10)
+        XCTAssertTrue(estimate.isWorthApplying)
+    }
+
+    func testItSurvivesCaptionsThatMissEveryThirdLine() throws {
+        let lines = timed(sung)
+        let estimate = try XCTUnwrap(LyricAlignment.estimate(lines: lines, words: heard(lines, shift: 5.5, skipEvery: 3)))
+        XCTAssertEqual(estimate.offset, 5.5, accuracy: 0.6)
+    }
+
+    func testCaptionsThatStartEarlierGiveANegativeShift() throws {
+        let lines = timed(sung)
+        let estimate = try XCTUnwrap(LyricAlignment.estimate(lines: lines, words: heard(lines, shift: -4)))
+        XCTAssertEqual(estimate.offset, -4, accuracy: 0.6)
+        XCTAssertTrue(estimate.isWorthApplying)
+    }
+
+    func testLyricsThatAlreadyLineUpAreLeftAlone() throws {
+        let lines = timed(sung)
+        let estimate = try XCTUnwrap(LyricAlignment.estimate(lines: lines, words: heard(lines, shift: 0.3)))
+        XCTAssertFalse(estimate.isWorthApplying)
+    }
+
+    func testCaptionsAboutSomethingElseSayNothing() {
+        let lines = timed(sung)
+        let other = ["welcome back everybody today we are cooking pasta", "first boil water then add salt generously",
+                     "stir occasionally while chopping garlic onions", "finally serve immediately with parmesan cheese"]
+        let words = other.enumerated().flatMap { i, text in
+            text.split(separator: " ").enumerated().map { CaptionWord(time: Double(i) * 9 + Double($0.offset) * 0.6, text: String($0.element)) }
+        }
+        XCTAssertNil(LyricAlignment.estimate(lines: lines, words: words))
+    }
+
+    func testACaptionFileWithTooFewWordsSaysNothing() {
+        let lines = timed(sung)
+        XCTAssertNil(LyricAlignment.estimate(lines: lines, words: [CaptionWord(time: 3, text: "midnight skyline")]))
+    }
+
+    func testARepeatedChorusDoesNotPullTheShiftToAnotherVerse() throws {
+        let chorus = Array(sung[4...6])
+        let texts = Array(sung[0...3]) + chorus + Array(sung[7...10]) + chorus + chorus
+        let lines = timed(texts)
+        let estimate = try XCTUnwrap(LyricAlignment.estimate(lines: lines, words: heard(lines, shift: 5)))
+        XCTAssertEqual(estimate.offset, 5, accuracy: 0.8)
+    }
+
+    func testTraditionalLyricsMatchSimplifiedCaptions() throws {
+        let traditional = ["我們穿越黑夜尋找星光", "遠方的山川還在呼喚", "夢想像風一樣飄向天空", "海浪輕輕拍打著沙灘",
+                           "城市的燈火映照歸途", "時間悄悄流過窗前", "回憶在雨中慢慢發芽", "紙飛機飛向遠處的雲"]
+        let lines = timed(traditional)
+        var words: [CaptionWord] = []
+        for line in lines {
+            let simplified = ChineseScript.convert(line.text, .toSimplified)
+            let chars = Array(simplified)
+            var k = 0
+            var i = 0
+            while i < chars.count {
+                let chunk = String(chars[i..<min(i + 2, chars.count)])
+                words.append(CaptionWord(time: line.time + 6 + Double(k) * 0.5, text: chunk))
+                i += 2
+                k += 1
+            }
+        }
+        let estimate = try XCTUnwrap(LyricAlignment.estimate(lines: lines, words: words))
+        XCTAssertEqual(estimate.offset, 6, accuracy: 0.8)
+    }
+
+    func testTokensDropAccentsApostrophesAndAdLibs() {
+        XCTAssertEqual(LyricAlignment.tokens("Don't stop believin'"), ["dont", "stop", "believin"])
+        XCTAssertEqual(LyricAlignment.tokens("Café, déjà vu!"), ["cafe", "deja", "vu"])
+        XCTAssertEqual(LyricAlignment.tokens("a I o"), [])
+    }
+
+    func testWordsComeOutOfAnAutomaticCaptionFileWithTheirOwnTimes() {
+        let json = """
+        {"events":[{"tStartMs":1000,"dDurationMs":3000,"segs":[{"utf8":"hello"},{"utf8":" there","tOffsetMs":400},{"utf8":" friend","tOffsetMs":900}]},
+                   {"tStartMs":5000,"segs":[{"utf8":"\n"}]},
+                   {"tStartMs":6000,"segs":[{"utf8":"again"}]}]}
+        """
+        let words = YouTubeCaptions.words(json3: json)
+        XCTAssertEqual(words.map(\.text), ["hello", " there", " friend", "again"])
+        XCTAssertEqual(words.map(\.time), [1.0, 1.4, 1.9, 6.0])
+    }
+}

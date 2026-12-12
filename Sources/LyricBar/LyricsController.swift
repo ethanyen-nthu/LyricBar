@@ -127,9 +127,9 @@ final class LyricsController: ObservableObject {
             }
             .store(in: &cancellables)
         store.$prefs
-            .map { ($0.youTubeEnabled && $0.appEnabled, $0.youTubeCaptions) }
+            .map { ($0.youTubeEnabled && $0.appEnabled, $0.youTubeCaptions, $0.youTubeAlign) }
             .removeDuplicates { $0 == $1 }
-            .sink { [weak self] on, captions in self?.browser.configure(enabled: on, captions: captions) }
+            .sink { [weak self] on, captions, aligning in self?.browser.configure(enabled: on, captions: captions, aligning: aligning) }
             .store(in: &cancellables)
         monitor.$access.assign(to: &$access)
         monitor.$playerRunning.assign(to: &$playerRunning)
@@ -398,6 +398,9 @@ final class LyricsController: ObservableObject {
             out.append(String(format: "Lyric clock: player at %.1f s, lines run %+.2f s ahead of it (the lead plus your offsets), so they follow %.1f s; showing line %@ of %ld",
                               snap.position(at: now), -offset, position, currentIndex.map { String($0 + 1) } ?? "none", lines.count))
         }
+        if let id = snapshot?.trackID, id.hasPrefix("youtube:") {
+            out.append("Lyrics alignment with the video: \(store.prefs.youTubeAlign ? (alignNotes[id] ?? "not checked yet") : "off in Settings")")
+        }
         if !lookupTrace.isEmpty {
             out.append("Lyrics lookup for this song:")
             out.append(contentsOf: lookupTrace.prefix(40).map { "  " + $0 })
@@ -558,6 +561,7 @@ final class LyricsController: ObservableObject {
                     cache.save(record, key: id)
                     cache.save(record, key: Self.handPickedKey(id))
                     cache.removeMiss(key: Self.missKey(id))
+                    self?.captionLyrics.insert(id)
                     self?.lookupTrace = ["used the video's own captions as the lyrics (\(count) lines)"]
                     EventLog.shared.note("lyrics: used the video's own captions (\(count) lines)")
                     self?.apply(record: record, trackID: id)
@@ -681,6 +685,72 @@ final class LyricsController: ObservableObject {
         }
         currentIndex = nil
         tick()
+        if trackID.hasPrefix("youtube:"), status == .synced { startAlignment(for: trackID) }
+    }
+
+    // MARK: Lining the lyrics up with a video
+
+    /// Seconds to add to the lyrics' timing for a video that starts with something before the song,
+    /// found by comparing the lyrics with the video's own automatic captions.
+    private var autoOffsets: [String: Double] = [:]
+    private var alignNotes: [String: String] = [:]
+    private var alignAttempted = Set<String>()
+    /// Videos whose own captions are the lyrics: those are timed to the video already.
+    private var captionLyrics = Set<String>()
+    private var alignTask: Task<Void, Never>?
+
+    private func forgetAlignment(for id: String) {
+        autoOffsets[id] = nil
+        alignNotes[id] = nil
+        alignAttempted.remove(id)
+    }
+
+    private func startAlignment(for id: String) {
+        guard store.prefs.youTubeAlign, !alignAttempted.contains(id), !captionLyrics.contains(id) else { return }
+        guard (store.prefs.trackOffsets[id] ?? 0) == 0 else {
+            alignNotes[id] = "not checked: you set a time for this video yourself"
+            return
+        }
+        alignAttempted.insert(id)
+        let videoID = String(id.dropFirst("youtube:".count))
+        alignTask?.cancel()
+        alignTask = Task { [weak self] in
+            guard let self else { return }
+            self.browser.requestAlignmentCaptions(for: videoID)
+            var outcome = self.browser.alignmentOutcome(for: videoID)
+            var waited = 0.0
+            while outcome == .pending, waited < 24 {
+                try? await Task.sleep(nanoseconds: 300_000_000)
+                waited += 0.3
+                guard !Task.isCancelled, self.loadedTrackID == id else { return }
+                outcome = self.browser.alignmentOutcome(for: videoID)
+            }
+            guard !Task.isCancelled, self.loadedTrackID == id else { return }
+            switch outcome {
+            case .ready(let json):
+                let words = YouTubeCaptions.words(json3: json)
+                let source = self.lines.map { (time: $0.time, text: $0.text) }
+                guard let estimate = LyricAlignment.estimate(lines: source, words: words) else {
+                    self.alignNotes[id] = "the video's automatic captions (\(words.count) words) did not match enough lyric lines to tell"
+                    return
+                }
+                let shift = String(format: "%+.1f s", estimate.offset)
+                let agree = "\(estimate.agreeing) of \(estimate.tested) lines agree"
+                if estimate.isWorthApplying {
+                    self.autoOffsets[id] = estimate.offset
+                    self.alignNotes[id] = "lined up with the video's captions: lines moved \(shift) (\(agree))"
+                    EventLog.shared.note("lyrics lined up with the video's captions: \(shift) (\(agree))")
+                    self.objectWillChange.send()
+                    self.tick()
+                } else {
+                    self.alignNotes[id] = "already lined up with the video's captions (\(shift) apart, \(agree))"
+                }
+            case .unavailable(let why):
+                self.alignNotes[id] = "not lined up: \(why)"
+            case .pending:
+                self.alignNotes[id] = "not lined up: the captions were still downloading after 24 s"
+            }
+        }
     }
 
     private func reapplyRecord() {
@@ -691,6 +761,7 @@ final class LyricsController: ObservableObject {
     /// The user picked a different match in the manual search window.
     func applyManual(record: LRCLIBRecord) {
         guard let id = loadedTrackID else { return }
+        forgetAlignment(for: id)
         cache.save(record, key: id)
         cache.save(record, key: Self.handPickedKey(id))
         cache.removeMiss(key: Self.missKey(id))
@@ -745,6 +816,7 @@ final class LyricsController: ObservableObject {
             return
         }
         if let id = loadedTrackID {
+            forgetAlignment(for: id)
             cache.remove(key: id)
             cache.remove(key: Self.handPickedKey(id))
             cache.removeMiss(key: Self.missKey(id))
@@ -777,7 +849,9 @@ final class LyricsController: ObservableObject {
     /// How far to shift the clock the lyrics follow: positive shows lines later. The lead
     /// pulls every line a little earlier, on top of the offsets people set themselves.
     func effectiveOffset(for trackID: String) -> Double {
-        LyricSync.offset(global: store.prefs.globalOffset, track: store.prefs.trackOffsets[trackID] ?? 0, lead: store.prefs.lyricLead)
+        // The shift found by lining the lyrics up with a video's captions comes on top of what the person set.
+        let track = (store.prefs.trackOffsets[trackID] ?? 0) + (store.prefs.youTubeAlign ? (autoOffsets[trackID] ?? 0) : 0)
+        return LyricSync.offset(global: store.prefs.globalOffset, track: track, lead: store.prefs.lyricLead)
     }
 
     var currentTrackOffset: Double {

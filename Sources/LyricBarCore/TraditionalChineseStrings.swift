@@ -611,7 +611,7 @@ enum TraditionalChineseStrings {
         ("Follow YouTube and YouTube Music", "跟隨 YouTube 與 YouTube Music"),
         ("When Spotify and Apple Music aren't playing, follow the YouTube or YouTube Music tab that is playing in Chrome, Brave, Edge, Vivaldi, Arc or Safari. Still in beta: it can miss a song or get a title wrong.", "當 Spotify 與 Apple Music 沒有在播放時，改為跟隨 Chrome、Brave、Edge、Vivaldi、Arc 或 Safari 中正在播放的 YouTube 或 YouTube Music 分頁。仍在測試階段，可能漏掉歌曲或判斷錯歌名。"),
         ("Use the video's own captions", "使用影片本身的字幕"),
-        ("When a person wrote captions for the video, they become the timed lyrics, so live and fan versions match. YouTube's automatic captions are never used.", "如果影片有人工撰寫的字幕，就會直接當作對時的歌詞，因此現場版與粉絲上傳的版本也能對上。YouTube 自動產生的字幕一律不使用。"),
+        ("When a person wrote captions for the video, they become the timed lyrics, so live and fan versions match. YouTube's automatic captions are never used as the lyrics.", "如果影片有人工撰寫的字幕，就會直接當作對時的歌詞，因此現場版與粉絲上傳的版本也能對上。YouTube 自動產生的字幕不會被當作歌詞。"),
         ("Looking…", "尋找中…"),
         ("A music app is playing, so LyricBar follows that. YouTube is read when it isn't.", "音樂 App 正在播放，所以 LyricBar 跟隨它。沒有播放時才會讀取 YouTube。"),
         ("No browser open", "沒有開啟的瀏覽器"),
@@ -634,5 +634,7 @@ enum TraditionalChineseStrings {
         ("LyricBar is off: nothing is read, looked up or shown.", "LyricBar 已關閉：不讀取、不查詢也不顯示任何內容。"),
         ("Show lines on the lock screen", "在鎖定畫面顯示歌詞行"),
         ("Experimental: while the Mac is locked with music playing, the top bar and the floating lyrics show over the lock screen at once, and the password box stays visible.", "實驗功能：Mac 鎖定且正在播放音樂時，頂部列和浮動歌詞會立即顯示在鎖定畫面上，密碼欄仍然看得到。"),
+        ("Line the lyrics up with the video", "讓歌詞與影片對齊"),
+        ("Some videos start with an intro, so the lyrics come too early. LyricBar compares the video's automatic captions with the lyrics and moves them to match. The captions are used only for timing, and a time you set yourself is left alone.", "有些影片開頭有片頭，歌詞會太早出現。LyricBar 會拿影片的自動字幕和歌詞比對，並把歌詞移到對的位置。字幕只用來對時間，你自己設定過的時間不會被動到。"),
     ]
 }

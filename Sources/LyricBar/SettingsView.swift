@@ -145,8 +145,13 @@ private struct GeneralPage: View {
                 if store.prefs.youTubeEnabled {
                     ToggleRow(
                         title: tr("Use the video's own captions"),
-                        detail: tr("When a person wrote captions for the video, they become the timed lyrics, so live and fan versions match. YouTube's automatic captions are never used."),
+                        detail: tr("When a person wrote captions for the video, they become the timed lyrics, so live and fan versions match. YouTube's automatic captions are never used as the lyrics."),
                         isOn: $store.prefs.youTubeCaptions
+                    )
+                    ToggleRow(
+                        title: tr("Line the lyrics up with the video"),
+                        detail: tr("Some videos start with an intro, so the lyrics come too early. LyricBar compares the video's automatic captions with the lyrics and moves them to match. The captions are used only for timing, and a time you set yourself is left alone."),
+                        isOn: $store.prefs.youTubeAlign
                     )
                     BrowserStatusRow(browser: browser)
                 }

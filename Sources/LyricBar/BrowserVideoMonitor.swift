@@ -88,6 +88,14 @@ enum CaptionOutcome: Equatable, Sendable {
     case unavailable(String)
 }
 
+/// The video's automatic captions, fetched only to learn when the words were said.
+enum AlignmentCaptions: Equatable, Sendable {
+    case pending
+    case ready(json3: String)
+    /// Not available, and why, for the diagnostics.
+    case unavailable(String)
+}
+
 /// What the person sees in Settings about the YouTube option.
 enum BrowserVideoStatus: Equatable {
     case off
@@ -426,6 +434,16 @@ final class BrowserVideoMonitor: ObservableObject {
     private var outcomes: [String: CaptionOutcome] = [:]
     private var outcomeOrder: [String] = []
     private var pendingSince: [String: TimeInterval] = [:]
+    /// The automatic captions fetched to line the lyrics up, and the caption tracks each video offered.
+    private var alignments: [String: AlignmentCaptions] = [:]
+    private var alignmentOrder: [String] = []
+    private var alignmentSince: [String: TimeInterval] = [:]
+    private var alignmentWanted = Set<String>()
+    private var alignmentWantedSince: [String: TimeInterval] = [:]
+    /// Videos whose written captions never finished downloading: the page's state for them is stuck.
+    private var pageCaptionsStuck = Set<String>()
+    private var tracksSeen: [String: [BrowserVideoState.Track]] = [:]
+    private(set) var useAlignment = true
     private var fetchRequest: CaptionFetchRequest?
     private var lastProblem: String?
     private var lastScanSeconds: TimeInterval = 0
@@ -437,8 +455,9 @@ final class BrowserVideoMonitor: ObservableObject {
     /// The self-test and the screenshots show one fixed status instead of reading a browser.
     private var pinnedStatus: BrowserVideoStatus?
 
-    func configure(enabled newEnabled: Bool, captions: Bool) {
+    func configure(enabled newEnabled: Bool, captions: Bool, aligning: Bool = true) {
         useCaptions = captions
+        useAlignment = aligning
         guard newEnabled != enabled else { return }
         enabled = newEnabled
         if enabled {
@@ -587,7 +606,9 @@ final class BrowserVideoMonitor: ObservableObject {
         }
         candidate = nil
         if fetchRequest?.id != id { fetchRequest = nil }
+        if let tracks = s.tr, !tracks.isEmpty { tracksSeen[id] = tracks }
         takeCaptions(from: s, id: id, duration: duration, now: now)
+        takeAlignment(from: s, id: id, now: now)
 
         lastText = (id, s.music == true
             ? YouTubeTitle.VideoText(title: s.mt ?? "", channel: guess.artist)
@@ -609,6 +630,78 @@ final class BrowserVideoMonitor: ObservableObject {
     }
 
     // MARK: Captions
+
+    private func setAlignment(_ outcome: AlignmentCaptions, for id: String) {
+        if alignments[id] == nil { alignmentOrder.append(id) }
+        alignments[id] = outcome
+        while alignmentOrder.count > 12 {
+            let old = alignmentOrder.removeFirst()
+            alignments[old] = nil
+            alignmentSince[old] = nil
+            alignmentWanted.remove(old)
+            alignmentWantedSince[old] = nil
+            pageCaptionsStuck.remove(old)
+            tracksSeen[old] = nil
+        }
+    }
+
+    /// Asks the page for the video's automatic captions, so the lyrics can be lined up with the video.
+    /// Nothing happens when the option is off or the captions were already asked for. When the page is
+    /// still busy with other captions, the request waits its turn.
+    func requestAlignmentCaptions(for id: String) {
+        guard useAlignment, alignments[id] == nil, !alignmentWanted.contains(id) else { return }
+        alignmentWanted.insert(id)
+        alignmentWantedSince[id] = ProcessInfo.processInfo.systemUptime
+        pumpAlignment(current: snapshot.map { String($0.trackID.dropFirst("youtube:".count)) }, now: ProcessInfo.processInfo.systemUptime)
+    }
+
+    /// Starts the download for a wanted video once it is the one playing and the page is free.
+    private func pumpAlignment(current: String?, now: TimeInterval) {
+        for id in alignmentWanted where alignments[id] == nil && id == current {
+            guard let tracks = tracksSeen[id], !tracks.isEmpty else {
+                setAlignment(.unavailable("the video has no captions"), for: id)
+                continue
+            }
+            if pageCaptionsStuck.contains(id) {
+                setAlignment(.unavailable("the page's earlier caption download for this video did not finish"), for: id)
+                continue
+            }
+            guard let automatic = tracks.first(where: { ($0.k ?? "") == "asr" }) else {
+                let list = tracks.map { $0.lc ?? "" }.joined(separator: ", ")
+                setAlignment(.unavailable("the video has no automatic captions to compare with (tracks: \(list))"), for: id)
+                continue
+            }
+            if fetchRequest == nil {
+                setAlignment(.pending, for: id)
+                alignmentSince[id] = now
+                fetchRequest = CaptionFetchRequest(id: id, language: automatic.lc ?? "", kind: "asr")
+            } else if now - (alignmentWantedSince[id] ?? now) > 20 {
+                setAlignment(.unavailable("the page was busy with other captions"), for: id)
+            }
+        }
+    }
+
+    func alignmentOutcome(for id: String) -> AlignmentCaptions {
+        if let known = alignments[id] { return known }
+        return alignmentWanted.contains(id) ? .pending : .unavailable("captions were not looked at for this video")
+    }
+
+    /// Takes in the automatic captions when the page has finished downloading them.
+    private func takeAlignment(from s: BrowserVideoState, id: String, now: TimeInterval) {
+        if alignments[id] == .pending {
+            if let body = s.cb {
+                fetchRequest = nil
+                setAlignment(body.isEmpty ? .unavailable("YouTube sent an empty caption file (status \(s.cst ?? 0))") : .ready(json3: body), for: id)
+            } else if s.cs == "fail" {
+                fetchRequest = nil
+                setAlignment(.unavailable("the page could not download the captions: \(s.ce ?? "no reason given")"), for: id)
+            } else if let since = alignmentSince[id], now - since > 16 {
+                fetchRequest = nil
+                setAlignment(.unavailable("the captions did not arrive in 16 s"), for: id)
+            }
+        }
+        pumpAlignment(current: id, now: now)
+    }
 
     private func setOutcome(_ outcome: CaptionOutcome, for id: String) {
         if outcomes[id] == nil { outcomeOrder.append(id) }
@@ -664,9 +757,11 @@ final class BrowserVideoMonitor: ObservableObject {
             }
         } else if s.cs == "fail" {
             fetchRequest = nil
+            pageCaptionsStuck.insert(id)
             setOutcome(.unavailable("the page could not download the captions: \(s.ce ?? "no reason given")"), for: id)
         } else if let since = pendingSince[id], now - since > 16 {
             fetchRequest = nil
+            pageCaptionsStuck.insert(id)
             setOutcome(.unavailable("the captions did not arrive in 16 s"), for: id)
         }
     }
@@ -698,6 +793,10 @@ final class BrowserVideoMonitor: ObservableObject {
     // MARK: Testing
 
     /// The self-test has no browser, so it hands over a video and the state of its captions.
+    func setAlignmentForTesting(id: String, _ outcome: AlignmentCaptions) {
+        setAlignment(outcome, for: id)
+    }
+
     func setForTesting(snapshot value: PlaybackSnapshot?, outcome: CaptionOutcome? = nil) {
         if let value, let outcome { setOutcome(outcome, for: String(value.trackID.dropFirst("youtube:".count))) }
         snapshot = value

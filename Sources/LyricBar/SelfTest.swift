@@ -93,6 +93,7 @@ final class SelfTestRunner {
         await check("YouTube", "the page script reads a mock YouTube page: video, position, caption tracks, caption download, ads, YouTube Music") { await self.youTubeReader() }
         await check("YouTube", "the browser scripts compile for every supported browser installed here") { self.browserScriptsCompile() }
         await check("YouTube", "a video's own captions become the lyrics and the lines follow the clock") { await self.youTubeCaptionsAsLyrics() }
+        await check("YouTube", "lyrics are lined up with the video's captions when it starts with an intro") { await self.youTubeAlignment() }
         await check("YouTube", "a video without usable captions is looked up by name, and the report says why") { await self.youTubeLookup() }
 
         finish(took: Date().timeIntervalSince(started))
@@ -355,6 +356,81 @@ final class SelfTestRunner {
             return .fail("the report does not say the captions were used")
         }
         return .pass("\(cues.count) captions became \(expected) timed lines, no lookup needed")
+    }
+
+    private func youTubeAlignment() async -> Outcome {
+        let lines = [
+            "golden rivers wander slowly homeward", "crimson lanterns flicker beyond mountains",
+            "silent engines whisper through valleys", "paper kingdoms crumble under thunder",
+            "winter orchards remember summer lightning", "distant harbors answer midnight signals",
+            "broken compass points toward morning", "velvet shadows gather around bridges",
+            "copper sunrise melts frozen windows", "restless engines dream beneath oceans",
+            "marble gardens listen carefully tonight", "scarlet horizons follow wandering strangers",
+        ]
+        let duration = 150.0
+        let lrc = lines.enumerated().map { index, text in
+            let seconds = 5 + index * 10
+            return String(format: "[%02d:%02d.00]%@", seconds / 60, seconds % 60, text)
+        }.joined(separator: "\n")
+        /// What YouTube's automatic captions look like when the song starts `shift` seconds into the video.
+        func json3(shift: Double) -> String {
+            var events: [[String: Any]] = []
+            for (index, text) in lines.enumerated() {
+                let start = (Double(5 + index * 10) + shift) * 1000
+                let words = text.split(separator: " ").map(String.init)
+                let segs: [[String: Any]] = words.enumerated().map { k, word in
+                    var seg: [String: Any] = ["utf8": (k == 0 ? "" : " ") + word]
+                    if k > 0 { seg["tOffsetMs"] = k * 450 }
+                    return seg
+                }
+                events.append(["tStartMs": start, "dDurationMs": 4000, "segs": segs])
+            }
+            let data = (try? JSONSerialization.data(withJSONObject: ["events": events])) ?? Data()
+            return String(decoding: data, as: UTF8.self)
+        }
+        let id = "selftestalign"
+        let trackID = "youtube:\(id)"
+        playYouTube(id, "Alignment Song", "Nobody", seconds: duration, at: 20, captions: .unavailable("self-test: no written captions"))
+        defer { controller.browser.setForTesting(snapshot: nil) }
+        // Let the lookup for this made-up song finish first, so it cannot replace the lyrics set below.
+        let wait = Date().addingTimeInterval(30)
+        while Date() < wait, controller.status == .idle || controller.status == .loading { await settle(0.25) }
+        guard let record = LyricsImport.record(fromFile: lrc, title: "Alignment Song", artist: "Nobody", album: "", duration: duration) else {
+            return .fail("the test lyrics could not be made")
+        }
+
+        func run(_ outcome: AlignmentCaptions) async -> (moved: Double, note: String) {
+            controller.browser.setAlignmentForTesting(id: id, outcome)
+            controller.applyManual(record: record)
+            // Read straight away: the comparison itself runs a moment later.
+            let before = controller.effectiveOffset(for: trackID)
+            let end = Date().addingTimeInterval(5)
+            var note = ""
+            while Date() < end {
+                note = controller.diagnosticLines().first { $0.hasPrefix("Lyrics alignment with the video: ") } ?? ""
+                if !note.isEmpty, !note.hasSuffix("not checked yet") { break }
+                await settle(0.2)
+            }
+            return (controller.effectiveOffset(for: trackID) - before, note)
+        }
+
+        let shifted = await run(.ready(json3: json3(shift: 8)))
+        guard abs(shifted.moved - 8) < 0.3 else { return .fail("the lines moved \(shifted.moved) s, expected 8. \(shifted.note)") }
+        guard shifted.note.contains("lined up with the video's captions") else { return .fail("the report says: \(shifted.note)") }
+
+        let exact = await run(.ready(json3: json3(shift: 0)))
+        guard abs(exact.moved) < 0.01 else { return .fail("lyrics already in step moved \(exact.moved) s. \(exact.note)") }
+        guard exact.note.contains("already lined up") else { return .fail("the report says: \(exact.note)") }
+
+        let none = await run(.unavailable("self-test: no automatic captions"))
+        guard abs(none.moved) < 0.01 else { return .fail("lyrics moved \(none.moved) s with no captions to go by") }
+        guard none.note.contains("self-test: no automatic captions") else { return .fail("the report says: \(none.note)") }
+
+        store.prefs.youTubeAlign = false
+        defer { store.prefs.youTubeAlign = true }
+        let off = await run(.ready(json3: json3(shift: 8)))
+        guard abs(off.moved) < 0.01 else { return .fail("the lines moved \(off.moved) s with the option off") }
+        return .pass("an 8 s intro moved the lines 8 s; lyrics in step, no captions, and the option off moved nothing")
     }
 
     private func youTubeLookup() async -> Outcome {
