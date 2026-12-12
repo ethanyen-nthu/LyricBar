@@ -619,7 +619,8 @@ final class LyricsController: ObservableObject {
             let started = ProcessInfo.processInfo.systemUptime
             do {
                 var result = try await provider.lookup(query, extra: extra)
-                if isYouTube, result.record == nil, result.failure == nil {
+                // Also when the first answer is text only: a timed copy may exist under the other reading.
+                if isYouTube, result.record?.hasSynced != true, result.failure == nil {
                     // The title may not have been read as a song and an artist the right way (or
                     // at all): search the database for what the title says, and keep a record only
                     // when its own track name stands in the title and its length agrees.
@@ -630,7 +631,7 @@ final class LyricsController: ObservableObject {
                         result.trace += ["looked at the video's title again, not only as \"\(query.title)\" by \"\(query.artist)\":"] + again.trace
                         if let found = again.record {
                             result.record = found
-                        } else {
+                        } else if result.record == nil {
                             result.failure = again.failure
                         }
                     }

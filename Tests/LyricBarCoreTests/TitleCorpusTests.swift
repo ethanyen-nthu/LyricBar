@@ -88,10 +88,10 @@ final class TitleCorpusLiveTests: XCTestCase {
         do {
             var result = try await provider.lookup(query)
             var trace = result.trace
-            if result.record == nil, result.failure == nil, c.source == .video {
+            if result.record?.hasSynced != true, result.failure == nil, c.source == .video {
                 let again = try await provider.lookupVideo(.init(title: c.raw, channel: c.channel), duration: c.seconds, tried: [query, query.cleaned()])
                 trace += again.trace
-                if let record = again.record { result.record = record } else { result.failure = again.failure }
+                if let record = again.record { result.record = record } else if result.record == nil { result.failure = again.failure }
             }
             if let record = result.record, record.hasSynced {
                 let name = record.trackName ?? "", artist = record.artistName ?? ""
