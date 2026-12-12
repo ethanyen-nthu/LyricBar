@@ -583,21 +583,24 @@ struct TopBarBar: View {
 /// timeline: the bar's window is never the one in front, and a plain timer keeps the words
 /// moving at a steady pace there. Words not sung yet keep their room, so the line doesn't
 /// shift while it fills.
-private struct TopBarWords: View {
+struct TopBarWords: View {
     let text: String
     let color: Color
     let mode: TopBarWordMode
     let progress: TopBarProgress
+    /// Which window the log line names.
+    var label = "top bar"
 
     @State private var fraction: Double
     // Kept in State so a redraw of the bar doesn't swap in a new timer and restart its wait.
     @State private var ticker = Timer.publish(every: 0.05, tolerance: 0.01, on: .main, in: .common).autoconnect()
 
-    init(text: String, color: Color, mode: TopBarWordMode, progress: TopBarProgress) {
+    init(text: String, color: Color, mode: TopBarWordMode, progress: TopBarProgress, label: String = "top bar") {
         self.text = text
         self.color = color
         self.mode = mode
         self.progress = progress
+        self.label = label
         _fraction = State(initialValue: progress.fraction())
     }
 
@@ -605,7 +608,7 @@ private struct TopBarWords: View {
         content
             .onAppear {
                 guard progress.lineNumber > 0 else { return }
-                EventLog.shared.note(String(format: "top bar: line %ld drawn %.2f s after its time", progress.lineNumber, progress.secondsIn()))
+                EventLog.shared.note(String(format: "%@: line %ld drawn %.2f s after its time", label, progress.lineNumber, progress.secondsIn()))
             }
             .onReceive(ticker) { _ in
                 guard progress.isPlaying else { return }

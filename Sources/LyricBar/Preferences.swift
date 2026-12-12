@@ -58,6 +58,20 @@ enum TopBarWordMode: String, Codable, CaseIterable, Identifiable {
     }
 }
 
+/// Where the album cover sits next to the lyrics on the lock screen.
+enum LockCoverPlace: String, Codable, CaseIterable, Identifiable {
+    case above, left, right
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .above: return tr("Above the lyrics")
+        case .left: return tr("Left of the lyrics")
+        case .right: return tr("Right of the lyrics")
+        }
+    }
+}
+
 enum TextAlignChoice: String, Codable, CaseIterable, Identifiable {
     case leading, center, trailing
     var id: String { rawValue }
@@ -360,6 +374,21 @@ struct Preferences: Codable, Equatable {
     var lockScreenProgress = false
     var lockScreenTimes = false
     var lockScreenNext = true
+    /// The line before the one being sung, above it.
+    var lockScreenPrevious = false
+    /// The colour of the lines on the lock screen.
+    var lockScreenColor = RGBAColor(hex: 0xFFFFFF)
+    /// Whether the line being sung lights up (or appears) word by word.
+    var lockScreenWordMode = TopBarWordMode.off
+    /// How wide the lyrics' space is, as a share of the screen's width.
+    var lockScreenWidth = 0.55
+    /// How tall the lyrics' space is, in points.
+    var lockScreenBlockHeight = 360.0
+    var lockScreenCoverPlace = LockCoverPlace.above
+    var lockScreenCoverSize = 104.0
+    var lockScreenAlign = TextAlignChoice.center
+    /// The song and artist under the lyrics instead of over them.
+    var lockScreenSongBelow = false
     var lockScreenTextSize = 32.0
     /// How dark the panel behind them is (0 = none).
     var lockScreenBacking = 0.0
@@ -559,6 +588,15 @@ extension Preferences {
         lockScreenProgress = c.value(.lockScreenProgress, lockScreenProgress)
         lockScreenTimes = c.value(.lockScreenTimes, lockScreenTimes)
         lockScreenNext = c.value(.lockScreenNext, lockScreenNext)
+        lockScreenPrevious = c.value(.lockScreenPrevious, lockScreenPrevious)
+        lockScreenColor = c.value(.lockScreenColor, lockScreenColor)
+        lockScreenWordMode = c.value(.lockScreenWordMode, lockScreenWordMode)
+        lockScreenWidth = c.value(.lockScreenWidth, lockScreenWidth)
+        lockScreenBlockHeight = c.value(.lockScreenBlockHeight, lockScreenBlockHeight)
+        lockScreenCoverPlace = c.value(.lockScreenCoverPlace, lockScreenCoverPlace)
+        lockScreenCoverSize = c.value(.lockScreenCoverSize, lockScreenCoverSize)
+        lockScreenAlign = c.value(.lockScreenAlign, lockScreenAlign)
+        lockScreenSongBelow = c.value(.lockScreenSongBelow, lockScreenSongBelow)
         lockScreenTextSize = c.value(.lockScreenTextSize, lockScreenTextSize)
         lockScreenBacking = c.value(.lockScreenBacking, lockScreenBacking)
         fullScreenDisplayName = c.value(.fullScreenDisplayName, fullScreenDisplayName)

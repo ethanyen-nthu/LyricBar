@@ -35,7 +35,7 @@ final class LockLyricsController {
         self.store = store
         // A published value changes after its sink runs, so look on the next turn.
         store.$prefs
-            .map { [$0.lockScreenMiddle ? 1 : 0, $0.appEnabled ? 1 : 0, $0.lockScreenMiddleHeight, $0.lockScreenMiddleX, $0.lockScreenCover ? 1 : 0] }
+            .map { [$0.lockScreenMiddle ? 1 : 0, $0.appEnabled ? 1 : 0, $0.lockScreenMiddleHeight, $0.lockScreenMiddleX, $0.lockScreenCover ? 1 : 0, $0.lockScreenPrevious ? 1 : 0, $0.lockScreenWidth, $0.lockScreenBlockHeight] }
             .removeDuplicates()
             .sink { [weak self] _ in DispatchQueue.main.async { self?.refresh() } }
             .store(in: &cancellables)
@@ -98,7 +98,7 @@ final class LockLyricsController {
 
     /// Where the person put it (the middle of the screen, a little above halfway, until they choose).
     private func frame(on screen: NSScreen) -> NSRect {
-        LockLyricsLayout.frame(on: screen, x: store.prefs.lockScreenMiddleX, y: store.prefs.lockScreenMiddleHeight)
+        LockLyricsLayout.frame(on: screen, prefs: store.prefs)
     }
 
     private func show() {
@@ -162,8 +162,118 @@ final class LockLyricsController {
     }
 }
 
-/// What the lock screen shows: the cover, the song, the lyrics, the progress. White with a soft
-/// shadow so it reads on any picture; each part is switched on or off in Settings.
+/// How the parts of the lock screen sit: the cover above, left or right of the lines, the song
+/// above or below them, everything left, centred or right. The real window and the preview
+/// a person drags both use it, so what they see is what they get.
+struct LockBlock<Cover: View, Current: View, Footer: View>: View {
+    let prefs: Preferences
+    let hasCover: Bool
+    let title: String
+    let artist: String
+    let previous: String
+    let next: String
+    let cover: Cover
+    let current: Current
+    let footer: Footer
+
+    init(
+        prefs: Preferences,
+        hasCover: Bool,
+        title: String,
+        artist: String,
+        previous: String,
+        next: String,
+        @ViewBuilder cover: () -> Cover,
+        @ViewBuilder current: () -> Current,
+        @ViewBuilder footer: () -> Footer
+    ) {
+        self.prefs = prefs
+        self.hasCover = hasCover
+        self.title = title
+        self.artist = artist
+        self.previous = previous
+        self.next = next
+        self.cover = cover()
+        self.current = current()
+        self.footer = footer()
+    }
+
+    var body: some View {
+        let p = prefs
+        let size = CGFloat(min(max(p.lockScreenTextSize, 16), 72))
+        let align = p.lockScreenAlign
+        let side = p.lockScreenCoverPlace != .above
+        let showSong = p.lockScreenSong && !title.isEmpty
+        let song = VStack(alignment: align.horizontal, spacing: 2) {
+            Text(title)
+                .font(.system(size: 19, weight: .semibold))
+                .lineLimit(1)
+            if !artist.isEmpty {
+                Text(artist)
+                    .font(.system(size: 15, weight: .medium))
+                    .opacity(0.72)
+                    .lineLimit(1)
+            }
+        }
+        let lines = VStack(alignment: align.horizontal, spacing: 10) {
+            if !previous.isEmpty {
+                Text(previous)
+                    .font(.system(size: max(13, size * 0.6), weight: .medium, design: .rounded))
+                    .opacity(0.5)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
+            }
+            current
+                .font(.system(size: size, weight: .semibold, design: .rounded))
+                .lineLimit(2)
+                .minimumScaleFactor(0.6)
+            if !next.isEmpty {
+                Text(next)
+                    .font(.system(size: max(13, size * 0.6), weight: .medium, design: .rounded))
+                    .opacity(0.62)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
+            }
+        }
+        let text = VStack(alignment: align.horizontal, spacing: 12) {
+            if showSong && !p.lockScreenSongBelow { song }
+            lines
+            if showSong && p.lockScreenSongBelow { song }
+            footer
+        }
+        .multilineTextAlignment(align.textAlignment)
+        .frame(maxWidth: .infinity, alignment: align.alignment)
+        Group {
+            if hasCover && side {
+                HStack(spacing: 22) {
+                    if p.lockScreenCoverPlace == .left { cover }
+                    text
+                    if p.lockScreenCoverPlace == .right { cover }
+                }
+            } else if hasCover {
+                VStack(alignment: align.horizontal, spacing: 14) {
+                    cover
+                    text
+                }
+            } else {
+                text
+            }
+        }
+        .foregroundStyle(p.lockScreenColor.color)
+        .shadow(color: .black.opacity(0.6), radius: 8, x: 0, y: 1)
+        .padding(.horizontal, p.lockScreenBacking > 0 ? 30 : 0)
+        .padding(.vertical, p.lockScreenBacking > 0 ? 22 : 0)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: align.alignment)
+        .background {
+            if p.lockScreenBacking > 0 {
+                RoundedRectangle(cornerRadius: 24, style: .continuous)
+                    .fill(Color.black.opacity(min(max(p.lockScreenBacking, 0), 0.8)))
+            }
+        }
+    }
+}
+
+/// What the lock screen shows: the cover, the song, the lyrics, the progress.
 private struct LockLyricsView: View {
     @ObservedObject var controller: LyricsController
     @ObservedObject var store: PreferencesStore
@@ -172,73 +282,58 @@ private struct LockLyricsView: View {
         let p = store.prefs
         let index = controller.currentIndex
         let current = controller.currentText ?? ""
+        let previousIndex = (index ?? 0) - 1
+        let previous = p.lockScreenPrevious && index != nil && controller.lines.indices.contains(previousIndex) ? controller.lines[previousIndex].text : ""
         let nextIndex = (index ?? -1) + 1
         let next = p.lockScreenNext && controller.lines.indices.contains(nextIndex) ? controller.lines[nextIndex].text : ""
-        let size = CGFloat(min(max(p.lockScreenTextSize, 16), 72))
         let song = controller.snapshot
-        VStack(spacing: 12) {
-            if p.lockScreenCover, let art = controller.artwork {
-                Image(nsImage: art)
-                    .resizable()
-                    .aspectRatio(contentMode: .fill)
-                    .frame(width: 104, height: 104)
-                    .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-                    .shadow(color: .black.opacity(0.45), radius: 10, x: 0, y: 3)
-            }
-            if p.lockScreenSong, let song {
-                VStack(spacing: 2) {
-                    Text(song.title)
-                        .font(.system(size: 19, weight: .semibold))
-                        .lineLimit(1)
-                    if !song.artist.isEmpty {
-                        Text(song.artist)
-                            .font(.system(size: 15, weight: .medium))
-                            .opacity(0.72)
-                            .lineLimit(1)
+        let progress = p.lockScreenWordMode == .off ? nil : controller.topBarProgress()
+        let art = p.lockScreenCover ? controller.artwork : nil
+        let coverSize = CGFloat(min(max(p.lockScreenCoverSize, 48), 260))
+        LockBlock(
+            prefs: p,
+            hasCover: art != nil,
+            title: song?.title ?? "",
+            artist: song?.artist ?? "",
+            previous: previous,
+            next: next,
+            cover: {
+                if let art {
+                    Image(nsImage: art)
+                        .resizable()
+                        .aspectRatio(contentMode: .fill)
+                        .frame(width: coverSize, height: coverSize)
+                        .clipShape(RoundedRectangle(cornerRadius: coverSize * 0.14, style: .continuous))
+                        .shadow(color: .black.opacity(0.45), radius: 10, x: 0, y: 3)
+                }
+            },
+            current: {
+                Group {
+                    if let progress {
+                        TopBarWords(text: current, color: p.lockScreenColor.color, mode: p.lockScreenWordMode, progress: progress, label: "lock screen")
+                    } else {
+                        Text(current)
                     }
                 }
-            }
-            VStack(spacing: 10) {
-                Text(current)
-                    .font(.system(size: size, weight: .semibold, design: .rounded))
-                    .lineLimit(2)
-                    .minimumScaleFactor(0.6)
-                if !next.isEmpty {
-                    Text(next)
-                        .font(.system(size: max(13, size * 0.6), weight: .medium, design: .rounded))
-                        .opacity(0.62)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.7)
+                .id(index ?? -1)
+                .transition(.opacity)
+            },
+            footer: {
+                if (p.lockScreenProgress || p.lockScreenTimes), let song, song.duration > 0 {
+                    LockProgressView(snapshot: song, bar: p.lockScreenProgress, times: p.lockScreenTimes, color: p.lockScreenColor.color)
                 }
             }
-            .id(index ?? -1)
-            .transition(.opacity)
-            if (p.lockScreenProgress || p.lockScreenTimes), let song, song.duration > 0 {
-                LockProgressView(snapshot: song, bar: p.lockScreenProgress, times: p.lockScreenTimes)
-            }
-        }
-        .multilineTextAlignment(.center)
-        .foregroundStyle(.white)
-        .shadow(color: .black.opacity(0.6), radius: 8, x: 0, y: 1)
-        .padding(.horizontal, p.lockScreenBacking > 0 ? 30 : 0)
-        .padding(.vertical, p.lockScreenBacking > 0 ? 22 : 0)
-        .background {
-            if p.lockScreenBacking > 0 {
-                RoundedRectangle(cornerRadius: 24, style: .continuous)
-                    .fill(Color.black.opacity(min(max(p.lockScreenBacking, 0), 0.8)))
-            }
-        }
-        .frame(maxWidth: 760)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        )
         .animation(.easeOut(duration: 0.2), value: index)
     }
 }
 
 /// A thin bar and the time played and left, moving with the song.
-private struct LockProgressView: View {
+struct LockProgressView: View {
     let snapshot: PlaybackSnapshot
     let bar: Bool
     let times: Bool
+    var color: Color = .white
 
     private func text(_ seconds: TimeInterval) -> String {
         let whole = max(0, Int(seconds.rounded()))
@@ -252,8 +347,8 @@ private struct LockProgressView: View {
                 if bar {
                     GeometryReader { box in
                         ZStack(alignment: .leading) {
-                            Capsule().fill(Color.white.opacity(0.28))
-                            Capsule().fill(Color.white.opacity(0.92))
+                            Capsule().fill(color.opacity(0.28))
+                            Capsule().fill(color.opacity(0.92))
                                 .frame(width: box.size.width * CGFloat(position / snapshot.duration))
                         }
                     }
@@ -270,7 +365,7 @@ private struct LockProgressView: View {
                     .opacity(0.72)
                 }
             }
-            .frame(width: 340)
+            .frame(maxWidth: 380)
         }
     }
 }

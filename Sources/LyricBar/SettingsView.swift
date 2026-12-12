@@ -1044,17 +1044,72 @@ private struct FullScreenPage: View {
                         Button(tr("Place on screen…"), action: placeLockLyrics)
                             .buttonStyle(PillButtonStyle())
                     }
+                }
+            }
+
+            if store.prefs.lockScreenMiddle {
+                CollapsibleSection(tr("Lock screen: lines")) {
                     SliderRow(title: tr("Text size"), value: $store.prefs.lockScreenTextSize, range: 20...64, suffix: " pt")
-                    ToggleRow(title: tr("Album cover"), isOn: $store.prefs.lockScreenCover)
-                    ToggleRow(title: tr("Song and artist"), isOn: $store.prefs.lockScreenSong)
+                    ToggleRow(title: tr("Line before"), isOn: $store.prefs.lockScreenPrevious)
                     ToggleRow(title: tr("Next line"), isOn: $store.prefs.lockScreenNext)
-                    ToggleRow(title: tr("Progress bar"), isOn: $store.prefs.lockScreenProgress)
-                    ToggleRow(title: tr("Time played and left"), isOn: $store.prefs.lockScreenTimes)
+                    Row(
+                        tr("Word by word"),
+                        detail: tr("Light up brightens each word as it is sung. Reveal shows each word only when it is sung. Needs timed lyrics: lyrics with word timing are followed exactly, others at an even pace.")
+                    ) {
+                        MenuPicker(
+                            selection: $store.prefs.lockScreenWordMode,
+                            options: TopBarWordMode.allCases.map { (value: $0, title: $0.title) },
+                            width: 140
+                        )
+                    }
+                }
+
+                CollapsibleSection(tr("Lock screen: look")) {
+                    ColorRow(title: tr("Text color"), selection: store.colorBinding(\.lockScreenColor))
+                    Row(tr("Align text")) {
+                        MenuPicker(
+                            selection: $store.prefs.lockScreenAlign,
+                            options: TextAlignChoice.allCases.map { (value: $0, title: $0.title) },
+                            width: 140
+                        )
+                    }
                     SliderRow(
                         title: tr("Darken the background"),
                         detail: tr("A soft dark panel behind the lines, for bright wallpapers."),
                         value: $store.prefs.lockScreenBacking, range: 0...0.7, step: 0.05, format: "%.0f", suffix: "%", scaled: true
                     )
+                }
+
+                CollapsibleSection(tr("Lock screen: what shows")) {
+                    ToggleRow(title: tr("Album cover"), isOn: $store.prefs.lockScreenCover)
+                    ToggleRow(title: tr("Song and artist"), isOn: $store.prefs.lockScreenSong)
+                    if store.prefs.lockScreenSong {
+                        ToggleRow(title: tr("Song and artist below the lines"), isOn: $store.prefs.lockScreenSongBelow)
+                    }
+                    ToggleRow(title: tr("Progress bar"), isOn: $store.prefs.lockScreenProgress)
+                    ToggleRow(title: tr("Time played and left"), isOn: $store.prefs.lockScreenTimes)
+                }
+
+                CollapsibleSection(
+                    tr("Lock screen: size and cover"),
+                    footnote: tr("The size is the space the lyrics have. Use Place on screen to see it and move it.")
+                ) {
+                    SliderRow(
+                        title: tr("Width"),
+                        detail: tr("As a share of the screen's width."),
+                        value: $store.prefs.lockScreenWidth, range: 0.25...0.95, step: 0.05, format: "%.0f", suffix: "%", scaled: true
+                    )
+                    SliderRow(title: tr("Height"), value: $store.prefs.lockScreenBlockHeight, range: 200...700, step: 10, suffix: " pt")
+                    if store.prefs.lockScreenCover {
+                        Row(tr("Cover goes")) {
+                            MenuPicker(
+                                selection: $store.prefs.lockScreenCoverPlace,
+                                options: LockCoverPlace.allCases.map { (value: $0, title: $0.title) },
+                                width: 170
+                            )
+                        }
+                        SliderRow(title: tr("Cover size"), value: $store.prefs.lockScreenCoverSize, range: 56...220, step: 4, suffix: " pt")
+                    }
                 }
             }
         }

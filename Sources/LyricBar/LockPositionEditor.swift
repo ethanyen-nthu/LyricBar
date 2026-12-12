@@ -5,22 +5,36 @@ import SwiftUI
 /// Where the lyrics sit on the lock screen: the same numbers for the real window and for the
 /// preview a person drags around to choose them.
 enum LockLyricsLayout {
-    static let height: CGFloat = 360
+    static let defaultHeight: CGFloat = 360
+    static let defaultWidth = 0.55
     static let centre = (x: 0.5, y: 0.46)
 
-    static func width(on screen: NSScreen) -> CGFloat {
-        min(screen.frame.width - 80, max(560, screen.frame.width * 0.55))
+    /// The space's width: a share of the screen's, never wider than the screen less a margin.
+    static func width(on screen: NSScreen, fraction: Double = defaultWidth) -> CGFloat {
+        min(screen.frame.width - 80, max(360, screen.frame.width * CGFloat(fraction)))
     }
 
     /// The window for a centre given as fractions of the screen: across from the left edge, and
     /// down from the top. Kept on the screen.
-    static func frame(on screen: NSScreen, x: Double, y: Double) -> NSRect {
+    static func frame(
+        on screen: NSScreen,
+        x: Double,
+        y: Double,
+        widthFraction: Double = defaultWidth,
+        height: CGFloat = defaultHeight
+    ) -> NSRect {
         let area = screen.frame
-        let width = width(on: screen)
+        let width = width(on: screen, fraction: widthFraction)
+        let height = min(max(height, 160), max(160, area.height - 80))
         let halfWidth = width / 2
         let cx = min(max(area.minX + area.width * CGFloat(x), area.minX + halfWidth), area.maxX - halfWidth)
         let cy = min(max(area.maxY - area.height * CGFloat(y), area.minY + height / 2), area.maxY - height / 2)
         return NSRect(x: cx - halfWidth, y: cy - height / 2, width: width, height: height)
+    }
+
+    /// The window for the person's choices.
+    static func frame(on screen: NSScreen, prefs p: Preferences) -> NSRect {
+        frame(on: screen, x: p.lockScreenMiddleX, y: p.lockScreenMiddleHeight, widthFraction: p.lockScreenWidth, height: CGFloat(p.lockScreenBlockHeight))
     }
 
     /// The fractions a window's centre stands for.
@@ -56,7 +70,7 @@ final class LockPositionEditor {
     func begin() {
         guard panel == nil, let screen = NSScreen.screens.first ?? NSScreen.main else { return }
         let p = store.prefs
-        let target = LockLyricsLayout.frame(on: screen, x: p.lockScreenMiddleX, y: p.lockScreenMiddleHeight)
+        let target = LockLyricsLayout.frame(on: screen, prefs: p)
         let w = PositionPanel(contentRect: target, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
         w.isReleasedWhenClosed = false
         w.animationBehavior = .none
@@ -95,7 +109,11 @@ final class LockPositionEditor {
 
     private func resetToMiddle() {
         guard let w = panel, let screen = w.screen ?? NSScreen.screens.first else { return }
-        w.setFrame(LockLyricsLayout.frame(on: screen, x: LockLyricsLayout.centre.x, y: LockLyricsLayout.centre.y), display: true, animate: true)
+        let p = store.prefs
+        w.setFrame(
+            LockLyricsLayout.frame(on: screen, x: LockLyricsLayout.centre.x, y: LockLyricsLayout.centre.y, widthFraction: p.lockScreenWidth, height: CGFloat(p.lockScreenBlockHeight)),
+            display: true, animate: true
+        )
     }
 
     /// Puts the preview away without saving (the app is closing, say).
@@ -117,41 +135,39 @@ private struct LockPositionView: View {
 
     var body: some View {
         let p = store.prefs
-        let size = CGFloat(min(max(p.lockScreenTextSize, 16), 72))
+        let coverSize = CGFloat(min(max(p.lockScreenCoverSize, 48), 260))
         ZStack {
             RoundedRectangle(cornerRadius: 24, style: .continuous)
                 .fill(Color.black.opacity(0.55))
             RoundedRectangle(cornerRadius: 24, style: .continuous)
                 .strokeBorder(Color.white.opacity(0.7), style: StrokeStyle(lineWidth: 2, dash: [8, 6]))
-            VStack(spacing: 12) {
-                if p.lockScreenCover {
-                    RoundedRectangle(cornerRadius: 14, style: .continuous)
+            LockBlock(
+                prefs: p,
+                hasCover: p.lockScreenCover,
+                title: tr("Song title"),
+                artist: tr("Artist"),
+                previous: p.lockScreenPrevious ? tr("The line before") : "",
+                next: p.lockScreenNext ? tr("The next line") : "",
+                cover: {
+                    RoundedRectangle(cornerRadius: coverSize * 0.14, style: .continuous)
                         .fill(Color.white.opacity(0.18))
-                        .frame(width: 104, height: 104)
-                        .overlay(Image(systemName: "music.note").font(.system(size: 34)).foregroundStyle(.white.opacity(0.8)))
-                }
-                if p.lockScreenSong {
-                    VStack(spacing: 2) {
-                        Text(tr("Song title")).font(.system(size: 19, weight: .semibold))
-                        Text(tr("Artist")).font(.system(size: 15, weight: .medium)).opacity(0.72)
+                        .frame(width: coverSize, height: coverSize)
+                        .overlay(Image(systemName: "music.note").font(.system(size: coverSize * 0.33)).foregroundStyle(p.lockScreenColor.color.opacity(0.8)))
+                },
+                current: { Text(tr("The line being sung")) },
+                footer: {
+                    if p.lockScreenProgress || p.lockScreenTimes {
+                        LockProgressView(
+                            snapshot: PlaybackSnapshot.lockPreviewSample,
+                            bar: p.lockScreenProgress,
+                            times: p.lockScreenTimes,
+                            color: p.lockScreenColor.color
+                        )
                     }
                 }
-                VStack(spacing: 10) {
-                    Text(tr("The line being sung"))
-                        .font(.system(size: size, weight: .semibold, design: .rounded))
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.5)
-                    if p.lockScreenNext {
-                        Text(tr("The next line"))
-                            .font(.system(size: max(13, size * 0.6), weight: .medium, design: .rounded))
-                            .opacity(0.62)
-                    }
-                }
-            }
-            .foregroundStyle(.white)
-            .multilineTextAlignment(.center)
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            )
             .padding(.horizontal, 24)
+            .padding(.vertical, 44)
             VStack {
                 Text(tr("Drag this to where the lyrics should sit on the lock screen"))
                     .font(.system(size: 13, weight: .medium))
@@ -190,4 +206,12 @@ private struct PreviewButtonStyle: ButtonStyle {
             )
             .opacity(configuration.isPressed && filled ? 0.8 : 1)
     }
+}
+
+extension PlaybackSnapshot {
+    /// A song part-way through, for the preview.
+    static let lockPreviewSample = PlaybackSnapshot(
+        trackID: "preview", title: "", artist: "", album: "", duration: 215,
+        artworkURL: nil, isPlaying: false, position: 83, sampledAt: 0
+    )
 }

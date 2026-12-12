@@ -832,10 +832,21 @@ final class SelfTestRunner {
     private func lockLyricsInTheMiddle() async -> Outcome {
         guard let screen = NSScreen.screens.first else { return .skip("no screen on this machine") }
         let was = (store.prefs.lockScreenMiddle, store.prefs.lockScreenMiddleHeight, store.prefs.lockScreenMiddleX)
+        let look = (
+            store.prefs.lockScreenWidth, store.prefs.lockScreenBlockHeight, store.prefs.lockScreenCoverPlace, store.prefs.lockScreenPrevious,
+            store.prefs.lockScreenWordMode, store.prefs.lockScreenAlign, store.prefs.lockScreenColor
+        )
         defer {
             store.prefs.lockScreenMiddle = was.0
             store.prefs.lockScreenMiddleHeight = was.1
             store.prefs.lockScreenMiddleX = was.2
+            store.prefs.lockScreenWidth = look.0
+            store.prefs.lockScreenBlockHeight = look.1
+            store.prefs.lockScreenCoverPlace = look.2
+            store.prefs.lockScreenPrevious = look.3
+            store.prefs.lockScreenWordMode = look.4
+            store.prefs.lockScreenAlign = look.5
+            store.prefs.lockScreenColor = look.6
             _ = app.simulateLockForTesting(false)
         }
         play("Lock Lyrics Song", "Nobody", seconds: 120, at: 20)
@@ -881,6 +892,27 @@ final class SelfTestRunner {
         let wanted = LockLyricsLayout.frame(on: screen, x: 0.6, y: 0.38)
         if abs(across.frame.midX - wanted.midX) > 1.5 { problems.append("did not move across when the position was changed (middle at \(across.frame.midX), expected \(wanted.midX))") }
 
+        // The size is the person's to choose, and every layout draws without leaving the screen.
+        store.prefs.lockScreenWidth = 0.4
+        store.prefs.lockScreenBlockHeight = 300
+        await settle(0.4)
+        let sized = state()
+        if abs(sized.frame.width - screen.frame.width * 0.4) > 2 { problems.append("the width did not follow the setting (\(sized.frame.width) wide on a \(screen.frame.width) screen)") }
+        if abs(sized.frame.height - 300) > 2 { problems.append("the height did not follow the setting (\(sized.frame.height))") }
+        for place in LockCoverPlace.allCases {
+            for align in TextAlignChoice.allCases {
+                store.prefs.lockScreenCoverPlace = place
+                store.prefs.lockScreenAlign = align
+                store.prefs.lockScreenPrevious = true
+                store.prefs.lockScreenWordMode = .highlight
+                store.prefs.lockScreenColor = RGBAColor(hex: 0xFFD166)
+                await settle(0.15)
+                if !state().shown { problems.append("the lyrics went away with the cover \(place.rawValue) and the text \(align.rawValue)") }
+            }
+        }
+        store.prefs.lockScreenWidth = look.0
+        store.prefs.lockScreenBlockHeight = look.1
+
         // Paused music: nothing to show.
         play("Lock Lyrics Song", "Nobody", seconds: 120, at: 20, playing: false)
         await settle(0.6)
@@ -898,7 +930,7 @@ final class SelfTestRunner {
         await settle(0.4)
         if state().shown { problems.append("showing with the option off") }
         guard problems.isEmpty else { return .fail(problems.joined(separator: "; ") + ". " + (app.lockLyrics?.report() ?? "")) }
-        return .pass("locked: shown above the lock screen (level \(locked.level)) at the chosen height, followed a change of height, hidden when paused, unlocked or off")
+        return .pass("locked: shown above the lock screen (level \(locked.level)) at the chosen height, followed the chosen size and every cover place and alignment, hidden when paused, unlocked or off")
     }
 
     private func lockLyricsPlaced() async -> Outcome {
