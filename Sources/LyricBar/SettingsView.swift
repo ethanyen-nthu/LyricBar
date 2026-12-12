@@ -1006,11 +1006,6 @@ private struct FullScreenPage: View {
                     isOn: $store.prefs.fullScreenOnLockScreen
                 )
                 ToggleRow(
-                    title: tr("Show lines on the lock screen"),
-                    detail: tr("Experimental: while the Mac is locked with music playing, the top bar and the floating lyrics show over the lock screen at once, and the password box stays visible."),
-                    isOn: $store.prefs.lockScreenLines
-                )
-                ToggleRow(
                     title: tr("Show lyrics in the middle of the lock screen"),
                     detail: tr("Experimental: while the Mac is locked with music playing, the current and next line show between the clock and the password box. It shows at once and stays until you unlock."),
                     isOn: $store.prefs.lockScreenMiddle

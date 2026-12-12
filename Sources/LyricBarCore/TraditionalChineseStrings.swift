@@ -632,8 +632,6 @@ enum TraditionalChineseStrings {
         ("LyricBar On", "LyricBar 開啟"),
         ("Turn off to stop everything: nothing is shown, the music app and browser aren't asked what's playing, and no lyrics are looked up. Your settings are kept.", "關閉後會停止所有動作：不顯示任何內容、不詢問音樂 App 與瀏覽器正在播放什麼，也不查詢歌詞。你的設定會保留。"),
         ("LyricBar is off: nothing is read, looked up or shown.", "LyricBar 已關閉：不讀取、不查詢也不顯示任何內容。"),
-        ("Show lines on the lock screen", "在鎖定畫面顯示歌詞行"),
-        ("Experimental: while the Mac is locked with music playing, the top bar and the floating lyrics show over the lock screen at once, and the password box stays visible.", "實驗功能：Mac 鎖定且正在播放音樂時，頂部列和浮動歌詞會立即顯示在鎖定畫面上，密碼欄仍然看得到。"),
         ("Line the lyrics up with the video", "讓歌詞與影片對齊"),
         ("Some videos start with an intro, so the lyrics come too early. LyricBar compares the video's automatic captions with the lyrics and moves them to match. The captions are used only for timing, and a time you set yourself is left alone.", "有些影片開頭有片頭，歌詞會太早出現。LyricBar 會拿影片的自動字幕和歌詞比對，並把歌詞移到對的位置。字幕只用來對時間，你自己設定過的時間不會被動到。"),
         ("Show lyrics in the middle of the lock screen", "在鎖定畫面中央顯示歌詞"),

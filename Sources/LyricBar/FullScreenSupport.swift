@@ -25,8 +25,6 @@ extension NSWindow.Level {
     /// Windows at the status-bar or floating level sit below a full-screen app's content.
     /// Apple's own advice for overlays is the screen saver level.
     static let lyricsOverFullscreen = NSWindow.Level.screenSaver
-    /// Above the shield window macOS puts over the screen while it is locked.
-    static var aboveLockScreen: NSWindow.Level { NSWindow.Level(rawValue: Int(CGShieldingWindowLevel()) + 1) }
 }
 
 /// Asks the Window Server, which knows what is really on screen, instead of AppKit.

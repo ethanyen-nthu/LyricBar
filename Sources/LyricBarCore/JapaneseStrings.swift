@@ -632,8 +632,6 @@ enum JapaneseStrings {
         ("LyricBar On", "LyricBar オン"),
         ("Turn off to stop everything: nothing is shown, the music app and browser aren't asked what's playing, and no lyrics are looked up. Your settings are kept.", "オフにするとすべて停止します。何も表示せず、音楽アプリやブラウザに再生中の曲を尋ねず、歌詞も検索しません。設定はそのまま残ります。"),
         ("LyricBar is off: nothing is read, looked up or shown.", "LyricBar はオフです。何も読み取らず、検索も表示もしません。"),
-        ("Show lines on the lock screen", "ロック画面に歌詞の行を表示"),
-        ("Experimental: while the Mac is locked with music playing, the top bar and the floating lyrics show over the lock screen at once, and the password box stays visible.", "試験機能：音楽の再生中にMacをロックすると、トップバーとフローティング歌詞がすぐにロック画面の上に表示されます。パスワード欄は見えたままです。"),
         ("Line the lyrics up with the video", "歌詞を動画に合わせる"),
         ("Some videos start with an intro, so the lyrics come too early. LyricBar compares the video's automatic captions with the lyrics and moves them to match. The captions are used only for timing, and a time you set yourself is left alone.", "動画の冒頭にイントロがあると、歌詞が早く出すぎます。LyricBar は動画の自動字幕と歌詞を比べて、ずれを直します。字幕はタイミングの確認だけに使い、自分で設定した時間は変更しません。"),
         ("Show lyrics in the middle of the lock screen", "ロック画面の中央に歌詞を表示"),

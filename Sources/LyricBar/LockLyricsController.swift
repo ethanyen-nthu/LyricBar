@@ -68,9 +68,9 @@ final class LockLyricsController {
             return "on, locked, but the window was not made"
         }
         let f = panel.frame
-        return String(format: "showing %.0f x %.0f at %.0f, %.0f (%.0f%% down the screen), level %d, drawn by the system: %@",
+        return String(format: "showing %.0f x %.0f at %.0f, %.0f (%.0f%% down the screen), level %d, drawn by the system: %@, layer above the lock screen: %@",
                       f.width, f.height, f.minX, f.minY, Double(p.lockScreenMiddleHeight) * 100, panel.level.rawValue,
-                      WindowProbe.isOnScreen(panel) ? "yes" : "NO")
+                      WindowProbe.isOnScreen(panel) ? "yes" : "NO", LockScreenSpace.shared.status)
     }
 
     private func refresh() {
@@ -110,8 +110,9 @@ final class LockLyricsController {
         w.isOpaque = false
         w.backgroundColor = .clear
         w.hasShadow = false
-        w.level = .aboveLockScreen
+        w.level = .inLockScreenSpace
         w.collectionBehavior = .lyricPanel(overFullscreen: true)
+        w.canBecomeVisibleWithoutLogin = true
         w.ignoresMouseEvents = true
         w.title = tr("Lyrics on the lock screen")
         let host = FlatHostingView(rootView: LockLyricsView(controller: controller))
@@ -120,8 +121,10 @@ final class LockLyricsController {
         w.contentView = host
         w.setFrame(target, display: true)
         panel = w
+        // A window in the ordinary layers sits under the lock screen; this moves it above, before it is shown.
+        let moved = LockScreenSpace.shared.add(w)
         w.orderFrontRegardless()
-        EventLog.shared.note("lock screen: lyrics in the middle shown")
+        EventLog.shared.note("lock screen: lyrics in the middle shown (layer above the lock screen: \(moved ? "used" : "NOT available, " + LockScreenSpace.shared.status))")
         // Write down whether the system really draws it.
         checkTask?.cancel()
         checkTask = Task { @MainActor [weak self] in

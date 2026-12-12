@@ -82,7 +82,6 @@ final class SelfTestRunner {
         await check("Real song", "per-song timing nudges, resets and follows lyricbar://offset") { await self.offsets() }
         await check("Real song", "a song with no lyrics: notice, then hidden, and the menu says why") { await self.noLyricsSong() }
         await check("Real song", "the master switch stops showing and reading, and turns back on") { await self.masterSwitch() }
-        await check("Real song", "lines on the lock screen raise the top bar and floating lyrics, and put them back") { await self.lockScreenLines() }
         await check("Real song", "lyrics in the middle of the lock screen show when locked, sit where asked, and go on unlock") { await self.lockLyricsInTheMiddle() }
 
         // The lookup itself, for a spread of songs.
@@ -828,31 +827,6 @@ final class SelfTestRunner {
         return out.joined(separator: " // ")
     }
 
-    private func lockScreenLines() async -> Outcome {
-        let was = store.prefs.lockScreenLines
-        defer {
-            store.prefs.lockScreenLines = was
-            _ = app.simulateLockForTesting(false)
-        }
-        let shield = Int(CGShieldingWindowLevel())
-        var problems: [String] = []
-        store.prefs.lockScreenLines = true
-        await settle(0.2)
-        let locked = app.simulateLockForTesting(true)
-        if locked.topBar <= shield { problems.append("locked: the top bar is not above the lock screen (level \(locked.topBar))") }
-        if locked.floating <= shield { problems.append("locked: the floating lyrics are not above the lock screen (level \(locked.floating))") }
-        let unlocked = app.simulateLockForTesting(false)
-        if unlocked.topBar > shield { problems.append("unlocked: the top bar stayed above the lock screen") }
-        if unlocked.floating > shield { problems.append("unlocked: the floating lyrics stayed above the lock screen") }
-        // With the option off, locking raises nothing.
-        store.prefs.lockScreenLines = false
-        await settle(0.2)
-        let off = app.simulateLockForTesting(true)
-        if off.topBar > shield || off.floating > shield { problems.append("raised above the lock screen with the option off") }
-        guard problems.isEmpty else { return .fail(problems.joined(separator: "; ")) }
-        return .pass("locked: above the lock screen (level \(locked.topBar)); unlocked: back to \(unlocked.topBar); option off: nothing raised")
-    }
-
     private func lockLyricsInTheMiddle() async -> Outcome {
         guard let screen = NSScreen.screens.first else { return .skip("no screen on this machine") }
         let was = (store.prefs.lockScreenMiddle, store.prefs.lockScreenMiddleHeight)
@@ -878,6 +852,7 @@ final class SelfTestRunner {
         }
         let shield = Int(CGShieldingWindowLevel())
         var problems: [String] = []
+        if !LockScreenSpace.shared.prepare() { problems.append("the layer above the lock screen could not be made: \(LockScreenSpace.shared.status)") }
         store.prefs.lockScreenMiddle = true
         store.prefs.lockScreenMiddleHeight = 0.5
         await settle(0.3)
@@ -887,6 +862,7 @@ final class SelfTestRunner {
         let locked = state()
         guard locked.shown else { return .fail("locked with music playing, but nothing shows in the middle. \(app.lockLyrics?.report() ?? "no controller")") }
         if locked.level <= shield { problems.append("not above the lock screen (level \(locked.level))") }
+        if app.lockLyrics?.report().contains("ready") != true { problems.append("the report does not show the layer above the lock screen as ready: \(app.lockLyrics?.report() ?? "")") }
         if abs(locked.frame.midX - screen.frame.midX) > 1.5 { problems.append("not centred across the screen") }
         let expected = screen.frame.maxY - screen.frame.height * 0.5
         if abs(locked.frame.midY - expected) > 1.5 { problems.append("not at the chosen height (middle at \(locked.frame.midY), expected \(expected))") }

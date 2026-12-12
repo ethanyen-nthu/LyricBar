@@ -432,12 +432,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         center.addObserver(forName: Notification.Name("com.apple.screenIsUnlocked"), object: nil, queue: .main) { [weak self] _ in
             Task { @MainActor [weak self] in self?.screenLockChanged(locked: false, source: "the macOS notification") }
         }
-        // Raise or lower the lyric windows when the choice is made or taken back while locked, or the app is switched off.
-        store.$prefs
-            .map { $0.lockScreenLines && $0.appEnabled }
-            .removeDuplicates()
-            .sink { [weak self] _ in self?.applyLockLevels() }
-            .store(in: &cancellables)
     }
 
     /// True while the session says the screen is locked. This is a second way to know, for the case
@@ -462,9 +456,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             lockedSince = nil
         }
         EventLog.shared.note("the screen \(locked ? "locked" : "unlocked") (seen by \(source); display \(displayAsleep ? "asleep" : "awake")\(stayed))")
-        let wantsWindows = store.prefs.fullScreenOnLockScreen || store.prefs.lockScreenLines || store.prefs.lockScreenMiddle
+        let wantsWindows = store.prefs.fullScreenOnLockScreen || store.prefs.lockScreenMiddle
         spaceGuard?.lockChanged(locked: locked, stepAside: wantsWindows)
-        applyLockLevels()
         lockLyrics?.setLocked(locked)
         if !locked, lockOpened {
             fullScreen?.hide()
@@ -472,18 +465,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
-    /// The top bar and the floating lyrics sit above the lock screen while it is showing, if asked.
-    private func applyLockLevels() {
-        let on = screenLocked && store.prefs.lockScreenLines && store.prefs.appEnabled
-        topBar?.setOverLockScreen(on)
-        overlay?.setOverLockScreen(on)
-        if on { EventLog.shared.note("locked: the top bar and floating lyrics were raised above the lock screen") }
-    }
-
-    /// For the self-test: pretend the Mac locked or unlocked, and say where the lyric windows sit.
-    func simulateLockForTesting(_ locked: Bool) -> (topBar: Int, floating: Int) {
+    /// For the self-test: pretend the Mac locked or unlocked.
+    func simulateLockForTesting(_ locked: Bool) {
         screenLockChanged(locked: locked, source: "the self-test")
-        return (topBar?.window.level.rawValue ?? 0, overlay?.window.level.rawValue ?? 0)
     }
 
     private func checkLock(idle: TimeInterval) {
@@ -697,7 +681,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let policy = NSApp.activationPolicy() == .regular ? "regular (Dock icon)" : "accessory (no Dock icon)"
         out.append("App type: \(policy); Dock icon setting: \(p.showInDock ? "on" : "off"); Dock icon stepped aside for a full-screen Space: \(spaceGuard?.dockIconSuspended == true ? "yes" : "no")")
         out.append("Lock screen lyrics in the middle: \(lockLyrics?.report() ?? "not set up")")
-        out.append("Lock screen: full-screen lyrics \(p.fullScreenOnLockScreen ? "on" : "off"), lines (top bar and floating) \(p.lockScreenLines ? "on" : "off"); locked now: \(screenLocked ? "yes" : "no"), session says: \(Self.sessionIsLocked() ? "locked" : "unlocked"); last change: \(lockSeenBy)")
+        out.append("Lock screen: full-screen lyrics \(p.fullScreenOnLockScreen ? "on" : "off"), lyrics in the middle \(p.lockScreenMiddle ? "on" : "off"); window layer above the lock screen: \(LockScreenSpace.shared.status); locked now: \(screenLocked ? "yes" : "no"), session says: \(Self.sessionIsLocked() ? "locked" : "unlocked"); last change: \(lockSeenBy)")
         out.append("Full-screen check: \(spaceGuard?.lastCheck ?? "not running")")
         out += spaceGuard?.diagnosticLines() ?? []
         out.append("Frontmost app: \(NSWorkspace.shared.frontmostApplication?.localizedName ?? "unknown")")

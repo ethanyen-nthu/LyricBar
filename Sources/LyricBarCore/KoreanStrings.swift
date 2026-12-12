@@ -632,8 +632,6 @@ enum KoreanStrings {
         ("LyricBar On", "LyricBar 켜기"),
         ("Turn off to stop everything: nothing is shown, the music app and browser aren't asked what's playing, and no lyrics are looked up. Your settings are kept.", "끄면 모든 동작이 멈춥니다. 아무것도 표시하지 않고, 음악 앱과 브라우저에 재생 중인 곡을 묻지 않으며, 가사도 검색하지 않습니다. 설정은 그대로 유지됩니다."),
         ("LyricBar is off: nothing is read, looked up or shown.", "LyricBar가 꺼져 있습니다. 아무것도 읽거나 검색하거나 표시하지 않습니다."),
-        ("Show lines on the lock screen", "잠금 화면에 가사 줄 표시"),
-        ("Experimental: while the Mac is locked with music playing, the top bar and the floating lyrics show over the lock screen at once, and the password box stays visible.", "실험 기능: 음악을 재생하는 중에 Mac을 잠그면 상단 바와 플로팅 가사가 바로 잠금 화면 위에 표시되고, 암호 입력란은 그대로 보입니다."),
         ("Line the lyrics up with the video", "가사를 영상에 맞추기"),
         ("Some videos start with an intro, so the lyrics come too early. LyricBar compares the video's automatic captions with the lyrics and moves them to match. The captions are used only for timing, and a time you set yourself is left alone.", "영상 앞부분에 인트로가 있으면 가사가 너무 일찍 나옵니다. LyricBar는 영상의 자동 자막과 가사를 비교해 어긋남을 맞춥니다. 자막은 타이밍 확인에만 쓰이며, 직접 설정한 시간은 건드리지 않습니다."),
         ("Show lyrics in the middle of the lock screen", "잠금 화면 가운데에 가사 표시"),
