@@ -636,5 +636,10 @@ enum KoreanStrings {
         ("Experimental: while the Mac is locked with music playing, the top bar and the floating lyrics show over the lock screen at once, and the password box stays visible.", "실험 기능: 음악을 재생하는 중에 Mac을 잠그면 상단 바와 플로팅 가사가 바로 잠금 화면 위에 표시되고, 암호 입력란은 그대로 보입니다."),
         ("Line the lyrics up with the video", "가사를 영상에 맞추기"),
         ("Some videos start with an intro, so the lyrics come too early. LyricBar compares the video's automatic captions with the lyrics and moves them to match. The captions are used only for timing, and a time you set yourself is left alone.", "영상 앞부분에 인트로가 있으면 가사가 너무 일찍 나옵니다. LyricBar는 영상의 자동 자막과 가사를 비교해 어긋남을 맞춥니다. 자막은 타이밍 확인에만 쓰이며, 직접 설정한 시간은 건드리지 않습니다."),
+        ("Show lyrics in the middle of the lock screen", "잠금 화면 가운데에 가사 표시"),
+        ("Experimental: while the Mac is locked with music playing, the current and next line show between the clock and the password box. It shows at once and stays until you unlock.", "실험적 기능: Mac이 잠기고 음악이 재생 중일 때 현재 줄과 다음 줄을 시계와 암호 입력란 사이에 표시합니다. 잠기자마자 나타나고 잠금을 풀 때까지 유지됩니다."),
+        ("Height on the lock screen", "잠금 화면에서의 높이"),
+        ("How far down the screen the lines sit. Move them if they cover the clock or the password box.", "가사를 화면 위에서 얼마나 아래에 둘지 정합니다. 시계나 암호 입력란을 가리면 옮기세요."),
+        ("Lyrics on the lock screen", "잠금 화면의 가사"),
     ]
 }

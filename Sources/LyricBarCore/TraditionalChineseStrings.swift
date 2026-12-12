@@ -636,5 +636,10 @@ enum TraditionalChineseStrings {
         ("Experimental: while the Mac is locked with music playing, the top bar and the floating lyrics show over the lock screen at once, and the password box stays visible.", "實驗功能：Mac 鎖定且正在播放音樂時，頂部列和浮動歌詞會立即顯示在鎖定畫面上，密碼欄仍然看得到。"),
         ("Line the lyrics up with the video", "讓歌詞與影片對齊"),
         ("Some videos start with an intro, so the lyrics come too early. LyricBar compares the video's automatic captions with the lyrics and moves them to match. The captions are used only for timing, and a time you set yourself is left alone.", "有些影片開頭有片頭，歌詞會太早出現。LyricBar 會拿影片的自動字幕和歌詞比對，並把歌詞移到對的位置。字幕只用來對時間，你自己設定過的時間不會被動到。"),
+        ("Show lyrics in the middle of the lock screen", "在鎖定畫面中央顯示歌詞"),
+        ("Experimental: while the Mac is locked with music playing, the current and next line show between the clock and the password box. It shows at once and stays until you unlock.", "實驗功能：Mac 鎖定且正在播放音樂時，目前這一句和下一句會顯示在時間和密碼欄之間。鎖定後馬上出現，直到解鎖為止。"),
+        ("Height on the lock screen", "鎖定畫面上的高度"),
+        ("How far down the screen the lines sit. Move them if they cover the clock or the password box.", "歌詞離畫面頂端多遠。如果蓋到時間或密碼欄，就把它移開。"),
+        ("Lyrics on the lock screen", "鎖定畫面上的歌詞"),
     ]
 }

@@ -83,6 +83,7 @@ final class SelfTestRunner {
         await check("Real song", "a song with no lyrics: notice, then hidden, and the menu says why") { await self.noLyricsSong() }
         await check("Real song", "the master switch stops showing and reading, and turns back on") { await self.masterSwitch() }
         await check("Real song", "lines on the lock screen raise the top bar and floating lyrics, and put them back") { await self.lockScreenLines() }
+        await check("Real song", "lyrics in the middle of the lock screen show when locked, sit where asked, and go on unlock") { await self.lockLyricsInTheMiddle() }
 
         // The lookup itself, for a spread of songs.
         await check("Lookup", "live lookup finds timed lyrics for English and Chinese songs") { await self.lookups() }
@@ -850,6 +851,69 @@ final class SelfTestRunner {
         if off.topBar > shield || off.floating > shield { problems.append("raised above the lock screen with the option off") }
         guard problems.isEmpty else { return .fail(problems.joined(separator: "; ")) }
         return .pass("locked: above the lock screen (level \(locked.topBar)); unlocked: back to \(unlocked.topBar); option off: nothing raised")
+    }
+
+    private func lockLyricsInTheMiddle() async -> Outcome {
+        guard let screen = NSScreen.screens.first else { return .skip("no screen on this machine") }
+        let was = (store.prefs.lockScreenMiddle, store.prefs.lockScreenMiddleHeight)
+        defer {
+            store.prefs.lockScreenMiddle = was.0
+            store.prefs.lockScreenMiddleHeight = was.1
+            _ = app.simulateLockForTesting(false)
+        }
+        play("Lock Lyrics Song", "Nobody", seconds: 120, at: 20)
+        await settle(0.6)
+        // Let the lookup for this made-up song finish, so it cannot replace the lyrics set below.
+        let wait = Date().addingTimeInterval(30)
+        while Date() < wait, controller.status == .idle || controller.status == .loading { await settle(0.25) }
+        let lrc = (0..<12).map { index -> String in
+            let seconds = 5 + index * 10
+            return String(format: "[%02d:%02d.00]Line number %d", seconds / 60, seconds % 60, index)
+        }.joined(separator: "\n")
+        guard controller.importLyrics(fileText: lrc), controller.hasLyrics else { return .fail("the test lyrics did not load (\(controller.statusText))") }
+
+        func state() -> (shown: Bool, level: Int, frame: NSRect) {
+            guard let w = app.lockLyrics?.window else { return (false, 0, .zero) }
+            return (true, w.level.rawValue, w.frame)
+        }
+        let shield = Int(CGShieldingWindowLevel())
+        var problems: [String] = []
+        store.prefs.lockScreenMiddle = true
+        store.prefs.lockScreenMiddleHeight = 0.5
+        await settle(0.3)
+        if state().shown { problems.append("showing before the Mac was locked") }
+        _ = app.simulateLockForTesting(true)
+        await settle(0.5)
+        let locked = state()
+        guard locked.shown else { return .fail("locked with music playing, but nothing shows in the middle. \(app.lockLyrics?.report() ?? "no controller")") }
+        if locked.level <= shield { problems.append("not above the lock screen (level \(locked.level))") }
+        if abs(locked.frame.midX - screen.frame.midX) > 1.5 { problems.append("not centred across the screen") }
+        let expected = screen.frame.maxY - screen.frame.height * 0.5
+        if abs(locked.frame.midY - expected) > 1.5 { problems.append("not at the chosen height (middle at \(locked.frame.midY), expected \(expected))") }
+
+        store.prefs.lockScreenMiddleHeight = 0.38
+        await settle(0.4)
+        let moved = state()
+        if abs(moved.frame.midY - (screen.frame.maxY - screen.frame.height * 0.38)) > 1.5 { problems.append("did not move when the height was changed") }
+
+        // Paused music: nothing to show.
+        play("Lock Lyrics Song", "Nobody", seconds: 120, at: 20, playing: false)
+        await settle(0.6)
+        if state().shown { problems.append("still showing with the music paused") }
+        play("Lock Lyrics Song", "Nobody", seconds: 120, at: 20, playing: true)
+        await settle(0.6)
+        if !state().shown { problems.append("did not come back when the music played again") }
+
+        _ = app.simulateLockForTesting(false)
+        await settle(0.4)
+        if state().shown { problems.append("still showing after the unlock") }
+        store.prefs.lockScreenMiddle = false
+        await settle(0.3)
+        _ = app.simulateLockForTesting(true)
+        await settle(0.4)
+        if state().shown { problems.append("showing with the option off") }
+        guard problems.isEmpty else { return .fail(problems.joined(separator: "; ") + ". " + (app.lockLyrics?.report() ?? "")) }
+        return .pass("locked: shown above the lock screen (level \(locked.level)) at the chosen height, followed a change of height, hidden when paused, unlocked or off")
     }
 
     private func masterSwitch() async -> Outcome {

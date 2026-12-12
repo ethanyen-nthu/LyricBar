@@ -13,6 +13,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private(set) var overlay: OverlayWindowController?
     private var topBar: TopBarController?
     private(set) var fullScreen: FullScreenController?
+    private(set) var lockLyrics: LockLyricsController?
     private var menuBar: MenuBarController?
     private var spaceGuard: SpaceGuard?
     private var resumeWatcher: ResumeWatcher?
@@ -68,6 +69,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         overlay = OverlayWindowController(controller: controller, store: store, editor: layoutEditor)
         topBar = TopBarController(controller: controller, store: store)
         fullScreen = FullScreenController(controller: controller, store: store)
+        lockLyrics = LockLyricsController(controller: controller, store: store)
         menuBar = MenuBarController(app: self)
 
         // Lyrics over other apps' full-screen windows, even with the Dock icon on.
@@ -450,10 +452,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         lockTouched = false
         let when = Date.now.formatted(date: .omitted, time: .standard)
         lockSeenBy = "\(locked ? "locked" : "unlocked") at \(when), seen by \(source)"
-        EventLog.shared.note("the screen \(locked ? "locked" : "unlocked") (seen by \(source))")
-        let wantsWindows = store.prefs.fullScreenOnLockScreen || store.prefs.lockScreenLines
+        let displayAsleep = CGDisplayIsAsleep(CGMainDisplayID()) != 0
+        EventLog.shared.note("the screen \(locked ? "locked" : "unlocked") (seen by \(source); display \(displayAsleep ? "asleep" : "awake"))")
+        let wantsWindows = store.prefs.fullScreenOnLockScreen || store.prefs.lockScreenLines || store.prefs.lockScreenMiddle
         spaceGuard?.lockChanged(locked: locked, stepAside: wantsWindows)
         applyLockLevels()
+        lockLyrics?.setLocked(locked)
         if !locked, lockOpened {
             fullScreen?.hide()
             lockOpened = false
@@ -491,6 +495,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             EventLog.shared.note("locked and idle for \(Int(idle)) s with music playing: showing the lyrics over the lock screen")
             fullScreen?.show(overLockScreen: true)
             lockOpened = true
+            lockLyrics?.covered = true
             // Write down whether the system really draws it, a moment after and a while after.
             Task { @MainActor [weak self] in
                 for delay in [1.0, 4.0] {
@@ -503,6 +508,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             EventLog.shared.note("the Mac was touched or unlocked: taking the lyrics off the lock screen")
             fullScreen?.hide()
             lockOpened = false
+            lockLyrics?.covered = false
             if screenLocked { lockTouched = true }
         case .nothing:
             break
@@ -682,6 +688,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let p = store.prefs
         let policy = NSApp.activationPolicy() == .regular ? "regular (Dock icon)" : "accessory (no Dock icon)"
         out.append("App type: \(policy); Dock icon setting: \(p.showInDock ? "on" : "off"); Dock icon stepped aside for a full-screen Space: \(spaceGuard?.dockIconSuspended == true ? "yes" : "no")")
+        out.append("Lock screen lyrics in the middle: \(lockLyrics?.report() ?? "not set up")")
         out.append("Lock screen: full-screen lyrics \(p.fullScreenOnLockScreen ? "on" : "off"), lines (top bar and floating) \(p.lockScreenLines ? "on" : "off"); locked now: \(screenLocked ? "yes" : "no"), session says: \(Self.sessionIsLocked() ? "locked" : "unlocked"); last change: \(lockSeenBy)")
         out.append("Full-screen check: \(spaceGuard?.lastCheck ?? "not running")")
         out += spaceGuard?.diagnosticLines() ?? []

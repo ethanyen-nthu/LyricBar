@@ -351,6 +351,10 @@ struct Preferences: Codable, Equatable {
     /// Experimental: while the Mac is locked with music playing, the top bar and the floating lyrics
     /// show over the lock screen at once, and leave the password box alone.
     var lockScreenLines = false
+    /// The current and next line in the middle of the lock screen, between the clock and the password box.
+    var lockScreenMiddle = false
+    /// How far down the screen the middle of those lines sits, from the top (0...1).
+    var lockScreenMiddleHeight = 0.46
     /// Which display the full-screen view opens on. Empty: the one with the pointer.
     var fullScreenDisplayName = ""
 
@@ -540,6 +544,8 @@ extension Preferences {
         fullScreenKeepAwake = c.value(.fullScreenKeepAwake, fullScreenKeepAwake)
         fullScreenOnLockScreen = c.value(.fullScreenOnLockScreen, fullScreenOnLockScreen)
         lockScreenLines = c.value(.lockScreenLines, lockScreenLines)
+        lockScreenMiddle = c.value(.lockScreenMiddle, lockScreenMiddle)
+        lockScreenMiddleHeight = c.value(.lockScreenMiddleHeight, lockScreenMiddleHeight)
         fullScreenDisplayName = c.value(.fullScreenDisplayName, fullScreenDisplayName)
         uiAppearance = c.value(.uiAppearance, uiAppearance)
         uiAccent = c.value(.uiAccent, uiAccent)

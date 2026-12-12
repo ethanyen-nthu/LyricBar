@@ -1010,6 +1010,18 @@ private struct FullScreenPage: View {
                     detail: tr("Experimental: while the Mac is locked with music playing, the top bar and the floating lyrics show over the lock screen at once, and the password box stays visible."),
                     isOn: $store.prefs.lockScreenLines
                 )
+                ToggleRow(
+                    title: tr("Show lyrics in the middle of the lock screen"),
+                    detail: tr("Experimental: while the Mac is locked with music playing, the current and next line show between the clock and the password box. It shows at once and stays until you unlock."),
+                    isOn: $store.prefs.lockScreenMiddle
+                )
+                if store.prefs.lockScreenMiddle {
+                    SliderRow(
+                        title: tr("Height on the lock screen"),
+                        detail: tr("How far down the screen the lines sit. Move them if they cover the clock or the password box."),
+                        value: $store.prefs.lockScreenMiddleHeight, range: 0.25...0.7, step: 0.01, suffix: "%", scaled: true
+                    )
+                }
             }
         }
     }
