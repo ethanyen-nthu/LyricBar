@@ -366,6 +366,8 @@ public enum YouTubeTitle {
             // Only when the bracket closes the title: "Artist【Song】". A bracket in the
             // middle of other words is a phrase, not a song name.
             if after.isEmpty { return (before, inside) }
+            // "《Song》Artist": the artist follows the brackets.
+            if before.isEmpty, after.count <= 30 { return (after, inside) }
         }
         return nil
     }
