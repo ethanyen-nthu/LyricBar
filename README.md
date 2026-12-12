@@ -142,7 +142,7 @@ You can re-record all of them in **Settings → Hotkeys**.
 </p>
 
 <p align="center">
-  <img src="docs/screenshots/general.png" alt="LyricBar general settings: choose your music app and where lyrics show" width="420">
+  <img src="docs/screenshots/general.png" alt="LyricBar general settings: the master switch and where lyrics show, with a page of its own for each place in the sidebar" width="420">
   <img src="docs/screenshots/general-zh-hant.png" alt="LyricBar 一般設定，繁體中文介面" width="420">
 </p>
 
@@ -152,11 +152,11 @@ You can re-record all of them in **Settings → Hotkeys**.
 </p>
 
 <p align="center">
-  <img src="docs/screenshots/appearance.png" alt="LyricBar lyric style settings: themes, fonts and colors" width="420">
-  <img src="docs/screenshots/position.png" alt="LyricBar position settings: drag and resize the lyrics" width="420">
+  <img src="docs/screenshots/floating-window.png" alt="LyricBar floating window settings: Look, Position and Behavior tabs, with themes, fonts and colors" width="420">
+  <img src="docs/screenshots/lock-screen.png" alt="LyricBar lock screen settings: a small picture of the lock screen that follows your choices, with the cover on the left and the line before" width="420">
 </p>
 
-The settings screenshots are the real settings window of version 0.5.5, and the full-screen ones are the real full-screen views with sample lyrics, all rendered by the build on a Mac. See `scripts/screenshots.sh`. That Mac has no Spotify installed, which is why the Spotify card says **Not installed**.
+The settings screenshots are the real settings window of version 0.7.19, and the full-screen ones are the real full-screen views with sample lyrics, all rendered by the build on a Mac. See `scripts/screenshots.sh`. That Mac has no Spotify installed, which is why the Spotify card says **Not installed**.
 
 ## Questions
 
