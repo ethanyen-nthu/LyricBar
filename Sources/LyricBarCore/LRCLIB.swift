@@ -411,9 +411,20 @@ private struct LookupRun {
 
     mutating func find(_ query: TrackQuery) async throws -> LRCLIBRecord? {
         let cleaned = query.cleaned()
+        var wanted: [TrackQuery] = [query, cleaned]
+        wanted += cleaned.scriptVariants()
+        wanted += query.scriptVariants()
+        // Chinese, Japanese or Korean words alone, when the title or artist adds a translation.
+        var heads: [TrackQuery] = []
+        for seed in [query, cleaned] {
+            if let head = seed.cjkHead() { heads.append(head) }
+        }
+        for head in heads {
+            wanted.append(head)
+            wanted += head.scriptVariants()
+        }
         var variants: [TrackQuery] = []
-        let heads = [query, cleaned].compactMap { $0.cjkHead() }
-        for candidate in [query, cleaned] + cleaned.scriptVariants() + query.scriptVariants() + heads + heads.flatMap { $0.scriptVariants() } where !variants.contains(candidate) {
+        for candidate in wanted where !variants.contains(candidate) {
             variants.append(candidate)
         }
 
