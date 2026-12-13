@@ -673,5 +673,7 @@ enum TraditionalChineseStrings {
         ("The top bar uses the floating window's font.", "頂部列使用浮動視窗的字型。"),
         ("The lyrics across a whole display, for a second monitor, a TV or a party. The lock screen has its own page.", "讓歌詞佔滿整個螢幕，適合第二螢幕、電視或派對。鎖定畫面有自己的頁面。"),
         ("Lyrics while the Mac is locked and music is playing.", "Mac 鎖定且正在播放音樂時顯示歌詞。"),
+        ("Lyrics Earlier (−5 s)", "歌詞提早（−5 秒）"),
+        ("Lyrics Later (+5 s)", "歌詞延後（+5 秒）"),
     ]
 }

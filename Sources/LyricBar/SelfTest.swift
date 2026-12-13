@@ -727,7 +727,8 @@ final class SelfTestRunner {
             await settle(0.5)
             var progress = controller.topBarProgress() != nil
             var tries = 0
-            while !progress, tries < 8 { await settle(0.4); progress = controller.topBarProgress() != nil; tries += 1 }
+            // The demo song has a blank line that lasts four seconds, so wait longer than that.
+            while !progress, tries < 16 { await settle(0.4); progress = controller.topBarProgress() != nil; tries += 1 }
             if progress { seen += 1 }
         }
         store.prefs.topBarWordMode = .off

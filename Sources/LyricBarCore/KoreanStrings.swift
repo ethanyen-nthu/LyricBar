@@ -673,5 +673,7 @@ enum KoreanStrings {
         ("The top bar uses the floating window's font.", "상단 바는 플로팅 윈도우의 글꼴을 사용합니다."),
         ("The lyrics across a whole display, for a second monitor, a TV or a party. The lock screen has its own page.", "디스플레이 전체에 가사를 표시합니다. 보조 모니터, TV, 파티에 어울립니다. 잠금 화면은 별도 페이지에 있습니다."),
         ("Lyrics while the Mac is locked and music is playing.", "Mac이 잠겨 있고 음악이 재생 중일 때의 가사."),
+        ("Lyrics Earlier (−5 s)", "가사 앞당기기 (−5초)"),
+        ("Lyrics Later (+5 s)", "가사 늦추기 (+5초)"),
     ]
 }

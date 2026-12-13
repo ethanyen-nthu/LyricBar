@@ -673,5 +673,7 @@ enum JapaneseStrings {
         ("The top bar uses the floating window's font.", "トップバーはフローティングウインドウのフォントを使います。"),
         ("The lyrics across a whole display, for a second monitor, a TV or a party. The lock screen has its own page.", "ディスプレイ全体に歌詞を表示します。2 台目のモニタ、テレビ、パーティーに。ロック画面には専用のページがあります。"),
         ("Lyrics while the Mac is locked and music is playing.", "Mac がロックされていて音楽が再生中のときの歌詞。"),
+        ("Lyrics Earlier (−5 s)", "歌詞を早める (−5 秒)"),
+        ("Lyrics Later (+5 s)", "歌詞を遅らせる (+5 秒)"),
     ]
 }

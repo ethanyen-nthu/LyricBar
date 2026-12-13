@@ -119,6 +119,9 @@ final class MenuBarController: NSObject, NSMenuDelegate {
         let fixMenu = NSMenu()
         fixMenu.addItem(item(tr("Lyrics Earlier (−0.5 s)"), #selector(nudgeEarlier), hotKey: .offsetEarlier))
         fixMenu.addItem(item(tr("Lyrics Later (+0.5 s)"), #selector(nudgeLater), hotKey: .offsetLater))
+        // For a song that is a few seconds out, such as a live version of it, half-second steps take too long.
+        fixMenu.addItem(item(tr("Lyrics Earlier (−5 s)"), #selector(nudgeEarlierMore)))
+        fixMenu.addItem(item(tr("Lyrics Later (+5 s)"), #selector(nudgeLaterMore)))
         fixMenu.addItem(item(tr("Reset for This Song"), #selector(resetOffset)))
         fixMenu.addItem(.separator())
         fixMenu.addItem(item(tr("Time the Lyrics Yourself…"), #selector(syncLyrics), symbol: "hand.tap"))
@@ -259,6 +262,8 @@ final class MenuBarController: NSObject, NSMenuDelegate {
     @objc private func toggleLock() { app.store.prefs.lockPosition.toggle() }
     @objc private func nudgeEarlier() { app.controller.nudgeOffset(by: -0.5) }
     @objc private func nudgeLater() { app.controller.nudgeOffset(by: 0.5) }
+    @objc private func nudgeEarlierMore() { app.controller.nudgeOffset(by: -5) }
+    @objc private func nudgeLaterMore() { app.controller.nudgeOffset(by: 5) }
     @objc private func resetOffset() { app.controller.resetTrackOffset() }
     @objc private func shareTimingFix() { app.controller.shareTimingFix() }
     @objc private func syncLyrics() { app.showSyncEditor() }
