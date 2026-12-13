@@ -379,28 +379,27 @@ final class MenuBarController: NSObject, NSMenuDelegate, NSPopoverDelegate {
         return NSImage(systemSymbolName: name, accessibilityDescription: nil)?.withSymbolConfiguration(config)
     }
 
-    /// The menu bar mark, the same as the app icon: three lines of lyrics, the middle one
-    /// half sung. Drawn as a template so macOS tints it for light, dark and the highlighted
-    /// state; the unsung half is the same shape at lower alpha.
+    /// The menu bar mark, the same as the app icon: an L whose foot is the line being sung, solid as
+    /// far as it has been sung and fainter after. Drawn as a template so macOS tints it for light,
+    /// dark and the highlighted state; the unsung part is the same shape at lower alpha.
     private static func glyph() -> NSImage {
-        let size = NSSize(width: 20, height: 14)
+        let size = NSSize(width: 17, height: 15)
         let image = NSImage(size: size, flipped: false) { _ in
-            func line(_ x: CGFloat, _ y: CGFloat, _ width: CGFloat) -> NSBezierPath {
-                NSBezierPath(roundedRect: NSRect(x: x, y: y, width: width, height: 2.2), xRadius: 1.1, yRadius: 1.1)
-            }
-            NSColor.black.withAlphaComponent(0.55).setFill()
-            line(2, 10.2, 10).fill()
-            line(2, 2.6, 7.5).fill()
-            let sung = line(2, 6.4, 16)
+            let thickness: CGFloat = 2.8
+            let path = NSBezierPath()
+            path.lineWidth = thickness
+            path.lineCapStyle = .round
+            path.lineJoinStyle = .round
+            path.move(to: NSPoint(x: 3.2, y: 13.4))
+            path.line(to: NSPoint(x: 3.2, y: 2.4))
+            path.line(to: NSPoint(x: 13.8, y: 2.4))
+            NSColor.black.withAlphaComponent(0.5).setStroke()
+            path.stroke()
             NSGraphicsContext.saveGraphicsState()
-            NSColor.black.withAlphaComponent(0.55).setFill()
-            sung.fill()
-            NSBezierPath(rect: NSRect(x: 0, y: 0, width: 9.5, height: 14)).addClip()
-            NSColor.black.setFill()
-            sung.fill()
+            NSBezierPath(rect: NSRect(x: 0, y: 0, width: 9, height: 15)).addClip()
+            NSColor.black.setStroke()
+            path.stroke()
             NSGraphicsContext.restoreGraphicsState()
-            NSColor.black.setFill()
-            NSBezierPath(roundedRect: NSRect(x: 9.2, y: 5, width: 1.2, height: 5), xRadius: 0.6, yRadius: 0.6).fill()
             return true
         }
         image.isTemplate = true

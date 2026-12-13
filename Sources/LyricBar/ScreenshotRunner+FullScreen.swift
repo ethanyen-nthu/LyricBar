@@ -225,36 +225,56 @@ extension ScreenshotRunner {
 
         // The picture GitHub shows when the repository is shared.
         let card = CGSize(width: 1280, height: 640)
-        var cardScene = sampleScene(style: .glow, position: 2.2 * 3 + 1.2, time: 55, cover: cover, blurred: blurred, palette: palette)
-        cardScene.lines = []
-        cardScene.showInfo = false
-        cardScene.showProgress = false
-        writePNG(SocialPreview(scene: cardScene), size: card, to: folder.appendingPathComponent("social-preview.png"))
+        writePNG(SocialPreview(), size: card, to: folder.appendingPathComponent("social-preview.png"))
         print("wrote social-preview.png")
     }
 }
 
-/// The 1280 by 640 picture for the repository's social preview.
+/// The 1280 by 640 picture for the repository's social preview: the app's mark and name on the
+/// left, a crisp glimpse of the lyrics on the right. Drawn flat on a dark plate, in the app's own gold.
 struct SocialPreview: View {
-    let scene: FullScreenScene
+    private static let gold = Color(red: 0.85, green: 0.67, blue: 0.29)
+    private static let cream = Color(red: 0.99, green: 0.95, blue: 0.87)
+    private static let lines = [
+        "Neon rivers on the avenue",
+        "I count the streetlights till you call",
+        "Every window hums a melody",
+        "Hold the night a little longer",
+        "We were never meant to sleep",
+    ]
 
     var body: some View {
         let size = CGSize(width: 1280, height: 640)
         return ZStack {
-            FullScreenStage(scene: scene, size: size)
-            HStack(spacing: 0) {
-                VStack(alignment: .leading, spacing: 26) {
-                    mark
+            LinearGradient(
+                colors: [Color(red: 0.125, green: 0.125, blue: 0.13), Color(red: 0.065, green: 0.065, blue: 0.07)],
+                startPoint: .topLeading, endPoint: .bottomTrailing
+            )
+            HStack(alignment: .center, spacing: 0) {
+                VStack(alignment: .leading, spacing: 0) {
+                    LMark()
+                        .frame(width: 112, height: 150)
                     Text("LyricBar")
-                        .font(.system(size: 112, weight: .heavy))
-                        .tracking(-3)
-                        .foregroundColor(Color.white)
-                    Text("Synced lyrics for Spotify and Apple Music,\nfloating on your Mac.")
-                        .font(.system(size: 36, weight: .medium))
-                        .foregroundColor(Color.white.opacity(0.82))
-                        .lineSpacing(6)
+                        .font(.system(size: 92, weight: .semibold))
+                        .tracking(-2)
+                        .foregroundColor(Self.cream)
+                        .padding(.top, 34)
+                    Text("Synced lyrics for Spotify, Apple Music\nand YouTube, right on your Mac.")
+                        .font(.system(size: 29, weight: .regular))
+                        .foregroundColor(Color.white.opacity(0.58))
+                        .lineSpacing(7)
+                        .padding(.top, 14)
                 }
-                .shadow(color: Color.black.opacity(0.35), radius: 12, y: 3)
+                .frame(width: 600, alignment: .leading)
+                Rectangle()
+                    .fill(LinearGradient(colors: [Self.gold.opacity(0), Self.gold.opacity(0.55), Self.gold.opacity(0)], startPoint: .top, endPoint: .bottom))
+                    .frame(width: 2, height: 420)
+                VStack(alignment: .leading, spacing: 30) {
+                    ForEach(Array(Self.lines.enumerated()), id: \.offset) { index, text in
+                        line(text, index: index)
+                    }
+                }
+                .padding(.leading, 64)
                 Spacer(minLength: 0)
             }
             .padding(.leading, 96)
@@ -262,15 +282,44 @@ struct SocialPreview: View {
         .frame(width: size.width, height: size.height)
     }
 
-    /// Three lines of lyrics, the middle one half sung: the app's own mark.
-    private var mark: some View {
-        VStack(alignment: .leading, spacing: 13) {
-            Capsule().fill(Color.white.opacity(0.5)).frame(width: 118, height: 18)
-            ZStack(alignment: .leading) {
-                Capsule().fill(Color.white.opacity(0.5)).frame(width: 190, height: 18)
-                Capsule().fill(Color.white).frame(width: 96, height: 18)
+    /// The third line is the one being sung: lit up to about half way, the rest dimmer.
+    private func line(_ text: String, index: Int) -> some View {
+        let distance = abs(index - 2)
+        let font = Font.system(size: 42, weight: .semibold)
+        return ZStack(alignment: .leading) {
+            Text(text).font(font).foregroundColor(Color.white.opacity(index == 2 ? 0.30 : max(0.30 - Double(distance) * 0.07, 0.12)))
+            if index == 2 {
+                Text(text).font(font).foregroundColor(Self.cream)
+                    .mask(alignment: .leading) { Rectangle().frame(width: 235) }
             }
-            Capsule().fill(Color.white.opacity(0.5)).frame(width: 90, height: 18)
+        }
+        .fixedSize()
+    }
+}
+
+/// The app's mark: an L whose foot is the line being sung, gold as far as it has been sung.
+struct LMark: View {
+    var body: some View {
+        GeometryReader { geo in
+            let w = geo.size.width, h = geo.size.height
+            let t = w * 0.2   // thickness
+            let r = t / 2
+            let split = w * 0.62
+            let l = Path { p in
+                p.move(to: CGPoint(x: r, y: r))
+                p.addLine(to: CGPoint(x: r, y: h - r))
+                p.addLine(to: CGPoint(x: w - r, y: h - r))
+            }
+            let stroke = StrokeStyle(lineWidth: t, lineCap: .round, lineJoin: .round)
+            ZStack(alignment: .topLeading) {
+                l.stroke(Color(white: 0.42), style: stroke)
+                    .mask(alignment: .topLeading) { Rectangle().frame(width: w - split).offset(x: split) }
+                l.stroke(
+                    LinearGradient(colors: [Color(red: 0.99, green: 0.95, blue: 0.87), Color(red: 0.94, green: 0.83, blue: 0.60), Color(red: 0.85, green: 0.67, blue: 0.29)], startPoint: .top, endPoint: .bottom),
+                    style: stroke
+                )
+                .mask(alignment: .topLeading) { Rectangle().frame(width: split) }
+            }
         }
     }
 }
