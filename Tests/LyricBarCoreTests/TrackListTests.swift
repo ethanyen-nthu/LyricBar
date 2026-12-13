@@ -109,4 +109,23 @@ final class TrackListTests: XCTestCase {
         XCTAssertNil(parse("Thanks for watching. Subscribe!", 1500))
         XCTAssertNil(parse("", 1500))
     }
+
+    /// The description of a real compilation video: six songs, times with a leading zero, a double space.
+    func testACompilationVideoDescription() {
+        let list = parse("""
+        00:00 Kendrick Lamar - LOVE. FEAT. ZACARI
+        03:33 Post Malone, Swae Lee -  Sunflower
+        06:11 Frank Ocean - Pink + White
+        09:16 Frank Ocean - Thinkin Bout You
+        12:36 Kanye West, PARTYNEXTDOOR - Ghost Town
+        17:08 Kanye West, Pusha T - Runaway
+        """, 1576)
+        XCTAssertEqual(list?.map(\.start), [0, 213, 371, 556, 756, 1028])
+        XCTAssertEqual(list?.map(\.text), [
+            "Kendrick Lamar - LOVE. FEAT. ZACARI", "Post Malone, Swae Lee -  Sunflower", "Frank Ocean - Pink + White",
+            "Frank Ocean - Thinkin Bout You", "Kanye West, PARTYNEXTDOOR - Ghost Town", "Kanye West, Pusha T - Runaway",
+        ])
+        XCTAssertEqual(list.map { TrackList.index(in: $0, at: 400) }, 2)
+        XCTAssertEqual(list?.last?.end, 1576)
+    }
 }

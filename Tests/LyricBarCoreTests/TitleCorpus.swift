@@ -33,6 +33,13 @@ enum TitleCorpus {
         TitleCase(raw: "Coldplay - Yellow (Official Video)", channel: "Coldplay", titles: ["Yellow"], artists: ["Coldplay"], seconds: 267),
         TitleCase(raw: "olivia rodrigo - drivers license (official video)", channel: "Olivia Rodrigo", titles: ["drivers license"], artists: ["Olivia Rodrigo"], seconds: 242),
         TitleCase(raw: "Harry Styles - As It Was (Official Video)", channel: "Harry Styles", titles: ["As It Was"], artists: ["Harry Styles"], seconds: 171),
+        // The songs listed in the description of a "[playlist]" compilation video, as the track list reader gives them.
+        TitleCase(raw: "Kendrick Lamar - LOVE. FEAT. ZACARI", channel: "", titles: ["LOVE."], artists: ["Kendrick Lamar"], seconds: 213),
+        TitleCase(raw: "Post Malone, Swae Lee -  Sunflower", channel: "", titles: ["Sunflower"], artists: ["Post Malone"], seconds: 158),
+        TitleCase(raw: "Frank Ocean - Pink + White", channel: "", titles: ["Pink + White"], artists: ["Frank Ocean"], seconds: 185),
+        TitleCase(raw: "Frank Ocean - Thinkin Bout You", channel: "", titles: ["Thinkin Bout You"], artists: ["Frank Ocean"], seconds: 200),
+        TitleCase(raw: "Kanye West, PARTYNEXTDOOR - Ghost Town", channel: "", titles: ["Ghost Town"], artists: ["Kanye West"], seconds: 272),
+        TitleCase(raw: "Kanye West, Pusha T - Runaway", channel: "", titles: ["Runaway"], artists: ["Kanye West"], seconds: 548),
         TitleCase(raw: "Post Malone, Swae Lee - Sunflower (Spider-Man: Into the Spider-Verse) (Official Video)", channel: "Post Malone", titles: ["Sunflower"], artists: ["Post Malone"], seconds: 158),
         TitleCase(raw: "Lil Nas X - MONTERO (Call Me By Your Name) (Official Video)", channel: "Lil Nas X", titles: ["Montero", "Call Me By Your Name"], artists: ["Lil Nas X"], seconds: 138),
         TitleCase(raw: "Mark Ronson - Uptown Funk (Official Video) ft. Bruno Mars", channel: "Mark Ronson", titles: ["Uptown Funk"], artists: ["Mark Ronson"], seconds: 270),
