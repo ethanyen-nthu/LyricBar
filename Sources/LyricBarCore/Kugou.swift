@@ -84,7 +84,7 @@ public enum KRC {
                     let key = ChineseScript.matchKey(row.text)
                     if key.contains(titleKey), artistKey.isEmpty || key.contains(artistKey), key.count <= titleKey.count + artistKey.count + 4 { continue }
                 }
-                if index < 15, isCredit(row.text) || (index < 12 && isLabelLine(row.text)) { continue }
+                if index < 40, isCredit(row.text) || isLabelLine(row.text) { continue }
                 leading = false
             }
             if index >= rows.count - 6, isCredit(row.text) { continue }
