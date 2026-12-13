@@ -45,12 +45,12 @@ struct FullScreenStage: View {
         .clipped()
     }
 
-    /// The outline to drag the lyrics by: a band across the middle, where the current line is.
+    /// The outline to drag the lyrics by: a tall band across the middle, around the current line.
     private func lyricsHandle(_ edit: StageEditor) -> some View {
         let offset = layout.lyrics
         let width = lyricsWidth
         return StageChrome(part: .lyrics, title: tr("Lyrics"), size: size, edit: edit)
-            .frame(width: width, height: size.height * 0.34)
+            .frame(width: width, height: size.height * 0.6)
             .offset(x: lyricsBaseX + offset.dx * size.width, y: offset.dy * size.height)
             .frame(width: size.width, height: size.height)
     }
@@ -256,9 +256,9 @@ struct FullScreenStage: View {
                 if !scene.bars.isEmpty {
                     placed(.bars, title: tr("Sound bars"), anchor: .bottom,
                            SoundBarsView(levels: scene.bars, color: scene.wordTint(0.55))
-                            .frame(width: size.width * 0.30, height: unit * 0.13))
+                            .frame(width: size.width * 0.32, height: unit * 0.09))
                         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
-                        .padding(.bottom, unit * 0.07)
+                        .padding(.bottom, margin)
                 }
                 if scene.showTimes, scene.duration > 0 {
                     placed(.times, title: tr("Time"), anchor: .bottomTrailing,

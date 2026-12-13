@@ -74,6 +74,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         lockLyrics = LockLyricsController(controller: controller, store: store)
         lockPositionEditor = LockPositionEditor(store: store)
         menuBar = MenuBarController(app: self)
+        SoundEffects.shared.attach(store: store, controller: controller)
 
         // Lyrics over other apps' full-screen windows, even with the Dock icon on.
         let guardian = SpaceGuard(
@@ -208,6 +209,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let args = CommandLine.arguments
         guard let i = args.firstIndex(of: "--screenshots"), args.indices.contains(i + 1) else { return nil }
         return URL(fileURLWithPath: args[i + 1], isDirectory: true)
+    }
+
+    func applicationWillTerminate(_ notification: Notification) {
+        // The apps' own sound comes back at once, not when macOS notices LyricBar has gone.
+        SoundEffects.shared.stop()
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {

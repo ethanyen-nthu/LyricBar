@@ -319,7 +319,7 @@ struct LockBlockChrome: View {
                     .padding(.horizontal, 6)
                     .padding(.vertical, 2)
                     .background(Capsule().fill(Color.white))
-                    .padding(4)
+                    .offset(x: 4, y: -17)
             }
             .contentShape(Rectangle())
             .gesture(

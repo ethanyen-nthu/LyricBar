@@ -297,6 +297,7 @@ private struct MusicPage: View {
             }
 
             SoundSettings(store: store)
+            SoundEffectsSettings(store: store)
         }
     }
 }

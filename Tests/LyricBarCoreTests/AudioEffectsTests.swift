@@ -1,0 +1,280 @@
+import XCTest
+@testable import LyricBarCore
+
+final class AudioEffectsTests: XCTestCase {
+    private let rate = 48_000.0
+
+    private func stereoSine(_ frequency: Double, seconds: Double, amplitude: Float = 0.1) -> [Float] {
+        let frames = Int(seconds * rate)
+        var out = [Float](repeating: 0, count: frames * 2)
+        for i in 0..<frames {
+            let v = amplitude * Float(sin(2 * Double.pi * frequency * Double(i) / rate))
+            out[i * 2] = v
+            out[i * 2 + 1] = v
+        }
+        return out
+    }
+
+    /// Runs sound through in blocks of 512 frames, as the audio system would.
+    private func run(_ processor: AudioEffectsProcessor, _ input: [Float]) -> [Float] {
+        var data = input
+        let frames = data.count / 2
+        data.withUnsafeMutableBufferPointer { buffer in
+            var done = 0
+            while done < frames {
+                let n = min(512, frames - done)
+                processor.process(buffer.baseAddress! + done * 2, frames: n, channels: 2)
+                done += n
+            }
+        }
+        return data
+    }
+
+    /// Loudness of one channel from `from` seconds on, once the filters have settled.
+    private func rms(_ data: [Float], channel: Int = 0, from: Double = 0.3, to: Double? = nil) -> Double {
+        let start = Int(from * rate)
+        let end = min(to.map { Int($0 * rate) } ?? Int.max, data.count / 2)
+        guard end > start else { return 0 }
+        var sum = 0.0
+        for i in start..<end { sum += Double(data[i * 2 + channel]) * Double(data[i * 2 + channel]) }
+        return (sum / Double(end - start)).squareRoot()
+    }
+
+    private func decibels(_ ratio: Double) -> Double { 20 * log10(ratio) }
+
+    /// How much a setting changes a tone, in decibels (the preamp included).
+    private func gain(at frequency: Double, _ settings: AudioEffectSettings) -> Double {
+        let processor = AudioEffectsProcessor(sampleRate: rate)
+        processor.configure(settings)
+        let input = stereoSine(frequency, seconds: 1.0)
+        let output = run(processor, input)
+        return decibels(rms(output) / rms(input))
+    }
+
+    func testNothingSetLeavesTheSoundExactlyAsItWas() {
+        let input = stereoSine(440, seconds: 0.5)
+        let processor = AudioEffectsProcessor(sampleRate: rate)
+        processor.configure(AudioEffectSettings())
+        XCTAssertEqual(run(processor, input), input)
+
+        // An equalizer that is on but flat changes nothing either.
+        var flat = AudioEffectSettings()
+        flat.equalizerOn = true
+        processor.configure(flat)
+        XCTAssertEqual(run(processor, input), input)
+        XCTAssertFalse(flat.isActive)
+    }
+
+    func testABoostRaisesItsBandAboveTheRest() {
+        var s = AudioEffectSettings()
+        s.equalizerOn = true
+        s.gains[5] = 12   // 1 kHz
+        let atBand = gain(at: 1_000, s)
+        let away = gain(at: 100, s)
+        XCTAssertEqual(atBand - away, 12, accuracy: 1.5, "1 kHz is \(atBand) dB, 100 Hz is \(away) dB")
+        // The preamp has turned everything down by the boost, so the boosted band is not louder than it was.
+        XCTAssertEqual(atBand, 0, accuracy: 1.0)
+    }
+
+    func testACutLowersItsBand() {
+        var s = AudioEffectSettings()
+        s.equalizerOn = true
+        s.gains[5] = -12
+        XCTAssertEqual(gain(at: 1_000, s) - gain(at: 100, s), -12, accuracy: 1.5)
+    }
+
+    func testTheEndBandsAreShelves() {
+        var bass = AudioEffectSettings()
+        bass.equalizerOn = true
+        bass.gains[0] = 9
+        // A shelf gives half its boost at its corner and the whole of it far below.
+        XCTAssertEqual(gain(at: 31.25, bass) - gain(at: 4_000, bass), 4.5, accuracy: 1.0)
+        XCTAssertEqual(gain(at: 15, bass) - gain(at: 4_000, bass), 9, accuracy: 1.2)
+
+        var treble = AudioEffectSettings()
+        treble.equalizerOn = true
+        treble.gains[9] = 9
+        XCTAssertEqual(gain(at: 16_000, treble) - gain(at: 200, treble), 4.5, accuracy: 1.0)
+        XCTAssertEqual(gain(at: 20_000, treble) - gain(at: 200, treble), 9, accuracy: 1.2)
+    }
+
+    func testEveryPresetStaysWithinFullScale() {
+        for preset in EQPreset.allCases {
+            var s = AudioEffectSettings()
+            s.equalizerOn = true
+            s.gains = preset.gains
+            let processor = AudioEffectsProcessor(sampleRate: rate)
+            processor.configure(s)
+            // Loud, wide-band sound: a loud tone at every band's middle, added up.
+            var input = [Float](repeating: 0, count: Int(rate) * 2)
+            for f in AudioEffectSettings.frequencies {
+                let tone = stereoSine(f, seconds: 1.0, amplitude: 0.09)
+                for i in 0..<input.count { input[i] += tone[i] }
+            }
+            let out = run(processor, input)
+            XCTAssertTrue(out.allSatisfy { $0.isFinite && abs($0) <= 1 }, preset.rawValue)
+        }
+    }
+
+    func testTheLimiterNeverPassesFullScale() {
+        let processor = AudioEffectsProcessor(sampleRate: rate)
+        var s = AudioEffectSettings()
+        s.eightDOn = true
+        processor.configure(s)
+        var loud = [Float](repeating: 0, count: 9600)
+        for i in 0..<loud.count { loud[i] = i % 2 == 0 ? 3 : -3 }
+        let out = run(processor, loud)
+        XCTAssertTrue(out.allSatisfy { $0.isFinite && abs($0) < 1 })
+        XCTAssertEqual(AudioEffectsProcessor.limit(0.5), 0.5)
+        XCTAssertEqual(AudioEffectsProcessor.limit(-0.5), -0.5)
+        XCTAssertLessThan(AudioEffectsProcessor.limit(50), 1)
+        XCTAssertGreaterThan(AudioEffectsProcessor.limit(0.95), 0.9)
+    }
+
+    func testEightDCirclesTheListener() {
+        var s = AudioEffectSettings()
+        s.eightDOn = true
+        s.eightDSeconds = 8
+        s.eightDRoom = 0
+        let processor = AudioEffectsProcessor(sampleRate: rate)
+        processor.configure(s)
+        let input = stereoSine(300, seconds: 8, amplitude: 0.3)
+        let out = run(processor, input)
+        // A quarter of the way round (2 s) the sound is at the right, three quarters (6 s) at the left.
+        let right = (l: rms(out, channel: 0, from: 1.8, to: 2.2), r: rms(out, channel: 1, from: 1.8, to: 2.2))
+        XCTAssertGreaterThan(right.r, right.l * 3, "at the right: left \(right.l), right \(right.r)")
+        let left = (l: rms(out, channel: 0, from: 5.8, to: 6.2), r: rms(out, channel: 1, from: 5.8, to: 6.2))
+        XCTAssertGreaterThan(left.l, left.r * 3, "at the left: left \(left.l), right \(left.r)")
+        // Straight ahead (the start) and straight behind (half way round) it is even between the ears.
+        let front = (l: rms(out, channel: 0, from: 0.0, to: 0.08), r: rms(out, channel: 1, from: 0.0, to: 0.08))
+        XCTAssertEqual(front.l, front.r, accuracy: front.l * 0.15)
+        let back = (l: rms(out, channel: 0, from: 3.92, to: 4.08), r: rms(out, channel: 1, from: 3.92, to: 4.08))
+        XCTAssertEqual(back.l, back.r, accuracy: back.l * 0.15)
+        XCTAssertTrue(out.allSatisfy { $0.isFinite && abs($0) < 1 })
+    }
+
+    func testEightDDarkensASoundThatIsBehind() {
+        var s = AudioEffectSettings()
+        s.eightDOn = true
+        s.eightDRoom = 0
+        s.eightDSeconds = 8
+        let processor = AudioEffectsProcessor(sampleRate: rate)
+        processor.configure(s)
+        let input = stereoSine(9_000, seconds: 8, amplitude: 0.3)
+        let out = run(processor, input)
+        // In front (0.3 to 0.5 s) a 9 kHz tone is heard; behind (3.8 to 4.2 s) it is much quieter.
+        let ahead = rms(out, channel: 0, from: 0.3, to: 0.5) + rms(out, channel: 1, from: 0.3, to: 0.5)
+        let behind = rms(out, channel: 0, from: 3.8, to: 4.2) + rms(out, channel: 1, from: 3.8, to: 4.2)
+        XCTAssertLessThan(behind, ahead * 0.6, "ahead \(ahead), behind \(behind)")
+    }
+
+    func testTheRoomEchoDiesAway() {
+        var s = AudioEffectSettings()
+        s.eightDOn = true
+        s.eightDRoom = 1
+        let processor = AudioEffectsProcessor(sampleRate: rate)
+        processor.configure(s)
+        var input = [Float](repeating: 0, count: Int(rate) * 6 * 2)
+        for i in 0..<2400 { input[i] = 0.5 }   // 25 ms of sound, then silence
+        let out = run(processor, input)
+        XCTAssertGreaterThan(rms(out, from: 0.05, to: 0.5), 1e-5, "there should be an echo")
+        XCTAssertLessThan(rms(out, from: 5, to: 6), 1e-4, "and it should have died away")
+        XCTAssertTrue(out.allSatisfy { $0.isFinite })
+    }
+
+    func testChangingSettingsWhileSoundPlaysDoesNotClick() {
+        let processor = AudioEffectsProcessor(sampleRate: rate)
+        var s = AudioEffectSettings()
+        s.equalizerOn = true
+        s.gains = EQPreset.bass.gains
+        processor.configure(s)
+        var data = stereoSine(220, seconds: 1.0, amplitude: 0.2)
+        let frames = data.count / 2
+        var biggestStep: Float = 0
+        var last: Float = 0
+        data.withUnsafeMutableBufferPointer { buffer in
+            var done = 0
+            var toggle = false
+            while done < frames {
+                let n = min(256, frames - done)
+                if done % 2048 == 0 {
+                    toggle.toggle()
+                    s.gains = toggle ? EQPreset.rock.gains : EQPreset.bass.gains
+                    processor.configure(s)
+                }
+                processor.process(buffer.baseAddress! + done * 2, frames: n, channels: 2)
+                for i in done..<(done + n) {
+                    biggestStep = max(biggestStep, abs(buffer[i * 2] - last))
+                    last = buffer[i * 2]
+                }
+                done += n
+            }
+        }
+        // A 220 Hz tone at 0.2 amplitude moves at most about 0.006 per sample; a click would be far more.
+        XCTAssertLessThan(biggestStep, 0.05)
+    }
+
+    func testOtherChannelsAreLeftAloneAndMonoIsLeftWhole() {
+        let processor = AudioEffectsProcessor(sampleRate: rate)
+        var s = AudioEffectSettings()
+        s.equalizerOn = true
+        s.gains = EQPreset.bass.gains
+        processor.configure(s)
+        var mono: [Float] = (0..<64).map { Float($0) / 100 }
+        let before = mono
+        mono.withUnsafeMutableBufferPointer { processor.process($0.baseAddress!, frames: 64, channels: 1) }
+        XCTAssertEqual(mono, before)
+
+        // Six channels: the first two are changed, the other four are not.
+        var six = [Float](repeating: 0.25, count: 6 * 256)
+        six.withUnsafeMutableBufferPointer { processor.process($0.baseAddress!, frames: 256, channels: 6) }
+        for frame in 0..<256 { for c in 2..<6 { XCTAssertEqual(six[frame * 6 + c], 0.25) } }
+    }
+
+    func testSettingsAreHeldToWhatMakesSense() throws {
+        var s = AudioEffectSettings()
+        s.gains = [40, -40, .nan, 0, 0, 0, 0, 0, 0, 0, 7, 7]
+        s.eightDSeconds = 0
+        s.eightDDepth = 5
+        s.eightDRoom = -1
+        let c = s.clamped()
+        XCTAssertEqual(c.gains.count, AudioEffectSettings.bandCount)
+        XCTAssertEqual(c.gains[0], 12)
+        XCTAssertEqual(c.gains[1], -12)
+        XCTAssertEqual(c.gains[2], 0)
+        XCTAssertEqual(c.eightDSeconds, 3)
+        XCTAssertEqual(c.eightDDepth, 1)
+        XCTAssertEqual(c.eightDRoom, 0)
+
+        let damaged = try JSONDecoder().decode(AudioEffectSettings.self, from: Data(#"{"gains":[99],"eightDOn":true}"#.utf8))
+        XCTAssertEqual(damaged.gains.count, AudioEffectSettings.bandCount)
+        XCTAssertEqual(damaged.gains[0], 12)
+        XCTAssertTrue(damaged.eightDOn)
+        XCTAssertEqual(try JSONDecoder().decode(AudioEffectSettings.self, from: Data("{}".utf8)), AudioEffectSettings())
+
+        let roundTrip = try JSONDecoder().decode(AudioEffectSettings.self, from: JSONEncoder().encode(c))
+        XCTAssertEqual(roundTrip, c)
+    }
+
+    func testPresetsAreRecognised() {
+        for preset in EQPreset.allCases { XCTAssertEqual(EQPreset.matching(preset.gains), preset) }
+        XCTAssertNil(EQPreset.matching([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]))
+        XCTAssertEqual(EQPreset.flat.gains.count, AudioEffectSettings.bandCount)
+        XCTAssertTrue(EQPreset.allCases.allSatisfy { $0.gains.count == AudioEffectSettings.bandCount && $0.gains.allSatisfy { abs($0) <= 12 } })
+    }
+
+    func testOtherSampleRatesWork() {
+        for sr in [22_050.0, 44_100.0, 96_000.0, 192_000.0] {
+            let processor = AudioEffectsProcessor(sampleRate: sr)
+            var s = AudioEffectSettings()
+            s.equalizerOn = true
+            s.gains = EQPreset.electronic.gains
+            s.eightDOn = true
+            processor.configure(s)
+            var data = [Float](repeating: 0, count: Int(sr) * 2)
+            for i in 0..<Int(sr) { let v = 0.2 * Float(sin(2 * Double.pi * 500 * Double(i) / sr)); data[i * 2] = v; data[i * 2 + 1] = v }
+            data.withUnsafeMutableBufferPointer { processor.process($0.baseAddress!, frames: Int(sr), channels: 2) }
+            XCTAssertTrue(data.allSatisfy { $0.isFinite && abs($0) < 1 }, "\(sr)")
+        }
+    }
+}

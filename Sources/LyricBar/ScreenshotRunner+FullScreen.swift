@@ -8,7 +8,7 @@ extension ScreenshotRunner {
     /// Original sample lines, written for the demo. Not from any real song.
     private static let sampleTexts: [String] = [
         "Neon rivers on the avenue",
-        "I count the streetlights till you call",
+        "I count the lights till you call",
         "Every window hums a melody",
         "Hold the night a little longer",
         "We were never meant to sleep",

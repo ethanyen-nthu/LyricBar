@@ -28,7 +28,8 @@ struct StageChrome: View {
                     .padding(.horizontal, 8)
                     .padding(.vertical, 3)
                     .background(Capsule().fill(Color.white))
-                    .padding(6)
+                    // Above the outline, so the name never hides what it names.
+                    .offset(x: 6, y: -22)
             }
             .contentShape(Rectangle())
             .gesture(
