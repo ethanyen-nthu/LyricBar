@@ -74,7 +74,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         lockLyrics = LockLyricsController(controller: controller, store: store)
         lockPositionEditor = LockPositionEditor(store: store)
         menuBar = MenuBarController(app: self)
-        SoundEffects.shared.attach(store: store, controller: controller)
+        // Test runs show the settings with effects switched on; they must not touch the machine's sound.
+        if Self.screenshotFolder() == nil, Self.selfTestReport() == nil {
+            SoundEffects.shared.attach(store: store, controller: controller)
+        }
 
         // Lyrics over other apps' full-screen windows, even with the Dock icon on.
         let guardian = SpaceGuard(
