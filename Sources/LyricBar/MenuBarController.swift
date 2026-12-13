@@ -138,6 +138,9 @@ final class MenuBarController: NSObject, NSMenuDelegate {
         fixMenu.addItem(item(tr("Reload Lyrics"), #selector(reloadLyrics), symbol: "arrow.clockwise", hotKey: .reloadLyrics))
         fix.submenu = fixMenu
         menu.addItem(fix)
+        let card = item(tr("Copy This Line as a Picture"), #selector(copyLinePicture), symbol: "photo")
+        card.isEnabled = c.canCopyLineAsPicture
+        menu.addItem(card)
 
         // The floating window's own controls.
         let window = NSMenuItem(title: tr("Floating Window"), action: nil, keyEquivalent: "")
@@ -271,6 +274,7 @@ final class MenuBarController: NSObject, NSMenuDelegate {
     @objc private func nudgeLaterMore() { app.controller.nudgeOffset(by: 5) }
     @objc private func resetOffset() { app.controller.resetTrackOffset() }
     @objc private func markSongStart() { app.controller.markSongStartHere() }
+    @objc private func copyLinePicture() { app.controller.copyLineAsPicture() }
     @objc private func shareTimingFix() { app.controller.shareTimingFix() }
     @objc private func syncLyrics() { app.showSyncEditor() }
 

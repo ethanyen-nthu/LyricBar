@@ -681,5 +681,9 @@ enum JapaneseStrings {
         ("Word-by-word lyrics from Kugou", "Kugou の単語ごとの歌詞"),
         ("Lights up each word as it is sung, and finds songs LRCLIB doesn't have. Sends the song's name, artist and length to lyrics.kugou.com.", "歌うのに合わせて 1 語ずつ光らせ、LRCLIB にない曲も見つけます。曲名・アーティスト・長さを lyrics.kugou.com に送ります。"),
         ("Lyrics come from LRCLIB. With Kugou on, lyrics that match LRCLIB's are swapped for the word-timed copy. Unsynced lyrics are spread evenly across the song, so their timing is only approximate.", "歌詞は LRCLIB から取得します。Kugou をオンにすると、LRCLIB と一致する歌詞は単語ごとのタイミング付きのものに置き換わります。同期されていない歌詞は曲全体に均等に割り当てるため、タイミングはおおよそです。"),
+        ("Copy This Line as a Picture", "この歌詞を画像としてコピー"),
+        ("No line to copy right now", "今はコピーできる歌詞がありません"),
+        ("The picture could not be made", "画像を作成できませんでした"),
+        ("Copied this line as a picture", "この歌詞を画像としてコピーしました"),
     ]
 }

@@ -46,6 +46,19 @@ final class KRCTests: XCTestCase {
         XCTAssertEqual(LRC.parse(lrc).map(\.text), ["He said: go", "Second line", "Third line"])
     }
 
+    func testALeadingRunOfLabelledLinesIsLeftOut() throws {
+        let krc = """
+        [0,100]<0,100,0>Night Song (EDM Remix) - Band
+        [200,100]<0,100,0>Synthesizer：FRANTS
+        [300,100]<0,100,0>Lyrics by：A/B
+        [5000,1000]<0,500,0>First <500,500,0>line
+        [7000,1000]<0,500,0>Second <500,500,0>line
+        [9000,1000]<0,500,0>Third <500,500,0>line
+        """
+        let lrc = try XCTUnwrap(KRC.enhancedLRC(from: krc, title: "Night Song", artist: "Band"))
+        XCTAssertEqual(LRC.parse(lrc).map(\.text), ["First line", "Second line", "Third line"])
+    }
+
     func testTooFewLinesIsNotASong() {
         XCTAssertNil(KRC.enhancedLRC(from: "[5000,1000]<0,500,0>One <500,500,0>line\n[7000,1000]<0,500,0>Two <500,500,0>lines"))
     }
@@ -88,6 +101,27 @@ final class KugouSourceTests: XCTestCase {
         let found = KugouSource.parseSearch(Data(searchJSON.utf8))
         let query = TrackQuery(title: "Night Song", artist: "Band", album: "", duration: 262)
         XCTAssertEqual(KugouSource.pick(found, for: query).first?.id, "444")
+    }
+
+    func testARemixOrLiveCutIsNotTheSong() {
+        let json = """
+        {"candidates":[
+          {"id":"1","accesskey":"A","singer":"Band","song":"Night Song (EDM Remix)","duration":259000,"score":90},
+          {"id":"2","accesskey":"B","singer":"Band","song":"Night Song - Radio Edit","duration":259000,"score":90},
+          {"id":"3","accesskey":"C","singer":"Band","song":"Night Song (Live)","duration":259000,"score":90},
+          {"id":"4","accesskey":"D","singer":"Band","song":"Night Song","duration":259000,"score":10}
+        ]}
+        """
+        let found = KugouSource.parseSearch(Data(json.utf8))
+        XCTAssertEqual(KugouSource.pick(found, for: TrackQuery(title: "Night Song", artist: "Band", album: "", duration: 259)).map(\.id), ["4"])
+        // A title that asks for the live cut gets it (and the plain one).
+        XCTAssertEqual(
+            Set(KugouSource.pick(found, for: TrackQuery(title: "Night Song (Live)", artist: "Band", album: "", duration: 259)).map(\.id)),
+            ["3", "4"]
+        )
+        // A word inside a title is not a version: "Credit" holds "edit".
+        XCTAssertEqual(KugouSource.qualifiers(in: "Credit Card"), [])
+        XCTAssertEqual(KugouSource.qualifiers(in: "Song (Acoustic Version)"), ["acoustic"])
     }
 
     func testNothingIsPickedWithoutALength() {
@@ -176,6 +210,26 @@ final class WordTimingUpgradeTests: XCTestCase {
         XCTAssertEqual(better.id, -5)
         XCTAssertEqual(better.duration, 259, "keeps the length LRCLIB knows")
         XCTAssertTrue(WordTimingUpgrade.hasWords(better))
+    }
+
+    func testALongLineSplitInTwoStillMatches() throws {
+        // The word-timed copy breaks each long line in two; LRCLIB's keeps it whole.
+        let base = """
+        [00:10.00]When my depression works the graveyard shift
+        [00:14.00]I wait here in the dark
+        [00:18.00]The night is long and so am I
+        [00:22.00]Hold on to me tonight
+        [00:26.00]Hold on to me
+        """
+        let split = """
+        [00:10.20]<00:10.20>When <00:10.60>my <00:11.00>depression
+        [00:12.40]<00:12.40>works <00:12.80>the <00:13.20>graveyard <00:13.60>shift
+        [00:14.20]<00:14.20>I <00:14.60>wait <00:15.00>here <00:15.40>in <00:15.80>the <00:16.20>dark
+        [00:18.20]<00:18.20>The <00:18.60>night <00:19.00>is <00:19.40>long <00:19.80>and <00:20.20>so <00:20.60>am <00:21.00>I
+        [00:22.20]<00:22.20>Hold <00:22.60>on <00:23.00>to <00:23.40>me <00:23.80>tonight
+        [00:26.20]<00:26.20>Hold <00:26.60>on <00:27.00>to <00:27.40>me
+        """
+        XCTAssertNotNil(WordTimingUpgrade.upgraded(sample(base, id: 7), with: sample(split, id: -5)))
     }
 
     func testDifferentLyricsAreNotSwapped() {

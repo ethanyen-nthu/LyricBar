@@ -681,5 +681,9 @@ enum KoreanStrings {
         ("Word-by-word lyrics from Kugou", "Kugou 단어별 가사"),
         ("Lights up each word as it is sung, and finds songs LRCLIB doesn't have. Sends the song's name, artist and length to lyrics.kugou.com.", "노래에 맞춰 단어마다 밝혀 주고, LRCLIB에 없는 곡도 찾습니다. 곡명, 아티스트, 길이를 lyrics.kugou.com으로 보냅니다."),
         ("Lyrics come from LRCLIB. With Kugou on, lyrics that match LRCLIB's are swapped for the word-timed copy. Unsynced lyrics are spread evenly across the song, so their timing is only approximate.", "가사는 LRCLIB에서 가져옵니다. Kugou를 켜면 LRCLIB와 일치하는 가사가 단어별 타이밍이 있는 버전으로 바뀝니다. 동기화되지 않은 가사는 곡 전체에 고르게 배치되므로 타이밍은 대략적입니다."),
+        ("Copy This Line as a Picture", "이 가사를 이미지로 복사"),
+        ("No line to copy right now", "지금 복사할 가사가 없습니다"),
+        ("The picture could not be made", "이미지를 만들 수 없습니다"),
+        ("Copied this line as a picture", "이 가사를 이미지로 복사했습니다"),
     ]
 }

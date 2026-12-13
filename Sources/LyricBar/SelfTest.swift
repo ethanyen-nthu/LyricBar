@@ -77,6 +77,7 @@ final class SelfTestRunner {
         await check("Real song", "lyrics are found for the song and its lines follow the clock") { await self.realSongTiming() }
         await check("Real song", "floating window follows its switch") { await self.floatingWindowReal() }
         await check("Real song", "menu: every item has an action that exists") { await self.menuItems() }
+        await check("Real song", "a lyric line can be copied as a picture") { await self.lyricCard() }
         await check("Real song", "hide when paused hides the window and the menu says why") { await self.pausedHides() }
         await check("Real song", "Time-the-lyrics window opens") { await self.syncEditorReal() }
         await check("Real song", "per-song timing nudges, resets and follows lyricbar://offset") { await self.offsets() }
@@ -939,6 +940,29 @@ final class SelfTestRunner {
         walk(menu)
         guard problems.isEmpty else { return .fail(problems.prefix(5).joined(separator: "; ")) }
         return .pass("\(count) items")
+    }
+
+    /// The card for one line draws: the right size, with the white of the words on a darker ground.
+    private func lyricCard() async -> Outcome {
+        guard let image = LyricCard.render(line: "Hello darkness, my old friend", title: "The Sound of Silence", artist: "Simon & Garfunkel", cover: Self.sampleCover(), seed: "selftest") else {
+            return .fail("the card could not be drawn")
+        }
+        guard let tiff = image.tiffRepresentation, let bitmap = NSBitmapImageRep(data: tiff) else { return .fail("the card has no pixels") }
+        let width = bitmap.pixelsWide, height = bitmap.pixelsHigh
+        var bright = 0, total = 0
+        for y in stride(from: 0, to: height, by: 4) {
+            for x in stride(from: 0, to: width, by: 4) {
+                guard let c = bitmap.colorAt(x: x, y: y)?.usingColorSpace(.sRGB) else { continue }
+                total += 1
+                if c.redComponent > 0.92, c.greenComponent > 0.92, c.blueComponent > 0.92 { bright += 1 }
+            }
+        }
+        let share = total > 0 ? Double(bright) / Double(total) : 0
+        guard width >= 1000, height >= 1000 else { return .fail("the card is \(width) x \(height)") }
+        guard share > 0.01, share < 0.4 else { return .fail(String(format: "white words cover %.1f%% of the card", share * 100)) }
+        LyricCard.copy(image, text: "Hello darkness, my old friend")
+        let onBoard = NSPasteboard.general.canReadObject(forClasses: [NSImage.self], options: nil)
+        return onBoard ? .pass(String(format: "%d x %d, words cover %.1f%%, on the clipboard", width, height, share * 100)) : .fail("the picture did not reach the clipboard")
     }
 
     // MARK: A real song, played through the app without a music app

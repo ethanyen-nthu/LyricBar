@@ -70,18 +70,24 @@ public enum KRC {
             rows.append(Row(start: start, text: text, lrc: lrc))
         }
 
-        // Credits sit at the very top (and sometimes the very end), so only those places are
-        // looked at: a lyric line that happens to contain a colon in the middle stays.
+        // Credits sit at the very top (and sometimes the very end). At the top, the run of lines
+        // from the first one on is looked at: the title line, then lines that read "Label：Name"
+        // (Kugou writes these with a full-width colon, which lyrics hardly ever use). At the end,
+        // only the known credit labels count. A sung line with a colon in the middle stays.
         let titleKey = ChineseScript.matchKey(title)
         let artistKey = ChineseScript.matchKey(artist)
         var kept: [Row] = []
+        var leading = true
         for (index, row) in rows.enumerated() {
-            let atEdge = index < 15 || index >= rows.count - 6
-            if atEdge, isCredit(row.text) { continue }
-            if index < 3, !titleKey.isEmpty {
-                let key = ChineseScript.matchKey(row.text)
-                if key.contains(titleKey), artistKey.isEmpty || key.contains(artistKey), key.count <= titleKey.count + artistKey.count + 4 { continue }
+            if leading {
+                if index < 3, !titleKey.isEmpty {
+                    let key = ChineseScript.matchKey(row.text)
+                    if key.contains(titleKey), artistKey.isEmpty || key.contains(artistKey), key.count <= titleKey.count + artistKey.count + 4 { continue }
+                }
+                if index < 15, isCredit(row.text) || (index < 12 && isLabelLine(row.text)) { continue }
+                leading = false
             }
+            if index >= rows.count - 6, isCredit(row.text) { continue }
             kept.append(row)
         }
         guard kept.count >= 3 else { return nil }
@@ -92,6 +98,13 @@ public enum KRC {
         pattern: #"^\s*(作词|作詞|作曲|编曲|編曲|制作人?|製作人?|监制|監製|词|曲|混音|母带|母帶|录音|錄音|吉他|吉他手|贝斯|鼓|和声|和聲|出品|发行|發行|版权|版權|未经|未經|原唱|企划|企劃|统筹|統籌|작사|작곡|편곡|프로듀서|Lyrics?|Words?|Written|Composed?|Composer|Music|Arranged?|Arranger|Produced|Producer|Remixed|Mixed|Mix|Mastered|Master|Recorded|Engineered|Programmed|Co-?produced|Executive|Publisher|Published|Vocals?|Guitars?|Bass|Drums|Keyboards?|Strings|Piano|Backing|Lyricist|ISRC|OP|SP|Label)\b[^:：]{0,40}[:：]"#,
         options: [.caseInsensitive]
     )
+
+    /// "Synthesizer：FRANTS": a short label, a full-width colon, then a name.
+    static func isLabelLine(_ text: String) -> Bool {
+        guard let colon = text.firstIndex(of: "\u{FF1A}") else { return false }
+        let label = text[text.startIndex..<colon]
+        return !label.isEmpty && label.count <= 30
+    }
 
     static func isCredit(_ text: String) -> Bool {
         credit.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)) != nil
@@ -250,9 +263,12 @@ public struct KugouSource: FallbackLyricsSource {
         guard !wantTitle.isEmpty, q.duration > 0 else { return [] }
         let allowance = max(3, min(6, q.duration * 0.03))
 
+        let wantQualifiers = qualifiers(in: q.title)
         return candidates
             .filter { candidate in
                 guard ChineseScript.matchKey(candidate.title) == wantTitle else { return false }
+                // "Night Song (EDM Remix)" is not "Night Song", though the key ignores brackets.
+                guard qualifiers(in: candidate.title).isSubset(of: wantQualifiers) else { return false }
                 guard abs(candidate.seconds - q.duration) <= allowance else { return false }
                 if wantArtist.isEmpty { return true }
                 let have = ChineseScript.matchKey(candidate.artist)
@@ -262,6 +278,27 @@ public struct KugouSource: FallbackLyricsSource {
                 let a = abs($0.seconds - q.duration), b = abs($1.seconds - q.duration)
                 return abs(a - b) > 0.5 ? a < b : $0.score > $1.score
             }
+    }
+}
+
+extension KugouSource {
+    private static let versionWords = [
+        "live", "remix", "mix", "edit", "acoustic", "instrumental", "karaoke", "cover", "demo", "piano", "dj",
+        "现场", "現場", "伴奏", "纯音乐", "純音樂", "翻唱", "翻自",
+    ]
+
+    /// The version words in a title's brackets or after a dash ("(Live)", "- Radio Edit", "(EDM Remix)"):
+    /// a copy of the song that is cut or played differently.
+    static func qualifiers(in title: String) -> Set<String> {
+        var parts: [String] = []
+        let ns = title as NSString
+        let brackets = try! NSRegularExpression(pattern: "[\\(\\[（【]([^\\)\\]）】]*)[\\)\\]）】]")
+        for match in brackets.matches(in: title, range: NSRange(location: 0, length: ns.length)) {
+            parts.append(ns.substring(with: match.range(at: 1)))
+        }
+        if let dash = title.range(of: " - ") { parts.append(String(title[dash.upperBound...])) }
+        let text = parts.joined(separator: " ").lowercased()
+        return Set(versionWords.filter { text.contains($0) })
     }
 }
 
@@ -312,9 +349,15 @@ public enum WordTimingUpgrade {
         let b = LRC.parse(words).map { (time: $0.time, key: ChineseScript.matchKey($0.text)) }.filter { !$0.key.isEmpty }
         guard a.count >= 4, b.count >= 4 else { return nil }
 
+        // Two copies often split a long line differently, so one line being the start of (or inside)
+        // the other counts, when it is long enough to mean something.
+        func same(_ x: String, _ y: String) -> Bool {
+            if x == y { return true }
+            return min(x.count, y.count) >= 6 && (x.contains(y) || y.contains(x))
+        }
         var gaps: [Double] = []
         for line in a {
-            let near = b.filter { $0.key == line.key && abs($0.time - line.time) <= 3 }
+            let near = b.filter { abs($0.time - line.time) <= 3 && same($0.key, line.key) }
             if let best = near.min(by: { abs($0.time - line.time) < abs($1.time - line.time) }) {
                 gaps.append(best.time - line.time)
             }

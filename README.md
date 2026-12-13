@@ -1,6 +1,14 @@
-# LyricBar: synced lyrics for Spotify and Apple Music on your Mac
+# LyricBar: synced lyrics for Spotify, Apple Music and YouTube on your Mac
 
-**LyricBar is a free, open-source macOS app that shows time-synced lyrics for Spotify and Apple Music as a floating overlay, or in the top bar next to the camera notch.** It highlights the current line as the song plays, works over full-screen apps, and needs no account, no ads and no API key.
+**LyricBar shows time-synced lyrics for whatever is playing on your Mac: in a floating window, beside the camera notch, full screen, or on the lock screen.** Free, open source, no account, no ads, no API key.
+
+- **YouTube too (beta).** Follows a video in your browser. A mix or playlist in one long video is split into its songs, each with its own lyrics.
+- **Word by word (optional).** Turn on Kugou in Settings and each word lights up as it is sung, and songs LRCLIB doesn't have are found.
+- **Four places to read them.** A floating window, the top bar next to the notch, a full-screen view with four looks, and the lock screen (experimental).
+- **Private.** It asks the Spotify or Music app on your Mac what is playing and looks the lyrics up by song name. No account, no tracking.
+- **Easy to install.** Signed and notarized by Apple, installs with Homebrew, updates itself.
+
+Parts that are beta or experimental say so in this README, and the [honest status](#honest-status) lists what has and hasn't been tried on a real Mac.
 
 [![Latest release](https://img.shields.io/github/v/release/ethanyen-nthu/LyricBar?label=download&color=e3bf7a)](https://github.com/ethanyen-nthu/LyricBar/releases/latest)
 [![Downloads](https://img.shields.io/github/downloads/ethanyen-nthu/LyricBar/total?color=e3bf7a)](https://github.com/ethanyen-nthu/LyricBar/releases)
@@ -13,19 +21,70 @@
   Made by <a href="https://github.com/ethanyen-nthu">Ethanyen-nthu</a>
 </p>
 
-**Or install it from Terminal in one line.** Paste this into the Terminal app. It installs the latest version into Applications and opens it, with no "could not verify" warning:
+**Install with Homebrew:**
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/ethanyen-nthu/LyricBar/main/scripts/install.sh | bash
+brew tap ethanyen-nthu/lyricbar https://github.com/ethanyen-nthu/LyricBar
+brew install --cask lyricbar
 ```
+
+More ways to install are [below](#install).
 
 <p align="center">
   <img src="docs/demo.gif" alt="LyricBar's four full-screen looks in turn: colour glow, big type, cover stage and abstract art, with the current line lighting up word by word" width="640"><br>
   <sub>The four full-screen looks. Rendered from the app's own views with sample lyrics, not a screen recording.</sub>
 </p>
 
+## Screenshots
+
+Every picture here is drawn by the app's own views on a Mac build machine (see `scripts/screenshots.sh`), with sample lyrics. They are not recordings of a song playing.
+
+### Floating window: five themes
+
+<table>
+  <tr>
+    <td align="center"><img src="docs/screenshots/overlay-noir.png" width="300" alt="Floating lyrics, Noir theme"><br><sub>Noir</sub></td>
+    <td align="center"><img src="docs/screenshots/overlay-champagne.png" width="300" alt="Floating lyrics, Champagne theme"><br><sub>Champagne</sub></td>
+    <td align="center"><img src="docs/screenshots/overlay-frosted.png" width="300" alt="Floating lyrics, Frosted theme"><br><sub>Frosted</sub></td>
+  </tr>
+  <tr>
+    <td align="center"><img src="docs/screenshots/overlay-minimal.png" width="300" alt="Floating lyrics, Minimal theme"><br><sub>Minimal</sub></td>
+    <td align="center"><img src="docs/screenshots/overlay-amber.png" width="300" alt="Floating lyrics, Amber theme"><br><sub>Amber</sub></td>
+    <td></td>
+  </tr>
+</table>
+
+### Full screen: four looks that take their colours from the cover
+
+<table>
+  <tr>
+    <td><img src="docs/screenshots/fullscreen-glow.png" width="400" alt="Full-screen lyrics, colour glow look"><br><sub>Colour glow</sub></td>
+    <td><img src="docs/screenshots/fullscreen-poster.png" width="400" alt="Full-screen lyrics, big type look"><br><sub>Big type</sub></td>
+  </tr>
+  <tr>
+    <td><img src="docs/screenshots/fullscreen-stage.png" width="400" alt="Full-screen lyrics, cover stage look"><br><sub>Cover stage</sub></td>
+    <td><img src="docs/screenshots/fullscreen-abstract.png" width="400" alt="Full-screen lyrics, abstract art look"><br><sub>Abstract art</sub></td>
+  </tr>
+</table>
+
+### Top bar next to the notch, lock screen, and settings
+
+<table>
+  <tr>
+    <td><img src="docs/screenshots/settings-topBar.png" width="400" alt="Settings for the top bar, with a live preview of the strip beside the camera notch"><br><sub>Top bar, with its live preview</sub></td>
+    <td><img src="docs/screenshots/settings-lockScreen.png" width="400" alt="Settings for lyrics on the lock screen"><br><sub>Lock screen (experimental)</sub></td>
+  </tr>
+  <tr>
+    <td><img src="docs/screenshots/settings-lyrics.png" width="400" alt="Lyrics settings: timing, romanization, translation and sources"><br><sub>Lyrics: timing, romanization, translation, sources</sub></td>
+    <td><img src="docs/screenshots/settings-music.png" width="400" alt="Music settings: Spotify, Apple Music and music in the browser"><br><sub>Music: Spotify, Apple Music, the browser</sub></td>
+  </tr>
+</table>
+
+### In your language
+
 <p align="center">
-  <img src="docs/screenshots/champagne.png" alt="LyricBar settings with the Champagne theme: synced lyrics for Spotify and Apple Music on a Mac" width="640">
+  <img src="docs/screenshots/traditionalChinese-welcome.png" width="420" alt="LyricBar's welcome window in Traditional Chinese"><br>
+  <sub>The interface follows your Mac's language: English, 繁體中文, 简体中文, 日本語, 한국어.</sub>
 </p>
 
 ## What it does
@@ -40,7 +99,7 @@ curl -fsSL https://raw.githubusercontent.com/ethanyen-nthu/LyricBar/main/scripts
 - **In your language**: LyricBar's own menus and settings come in English, 繁體中文, 简体中文, 日本語 and 한국어. They follow your Mac's language, or pick one in **Settings → App → Language**. The Japanese and Korean text is a first draft written without a native reader, so corrections are welcome as [issues](https://github.com/ethanyen-nthu/LyricBar/issues) or pull requests (the text is in `Sources/LyricBarCore/JapaneseStrings.swift` and `KoreanStrings.swift`).
 - **Per-song timing**: if a song's lyrics run a beat early or late, nudge them with a shortcut. LyricBar remembers. Once a song lines up, **Share Timing Fix…** (in the **Fix the Lyrics** menu and **Settings → Lyrics**) can upload the corrected timing to LRCLIB so it is right for everyone. It asks first and shows what it will send.
 - **VoiceOver and Reduce motion**: the floating window and top bar speak the line being sung, Settings controls carry labels, and the macOS Reduce motion setting is respected, including in full-screen. This is a first pass, so tell me what still reads badly.
-- **Word-by-word lyrics**: a lyrics file with word timing (an enhanced `.lrc`, where each word has its own `<mm:ss.xx>` time) lights each word exactly when it is sung. Other lyrics only have line timing, so words are lit at an even pace. LRCLIB and NetEase don't serve word timing, so this is for files you import.
+- **Word-by-word lyrics**: with **Settings → Lyrics → Word-by-word lyrics from Kugou** on, a song LRCLIB has timed by line is swapped for Kugou's copy, which times every word, but only when the two agree on the lines and their times (so it is the same song, cut the same way). Songs LRCLIB lacks are looked up on Kugou too. Without it, lyrics only have line timing and words are lit at an even pace. An enhanced `.lrc` file with `<mm:ss.xx>` word tags that you import works too.
 - **Other music sites in the browser (beta)**: the same **Music in the browser** option also follows Amazon Music, TIDAL, Deezer, SoundCloud, KKBOX, LINE MUSIC, NetEase Cloud Music, QQ Music, Pandora, Bandcamp, Qobuz, Napster, Anghami, JioSaavn, Audiomack, Yandex Music, and Apple Music and Spotify on the web, when a tab of one is open and playing. These sites tell the browser what is playing (a "media session": the title, the artist, the album and the cover), and the page's own player says where it is in the song; LyricBar reads just that, and only on these sites (you can add more addresses next to **More sites**), then looks the lyrics up by name and length like for any other song. The page script has been run against a mock page; no one has tried any of these sites on a real Mac yet, and a site that does not fill in its media session cannot be followed. The desktop apps for Amazon Music, TIDAL and Deezer cannot be read at all (they offer nothing for LyricBar to ask), only their websites.
 - **YouTube and YouTube Music in the browser (beta)**: off by default, in **Settings → Music → Music in the browser**. When Spotify and Apple Music aren't playing, LyricBar follows the YouTube or YouTube Music tab that is playing in Chrome, Brave, Edge, Vivaldi, Arc or Safari. If a person wrote captions for the video (YouTube's automatic ones are never used) and they are marked with ♪ or the video is in YouTube's Music category, the sung lines become the timed lyrics, so live and fan videos line up (spoken intros and sound notes are left out, and a talk's captions are never shown as a song); otherwise the song is looked up by its name, with the same strict check on its length. A video that starts with an intro or is cut differently would show the lyrics too early, so when the lyrics are timed LyricBar also reads the video's automatic captions, only to learn when each line is actually sung, and moves all the lines by the shift that most lines agree on (at least 1.5 s; a time you set yourself is left alone; **Line the lyrics up with the video** turns it off). It needs **Allow JavaScript from Apple Events** switched on in the browser (Chrome, Brave and Edge: **View → Developer**; Vivaldi: **Tools → Developer**; Safari: **Develop → Developer Settings**) and macOS's one-time OK for LyricBar to control the browser. It is new: the page script has been run on a real YouTube video and on a real YouTube Music page in a browser (the song was identified, an ad was noticed, the captions came back timed), and the rest against a mock page. The link from LyricBar into a real Chrome has been seen working on one Mac, other browsers have not been tried, and a title can be guessed wrong. A title that holds more than the song and the artist (a programme name, a description, a channel) is read several ways and checked against the lyrics database: a lyrics record is only used when its own track name appears in the video's title and its length matches. **Copy Diagnostics** (`⌘I`) says what it saw.
 - **Click a line to jump there** (optional, off by default): click any lyric in the floating window and the song jumps to it. Turn it on in **Settings → Floating window → Behavior**. It needs timed lyrics.
@@ -52,7 +111,11 @@ curl -fsSL https://raw.githubusercontent.com/ethanyen-nthu/LyricBar/main/scripts
 - **Apple Music's own lyrics as a last resort**: when no timed lyrics are found, LyricBar reads the lyrics saved in the song's tags in Music, if there are any (usually untimed, so they follow the unsynced-lyrics setting).
 - **Settings you can take with you**: **Settings → App → Settings file** exports your look, hotkeys and per-song timings to a file and imports them on another Mac.
 - **Links for other tools**: Shortcuts, Raycast, Stream Deck or a script can drive LyricBar with `lyricbar://` links ([list below](#control-it-from-other-tools)).
-- **Private by design**: no account, no tracking. It asks the Spotify or Music app on your Mac what is playing, and fetches lyrics from [LRCLIB](https://lrclib.net), a free community database (and, only if you turn it on, NetEase Cloud Music).
+- **Private by design**: no account, no tracking. It asks the Spotify or Music app on your Mac what is playing, and fetches lyrics from [LRCLIB](https://lrclib.net), a free community database (and, only if you turn them on, Kugou and NetEase Cloud Music).
+
+## Honest status
+
+What a Mac-based test run checks on every change: the unit tests, a self-test that runs the real app (windows, settings, a real lyrics lookup, the lock-screen window with a sample cover), and the settings screenshots here. What has **not** been tried by anyone on a real Mac: most of the browser features (YouTube and the other music sites are beta), the lock screen in the middle or full screen (experimental), and the word-timed source with a long listening session. A bug report with **Copy Diagnostics** (`⌘I`) is the fastest way to get something fixed.
 
 ## Install
 
@@ -174,7 +237,7 @@ The settings screenshots are the real settings window of version 0.7.19, and the
 
 **Does it log into my Spotify or Apple Music account?** No. LyricBar never signs in to either and never talks to their servers, except to fetch Spotify album art if you turn that on. It only asks the app on your own Mac what is playing.
 
-**What does it send over the internet?** The song's title, artist, album and length go to lrclib.net to find lyrics. With Spotify, the full-screen view also downloads the album cover from Spotify's image servers while it is open (switch off **Settings → Full screen → Use the cover** to stop that). **Share Timing Fix…** is the only thing that uploads lyrics, and only after you confirm a dialog that names the song and the shift: it sends the song's title, artist, album, length and the lyrics with your timing to lrclib.net, and LRCLIB decides what to do with it. Translation never goes over the internet: Apple's Translation runs on your Mac, and the first time, macOS may download that language's data from Apple. If you turn on **Settings → Lyrics → Also search NetEase Cloud Music**, the title and artist go to music.163.com when LRCLIB has nothing. Once a day it asks GitHub whether a newer version exists, and updates are checked against a SHA-256 checksum before they are installed. Nothing else.
+**What does it send over the internet?** The song's title, artist, album and length go to lrclib.net to find lyrics. With Spotify, the full-screen view also downloads the album cover from Spotify's image servers while it is open (switch off **Settings → Full screen → Use the cover** to stop that). **Share Timing Fix…** is the only thing that uploads lyrics, and only after you confirm a dialog that names the song and the shift: it sends the song's title, artist, album, length and the lyrics with your timing to lrclib.net, and LRCLIB decides what to do with it. Translation never goes over the internet: Apple's Translation runs on your Mac, and the first time, macOS may download that language's data from Apple. If you turn on **Settings → Lyrics → Word-by-word lyrics from Kugou**, the title, artist and length go to lyrics.kugou.com for every song (to find word timing, and songs LRCLIB lacks). If you turn on **Also search NetEase Cloud Music**, the title and artist go to music.163.com when LRCLIB has nothing. Once a day it asks GitHub whether a newer version exists, and updates are checked against a SHA-256 checksum before they are installed. Nothing else.
 
 **Why does macOS ask before opening it?** Every app downloaded from the internet gets a one-time "downloaded from the internet" question, and **Open** answers it. Since 0.5.7 LyricBar is also signed with a Developer ID and notarized by Apple, so the stronger "could not verify" warning no longer appears. Versions up to 0.5.6 weren't notarized and still show it (see Option 2 above). Neither warning is about what the app does, and the code is open for anyone to read.
 
@@ -222,9 +285,9 @@ Releases from 0.5.7 on are signed with a Developer ID certificate. Earlier ones 
 ## How it works
 
 - **Song info:** AppleScript asks the app you picked (Spotify or Music) for the track and position once a second, and LyricBar interpolates between samples. Album art comes from Spotify's image servers (if you turn it on) or, for Music, from the Music app itself, once per song, saved in a cache on your Mac. Each question has a 5 second limit, so a busy player can't stall it. Spotify's own play/pause and track-change notifications are applied the moment they arrive, and Music's make LyricBar ask again straight away, so pressing play doesn't wait for the next second. If you decline the Automation permission, Spotify falls back to those notifications alone, which work but can't see seeks or artwork. LyricBar also tells macOS it is doing live work, so it isn't put to sleep while you listen with every window hidden.
-- **Lyrics:** LRCLIB, with no account or API key (Spotify doesn't provide lyrics to other apps). If a song has several entries, the timed one wins over a plain-text one, and one failed request doesn't end the search. Results are cached on disk; plain-text-only results are looked up again every week, and a song with no lyrics is not retried for a day. If you turn on NetEase Cloud Music, it is tried only when LRCLIB has no timed lyrics. For Chinese songs LyricBar also tries the Traditional and Simplified spelling of the title and artist, since LRCLIB stores whichever the uploader used.
+- **Lyrics:** LRCLIB, with no account or API key (Spotify doesn't provide lyrics to other apps). If a song has several entries, the timed one wins over a plain-text one, and one failed request doesn't end the search. Results are cached on disk; plain-text-only results are looked up again every week, and a song with no lyrics is not retried for a day. If you turn on Kugou, it is asked about every song: its copy replaces LRCLIB's only when it has the time of every word and agrees with LRCLIB's lines and times, and it is used on its own when LRCLIB has none. If you turn on NetEase Cloud Music, it is tried only when LRCLIB has no timed lyrics. For Chinese songs LyricBar also tries the Traditional and Simplified spelling of the title and artist, since LRCLIB stores whichever the uploader used.
 - **YouTube (testing option):** every second, while no music app is playing, AppleScript asks each running supported browser for its YouTube tabs and runs a short script in them that reads the video's title, who uploaded it, the playing time, whether an ad is showing and which caption tracks exist. It never opens a browser that isn't running. A title like "Artist - Song (Official Video) [4K]" is cleaned into a song and an artist (YouTube Music gives them directly). If a person wrote captions in the language of the audio, the page has YouTube's own player ask for them (YouTube only serves them to its player), with the captions hidden meanwhile and the player's caption settings put back afterwards, and the sung lines become the lyrics (several captions of one video are not guessed between, and automatic captions are never used as the lyrics); otherwise the usual lookup runs. For timed lyrics found by name, the same way, the page also has the player fetch the video's automatic captions, which are compared with the lyrics and used for timing only. If that finds nothing, the title is read other ways (the pieces between dashes and bars, in both orders, and each word group searched on its own) and a record counts only when its own track name appears in the video's title and its length agrees.
-- **Nothing is sent anywhere else.** LyricBar sends the song's title, artist, album and duration to lrclib.net, fetches album art from Spotify's image servers if you turn that on, and talks to music.163.com only if you turn on the NetEase source. With the YouTube option on it also fetches the video's thumbnail from YouTube's image server for the cover, and for another music site the cover address that the site's own page gives.
+- **Nothing is sent anywhere else.** LyricBar sends the song's title, artist, album and duration to lrclib.net, fetches album art from Spotify's image servers if you turn that on, and talks to lyrics.kugou.com and music.163.com only if you turn on those sources. With the YouTube option on it also fetches the video's thumbnail from YouTube's image server for the cover, and for another music site the cover address that the site's own page gives.
 
 ## Build from source
 

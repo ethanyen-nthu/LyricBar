@@ -681,5 +681,9 @@ enum TraditionalChineseStrings {
         ("Word-by-word lyrics from Kugou", "酷狗的逐字歌詞"),
         ("Lights up each word as it is sung, and finds songs LRCLIB doesn't have. Sends the song's name, artist and length to lyrics.kugou.com.", "隨著演唱逐字點亮歌詞，也能找到 LRCLIB 沒有的歌。會把歌名、歌手與長度傳送到 lyrics.kugou.com。"),
         ("Lyrics come from LRCLIB. With Kugou on, lyrics that match LRCLIB's are swapped for the word-timed copy. Unsynced lyrics are spread evenly across the song, so their timing is only approximate.", "歌詞來自 LRCLIB。開啟酷狗後，與 LRCLIB 相符的歌詞會換成逐字計時的版本。未同步的歌詞會平均分配在整首歌上，因此時間只是大約。"),
+        ("Copy This Line as a Picture", "將這句歌詞複製為圖片"),
+        ("No line to copy right now", "目前沒有可複製的歌詞"),
+        ("The picture could not be made", "無法製作圖片"),
+        ("Copied this line as a picture", "已將這句歌詞複製為圖片"),
     ]
 }

@@ -757,6 +757,25 @@ final class LyricsController: ObservableObject {
         if trackID.hasPrefix("youtube:"), status == .synced { startAlignment(for: trackID) }
     }
 
+    /// The line being sung, on a card in the cover's colours, copied to the clipboard as a picture.
+    var canCopyLineAsPicture: Bool {
+        guard snapshot != nil, let text = currentText else { return false }
+        return !text.isEmpty && text != "♪"
+    }
+
+    func copyLineAsPicture() {
+        guard let snap = snapshot, let text = currentText, !text.isEmpty, text != "♪" else {
+            showToast(tr("No line to copy right now"))
+            return
+        }
+        guard let image = LyricCard.render(line: text, title: snap.title, artist: snap.artist, cover: artwork, seed: snap.trackID) else {
+            showToast(tr("The picture could not be made"))
+            return
+        }
+        LyricCard.copy(image, text: text)
+        showToast(tr("Copied this line as a picture"))
+    }
+
     // MARK: Lining the lyrics up with a video
 
     /// Seconds to add to the lyrics' timing for a video that starts with something before the song,
