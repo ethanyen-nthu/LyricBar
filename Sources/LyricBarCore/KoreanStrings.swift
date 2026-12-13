@@ -685,5 +685,12 @@ enum KoreanStrings {
         ("No line to copy right now", "지금 복사할 가사가 없습니다"),
         ("The picture could not be made", "이미지를 만들 수 없습니다"),
         ("Copied this line as a picture", "이 가사를 이미지로 복사했습니다"),
+        ("Your own .lrc files, named \"Artist - Title.lrc\", are used before anything online.", "직접 만든 .lrc 파일(\"아티스트 - 곡명.lrc\" 형식)을 온라인보다 먼저 사용합니다."),
+        ("Choose your lyrics folder", "가사 폴더 선택"),
+        ("Choose", "선택"),
+        ("Lyrics folder", "가사 폴더"),
+        ("Stop using it", "사용 중지"),
+        ("Save the lyrics I find into it", "찾은 가사를 폴더에 저장"),
+        ("Writes each timed song as \"Artist - Title.lrc\". A file that is already there is never replaced.", "타이밍이 있는 곡을 \"아티스트 - 곡명.lrc\" 으로 저장합니다. 이미 있는 파일은 덮어쓰지 않습니다."),
     ]
 }

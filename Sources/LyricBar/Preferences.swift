@@ -494,6 +494,10 @@ struct Preferences: Codable, Equatable {
     /// Also use Kugou's lyrics: it times every word, and it has songs LRCLIB lacks. Off by
     /// default for the same reason as NetEase: it sends the song's name to another service.
     var useKugou = false
+    /// A folder of the person's own lyrics files, used before anything online. Empty for none.
+    var lyricsFolder = ""
+    /// Also write the timed lyrics LyricBar finds into that folder as "Artist - Title.lrc".
+    var saveLyricsToFolder = false
 
     // Apple Music equalizer: "off", the id of one of LyricBar's sounds, or "custom".
     var musicEQMode = "off"
@@ -535,6 +539,8 @@ extension Preferences {
         topBarFollowsActiveDisplay = c.value(.topBarFollowsActiveDisplay, topBarFollowsActiveDisplay)
         useNetEase = c.value(.useNetEase, useNetEase)
         useKugou = c.value(.useKugou, useKugou)
+        lyricsFolder = c.value(.lyricsFolder, lyricsFolder)
+        saveLyricsToFolder = c.value(.saveLyricsToFolder, saveLyricsToFolder)
         hideWhenPaused = c.value(.hideWhenPaused, hideWhenPaused)
         hideWhenNoLyrics = c.value(.hideWhenNoLyrics, hideWhenNoLyrics)
         showOverFullscreen = c.value(.showOverFullscreen, showOverFullscreen)

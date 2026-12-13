@@ -573,6 +573,9 @@ final class LyricsController: ObservableObject {
         if store.prefs.useNetEase { others.append(NetEaseSource()) }
         let extra: (any FallbackLyricsSource)? = others.isEmpty ? nil : FallbackChain(others)
         let words: (any FallbackLyricsSource)? = store.prefs.useKugou ? KugouSource() : nil
+        let folderPath: String? = store.prefs.lyricsFolder.isEmpty ? nil : store.prefs.lyricsFolder
+        let saveToFolder = store.prefs.saveLyricsToFolder && folderPath != nil
+        let canSave = id.hasPrefix("spotify:track:") || id.hasPrefix("applemusic:")
         // The lyrics saved in a song's own tags in Music are the last place to look.
         let tagID: String? = id.hasPrefix("applemusic:") ? String(id.dropFirst("applemusic:".count)) : nil
         let isYouTube = id.hasPrefix("youtube:")
@@ -627,6 +630,18 @@ final class LyricsController: ObservableObject {
                 return true
             }
 
+            // A file in the person's own lyrics folder comes first, unless they picked a match by hand.
+            if let folderPath, cache.load(key: Self.handPickedKey(id)) == nil {
+                let folder = URL(fileURLWithPath: folderPath, isDirectory: true)
+                let local = await Task.detached { LyricsFolder.find(in: folder, for: query) }.value
+                if let local {
+                    guard !Task.isCancelled, self?.loadedTrackID == id else { return }
+                    self?.lookupTrace = ["used a file from your lyrics folder (\(local.hasSynced ? "timed" : "text only"))"]
+                    EventLog.shared.note("lyrics: used a file from the lyrics folder")
+                    self?.apply(record: local, trackID: id)
+                    return
+                }
+            }
             let cached = cache.load(key: id)
             if cached == nil, isYouTube, await useCaptions() { return }
             if cached == nil, cache.isRecentMiss(key: Self.missKey(id), maxAge: missWait) {
@@ -709,6 +724,10 @@ final class LyricsController: ObservableObject {
                     cache.save(record, key: id)
                     cache.save(record, key: Self.timingCheckedKey(id))
                     cache.removeMiss(key: Self.missKey(id))
+                    if saveToFolder, canSave, record.hasSynced, let folderPath {
+                        let folder = URL(fileURLWithPath: folderPath, isDirectory: true)
+                        Task.detached { LyricsFolder.save(record, title: query.title, artist: query.artist, in: folder) }
+                    }
                     self?.apply(record: record, trackID: id)
                 } else if let cached {
                     cache.save(cached, key: id)    // nothing better; check again in a few days

@@ -1359,6 +1359,25 @@ private struct LyricsPage: View {
     var syncLyrics: () -> Void
     @State private var cacheCleared = false
 
+    private var lyricsFolderDetail: String {
+        store.prefs.lyricsFolder.isEmpty
+            ? tr("Your own .lrc files, named \"Artist - Title.lrc\", are used before anything online.")
+            : (store.prefs.lyricsFolder as NSString).abbreviatingWithTildeInPath
+    }
+
+    private func chooseLyricsFolder() {
+        let panel = NSOpenPanel()
+        panel.title = tr("Choose your lyrics folder")
+        panel.prompt = tr("Choose")
+        panel.canChooseFiles = false
+        panel.canChooseDirectories = true
+        panel.canCreateDirectories = true
+        panel.allowsMultipleSelection = false
+        NSApp.activate(ignoringOtherApps: true)
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        store.prefs.lyricsFolder = url.path
+    }
+
     var body: some View {
         SettingsPage(tr("Lyrics"), tr("Timing, language and where lyrics come from.")) {
             SettingsSection(tr("Timing"), footnote: tr("Positive shows lyrics later, negative earlier. The hotkeys and menu fine-tune a single song on top of this.")) {
@@ -1404,6 +1423,23 @@ private struct LyricsPage: View {
                     detail: tr("Lights up each word as it is sung, and finds songs LRCLIB doesn't have. Sends the song's name, artist and length to lyrics.kugou.com."),
                     isOn: $store.prefs.useKugou
                 )
+                Row(tr("Lyrics folder"), detail: lyricsFolderDetail) {
+                    HStack(spacing: 8) {
+                        if !store.prefs.lyricsFolder.isEmpty {
+                            Button(tr("Stop using it")) { store.prefs.lyricsFolder = "" }
+                                .buttonStyle(PillButtonStyle())
+                        }
+                        Button(tr("Choose…"), action: chooseLyricsFolder)
+                            .buttonStyle(PillButtonStyle())
+                    }
+                }
+                if !store.prefs.lyricsFolder.isEmpty {
+                    ToggleRow(
+                        title: tr("Save the lyrics I find into it"),
+                        detail: tr("Writes each timed song as \"Artist - Title.lrc\". A file that is already there is never replaced."),
+                        isOn: $store.prefs.saveLyricsToFolder
+                    )
+                }
                 ToggleRow(
                     title: tr("Also search NetEase Cloud Music"),
                     detail: tr("Helps with Chinese songs LRCLIB doesn't have. Sends the song's name and artist to music.163.com."),

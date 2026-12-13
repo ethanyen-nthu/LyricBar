@@ -685,5 +685,12 @@ enum TraditionalChineseStrings {
         ("No line to copy right now", "目前沒有可複製的歌詞"),
         ("The picture could not be made", "無法製作圖片"),
         ("Copied this line as a picture", "已將這句歌詞複製為圖片"),
+        ("Your own .lrc files, named \"Artist - Title.lrc\", are used before anything online.", "你自己的 .lrc 檔（檔名如 \"歌手 - 歌名.lrc\"）會先於任何線上來源被使用。"),
+        ("Choose your lyrics folder", "選擇你的歌詞資料夾"),
+        ("Choose", "選擇"),
+        ("Lyrics folder", "歌詞資料夾"),
+        ("Stop using it", "不再使用"),
+        ("Save the lyrics I find into it", "將找到的歌詞存入其中"),
+        ("Writes each timed song as \"Artist - Title.lrc\". A file that is already there is never replaced.", "每首有時間軸的歌會存成 \"歌手 - 歌名.lrc\"。已存在的檔案絕不會被覆蓋。"),
     ]
 }

@@ -685,5 +685,12 @@ enum JapaneseStrings {
         ("No line to copy right now", "今はコピーできる歌詞がありません"),
         ("The picture could not be made", "画像を作成できませんでした"),
         ("Copied this line as a picture", "この歌詞を画像としてコピーしました"),
+        ("Your own .lrc files, named \"Artist - Title.lrc\", are used before anything online.", "自分の .lrc ファイル（\"アーティスト - 曲名.lrc\" という名前）をオンラインより先に使います。"),
+        ("Choose your lyrics folder", "歌詞フォルダを選択"),
+        ("Choose", "選択"),
+        ("Lyrics folder", "歌詞フォルダ"),
+        ("Stop using it", "使用をやめる"),
+        ("Save the lyrics I find into it", "見つけた歌詞をフォルダに保存"),
+        ("Writes each timed song as \"Artist - Title.lrc\". A file that is already there is never replaced.", "時間付きの曲を \"アーティスト - 曲名.lrc\" として保存します。すでにあるファイルは上書きしません。"),
     ]
 }
