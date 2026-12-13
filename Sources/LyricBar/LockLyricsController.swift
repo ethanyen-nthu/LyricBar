@@ -181,6 +181,8 @@ struct LockBlock<Cover: View, Current: View, Footer: View>: View {
     let cover: Cover
     let current: Current
     let footer: Footer
+    /// Set while the person is arranging the parts: each one is outlined and can be dragged.
+    var edit: LockBlockEditor?
 
     init(
         prefs: Preferences,
@@ -190,6 +192,7 @@ struct LockBlock<Cover: View, Current: View, Footer: View>: View {
         previous: String,
         next: String,
         ids: LockLineIDs = LockLineIDs(),
+        edit: LockBlockEditor? = nil,
         @ViewBuilder cover: () -> Cover,
         @ViewBuilder current: () -> Current,
         @ViewBuilder footer: () -> Footer
@@ -201,18 +204,44 @@ struct LockBlock<Cover: View, Current: View, Footer: View>: View {
         self.previous = previous
         self.next = next
         self.ids = ids
+        self.edit = edit
         self.cover = cover()
         self.current = current()
         self.footer = footer()
     }
 
     var body: some View {
+        GeometryReader { box in
+            content(box.size)
+                .coordinateSpace(name: LockBlockEditor.space)
+        }
+    }
+
+    /// One movable part: moved and sized as the layout says, with an outline to drag it by while
+    /// the person is arranging. The outline sits inside the move, so it follows the part.
+    private func placed<V: View>(_ part: LockBlockPart, title: String, anchor: UnitPoint, in box: CGSize, _ content: V) -> some View {
+        let move = prefs.lockScreenLayout[part]
+        return content
+            .overlay { if let edit { LockBlockChrome(part: part, title: title, size: box, edit: edit).padding(-6) } }
+            .scaleEffect(move.scale, anchor: anchor)
+            .offset(x: move.dx * box.width, y: move.dy * box.height)
+    }
+
+    @ViewBuilder
+    private func content(_ box: CGSize) -> some View {
         let p = prefs
         let size = CGFloat(min(max(p.lockScreenTextSize, 16), 72))
         let align = p.lockScreenAlign
         let side = p.lockScreenCoverPlace != .above
         let showSong = p.lockScreenSong && !title.isEmpty
-        let song = VStack(alignment: align.horizontal, spacing: 2) {
+        let anchor: UnitPoint = {
+            switch align {
+            case .leading: return .leading
+            case .center: return .center
+            case .trailing: return .trailing
+            }
+        }()
+        let song = placed(.song, title: tr("Song"), anchor: anchor, in: box, VStack(alignment: align.horizontal, spacing: 2) {
             Text(title)
                 .font(.system(size: 19, weight: .semibold))
                 .lineLimit(1)
@@ -222,25 +251,28 @@ struct LockBlock<Cover: View, Current: View, Footer: View>: View {
                     .opacity(0.72)
                     .lineLimit(1)
             }
-        }
-        let lines = LockLines(previous: previous, next: next, ids: ids, size: size, align: align, current: current)
+        })
+        let lines = placed(.lines, title: tr("Lyrics"), anchor: anchor, in: box,
+                           LockLines(previous: previous, next: next, ids: ids, size: size, align: align, current: current))
+        let placedCover = placed(.cover, title: tr("Cover"), anchor: .center, in: box, cover)
+        let placedFooter = placed(.footer, title: tr("Progress"), anchor: anchor, in: box, footer)
         let text = VStack(alignment: align.horizontal, spacing: 12) {
             if showSong && !p.lockScreenSongBelow { song }
             lines
             if showSong && p.lockScreenSongBelow { song }
-            footer
+            placedFooter
         }
         .multilineTextAlignment(align.textAlignment)
         .frame(maxWidth: .infinity, alignment: align.alignment)
         Group {
             if hasCover && side {
                 LockSideBySide(coverOnLeft: p.lockScreenCoverPlace == .left, spacing: 22) {
-                    cover
+                    placedCover
                     text
                 }
             } else if hasCover {
                 VStack(alignment: align.horizontal, spacing: 14) {
-                    cover
+                    placedCover
                     text
                 }
             } else {
@@ -258,6 +290,49 @@ struct LockBlock<Cover: View, Current: View, Footer: View>: View {
                     .fill(Color.black.opacity(min(max(p.lockScreenBacking, 0), 0.8)))
             }
         }
+    }
+}
+
+/// What the lock-screen preview tells its owner while a part is dragged: which part, how far as
+/// fractions of the block so far, and whether the finger has lifted.
+struct LockBlockEditor {
+    static let space = "lyricbar.lockblock"
+    var drag: (LockBlockPart, CGSize, Bool) -> Void
+}
+
+/// The dashed outline and name tag of a part of the lock-screen block while it is being arranged.
+struct LockBlockChrome: View {
+    let part: LockBlockPart
+    let title: String
+    let size: CGSize
+    let edit: LockBlockEditor
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: 8, style: .continuous)
+        shape
+            .fill(Color.white.opacity(0.07))
+            .overlay(shape.strokeBorder(Color.white.opacity(0.9), style: StrokeStyle(lineWidth: 1.5, dash: [6, 4])))
+            .overlay(alignment: .topLeading) {
+                Text(title)
+                    .font(.system(size: 10, weight: .semibold))
+                    .foregroundColor(Color.black)
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 2)
+                    .background(Capsule().fill(Color.white))
+                    .padding(4)
+            }
+            .contentShape(Rectangle())
+            .gesture(
+                DragGesture(minimumDistance: 0, coordinateSpace: .named(LockBlockEditor.space))
+                    .onChanged { value in
+                        edit.drag(part, CGSize(width: value.translation.width / max(size.width, 1), height: value.translation.height / max(size.height, 1)), false)
+                    }
+                    .onEnded { value in
+                        edit.drag(part, CGSize(width: value.translation.width / max(size.width, 1), height: value.translation.height / max(size.height, 1)), true)
+                    }
+            )
+            .accessibilityLabel(title)
+            .accessibilityHint(tr("Drag to move"))
     }
 }
 

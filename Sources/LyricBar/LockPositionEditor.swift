@@ -85,7 +85,9 @@ final class LockPositionEditor {
         let host = FlatHostingView(rootView: LockPositionView(
             store: store,
             done: { [weak self] in self?.finish() },
-            reset: { [weak self] in self?.resetToMiddle() }
+            reset: { [weak self] in self?.resetToMiddle() },
+            // Dragging a part must not drag the window with it.
+            setMovable: { [weak self] movable in self?.panel?.isMovableByWindowBackground = movable }
         ))
         host.frame = NSRect(origin: .zero, size: target.size)
         host.autoresizingMask = [.width, .height]
@@ -132,9 +134,37 @@ private struct LockPositionView: View {
     @ObservedObject var store: PreferencesStore
     var done: () -> Void
     var reset: () -> Void
+    var setMovable: (Bool) -> Void
+
+    /// False: the whole block is dragged by its background. True: each part is outlined and dragged on its own.
+    @State private var arranging = false
+    @State private var dragBase: LockBlockLayout?
+    @State private var draft: LockBlockLayout?
+
+    private var editor: LockBlockEditor {
+        LockBlockEditor { part, fraction, ended in
+            let base = dragBase ?? store.prefs.lockScreenLayout
+            if dragBase == nil { dragBase = base }
+            let moved = base.moved(part, dx: Double(fraction.width), dy: Double(fraction.height))
+            if ended {
+                store.prefs.lockScreenLayout = moved
+                dragBase = nil
+                draft = nil
+            } else {
+                draft = moved
+            }
+        }
+    }
+
+    /// The person's choices, with the part being dragged shown where it is now.
+    private var shown: Preferences {
+        var p = store.prefs
+        if let draft { p.lockScreenLayout = draft }
+        return p
+    }
 
     var body: some View {
-        let p = store.prefs
+        let p = shown
         let coverSize = CGFloat(min(max(p.lockScreenCoverSize, 48), 260))
         ZStack {
             RoundedRectangle(cornerRadius: 24, style: .continuous)
@@ -148,6 +178,7 @@ private struct LockPositionView: View {
                 artist: tr("Artist"),
                 previous: p.lockScreenPrevious ? tr("The line before") : "",
                 next: p.lockScreenNext ? tr("The next line") : "",
+                edit: arranging ? editor : nil,
                 cover: {
                     RoundedRectangle(cornerRadius: coverSize * 0.14, style: .continuous)
                         .fill(Color.white.opacity(0.18))
@@ -166,10 +197,12 @@ private struct LockPositionView: View {
                     }
                 }
             )
-            .padding(.horizontal, 24)
-            .padding(.vertical, 44)
+            // The parts are measured against the whole block, as on the lock screen, so while they
+            // are arranged it fills the preview; to move the block it keeps clear of the buttons.
+            .padding(.horizontal, arranging ? 0 : 24)
+            .padding(.vertical, arranging ? 0 : 44)
             VStack {
-                Text(tr("Drag this to where the lyrics should sit on the lock screen"))
+                Text(arranging ? tr("Drag the cover, song, lyrics or progress to where they should sit") : tr("Drag this to where the lyrics should sit on the lock screen"))
                     .font(.system(size: 13, weight: .medium))
                     .foregroundStyle(.white)
                     .padding(.horizontal, 12)
@@ -178,8 +211,19 @@ private struct LockPositionView: View {
                     .padding(.top, 14)
                 Spacer()
                 HStack(spacing: 10) {
-                    Button(tr("Put back in the middle"), action: reset)
-                        .buttonStyle(PreviewButtonStyle(filled: false))
+                    Button(arranging ? tr("Move the block") : tr("Arrange the parts")) {
+                        arranging.toggle()
+                        setMovable(!arranging)
+                    }
+                    .buttonStyle(PreviewButtonStyle(filled: false))
+                    if arranging {
+                        Button(tr("Put parts back")) { store.prefs.lockScreenLayout = LockBlockLayout() }
+                            .buttonStyle(PreviewButtonStyle(filled: false))
+                            .disabled(store.prefs.lockScreenLayout.isDefault)
+                    } else {
+                        Button(tr("Put back in the middle"), action: reset)
+                            .buttonStyle(PreviewButtonStyle(filled: false))
+                    }
                     Button(tr("Done"), action: done)
                         .buttonStyle(PreviewButtonStyle(filled: true))
                         .keyboardShortcut(.defaultAction)

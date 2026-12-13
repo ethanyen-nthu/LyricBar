@@ -89,19 +89,9 @@ struct LyricsCanvas: View {
             background(p)
 
             HStack(spacing: 16) {
-                if p.showAlbumArt, let artwork {
-                    Image(nsImage: artwork)
-                        .resizable()
-                        .aspectRatio(contentMode: .fill)
-                        .frame(width: artSize(p), height: artSize(p))
-                        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 10, style: .continuous)
-                                .strokeBorder(Color.white.opacity(0.12), lineWidth: 1)
-                        )
-                        .shadow(color: .black.opacity(0.35), radius: 8, y: 3)
-                }
+                if p.showAlbumArt, p.albumArtSide == .left, let artwork { albumArt(artwork, p) }
                 lyricsColumn(p)
+                if p.showAlbumArt, p.albumArtSide == .right, let artwork { albumArt(artwork, p) }
             }
             .padding(p.padding)
             // A tight shadow for crisp edges and a wide one for lift, instead of one muddy blur.
@@ -126,6 +116,19 @@ struct LyricsCanvas: View {
         }
         .animation(.lbOut(0.2), value: toast != nil)
         .frame(width: size.width, height: size.height)
+    }
+
+    private func albumArt(_ artwork: NSImage, _ p: Preferences) -> some View {
+        Image(nsImage: artwork)
+            .resizable()
+            .aspectRatio(contentMode: .fill)
+            .frame(width: artSize(p), height: artSize(p))
+            .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .strokeBorder(Color.white.opacity(0.12), lineWidth: 1)
+            )
+            .shadow(color: .black.opacity(0.35), radius: 8, y: 3)
     }
 
     private func artSize(_ p: Preferences) -> CGFloat {

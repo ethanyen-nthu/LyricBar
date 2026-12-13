@@ -757,5 +757,10 @@ enum TraditionalChineseStrings {
         ("Listening to the sound your Mac is playing.", "正在聆聽你的 Mac 正在播放的聲音。"),
         ("Nothing is coming through. Allow LyricBar under System Settings, Privacy & Security, Screen & System Audio Recording.", "沒有聽到任何聲音。請到「系統設定」→「隱私權與安全性」→「螢幕與系統音訊錄製」允許 LyricBar。"),
         ("Can't listen: %@. The bars just animate instead.", "無法聆聽：%@。長條改為單純動畫。"),
+        ("Progress", "進度"),
+        ("Drag the cover, song, lyrics or progress to where they should sit", "把封面、歌曲、歌詞或進度拖到想要的位置"),
+        ("Move the block", "移動整個區塊"),
+        ("Put parts back", "還原各部分"),
+        ("Album art on the", "專輯封面位於"),
     ]
 }

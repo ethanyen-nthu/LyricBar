@@ -757,5 +757,10 @@ enum JapaneseStrings {
         ("Listening to the sound your Mac is playing.", "Mac が再生している音を聞き取っています。"),
         ("Nothing is coming through. Allow LyricBar under System Settings, Privacy & Security, Screen & System Audio Recording.", "音が届いていません。システム設定 → プライバシーとセキュリティ → 画面とシステムオーディオの録音 で LyricBar を許可してください。"),
         ("Can't listen: %@. The bars just animate instead.", "聞き取れません：%@。代わりにバーはアニメーションだけになります。"),
+        ("Progress", "進行状況"),
+        ("Drag the cover, song, lyrics or progress to where they should sit", "カバー、曲、歌詞、進行状況を置きたい場所にドラッグしてください"),
+        ("Move the block", "ブロックを動かす"),
+        ("Put parts back", "パーツを元に戻す"),
+        ("Album art on the", "アルバムアートの位置"),
     ]
 }

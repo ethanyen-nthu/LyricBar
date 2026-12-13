@@ -676,6 +676,15 @@ private struct FloatingLook: View {
                 ToggleRow(title: tr("Text shadow"), isOn: $store.prefs.textShadow)
                 ToggleRow(title: tr("Soft fade at top and bottom"), isOn: $store.prefs.edgeFade)
                 ToggleRow(title: tr("Album art"), isOn: $store.prefs.showAlbumArt)
+                if store.prefs.showAlbumArt {
+                    Row(tr("Album art on the")) {
+                        MenuPicker(
+                            selection: $store.prefs.albumArtSide,
+                            options: ArtSide.allCases.map { (value: $0, title: $0.title) },
+                            width: 120
+                        )
+                    }
+                }
                 ToggleRow(title: tr("Song title and artist"), isOn: $store.prefs.showTrackHeader)
             }
 

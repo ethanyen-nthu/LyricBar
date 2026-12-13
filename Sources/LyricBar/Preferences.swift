@@ -72,6 +72,19 @@ enum LockCoverPlace: String, Codable, CaseIterable, Identifiable {
     }
 }
 
+/// Which side of the floating lyrics the album art sits on.
+enum ArtSide: String, Codable, CaseIterable, Identifiable {
+    case left, right
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .left: return tr("Left")
+        case .right: return tr("Right")
+        }
+    }
+}
+
 enum TextAlignChoice: String, Codable, CaseIterable, Identifiable {
     case leading, center, trailing
     var id: String { rawValue }
@@ -410,6 +423,8 @@ struct Preferences: Codable, Equatable {
     var lockScreenTextSize = 32.0
     /// How dark the panel behind them is (0 = none).
     var lockScreenBacking = 0.0
+    /// Where each part of the lock-screen block sits inside it, when the person has moved them.
+    var lockScreenLayout = LockBlockLayout()
     /// Which display the full-screen view opens on. Empty: the one with the pointer.
     var fullScreenDisplayName = ""
 
@@ -472,6 +487,8 @@ struct Preferences: Codable, Equatable {
     var overlayWidth = 760.0
     var overlayHeight = 180.0
     var showAlbumArt = false
+    /// The floating lyrics' album art on the left, or on the right.
+    var albumArtSide = ArtSide.left
     var showTrackHeader = false
 
     // Position & behavior
@@ -639,6 +656,7 @@ extension Preferences {
         lockScreenSongBelow = c.value(.lockScreenSongBelow, lockScreenSongBelow)
         lockScreenTextSize = c.value(.lockScreenTextSize, lockScreenTextSize)
         lockScreenBacking = c.value(.lockScreenBacking, lockScreenBacking)
+        lockScreenLayout = c.value(.lockScreenLayout, lockScreenLayout).clamped()
         fullScreenDisplayName = c.value(.fullScreenDisplayName, fullScreenDisplayName)
         uiAppearance = c.value(.uiAppearance, uiAppearance)
         uiAccent = c.value(.uiAccent, uiAccent)
@@ -665,6 +683,7 @@ extension Preferences {
         overlayWidth = c.value(.overlayWidth, overlayWidth)
         overlayHeight = c.value(.overlayHeight, overlayHeight)
         showAlbumArt = c.value(.showAlbumArt, showAlbumArt)
+        albumArtSide = c.value(.albumArtSide, albumArtSide)
         showTrackHeader = c.value(.showTrackHeader, showTrackHeader)
         anchor = c.value(.anchor, anchor)
         margin = c.value(.margin, margin)
@@ -739,6 +758,7 @@ final class PreferencesStore: ObservableObject {
         prefs.overlayWidth = 760
         prefs.overlayHeight = 180
         prefs.padding = 22
+        prefs.albumArtSide = .left
     }
 
     func colorBinding(_ keyPath: WritableKeyPath<Preferences, RGBAColor>) -> Binding<Color> {

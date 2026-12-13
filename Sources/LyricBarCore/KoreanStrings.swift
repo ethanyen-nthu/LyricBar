@@ -757,5 +757,10 @@ enum KoreanStrings {
         ("Listening to the sound your Mac is playing.", "Mac에서 재생 중인 소리를 듣고 있습니다."),
         ("Nothing is coming through. Allow LyricBar under System Settings, Privacy & Security, Screen & System Audio Recording.", "소리가 들어오지 않습니다. 시스템 설정 → 개인정보 보호 및 보안 → 화면 및 시스템 오디오 녹음에서 LyricBar를 허용하세요."),
         ("Can't listen: %@. The bars just animate instead.", "들을 수 없습니다: %@. 대신 막대가 애니메이션으로만 움직입니다."),
+        ("Progress", "진행 상황"),
+        ("Drag the cover, song, lyrics or progress to where they should sit", "커버, 노래, 가사, 진행 상황을 원하는 위치로 끌어다 놓으세요"),
+        ("Move the block", "블록 이동"),
+        ("Put parts back", "부분 원위치"),
+        ("Album art on the", "앨범 아트 위치"),
     ]
 }
