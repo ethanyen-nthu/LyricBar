@@ -11,6 +11,33 @@ public enum PlaybackClock {
         return String(format: "%d:%02d", whole / 60, whole % 60)
     }
 
+    /// The time played and the time left as two whole-second counts that always add up to the
+    /// length of the song. Rounding each one on its own does not: 3:55.6 played of a 4:47.4 song
+    /// gave "3:56" and "-0:51", a second short of the 4:47 on the player's own display.
+    public static func counts(position: Double, duration: Double) -> (played: Int, left: Int) {
+        guard duration.isFinite, duration > 0 else {
+            return (position.isFinite && position > 0 ? Int(position.rounded(.down)) : 0, 0)
+        }
+        let total = max(1, Int(duration.rounded()))
+        let played = position.isFinite ? min(max(Int(position.rounded(.down)), 0), total) : 0
+        return (played, total - played)
+    }
+
+    /// "1:23" for a count of whole seconds, "1:02:09" from an hour on.
+    public static func text(wholeSeconds: Int) -> String {
+        let whole = max(0, wholeSeconds)
+        if whole >= 3600 { return String(format: "%d:%02d:%02d", whole / 3600, (whole / 60) % 60, whole % 60) }
+        return String(format: "%d:%02d", whole / 60, whole % 60)
+    }
+
+    /// "1:23" and "-2:41" for the two ends of a song's bar. The left side reads "-:--" while the
+    /// length is not known.
+    public static func readout(position: Double, duration: Double) -> (played: String, left: String) {
+        let c = counts(position: position, duration: duration)
+        let known = duration.isFinite && duration > 0
+        return (text(wholeSeconds: c.played), known ? "-" + text(wholeSeconds: c.left) : "-:--")
+    }
+
     /// How far along, from 0 to 1. Zero while the length is not known.
     public static func fraction(position: Double, duration: Double) -> Double {
         guard position.isFinite, duration.isFinite, duration > 0 else { return 0 }

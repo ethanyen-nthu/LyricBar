@@ -1584,6 +1584,20 @@ final class AppRulesTests: XCTestCase {
         XCTAssertEqual(idle(900), .open)
     }
 
+    func testTheAwayViewClosesOnWhicheverInputTheSettingCountsAsComingBack() {
+        // The pointer moved a moment ago, but no key, click or scroll for a long while.
+        func closes(touch: Double) -> IdleFullScreen.Action {
+            IdleFullScreen.action(enabled: true, idle: 0.2, threshold: 300, playing: true,
+                                  fullScreenShowing: true, openedByIdle: true, armed: false, touchIdle: touch)
+        }
+        XCTAssertEqual(closes(touch: 0.2), .close, "any input counted: the movement ends it")
+        XCTAssertEqual(closes(touch: 90), .nothing, "only keys and clicks counted: a moved pointer does not")
+        XCTAssertEqual(closes(touch: 1.9), .close)
+        // A view the person opened themselves is never closed by it.
+        XCTAssertEqual(IdleFullScreen.action(enabled: true, idle: 0.1, threshold: 300, playing: true,
+                                             fullScreenShowing: true, openedByIdle: false, armed: true, touchIdle: 0.1), .nothing)
+    }
+
     private func lock(_ seconds: Double, enabled: Bool = true, locked: Bool = true, playing: Bool = true,
                       showing: Bool = false, byLock: Bool = false, touched: Bool = false) -> LockScreenLyrics.Action {
         LockScreenLyrics.action(enabled: enabled, locked: locked, playing: playing, showing: showing,

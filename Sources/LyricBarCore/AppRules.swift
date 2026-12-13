@@ -26,7 +26,9 @@ public enum IdleFullScreen {
         case close
     }
 
-    /// `idle` is the seconds since the last key, click or movement. `openedByIdle` says
+    /// `idle` is the seconds since the last key, click or movement. `touchIdle` is the same for
+    /// whatever should count as the person coming back (all of those, or only a key, click or scroll,
+    /// so a bumped desk does not end it); it defaults to `idle`. `openedByIdle` says
     /// whether the full-screen view on screen is one this rule opened. A view the person
     /// opened themselves is never closed by it, and one it closed (or that was closed
     /// by hand) is not opened again until the Mac has been used and left idle once more.
@@ -37,9 +39,10 @@ public enum IdleFullScreen {
         playing: Bool,
         fullScreenShowing: Bool,
         openedByIdle: Bool,
-        armed: Bool
+        armed: Bool,
+        touchIdle: TimeInterval? = nil
     ) -> Action {
-        if openedByIdle && fullScreenShowing && idle < 2 { return .close }
+        if openedByIdle && fullScreenShowing && (touchIdle ?? idle) < 2 { return .close }
         guard enabled, armed, playing, !fullScreenShowing, threshold > 0, idle >= threshold else { return .nothing }
         return .open
     }

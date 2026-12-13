@@ -29,6 +29,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// Idle full-screen: whether the view on screen was opened by the idle rule, and whether it
     /// may open again (not until the Mac has been used since).
     private var idleOpened = false
+    /// While a full screen that idle opened is up: a quick look for the first key or movement, and
+    /// the app that was in front before it opened, to hand the screen back to.
+    private var awayTimer: Timer?
+    private var awayPreviousApp: NSRunningApplication?
     private var idleArmed = true
     /// Lyrics over the lock screen: whether the Mac is locked, whether the view on screen was
     /// opened by the lock, and whether the person has touched the Mac since it locked.
@@ -448,6 +452,55 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         idleTimer = timer
     }
 
+    /// Seconds since the Mac was last used. With `anyKind`, any movement, key or click counts; otherwise
+    /// only a key press, a click or a scroll does, so a bumped desk or a drifting cursor does not.
+    private static func secondsSinceInput(anyKind: Bool) -> TimeInterval {
+        if anyKind, let any = CGEventType(rawValue: ~0) {
+            return CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: any)
+        }
+        let deliberate: [CGEventType] = [.keyDown, .leftMouseDown, .rightMouseDown, .otherMouseDown, .scrollWheel]
+        return deliberate.map { CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: $0) }.min() ?? .infinity
+    }
+
+    /// The full-screen view idle opened is up: look ten times a second, not every two, for the first
+    /// sign the person is back, so it goes away at once.
+    private func startAwayWatch() {
+        fullScreen?.swallowsKeys = true
+        awayTimer?.invalidate()
+        let timer = Timer(timeInterval: 0.1, repeats: true) { [weak self] _ in
+            Task { @MainActor [weak self] in self?.checkAwayTouch() }
+        }
+        timer.tolerance = 0.03
+        RunLoop.main.add(timer, forMode: .common)
+        awayTimer = timer
+    }
+
+    private func checkAwayTouch() {
+        guard idleOpened, fullScreen?.isShowing == true else {
+            awayTimer?.invalidate()
+            awayTimer = nil
+            fullScreen?.swallowsKeys = false
+            return
+        }
+        guard Self.secondsSinceInput(anyKind: store.prefs.fullScreenIdleExitOnMove) < 0.35 else { return }
+        EventLog.shared.note("the Mac was touched: closing the full-screen lyrics idle opened, at once")
+        closeAwayFullScreen()
+    }
+
+    /// Takes the away view down and gives the screen back to the app that was in front.
+    private func closeAwayFullScreen() {
+        awayTimer?.invalidate()
+        awayTimer = nil
+        fullScreen?.hide()
+        fullScreen?.swallowsKeys = false
+        idleOpened = false
+        idleArmed = true
+        if let previous = awayPreviousApp, !previous.isTerminated {
+            previous.activate(options: [])
+        }
+        awayPreviousApp = nil
+    }
+
     // MARK: Full-screen over the lock screen
 
     /// macOS posts these when the screen locks and unlocks. They are not documented, but every
@@ -568,19 +621,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             playing: controller.snapshot?.isPlaying == true && !controller.demoMode,
             fullScreenShowing: showing,
             openedByIdle: idleOpened,
-            armed: idleArmed
+            armed: idleArmed,
+            touchIdle: Self.secondsSinceInput(anyKind: p.fullScreenIdleExitOnMove)
         )
         switch action {
         case .open:
             EventLog.shared.note("idle for \(Int(idle)) s with music playing: opening full-screen lyrics")
+            let front = NSWorkspace.shared.frontmostApplication
+            awayPreviousApp = front?.bundleIdentifier == Bundle.main.bundleIdentifier ? nil : front
             fullScreen?.show()
             idleOpened = true
             idleArmed = false
+            startAwayWatch()
         case .close:
             EventLog.shared.note("the Mac is in use again: closing the full-screen lyrics idle opened")
-            fullScreen?.hide()
-            idleOpened = false
-            idleArmed = true
+            closeAwayFullScreen()
         case .nothing:
             if idle < 2 {
                 idleArmed = true

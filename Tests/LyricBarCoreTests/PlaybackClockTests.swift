@@ -60,4 +60,24 @@ final class PlaybackClockTests: XCTestCase {
         XCTAssertNil(TrackList.skipTarget(in: list(), current: 7, playedSeconds: 1, forward: true))
         XCTAssertNil(TrackList.skipTarget(in: [], current: 0, playedSeconds: 1, forward: false))
     }
+
+    func testThePlayedAndLeftTimesAlwaysAddUpToTheLength() {
+        // Rounding each side on its own was a second short or long in about half of all moments.
+        for duration in [287.0, 287.4, 287.6, 3.2, 3725.5] {
+            let total = Int(duration.rounded())
+            var position = 0.0
+            while position <= duration {
+                let c = PlaybackClock.counts(position: position, duration: duration)
+                XCTAssertEqual(c.played + c.left, total, "\(position) of \(duration)")
+                XCTAssertGreaterThanOrEqual(c.left, 0)
+                position += 0.07
+            }
+        }
+        let r = PlaybackClock.readout(position: 235.6, duration: 287.4)
+        XCTAssertEqual(r.played, "3:55")
+        XCTAssertEqual(r.left, "-0:52")
+        XCTAssertEqual(PlaybackClock.readout(position: 12, duration: 0).left, "-:--")
+        XCTAssertEqual(PlaybackClock.readout(position: 400, duration: 287).left, "-0:00")
+        XCTAssertEqual(PlaybackClock.counts(position: .nan, duration: 200).played, 0)
+    }
 }

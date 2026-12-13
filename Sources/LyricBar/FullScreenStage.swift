@@ -221,15 +221,10 @@ struct FullScreenStage: View {
         .accessibilityHidden(true)
     }
 
-    /// "1:23  −2:41": time played, then time left.
+    /// "1:23  −2:41": time played, then time left. The two always add up to the song's length.
     static func timeText(elapsed: Double, duration: Double) -> String {
-        "\(clock(elapsed))   \u{2212}\(clock(max(duration - elapsed, 0)))"
-    }
-
-    static func clock(_ seconds: Double) -> String {
-        let total = max(0, Int(seconds.rounded(.down)))
-        if total >= 3600 { return String(format: "%d:%02d:%02d", total / 3600, (total / 60) % 60, total % 60) }
-        return String(format: "%d:%02d", total / 60, total % 60)
+        let counts = PlaybackClock.counts(position: elapsed, duration: duration)
+        return "\(PlaybackClock.text(wholeSeconds: counts.played))   \u{2212}\(PlaybackClock.text(wholeSeconds: counts.left))"
     }
 
     // MARK: Song, clock and progress

@@ -217,6 +217,7 @@ private struct PanelProgress: View {
             let played = snap.map { min(max($0.position(at: ProcessInfo.processInfo.systemUptime), 0), duration) } ?? 0
             let shown = dragging.map { PlaybackClock.time(atFraction: $0, duration: duration) } ?? played
             let filled = dragging ?? PlaybackClock.fraction(position: played, duration: duration)
+            let readout = PlaybackClock.readout(position: shown, duration: duration)
             let usable = controller.canControlPlayback && duration > 0
 
             VStack(spacing: 3) {
@@ -241,12 +242,12 @@ private struct PanelProgress: View {
                 .allowsHitTesting(usable)
                 .accessibilityElement()
                 .accessibilityLabel(tr("Song position"))
-                .accessibilityValue(PlaybackClock.text(shown))
+                .accessibilityValue(readout.played)
 
                 HStack {
-                    Text(PlaybackClock.text(shown))
+                    Text(readout.played)
                     Spacer()
-                    Text(duration > 0 ? "-" + PlaybackClock.text(duration - shown) : "-:--")
+                    Text(readout.left)
                 }
                 .font(.system(size: 11))
                 .monospacedDigit()

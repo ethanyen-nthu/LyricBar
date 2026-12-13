@@ -394,6 +394,9 @@ struct Preferences: Codable, Equatable {
     /// Open the full-screen view by itself when the Mac has been idle for a while with music playing.
     var fullScreenWhenIdle = false
     var fullScreenIdleMinutes = 5
+    /// Whether the full screen that idle opened closes at the first pointer movement as well as at a
+    /// key press, click or scroll.
+    var fullScreenIdleExitOnMove = true
     var fullScreenKeepAwake = true
     /// Experimental: show the full-screen view over the lock screen while the Mac is locked with music playing.
     var fullScreenOnLockScreen = false
@@ -619,6 +622,7 @@ extension Preferences {
         hideInApps = c.value(.hideInApps, hideInApps)
         fullScreenWhenIdle = c.value(.fullScreenWhenIdle, fullScreenWhenIdle)
         fullScreenIdleMinutes = min(max(c.value(.fullScreenIdleMinutes, fullScreenIdleMinutes), 1), 120)
+        fullScreenIdleExitOnMove = c.value(.fullScreenIdleExitOnMove, fullScreenIdleExitOnMove)
         musicEQMode = c.value(.musicEQMode, musicEQMode)
         musicEQBands = MusicEQ.clamped(c.value(.musicEQBands, musicEQBands))
         fullScreenStyle = c.value(.fullScreenStyle, fullScreenStyle)

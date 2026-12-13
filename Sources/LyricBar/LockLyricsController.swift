@@ -568,30 +568,26 @@ struct LockProgressView: View {
     let times: Bool
     var color: Color = .white
 
-    private func text(_ seconds: TimeInterval) -> String {
-        let whole = max(0, Int(seconds.rounded()))
-        return String(format: "%d:%02d", whole / 60, whole % 60)
-    }
-
     var body: some View {
         TimelineView(.periodic(from: .now, by: 0.5)) { _ in
             let position = min(max(snapshot.position(at: ProcessInfo.processInfo.systemUptime), 0), snapshot.duration)
+            let readout = PlaybackClock.readout(position: position, duration: snapshot.duration)
             VStack(spacing: 5) {
                 if bar {
                     GeometryReader { box in
                         ZStack(alignment: .leading) {
                             Capsule().fill(color.opacity(0.28))
                             Capsule().fill(color.opacity(0.92))
-                                .frame(width: box.size.width * CGFloat(position / snapshot.duration))
+                                .frame(width: box.size.width * CGFloat(PlaybackClock.fraction(position: position, duration: snapshot.duration)))
                         }
                     }
                     .frame(height: 4)
                 }
                 if times {
                     HStack {
-                        Text(text(position))
+                        Text(readout.played)
                         Spacer()
-                        Text("-" + text(snapshot.duration - position))
+                        Text(readout.left)
                     }
                     .font(.system(size: 12, weight: .medium))
                     .monospacedDigit()

@@ -311,55 +311,6 @@ private struct SourcesList: View {
     }
 }
 
-/// Every place LyricBar looks for lyrics, with the one these came from marked.
-private struct SourcesList: View {
-    @ObservedObject var store: PreferencesStore
-    @ObservedObject var controller: LyricsController
-
-    private struct Item: Identifiable {
-        var id: String
-        var title: String
-        var detail: String
-        var on: Bool
-        var used: Bool
-    }
-
-    private var items: [Item] {
-        let used = controller.lyricsOrigin.source
-        let prefs = store.prefs
-        return [
-            Item(id: "folder", title: tr("Your lyrics folder"), detail: tr("Your own .lrc files, used before anything online"),
-                 on: !prefs.lyricsFolder.isEmpty, used: used == "your lyrics folder"),
-            Item(id: "lrclib", title: "LRCLIB", detail: tr("A community database of timed lyrics"),
-                 on: true, used: used.hasPrefix("LRCLIB")),
-            Item(id: "kugou", title: "Kugou", detail: tr("Times every word, mostly for Chinese, Japanese, Korean and English songs"),
-                 on: prefs.useKugou, used: used == "Kugou"),
-            Item(id: "better", title: "Better Lyrics", detail: tr("Apple Music's word-by-word lyrics, from a free community service"),
-                 on: prefs.useBetterLyrics, used: used == "Better Lyrics"),
-            Item(id: "netease", title: "NetEase", detail: tr("A large Chinese catalogue, used when the others have nothing"),
-                 on: prefs.useNetEase, used: used == "NetEase"),
-        ]
-    }
-
-    var body: some View {
-        CollapsibleSection(tr("Where LyricBar looks")) {
-            ForEach(items) { item in
-                Row(item.title, detail: item.detail) {
-                    if item.used {
-                        Label(tr("Used for this song"), systemImage: "checkmark.circle.fill")
-                            .font(.system(size: 11.5, weight: .medium))
-                            .foregroundStyle(UI.ok)
-                    } else {
-                        Text(item.on ? tr("On") : tr("Off"))
-                            .font(.system(size: 11.5))
-                            .foregroundStyle(UI.textTertiary)
-                    }
-                }
-            }
-        }
-    }
-}
-
 /// All the lyrics, set large straight on the page rather than in a box: the line being sung is lit
 /// and kept in the middle, the rest fall away above and below it.
 private struct LyricsFlow: View {

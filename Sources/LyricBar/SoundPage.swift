@@ -13,7 +13,7 @@ struct SoundPage: View {
     private var settings: Binding<AudioEffectSettings> { $store.prefs.audioEffects }
 
     var body: some View {
-        SettingsPage(tr("Sound"), tr("An equalizer and 8D for everything your Mac plays, Spotify and browsers included.")) {
+        SettingsPage(tr("Sound"), tr("An equalizer, 8D and reverb for everything your Mac plays, Spotify and browsers included.")) {
             SoundStatusStrip(on: store.prefs.audioEffects.isOn)
 
             SoundCard(
@@ -63,6 +63,32 @@ struct SoundPage: View {
                 }
             }
 
+            SoundCard(
+                symbol: "waveform.path",
+                title: tr("Reverb"),
+                detail: tr("Space around the sound, from a small room to a long hall."),
+                isOn: settings.reverbOn
+            ) {
+                VStack(alignment: .leading, spacing: 14) {
+                    WrapLayout(spacing: 7) {
+                        ForEach(ReverbPreset.allCases, id: \.self) { preset in
+                            ChipButton(title: preset.title, selected: preset.matches(store.prefs.audioEffects)) {
+                                withAnimation(.lbOut(0.28)) {
+                                    settings.wrappedValue.reverbAmount = preset.amount
+                                    settings.wrappedValue.reverbSize = preset.size
+                                }
+                            }
+                        }
+                    }
+                    LabeledSlider(title: tr("Amount"), text: String(format: "%.0f%%", store.prefs.audioEffects.reverbAmount * 100)) {
+                        LBSlider(value: settings.reverbAmount, range: 0...1, step: 0.05)
+                    }
+                    LabeledSlider(title: tr("How long it rings"), text: String(format: "%.1f s", 0.5 + store.prefs.audioEffects.reverbSize * 2.75)) {
+                        LBSlider(value: settings.reverbSize, range: 0...1, step: 0.05)
+                    }
+                }
+            }
+
             CollapsibleSection(
                 tr("How it works"),
                 footnote: tr("Nothing is recorded or sent anywhere. If no sound reaches LyricBar, or anything fails, the effects switch themselves off and the sound goes back to the apps. Quitting LyricBar gives it back too.")
@@ -89,7 +115,7 @@ private struct SoundStatusStrip: View {
     @ObservedObject private var effects = SoundEffects.shared
 
     private var text: String {
-        if !on { return tr("Switch the equalizer or 8D on and the sound of your Mac changes.") }
+        if !on { return tr("Switch the equalizer, 8D or reverb on and the sound of your Mac changes.") }
         switch effects.status {
         case .off: return tr("Starting…")
         case .running(let count): return String(format: tr("Working on the sound of %d apps."), count)
@@ -293,6 +319,39 @@ private struct ChipButton: View {
         .animation(.lbOut(0.14), value: hovering)
         .animation(.lbOut(0.2), value: selected)
         .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+}
+
+/// Starting points for the reverb.
+private enum ReverbPreset: CaseIterable {
+    case room, hall, cathedral
+
+    var amount: Double {
+        switch self {
+        case .room: return 0.25
+        case .hall: return 0.45
+        case .cathedral: return 0.65
+        }
+    }
+
+    var size: Double {
+        switch self {
+        case .room: return 0.15
+        case .hall: return 0.55
+        case .cathedral: return 1
+        }
+    }
+
+    var title: String {
+        switch self {
+        case .room: return tr("Small room")
+        case .hall: return tr("Hall")
+        case .cathedral: return tr("Cathedral")
+        }
+    }
+
+    func matches(_ settings: AudioEffectSettings) -> Bool {
+        abs(settings.reverbAmount - amount) < 0.03 && abs(settings.reverbSize - size) < 0.03
     }
 }
 

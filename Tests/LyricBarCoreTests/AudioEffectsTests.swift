@@ -330,7 +330,11 @@ final class AudioEffectsTests: XCTestCase {
         s.eightDSeconds = 0
         s.eightDDepth = 5
         s.eightDRoom = -1
+        s.reverbAmount = .nan
+        s.reverbSize = 9
         let c = s.clamped()
+        XCTAssertEqual(c.reverbAmount, 0.35)
+        XCTAssertEqual(c.reverbSize, 1)
         XCTAssertEqual(c.gains.count, AudioEffectSettings.bandCount)
         XCTAssertEqual(c.gains[0], 12)
         XCTAssertEqual(c.gains[1], -12)
@@ -347,6 +351,103 @@ final class AudioEffectsTests: XCTestCase {
 
         let roundTrip = try JSONDecoder().decode(AudioEffectSettings.self, from: JSONEncoder().encode(c))
         XCTAssertEqual(roundTrip, c)
+    }
+
+    // MARK: Reverb
+
+    /// A half second of noise followed by silence.
+    private func burst() -> [Float] {
+        var input = [Float](repeating: 0, count: Int(rate * 3) * 2)
+        var seed: UInt32 = 12_345
+        for i in 0..<Int(rate * 0.5) {
+            seed = seed &* 1_664_525 &+ 1_013_904_223
+            let v = (Float(seed >> 8) / Float(1 << 24) - 0.5) * 0.4
+            input[i * 2] = v
+            input[i * 2 + 1] = v
+        }
+        return input
+    }
+
+    func testReverbKeepsRingingAfterTheSoundStopsAndRingsLongerWhenLarge() {
+        func ringing(size: Double, on: Bool = true) -> Double {
+            var s = AudioEffectSettings()
+            s.reverbOn = on
+            s.reverbAmount = 1
+            s.reverbSize = size
+            let p = AudioEffectsProcessor(sampleRate: rate)
+            p.configure(s)
+            // Half a second to a second after the noise ended.
+            return rms(run(p, burst()), from: 1.0, to: 1.5)
+        }
+        let small = ringing(size: 0)
+        let large = ringing(size: 1)
+        // Worked out away from the code (a model of the same reverb): about 2e-5 and 1e-2.
+        XCTAssertLessThan(small, 0.0005)
+        XCTAssertGreaterThan(large, 0.004)
+        XCTAssertGreaterThan(large, small * 20)
+        XCTAssertEqual(ringing(size: 1, on: false), 0, accuracy: 1e-9, "switched off, the room is not there")
+    }
+
+    func testReverbWithNoneOfItHeardLeavesTheSoundAsItWas() {
+        var s = AudioEffectSettings()
+        s.reverbOn = true
+        s.reverbAmount = 0
+        let input = stereoSine(440, seconds: 0.5)
+        let p = AudioEffectsProcessor(sampleRate: rate)
+        p.configure(s)
+        let out = run(p, input)
+        let late = p.latencyFrames
+        var worst: Float = 0
+        for i in (late * 2)..<out.count { worst = max(worst, abs(out[i] - input[i - late * 2])) }
+        XCTAssertLessThan(worst, 1e-6)
+    }
+
+    func testSwitchingReverbOffTakesTheRoomAwayAndDoesNotReturnItLater() {
+        var on = AudioEffectSettings()
+        on.reverbOn = true
+        on.reverbAmount = 1
+        on.reverbSize = 1
+        let p = AudioEffectsProcessor(sampleRate: rate)
+        p.configure(on)
+        let first = run(p, burst())
+        XCTAssertGreaterThan(rms(first, from: 0.1, to: 0.5), 0.01)
+
+        p.configure(AudioEffectSettings())   // everything off
+        let silence = [Float](repeating: 0, count: Int(rate * 1.0) * 2)
+        let out = run(p, silence)
+        XCTAssertLessThan(rms(out, from: 0.3, to: 1.0), 1e-7, "the tail is gone a moment after it is switched off")
+
+        // Switched on again with nothing playing, nothing sounds: the old room is not remembered.
+        p.configure(on)
+        let again = run(p, silence)
+        XCTAssertLessThan(rms(again, from: 0.0, to: 1.0), 1e-7)
+    }
+
+    func testReverbDoesNotClickWhenSwitchedOnDuringMusic() {
+        // The sound is already passing through (the equalizer is on, flat), as it is in the app
+        // whenever another effect is switched on.
+        let p = AudioEffectsProcessor(sampleRate: rate)
+        var base = AudioEffectSettings()
+        base.equalizerOn = true
+        p.configure(base)
+        let input = stereoSine(300, seconds: 1.0, amplitude: 0.3)
+        var first = Array(input[0..<(input.count / 2)])
+        var second = Array(input[(input.count / 2)...])
+        first = run(p, first)
+        var on = base
+        on.reverbOn = true
+        on.reverbAmount = 1
+        p.configure(on)
+        second = run(p, second)
+        let all = first + second
+        var biggest: Float = 0
+        var i = 2
+        while i < all.count - 2 {
+            biggest = max(biggest, abs(all[i] - all[i - 2]))
+            i += 2
+        }
+        // A 300 Hz sine at 0.3 moves at most 2*pi*300/48000*0.3 = 0.012 a sample; reverb adds a little.
+        XCTAssertLessThan(biggest, 0.05)
     }
 
     func testPresetsAreRecognised() {

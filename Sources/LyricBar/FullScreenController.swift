@@ -198,7 +198,12 @@ final class FullScreenController: NSObject {
 
     /// Esc closes. ← and → change the look; 1 to 4 pick one; M, C and I switch motion, clock
     /// and song info. Anything with ⌘, ⌃ or ⌥ is left to the system, except ⌘W.
+    /// While the view is one that opening itself after a quiet spell put up, the key that wakes it
+    /// only wakes it: it must not also change the look or the clock the person had set.
+    var swallowsKeys = false
+
     private func handleKey(_ event: NSEvent) -> Bool {
+        if swallowsKeys { return true }
         let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
         let typed = event.charactersIgnoringModifiers?.lowercased() ?? ""
         if flags == .command, typed == "w" {

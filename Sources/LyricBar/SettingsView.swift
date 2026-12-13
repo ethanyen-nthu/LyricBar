@@ -1233,7 +1233,7 @@ private struct FullScreenPage: View {
 
             SettingsSection(
                 tr("When you're away"),
-                footnote: tr("Any key, click or movement closes it again. Pick a time shorter than your Mac's display sleep time, or the screen is already off by then.")
+                footnote: tr("Pick a time shorter than your Mac's display sleep time, or the screen is already off by then.")
             ) {
                 ToggleRow(
                     title: tr("Open full screen when idle"),
@@ -1242,6 +1242,11 @@ private struct FullScreenPage: View {
                 )
                 if store.prefs.fullScreenWhenIdle {
                     StepperRow(title: tr("After"), value: $store.prefs.fullScreenIdleMinutes, range: 1...60, unit: tr(" min"))
+                    ToggleRow(
+                        title: tr("Close the moment anything moves"),
+                        detail: tr("The pointer moving or a key pressed closes it straight away and brings back what you were doing. Off: only a key, a click or a scroll closes it."),
+                        isOn: $store.prefs.fullScreenIdleExitOnMove
+                    )
                 }
             }
             }
@@ -1768,7 +1773,7 @@ private struct AboutPage: View {
             }
             .padding(.top, 10)
 
-            Text(tr("Lyrics come from LRCLIB, a community database, and belong to their rights holders. LyricBar is MIT licensed and isn't affiliated with Spotify or Apple."))
+            Text(tr("Lyrics come from LRCLIB, a community database, and belong to their rights holders. LyricBar is free software under the GNU GPL v3 and isn't affiliated with Spotify or Apple."))
                 .font(.system(size: 11.5))
                 .foregroundStyle(UI.textTertiary)
                 .multilineTextAlignment(.center)

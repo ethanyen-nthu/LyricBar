@@ -18,11 +18,18 @@ public struct AudioEffectSettings: Equatable, Codable, Sendable {
     public var eightDDepth = 1.0
     /// How much room echo is added, 0 to 1.
     public var eightDRoom = 0.3
+    /// Reverb on its own, for everything the Mac plays, with or without 8D.
+    public var reverbOn = false
+    /// How much of the reverb is heard, 0 to 1.
+    public var reverbAmount = 0.35
+    /// How long it rings: 0 is a small room, 1 is a long hall (about three seconds).
+    public var reverbSize = 0.5
 
     public init() {}
 
     private enum CodingKeys: String, CodingKey {
         case equalizerOn, gains, eightDOn, eightDSeconds, eightDDepth, eightDRoom
+        case reverbOn, reverbAmount, reverbSize
     }
 
     public init(from decoder: Decoder) throws {
@@ -33,6 +40,9 @@ public struct AudioEffectSettings: Equatable, Codable, Sendable {
         eightDSeconds = try c.decodeIfPresent(Double.self, forKey: .eightDSeconds) ?? 8
         eightDDepth = try c.decodeIfPresent(Double.self, forKey: .eightDDepth) ?? 1
         eightDRoom = try c.decodeIfPresent(Double.self, forKey: .eightDRoom) ?? 0.3
+        reverbOn = try c.decodeIfPresent(Bool.self, forKey: .reverbOn) ?? false
+        reverbAmount = try c.decodeIfPresent(Double.self, forKey: .reverbAmount) ?? 0.35
+        reverbSize = try c.decodeIfPresent(Double.self, forKey: .reverbSize) ?? 0.5
         self = clamped()
     }
 
@@ -49,18 +59,20 @@ public struct AudioEffectSettings: Equatable, Codable, Sendable {
         out.eightDSeconds = clean(eightDSeconds, Self.secondsRange, 8)
         out.eightDDepth = clean(eightDDepth, 0...1, 1)
         out.eightDRoom = clean(eightDRoom, 0...1, 0.3)
+        out.reverbAmount = clean(reverbAmount, 0...1, 0.35)
+        out.reverbSize = clean(reverbSize, 0...1, 0.5)
         return out
     }
 
     /// Whether anything would change the sound. When not, the sound is left completely alone.
     public var isActive: Bool {
-        (equalizerOn && gains.contains { abs($0) >= 0.05 }) || eightDOn
+        (equalizerOn && gains.contains { abs($0) >= 0.05 }) || eightDOn || (reverbOn && reverbAmount > 0)
     }
 
     /// Whether either effect is switched on, even if it does not change the sound yet. The sound
     /// stays routed through LyricBar while this is true, so moving a slider away from flat never
     /// has to rebuild the audio path (which is what made the sound glitch).
-    public var isOn: Bool { equalizerOn || eightDOn }
+    public var isOn: Bool { equalizerOn || eightDOn || reverbOn }
 
     /// How much the whole sound is turned down so that boosts do not make loud music clip, in
     /// decibels (zero or less). Music keeps most of its energy in the low and middle bands, so the
@@ -195,6 +207,14 @@ public final class AudioEffectsProcessor {
     private var shadow = 0.0
     private var reverb: Reverb
 
+    // Reverb on its own
+    private var hall: Reverb
+    /// How much of the hall is mixed in, 0 to 1, moving towards 0 or 1 when it is switched.
+    private var hallMix = 0.0
+    /// The reverb's wet sound is about a fifth to two fifths as loud as the dry one at its most
+    /// gentle; this brings the fullest setting up to about the level of the music itself.
+    private static let hallScale = 2.4
+
     // The look-ahead limiter
     private let limN: Int
     private let limDelay: UnsafeMutablePointer<Double>  // left, right for each of the last limN frames
@@ -239,6 +259,7 @@ public final class AudioEffectsProcessor {
 
         self.sampleRate = rate
         reverb = Reverb(sampleRate: rate)
+        hall = Reverb(sampleRate: rate)
         chunk = block
         ease = 1 - exp(-(Double(block) / rate) / 0.008)
         coef = coefMemory
@@ -331,6 +352,7 @@ public final class AudioEffectsProcessor {
             if let next = pending {
                 pending = nil
                 settings = next.settings
+                hall.tune(size: next.settings.reverbSize)
                 for band in 0..<Self.bands { gainGoal[band] = next.gains[band] }
                 preampGoalDB = next.preampDB
             }
@@ -340,7 +362,7 @@ public final class AudioEffectsProcessor {
         while done < frames {
             let count = min(chunk, frames - done)
             stepControls()
-            let running = settings.isOn || anyUsed || eightMix > 0 || preampNowDB != 0
+            let running = settings.isOn || anyUsed || eightMix > 0 || hallMix > 0 || preampNowDB != 0
             if running {
                 if !wasRunning { clearLimiter() }
                 render(data + done * channels, frames: count, channels: channels)
@@ -396,7 +418,17 @@ public final class AudioEffectsProcessor {
             let step = Double(chunk) / (0.06 * sampleRate)
             let gap = mixGoal - eightMix
             eightMix = abs(gap) <= step ? mixGoal : eightMix + (gap > 0 ? step : -step)
-            if eightMix == 0 { shadow = 0 }
+            if eightMix == 0 {
+                shadow = 0
+                reverb.clear()
+            }
+        }
+        let hallGoal = settings.reverbOn ? 1.0 : 0.0
+        if hallMix != hallGoal {
+            let step = Double(chunk) / (0.06 * sampleRate)
+            let gap = hallGoal - hallMix
+            hallMix = abs(gap) <= step ? hallGoal : hallMix + (gap > 0 ? step : -step)
+            if hallMix == 0 { hall.clear() }
         }
     }
 
@@ -412,6 +444,7 @@ public final class AudioEffectsProcessor {
         let bandCount = Self.bands
         let preamp = preampGain
         let ceiling = Self.ceiling
+        let hallGain = settings.reverbAmount * hallMix * Self.hallScale
 
         for frame in 0..<frames {
             let at = frame * channels
@@ -472,6 +505,12 @@ public final class AudioEffectsProcessor {
                 // Fading in or out, so switching it is not a jump.
                 l = l * (1 - mix) + outL * mix
                 r = r * (1 - mix) + outR * mix
+            }
+
+            if hallGain > 0 {
+                let wet = hall.process(Float((l + r) * 0.5))
+                l += Double(wet.left) * hallGain
+                r += Double(wet.right) * hallGain
             }
 
             // The limiter looks ahead by about a millisecond: it works out how much each frame
@@ -536,6 +575,11 @@ struct Reverb {
         var store: Float = 0
         init(length: Int) { buffer = [Float](repeating: 0, count: max(length, 1)) }
 
+        mutating func clear() {
+            for i in buffer.indices { buffer[i] = 0 }
+            store = 0
+        }
+
         mutating func process(_ input: Float, feedback: Float, damp: Float) -> Float {
             let out = buffer[index]
             store = out * (1 - damp) + store * damp
@@ -551,6 +595,10 @@ struct Reverb {
         var index = 0
         init(length: Int) { buffer = [Float](repeating: 0, count: max(length, 1)) }
 
+        mutating func clear() {
+            for i in buffer.indices { buffer[i] = 0 }
+        }
+
         mutating func process(_ input: Float) -> Float {
             let held = buffer[index]
             let out = -input + held
@@ -565,8 +613,8 @@ struct Reverb {
     private var combsR: [Comb]
     private var passL: [AllPass]
     private var passR: [AllPass]
-    private let feedback: Float = 0.82
-    private let damp: Float = 0.25
+    private var feedback: Float = 0.82
+    private var damp: Float = 0.25
 
     init(sampleRate: Double) {
         let scale = sampleRate / 44_100
@@ -577,6 +625,17 @@ struct Reverb {
         combsR = combs.map { Comb(length: $0 + spread) }
         passL = passes.map { AllPass(length: $0) }
         passR = passes.map { AllPass(length: $0 + spread) }
+    }
+
+    /// How long it rings, 0 (a small room, half a second) to 1 (a long hall, about three seconds).
+    mutating func tune(size: Double) {
+        feedback = Float(0.70 + 0.26 * min(max(size, 0), 1))
+    }
+
+    /// Forgets everything it was ringing with, without allocating.
+    mutating func clear() {
+        for i in combsL.indices { combsL[i].clear(); combsR[i].clear() }
+        for i in passL.indices { passL[i].clear(); passR[i].clear() }
     }
 
     mutating func process(_ input: Float) -> (left: Float, right: Float) {
