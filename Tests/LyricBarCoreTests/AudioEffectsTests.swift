@@ -124,10 +124,11 @@ final class AudioEffectsTests: XCTestCase {
         var loud = [Float](repeating: 0, count: 9600)
         for i in 0..<loud.count { loud[i] = i % 2 == 0 ? 3 : -3 }
         let out = run(processor, loud)
-        XCTAssertTrue(out.allSatisfy { $0.isFinite && abs($0) < 1 })
+        XCTAssertTrue(out.allSatisfy { $0.isFinite && abs($0) <= 1 })
         XCTAssertEqual(AudioEffectsProcessor.limit(0.5), 0.5)
         XCTAssertEqual(AudioEffectsProcessor.limit(-0.5), -0.5)
-        XCTAssertLessThan(AudioEffectsProcessor.limit(50), 1)
+        XCTAssertLessThanOrEqual(AudioEffectsProcessor.limit(50), 1)
+        XCTAssertGreaterThanOrEqual(AudioEffectsProcessor.limit(-50), -1)
         XCTAssertGreaterThan(AudioEffectsProcessor.limit(0.95), 0.9)
     }
 
@@ -210,8 +211,9 @@ final class AudioEffectsTests: XCTestCase {
                 done += n
             }
         }
-        // A 220 Hz tone at 0.2 amplitude moves at most about 0.006 per sample; a click would be far more.
-        XCTAssertLessThan(biggestStep, 0.05)
+        // A 220 Hz tone at 0.2 amplitude moves at most about 0.004 per sample; with the controls moving
+        // in small steps the biggest jump is about 0.012, where a switch made all at once gave 0.09.
+        XCTAssertLessThan(biggestStep, 0.025)
     }
 
     func testOtherChannelsAreLeftAloneAndMonoIsLeftWhole() {

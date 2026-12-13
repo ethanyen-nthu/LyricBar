@@ -100,18 +100,24 @@ public final class AudioEffectsProcessor {
         var z1L = 0.0, z2L = 0.0, z1R = 0.0, z2R = 0.0
     }
 
-    /// Everything the audio thread needs, worked out away from it.
+    /// What the audio thread is told to head for, worked out away from it.
     private struct Prepared {
         var settings: AudioEffectSettings
-        var coefficients: [(b0: Double, b1: Double, b2: Double, a1: Double, a2: Double)]
-        var used: [Bool]
+        var gains: [Double]
         var preamp: Double
     }
 
     private var settings = AudioEffectSettings()
     private var filters = [Biquad](repeating: Biquad(), count: AudioEffectSettings.bandCount)
     private var used = [Bool](repeating: false, count: AudioEffectSettings.bandCount)
-    private var preamp = 1.0
+    /// Where each band's gain is now, and where it is going. A change is made in small steps, so
+    /// that moving a slider, or switching a preset, does not click.
+    private var gainNow = [Double](repeating: 0, count: AudioEffectSettings.bandCount)
+    private var gainGoal = [Double](repeating: 0, count: AudioEffectSettings.bandCount)
+    private var preampNow = 1.0
+    private var preampGoal = 1.0
+    /// How much of the 8D sound is mixed in, 0 to 1, moving towards 0 or 1 when it is switched.
+    private var eightMix = 0.0
 
     // MARK: 8D
 
@@ -130,24 +136,16 @@ public final class AudioEffectsProcessor {
     /// Changes the settings; takes effect within a moment, without a click.
     public func configure(_ new: AudioEffectSettings) {
         let value = new.clamped()
-        let prepared = prepare(value)
+        // Boosts are made up for by turning everything down, so loud music does not clip.
+        let loudest = value.equalizerOn ? max(0, value.gains.max() ?? 0) : 0
+        let prepared = Prepared(
+            settings: value,
+            gains: value.equalizerOn ? value.gains : [Double](repeating: 0, count: AudioEffectSettings.bandCount),
+            preamp: pow(10, -loudest / 20)
+        )
         lock.lock()
         pending = prepared
         lock.unlock()
-    }
-
-    private func prepare(_ value: AudioEffectSettings) -> Prepared {
-        var coefficients: [(b0: Double, b1: Double, b2: Double, a1: Double, a2: Double)] = []
-        var used: [Bool] = []
-        for band in 0..<AudioEffectSettings.bandCount {
-            let gain = value.equalizerOn ? value.gains[band] : 0
-            used.append(abs(gain) >= 0.05)
-            let kind: Kind = band == 0 ? .lowShelf : (band == AudioEffectSettings.bandCount - 1 ? .highShelf : .peaking)
-            coefficients.append(Self.coefficients(kind, frequency: AudioEffectSettings.frequencies[band], gainDB: gain, sampleRate: sampleRate))
-        }
-        // Boosts are made up for by turning everything down, so loud music does not clip.
-        let loudest = value.equalizerOn ? max(0, value.gains.max() ?? 0) : 0
-        return Prepared(settings: value, coefficients: coefficients, used: used, preamp: pow(10, -loudest / 20))
     }
 
     enum Kind { case peaking, lowShelf, highShelf }
@@ -193,16 +191,61 @@ public final class AudioEffectsProcessor {
         if lock.try() {
             if let next = pending {
                 pending = nil
-                adopt(next)
+                settings = next.settings
+                gainGoal = next.gains
+                preampGoal = next.preamp
             }
             lock.unlock()
         }
-        guard settings.isActive else { return }
 
-        let eq = settings.equalizerOn
-        let eight = settings.eightDOn
+        var done = 0
+        while done < frames {
+            let count = min(Self.chunk, frames - done)
+            stepControls()
+            let eq = preampNow != 1 || used.contains(true)
+            let eight = eightMix > 0
+            if eq || eight {
+                render(data + done * channels, frames: count, channels: channels, eq: eq, eight: eight)
+            }
+            done += count
+        }
+    }
+
+    /// Frames between one small step of the controls and the next.
+    private static let chunk = 64
+
+    /// Moves every control a little towards where it is meant to be.
+    private func stepControls() {
+        for band in 0..<AudioEffectSettings.bandCount where gainNow[band] != gainGoal[band] {
+            let gap = gainGoal[band] - gainNow[band]
+            gainNow[band] = abs(gap) <= 0.6 ? gainGoal[band] : gainNow[band] + (gap > 0 ? 0.6 : -0.6)
+            let kind: Kind = band == 0 ? .lowShelf : (band == AudioEffectSettings.bandCount - 1 ? .highShelf : .peaking)
+            let c = Self.coefficients(kind, frequency: AudioEffectSettings.frequencies[band], gainDB: gainNow[band], sampleRate: sampleRate)
+            filters[band].b0 = c.b0; filters[band].b1 = c.b1; filters[band].b2 = c.b2
+            filters[band].a1 = c.a1; filters[band].a2 = c.a2
+            let on = abs(gainNow[band]) >= 0.05
+            if !on && used[band] {
+                filters[band].z1L = 0; filters[band].z2L = 0; filters[band].z1R = 0; filters[band].z2R = 0
+            }
+            used[band] = on
+        }
+        if preampNow != preampGoal {
+            let gap = preampGoal - preampNow
+            preampNow = abs(gap) < 1e-4 ? preampGoal : preampNow + gap * 0.25
+        }
+        let mixGoal = settings.eightDOn ? 1.0 : 0.0
+        if eightMix != mixGoal {
+            let step = Double(Self.chunk) / (0.06 * sampleRate)
+            let gap = mixGoal - eightMix
+            eightMix = abs(gap) <= step ? mixGoal : eightMix + (gap > 0 ? step : -step)
+            if eightMix == 0 { shadow = 0 }
+        }
+    }
+
+    private func render(_ data: UnsafeMutablePointer<Float>, frames: Int, channels: Int, eq: Bool, eight: Bool) {
         let depth = settings.eightDDepth
         let room = settings.eightDRoom
+        let mix = eightMix
         let step = 2 * Double.pi / (settings.eightDSeconds * sampleRate)
         let maxDelay = 0.00066 * sampleRate
         let shadowAlphaFront = 1 - exp(-2 * Double.pi * 14_000 / sampleRate)
@@ -214,8 +257,8 @@ public final class AudioEffectsProcessor {
             var r = Double(data[at + 1])
 
             if eq {
-                l *= preamp
-                r *= preamp
+                l *= preampNow
+                r *= preampNow
                 for band in 0..<AudioEffectSettings.bandCount where used[band] {
                     let b0 = filters[band].b0, b1 = filters[band].b1, b2 = filters[band].b2
                     let a1 = filters[band].a1, a2 = filters[band].a2
@@ -262,29 +305,14 @@ public final class AudioEffectsProcessor {
                     outL += Double(wet.left) * room * 0.35
                     outR += Double(wet.right) * room * 0.35
                 }
-                l = outL
-                r = outR
+                // Fading in or out, so switching it is not a jump.
+                l = l * (1 - mix) + outL * mix
+                r = r * (1 - mix) + outR * mix
             }
 
             data[at] = Float(Self.limit(l))
             data[at + 1] = Float(Self.limit(r))
         }
-    }
-
-    /// Takes new settings in, keeping what the filters have remembered so there is no click.
-    private func adopt(_ next: Prepared) {
-        settings = next.settings
-        preamp = next.preamp
-        for band in 0..<AudioEffectSettings.bandCount {
-            let c = next.coefficients[band]
-            filters[band].b0 = c.b0; filters[band].b1 = c.b1; filters[band].b2 = c.b2
-            filters[band].a1 = c.a1; filters[band].a2 = c.a2
-            if !next.used[band] && used[band] {
-                filters[band].z1L = 0; filters[band].z2L = 0; filters[band].z1R = 0; filters[band].z2R = 0
-            }
-            used[band] = next.used[band]
-        }
-        if !next.settings.eightDOn { shadow = 0 }
     }
 
     /// The sample `delay` samples ago, between two when it falls between.
