@@ -57,12 +57,18 @@ final class AudioEffectsTests: XCTestCase {
         processor.configure(AudioEffectSettings())
         XCTAssertEqual(run(processor, input), input)
 
-        // An equalizer that is on but flat changes nothing either.
+        // An equalizer that is on but flat changes nothing either: the sound only comes out a
+        // millisecond later (the limiter's look-ahead), note for note the same.
         var flat = AudioEffectSettings()
         flat.equalizerOn = true
-        processor.configure(flat)
-        XCTAssertEqual(run(processor, input), input)
+        let other = AudioEffectsProcessor(sampleRate: rate)
+        other.configure(flat)
+        let out = run(other, input)
+        let late = other.latencyFrames
+        XCTAssertGreaterThan(late, 0)
+        XCTAssertEqual(Array(out[(late * 2)...]), Array(input[..<(input.count - late * 2)]))
         XCTAssertFalse(flat.isActive)
+        XCTAssertTrue(flat.isOn)
     }
 
     func testABoostRaisesItsBandAboveTheRest() {
@@ -71,16 +77,19 @@ final class AudioEffectsTests: XCTestCase {
         s.gains[5] = 12   // 1 kHz
         let atBand = gain(at: 1_000, s)
         let away = gain(at: 100, s)
-        XCTAssertEqual(atBand - away, 12, accuracy: 1.5, "1 kHz is \(atBand) dB, 100 Hz is \(away) dB")
-        // The preamp has turned everything down by the boost, so the boosted band is not louder than it was.
-        XCTAssertEqual(atBand, 0, accuracy: 1.0)
+        XCTAssertEqual(atBand - away, 12, accuracy: 1.0, "1 kHz is \(atBand) dB, 100 Hz is \(away) dB")
+        // Everything is turned down a little to make room for the boost, so loud music stays clean.
+        XCTAssertLessThan(s.autoLevel, -3)
+        XCTAssertGreaterThan(s.autoLevel, -12)
+        XCTAssertEqual(atBand, 12 + s.autoLevel, accuracy: 0.5)
     }
 
     func testACutLowersItsBand() {
         var s = AudioEffectSettings()
         s.equalizerOn = true
         s.gains[5] = -12
-        XCTAssertEqual(gain(at: 1_000, s) - gain(at: 100, s), -12, accuracy: 1.5)
+        XCTAssertEqual(gain(at: 1_000, s) - gain(at: 100, s), -12, accuracy: 1.0)
+        XCTAssertEqual(s.autoLevel, 0, "a cut needs no making room for")
     }
 
     func testTheEndBandsAreShelves() {
@@ -88,14 +97,14 @@ final class AudioEffectsTests: XCTestCase {
         bass.equalizerOn = true
         bass.gains[0] = 9
         // A shelf gives half its boost at its corner and the whole of it far below.
-        XCTAssertEqual(gain(at: 31.25, bass) - gain(at: 4_000, bass), 4.5, accuracy: 1.0)
-        XCTAssertEqual(gain(at: 15, bass) - gain(at: 4_000, bass), 9, accuracy: 1.2)
+        XCTAssertEqual(gain(at: 31.25, bass) - gain(at: 4_000, bass), 4.5, accuracy: 0.6)
+        XCTAssertEqual(gain(at: 15, bass) - gain(at: 4_000, bass), 8.5, accuracy: 0.6)
 
         var treble = AudioEffectSettings()
         treble.equalizerOn = true
         treble.gains[9] = 9
-        XCTAssertEqual(gain(at: 16_000, treble) - gain(at: 200, treble), 4.5, accuracy: 1.0)
-        XCTAssertEqual(gain(at: 20_000, treble) - gain(at: 200, treble), 9, accuracy: 1.2)
+        XCTAssertEqual(gain(at: 16_000, treble) - gain(at: 200, treble), 4.5, accuracy: 0.6)
+        XCTAssertEqual(gain(at: 20_000, treble) - gain(at: 200, treble), 8.5, accuracy: 0.6)
     }
 
     func testEveryPresetStaysWithinFullScale() {
@@ -211,9 +220,91 @@ final class AudioEffectsTests: XCTestCase {
                 done += n
             }
         }
-        // A 220 Hz tone at 0.2 amplitude moves at most about 0.004 per sample; with the controls moving
-        // in small steps the biggest jump is about 0.012, where a switch made all at once gave 0.09.
-        XCTAssertLessThan(biggestStep, 0.025)
+        // A 220 Hz tone at 0.2 amplitude moves at most about 0.006 per sample. With the filters built
+        // for live changes and the controls easing, the biggest jump stays about that (0.007 in a
+        // simulation), where a switch made all at once with ordinary filters gave 0.09.
+        XCTAssertLessThan(biggestStep, 0.015)
+    }
+
+    func testTheCurveOnScreenIsTheCurveOfTheSound() {
+        var s = AudioEffectSettings()
+        s.equalizerOn = true
+        s.gains = EQPreset.rock.gains
+        for f in [40.0, 100, 330, 1_000, 3_000, 9_000, 14_000] {
+            XCTAssertEqual(gain(at: f, s), s.equalizerResponse(at: f) + s.autoLevel, accuracy: 0.4, "\(f) Hz")
+        }
+        var cut = AudioEffectSettings()
+        cut.equalizerOn = true
+        cut.gains = EQPreset.vocal.gains
+        for f in [60.0, 250, 1_000, 5_000] {
+            XCTAssertEqual(gain(at: f, cut), cut.equalizerResponse(at: f) + cut.autoLevel, accuracy: 0.4, "\(f) Hz")
+        }
+        // Switched off, the curve is flat and nothing is made room for.
+        s.equalizerOn = false
+        XCTAssertEqual(s.equalizerResponse(at: 1_000), 0)
+        XCTAssertEqual(s.autoLevel, 0)
+    }
+
+    func testMakingRoomIsGentlerThanTheBiggestBoost() {
+        for preset in EQPreset.allCases where preset != .flat {
+            var s = AudioEffectSettings()
+            s.equalizerOn = true
+            s.gains = preset.gains
+            let biggest = preset.gains.max() ?? 0
+            XCTAssertLessThanOrEqual(s.autoLevel, 0, preset.rawValue)
+            if biggest > 0 {
+                XCTAssertGreaterThan(s.autoLevel, -biggest, preset.rawValue)
+            }
+        }
+        var flat = AudioEffectSettings()
+        flat.equalizerOn = true
+        XCTAssertEqual(flat.autoLevel, 0)
+    }
+
+    func testTheLookAheadLimiterHoldsTheCeilingWithoutHarshness() {
+        let processor = AudioEffectsProcessor(sampleRate: rate)
+        var s = AudioEffectSettings()
+        s.equalizerOn = true       // on, flat: only the limiter acts
+        processor.configure(s)
+        // A 100 Hz tone that suddenly doubles to well over full scale.
+        var input = stereoSine(100, seconds: 1.0, amplitude: 0.8)
+        for i in (input.count / 2)..<input.count { input[i] *= 2 }
+        let out = run(processor, input)
+        XCTAssertLessThanOrEqual(out.map { abs($0) }.max() ?? 0, 1.0)
+        var biggestStep: Float = 0
+        for i in 1..<(out.count / 2) { biggestStep = max(biggestStep, abs(out[i * 2] - out[(i - 1) * 2])) }
+        // A clean 100 Hz tone at 0.99 moves at most 0.013 per sample; plain clipping would jump far more.
+        XCTAssertLessThan(biggestStep, 0.03, "biggest step \(biggestStep)")
+        // Before the jump the tone passes untouched (a millisecond later).
+        let late = processor.latencyFrames
+        let earlyIn = rms(input, from: 0.2, to: 0.4)
+        let earlyOut = rms(out, from: 0.2 + Double(late) / rate, to: 0.4 + Double(late) / rate)
+        XCTAssertEqual(earlyOut, earlyIn, accuracy: earlyIn * 0.01)
+    }
+
+    func testTheSoundFadesInWhenAskedTo() {
+        let processor = AudioEffectsProcessor(sampleRate: rate)
+        var s = AudioEffectSettings()
+        s.equalizerOn = true
+        processor.configure(s)
+        processor.fadeIn(seconds: 0.05)
+        let input = stereoSine(440, seconds: 0.3, amplitude: 0.5)
+        let out = run(processor, input)
+        XCTAssertLessThan(abs(out[2]), 0.01)
+        XCTAssertLessThan(rms(out, from: 0.0, to: 0.005), rms(out, from: 0.2, to: 0.3) * 0.2)
+        XCTAssertEqual(rms(out, from: 0.2, to: 0.3), rms(input, from: 0.2, to: 0.3), accuracy: 0.01)
+    }
+
+    func testSwitchingAnEffectOnKeepsTheSoundRouted() {
+        var s = AudioEffectSettings()
+        XCTAssertFalse(s.isOn)
+        s.equalizerOn = true
+        XCTAssertTrue(s.isOn)
+        XCTAssertFalse(s.isActive, "on but flat: it changes nothing, and the audio path stays")
+        s.equalizerOn = false
+        s.eightDOn = true
+        XCTAssertTrue(s.isOn)
+        XCTAssertTrue(s.isActive)
     }
 
     func testOtherChannelsAreLeftAloneAndMonoIsLeftWhole() {

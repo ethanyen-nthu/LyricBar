@@ -313,6 +313,21 @@ enum BrowserVideoScript {
     var better=n>hits||(n===hits&&((sk==='text'&&kc!=='text')||((sk==='text')===(kc==='text')&&cands[ci].length>sd.length)));
     if(better){sd=cands[ci];hits=n;sk=kc;}}
     dd+=' times:'+(hits>0?hits:0)+(sk?' used:'+sk:'');
+    try{
+    if(LBCOMMENTS&&hits<1){
+    var SC=window.__lbScr=window.__lbScr||{};
+    if(!SC[id]&&Date.now()-SEEN[id]>3000&&(window.scrollY||0)<150&&!document.fullscreenElement){
+    var ce=document.querySelector('ytd-comments');
+    if(ce&&document.querySelectorAll('ytd-comment-thread-renderer').length<1){
+    SC[id]=1;var y0=window.scrollY||0;var moved=false;
+    var mv=function(){moved=true;};
+    window.addEventListener('wheel',mv,true);window.addEventListener('keydown',mv,true);window.addEventListener('touchstart',mv,true);
+    window.scrollTo(0,Math.max(0,ce.getBoundingClientRect().top+y0-60));
+    var tries=0;
+    var iv=setInterval(function(){tries++;var n=document.querySelectorAll('ytd-comment-thread-renderer').length;
+    if(n>0||tries>24){clearInterval(iv);window.removeEventListener('wheel',mv,true);window.removeEventListener('keydown',mv,true);window.removeEventListener('touchstart',mv,true);if(!moved){window.scrollTo(0,y0);}}},250);
+    dd+=' scrolled:1';}}}
+    }catch(e5){}
     if(sk==='text'||!sk){
     if(id&&!F[id]&&typeof fetch==='function'){var fs={s:'loading'};F[id]=fs;
     try{fetch('/watch?v='+encodeURIComponent(id),{credentials:'same-origin'}).then(function(r){return r.text();}).then(function(h){
@@ -349,9 +364,14 @@ enum BrowserVideoScript {
         String(text.filter { $0.isLetter || $0.isNumber || $0 == "-" || $0 == "_" }.prefix(40))
     }
 
+    /// Whether a long video that shows no song list may have its page scrolled to the comments and
+    /// back, once, so YouTube loads them (a pinned comment often lists the songs). The Settings switch.
+    static var readComments = true
+
     static func readerJS(fetch: CaptionFetchRequest?) -> String {
         let want = fetch.map { "{id:'\(safe($0.id))',lc:'\(safe($0.language))',k:'\(safe($0.kind))'}" } ?? "null"
         return reader
+            .replacingOccurrences(of: "LBCOMMENTS", with: readComments ? "true" : "false")
             .replacingOccurrences(of: "WANT", with: want)
             .split(separator: "\n")
             .map { $0.trimmingCharacters(in: .whitespaces) }

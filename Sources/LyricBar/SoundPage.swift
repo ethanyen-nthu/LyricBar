@@ -1,0 +1,568 @@
+import AppKit
+import LyricBarCore
+import SwiftUI
+
+// MARK: - The Sound page
+
+/// LyricBar's own equalizer and 8D audio, for everything the Mac plays (Spotify, Apple Music and
+/// browsers included). LyricBar listens to the other apps through a Core Audio tap and plays what it
+/// hears back changed; see `AudioEffectsEngine`.
+struct SoundPage: View {
+    @ObservedObject var store: PreferencesStore
+
+    private var settings: Binding<AudioEffectSettings> { $store.prefs.audioEffects }
+
+    var body: some View {
+        SettingsPage(tr("Sound"), tr("An equalizer and 8D for everything your Mac plays, Spotify and browsers included.")) {
+            SoundStatusStrip(on: store.prefs.audioEffects.isOn)
+
+            SoundCard(
+                symbol: "slider.vertical.3",
+                title: tr("Equalizer"),
+                detail: tr("Ten bands, from deep bass to air."),
+                isOn: settings.equalizerOn
+            ) {
+                VStack(alignment: .leading, spacing: 14) {
+                    PresetChips(settings: settings)
+                    EQGraph(settings: settings)
+                    HStack(spacing: 10) {
+                        Text(levelNote)
+                            .font(.system(size: 11.5))
+                            .foregroundStyle(UI.textTertiary)
+                            .fixedSize(horizontal: false, vertical: true)
+                        Spacer(minLength: 0)
+                        Button(tr("Reset")) {
+                            withAnimation(.lbOut(0.25)) { settings.wrappedValue.gains = EQPreset.flat.gains }
+                        }
+                        .buttonStyle(PillButtonStyle())
+                        .disabled(!store.prefs.audioEffects.gains.contains { $0 != 0 })
+                    }
+                }
+            }
+
+            SoundCard(
+                symbol: "circle.dashed",
+                title: tr("8D audio"),
+                detail: tr("The sound circles slowly around your head. Best with headphones."),
+                isOn: settings.eightDOn
+            ) {
+                HStack(alignment: .center, spacing: 22) {
+                    OrbitView(seconds: store.prefs.audioEffects.eightDSeconds, depth: store.prefs.audioEffects.eightDDepth)
+                        .frame(width: 150, height: 150)
+                    VStack(spacing: 14) {
+                        LabeledSlider(title: tr("One trip round"), text: String(format: "%.1f s", store.prefs.audioEffects.eightDSeconds)) {
+                            LBSlider(value: settings.eightDSeconds, range: AudioEffectSettings.secondsRange, step: 0.5)
+                        }
+                        LabeledSlider(title: tr("How far to the sides"), text: String(format: "%.0f%%", store.prefs.audioEffects.eightDDepth * 100)) {
+                            LBSlider(value: settings.eightDDepth, range: 0...1, step: 0.05)
+                        }
+                        LabeledSlider(title: tr("Room echo"), text: String(format: "%.0f%%", store.prefs.audioEffects.eightDRoom * 100)) {
+                            LBSlider(value: settings.eightDRoom, range: 0...1, step: 0.05)
+                        }
+                    }
+                }
+            }
+
+            CollapsibleSection(
+                tr("How it works"),
+                footnote: tr("Nothing is recorded or sent anywhere. If no sound reaches LyricBar, or anything fails, the effects switch themselves off and the sound goes back to the apps. Quitting LyricBar gives it back too.")
+            ) {
+                Row(tr("Listens, changes, plays"), detail: tr("macOS asks for System Audio Recording the first time. LyricBar then listens to the other apps' sound, runs it through the equalizer and 8D, and plays it in their place, a few milliseconds later. A limiter that looks ahead keeps loud music from clipping.")) { EmptyView() }
+            }
+        }
+    }
+
+    private var levelNote: String {
+        let level = store.prefs.audioEffects.autoLevel
+        if store.prefs.audioEffects.equalizerOn, level < -0.1 {
+            return String(format: tr("Turned down %.1f dB to make room for the boosts, so loud music stays clean."), -level)
+        }
+        return tr("Drag the dots up or down to shape the sound.")
+    }
+}
+
+// MARK: - Status
+
+/// Whether the effects are working, and what to do when they are not.
+private struct SoundStatusStrip: View {
+    let on: Bool
+    @ObservedObject private var effects = SoundEffects.shared
+
+    private var text: String {
+        if !on { return tr("Switch the equalizer or 8D on and the sound of your Mac changes.") }
+        switch effects.status {
+        case .off: return tr("Starting…")
+        case .running(let count): return String(format: tr("Working on the sound of %d apps."), count)
+        case .waiting: return tr("Waiting for an app to start making sound.")
+        case .heardNothing: return tr("No sound reached it while music played, so it switched itself off. Allow LyricBar under System Settings, Privacy & Security, Screen & System Audio Recording, then switch it on again.")
+        case .unavailable(let why): return String(format: tr("Can't work: %@. The sound is untouched."), why)
+        }
+    }
+
+    private var tone: Color {
+        guard on else { return UI.textTertiary }
+        switch effects.status {
+        case .running: return UI.ok
+        case .heardNothing, .unavailable: return UI.warn
+        default: return UI.accent
+        }
+    }
+
+    private var isProblem: Bool {
+        guard on else { return false }
+        switch effects.status {
+        case .heardNothing, .unavailable: return true
+        default: return false
+        }
+    }
+
+    var body: some View {
+        HStack(spacing: 11) {
+            Circle()
+                .fill(tone)
+                .frame(width: 8, height: 8)
+                .shadow(color: tone.opacity(on ? 0.6 : 0), radius: 4)
+                .accessibilityHidden(true)
+            Text(text)
+                .font(.system(size: 12))
+                .foregroundStyle(isProblem ? UI.warn : UI.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 0)
+            if on, effects.status == .heardNothing {
+                Button(tr("Open Settings")) {
+                    if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_AudioCapture") { NSWorkspace.shared.open(url) }
+                }
+                .buttonStyle(PillButtonStyle())
+            }
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(UI.surface))
+        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(UI.edge, lineWidth: 1))
+        .animation(.lbOut(0.2), value: on)
+    }
+}
+
+// MARK: - A card with a switch
+
+/// A feature with its own switch in the header, and its controls opening below it.
+private struct SoundCard<Content: View>: View {
+    let symbol: String
+    let title: String
+    let detail: String
+    @Binding var isOn: Bool
+    let content: Content
+
+    init(symbol: String, title: String, detail: String, isOn: Binding<Bool>, @ViewBuilder content: () -> Content) {
+        self.symbol = symbol
+        self.title = title
+        self.detail = detail
+        _isOn = isOn
+        self.content = content()
+    }
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: 14, style: .continuous)
+        VStack(spacing: 0) {
+            HStack(spacing: 14) {
+                Image(systemName: symbol)
+                    .font(.system(size: 15, weight: .regular))
+                    .frame(width: 34, height: 34)
+                    .foregroundStyle(isOn ? UI.accentInk : UI.textSecondary)
+                    .background(RoundedRectangle(cornerRadius: 9, style: .continuous).fill(isOn ? UI.accent : UI.ink.opacity(0.08)))
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title)
+                        .font(.system(size: 14, weight: .medium))
+                        .foregroundStyle(UI.textPrimary)
+                    Text(detail)
+                        .font(.system(size: 11.5))
+                        .foregroundStyle(UI.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                Spacer(minLength: 12)
+                Toggle(title, isOn: $isOn)
+                    .toggleStyle(LBSwitchStyle())
+                    .labelsHidden()
+            }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 14)
+            if isOn {
+                UI.line.frame(height: 1)
+                content
+                    .padding(16)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .transition(.opacity)
+            }
+        }
+        .background(shape.fill(UI.surface))
+        .clipShape(shape)
+        .overlay(shape.strokeBorder(UI.edge, lineWidth: 1))
+        .animation(.lbOut(0.25), value: isOn)
+    }
+}
+
+private struct LabeledSlider<Control: View>: View {
+    let title: String
+    let text: String
+    let control: Control
+
+    init(title: String, text: String, @ViewBuilder control: () -> Control) {
+        self.title = title
+        self.text = text
+        self.control = control()
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack {
+                Text(title)
+                    .font(.system(size: 12.5))
+                    .foregroundStyle(UI.textPrimary)
+                Spacer(minLength: 8)
+                Text(text)
+                    .font(.system(size: 12))
+                    .monospacedDigit()
+                    .foregroundStyle(UI.textSecondary)
+            }
+            control
+        }
+    }
+}
+
+// MARK: - Presets
+
+private struct PresetChips: View {
+    @Binding var settings: AudioEffectSettings
+
+    private var current: EQPreset? { EQPreset.matching(settings.gains) }
+
+    var body: some View {
+        WrapLayout(spacing: 7) {
+            ForEach(EQPreset.allCases, id: \.self) { preset in
+                chip(Self.title(of: preset), selected: current == preset) {
+                    withAnimation(.lbOut(0.28)) { settings.gains = preset.gains }
+                }
+            }
+            if current == nil {
+                chip(tr("Custom"), selected: true) {}
+                    .allowsHitTesting(false)
+            }
+        }
+    }
+
+    private func chip(_ title: String, selected: Bool, action: @escaping () -> Void) -> some View {
+        ChipButton(title: title, selected: selected, action: action)
+    }
+
+    static func title(of preset: EQPreset) -> String {
+        switch preset {
+        case .flat: return tr("Flat")
+        case .bass: return tr("Bass boost")
+        case .treble: return tr("Treble boost")
+        case .vocal: return tr("Vocal")
+        case .rock: return tr("Rock")
+        case .electronic: return tr("Electronic")
+        case .loudness: return tr("Loudness")
+        case .pop: return tr("Pop")
+        case .acoustic: return tr("Acoustic")
+        }
+    }
+}
+
+private struct ChipButton: View {
+    let title: String
+    let selected: Bool
+    let action: () -> Void
+    @State private var hovering = false
+
+    var body: some View {
+        Button(action: action) {
+            Text(title)
+                .font(.system(size: 12, weight: selected ? .semibold : .regular))
+                .foregroundStyle(selected ? UI.accentInk : UI.textPrimary)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 5)
+                .background(Capsule(style: .continuous).fill(selected ? UI.accent : UI.ink.opacity(hovering ? 0.12 : 0.07)))
+                .overlay(Capsule(style: .continuous).strokeBorder(selected ? Color.clear : UI.ink.opacity(0.10), lineWidth: 1))
+                .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .onHover { hovering = $0 }
+        .animation(.lbOut(0.14), value: hovering)
+        .animation(.lbOut(0.2), value: selected)
+        .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+}
+
+/// Lays its children out in rows, starting a new row when one is full.
+private struct WrapLayout: Layout {
+    var spacing: CGFloat = 8
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let limit = proposal.width ?? .infinity
+        var x: CGFloat = 0, y: CGFloat = 0, row: CGFloat = 0, widest: CGFloat = 0
+        for view in subviews {
+            let size = view.sizeThatFits(.unspecified)
+            if x > 0, x + size.width > limit {
+                x = 0
+                y += row + spacing
+                row = 0
+            }
+            x += size.width + spacing
+            row = max(row, size.height)
+            widest = max(widest, x - spacing)
+        }
+        return CGSize(width: widest, height: y + row)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        var x = bounds.minX, y = bounds.minY, row: CGFloat = 0
+        for view in subviews {
+            let size = view.sizeThatFits(.unspecified)
+            if x > bounds.minX, x + size.width > bounds.maxX {
+                x = bounds.minX
+                y += row + spacing
+                row = 0
+            }
+            view.place(at: CGPoint(x: x, y: y), proposal: ProposedViewSize(size))
+            x += size.width + spacing
+            row = max(row, size.height)
+        }
+    }
+}
+
+// MARK: - The curve
+
+/// The equalizer as a picture: the curve the sound is changed by, drawn from the same filter
+/// maths the sound goes through, with a dot on each band to drag up or down.
+private struct EQGraph: View {
+    @Binding var settings: AudioEffectSettings
+    @State private var active: Int?
+
+    private let height: CGFloat = 200
+    private let topPad: CGFloat = 12
+    private let bottomPad: CGFloat = 24
+    private let leftPad: CGFloat = 30
+    private let rightPad: CGFloat = 10
+    /// What the vertical axis spans, a little beyond the ±12 the bands go to.
+    private let span = 13.0
+    private let lowest = 20.0
+    private let highest = 20_000.0
+    private static let labels = ["32", "64", "125", "250", "500", "1K", "2K", "4K", "8K", "16K"]
+
+    private func plot(_ size: CGSize) -> CGRect {
+        CGRect(x: leftPad, y: topPad, width: size.width - leftPad - rightPad, height: size.height - topPad - bottomPad)
+    }
+
+    private func x(_ frequency: Double, _ plot: CGRect) -> CGFloat {
+        let t = (log10(frequency) - log10(lowest)) / (log10(highest) - log10(lowest))
+        return plot.minX + plot.width * CGFloat(t)
+    }
+
+    private func y(_ decibels: Double, _ plot: CGRect) -> CGFloat {
+        plot.midY - CGFloat(max(-span, min(span, decibels)) / span) * plot.height / 2
+    }
+
+    private func gain(at location: CGPoint, _ plot: CGRect) -> Double {
+        let raw = Double((plot.midY - location.y) / (plot.height / 2)) * span
+        return (max(-12, min(12, raw)) * 2).rounded() / 2
+    }
+
+    private func nearestBand(to location: CGPoint, _ plot: CGRect) -> Int {
+        var best = 0
+        var distance = CGFloat.infinity
+        for band in 0..<AudioEffectSettings.bandCount {
+            let d = abs(x(AudioEffectSettings.frequencies[band], plot) - location.x)
+            if d < distance {
+                distance = d
+                best = band
+            }
+        }
+        return best
+    }
+
+    var body: some View {
+        GeometryReader { geo in
+            let area = plot(geo.size)
+            Canvas { context, size in
+                draw(context, size, area)
+            }
+            .contentShape(Rectangle())
+            .gesture(
+                DragGesture(minimumDistance: 0)
+                    .onChanged { value in
+                        let band = active ?? nearestBand(to: value.startLocation, area)
+                        active = band
+                        let target = gain(at: value.location, area)
+                        guard settings.gains[band] != target else { return }
+                        var next = settings
+                        next.gains[band] = target
+                        settings = next.clamped()
+                    }
+                    .onEnded { _ in active = nil }
+            )
+        }
+        .frame(height: height)
+        .accessibilityRepresentation {
+            HStack {
+                ForEach(0..<AudioEffectSettings.bandCount, id: \.self) { band in
+                    Slider(value: bandBinding(band), in: -12...12, step: 0.5)
+                        .accessibilityLabel(String(format: tr("%@ Hz"), Self.labels[band]))
+                }
+            }
+        }
+    }
+
+    private func bandBinding(_ band: Int) -> Binding<Double> {
+        Binding(
+            get: { settings.gains[band] },
+            set: { value in
+                var next = settings
+                next.gains[band] = value
+                settings = next.clamped()
+            }
+        )
+    }
+
+    private func draw(_ context: GraphicsContext, _ size: CGSize, _ area: CGRect) {
+        let dim = UI.textTertiary
+        // Level lines.
+        for level in [-12.0, -6.0, 0.0, 6.0, 12.0] {
+            var line = Path()
+            line.move(to: CGPoint(x: area.minX, y: y(level, area)))
+            line.addLine(to: CGPoint(x: area.maxX, y: y(level, area)))
+            context.stroke(line, with: .color(UI.ink.opacity(level == 0 ? 0.16 : 0.06)), lineWidth: 1)
+            let text = level == 0 ? "0" : (level > 0 ? "+\(Int(level))" : "\u{2212}\(Int(-level))")
+            context.draw(
+                Text(text).font(.system(size: 9.5)).foregroundColor(dim),
+                at: CGPoint(x: area.minX - 8, y: y(level, area)),
+                anchor: .trailing
+            )
+        }
+        // One faint line and label for each band.
+        for band in 0..<AudioEffectSettings.bandCount {
+            let px = x(AudioEffectSettings.frequencies[band], area)
+            var line = Path()
+            line.move(to: CGPoint(x: px, y: area.minY))
+            line.addLine(to: CGPoint(x: px, y: area.maxY))
+            context.stroke(line, with: .color(UI.ink.opacity(active == band ? 0.14 : 0.05)), lineWidth: 1)
+            context.draw(
+                Text(Self.labels[band]).font(.system(size: 10)).foregroundColor(active == band ? UI.textPrimary : UI.textSecondary),
+                at: CGPoint(x: px, y: area.maxY + 13),
+                anchor: .center
+            )
+        }
+
+        // The curve.
+        let steps = 160
+        var curve = Path()
+        var points: [CGPoint] = []
+        for i in 0...steps {
+            let f = lowest * pow(highest / lowest, Double(i) / Double(steps))
+            points.append(CGPoint(x: x(f, area), y: y(settings.equalizerResponse(at: f), area)))
+        }
+        curve.move(to: points[0])
+        for point in points.dropFirst() { curve.addLine(to: point) }
+        var fill = curve
+        fill.addLine(to: CGPoint(x: area.maxX, y: y(0, area)))
+        fill.addLine(to: CGPoint(x: area.minX, y: y(0, area)))
+        fill.closeSubpath()
+        context.fill(
+            fill,
+            with: .linearGradient(
+                Gradient(colors: [UI.accent.opacity(0.30), UI.accent.opacity(0.03)]),
+                startPoint: CGPoint(x: 0, y: area.minY),
+                endPoint: CGPoint(x: 0, y: area.maxY)
+            )
+        )
+        context.stroke(curve, with: .color(UI.accent), style: StrokeStyle(lineWidth: 2.2, lineCap: .round, lineJoin: .round))
+
+        // A dot on each band, where its gain is.
+        for band in 0..<AudioEffectSettings.bandCount {
+            let center = CGPoint(x: x(AudioEffectSettings.frequencies[band], area), y: y(settings.gains[band], area))
+            let r: CGFloat = active == band ? 7 : 5
+            let dot = Path(ellipseIn: CGRect(x: center.x - r, y: center.y - r, width: r * 2, height: r * 2))
+            context.fill(Path(ellipseIn: dot.boundingRect.insetBy(dx: -4, dy: -4)), with: .color(UI.accent.opacity(active == band ? 0.25 : 0)))
+            context.fill(dot, with: .color(Color.white))
+            context.stroke(dot, with: .color(UI.accent), lineWidth: 2)
+        }
+
+        // While one is being dragged, what it is set to.
+        if let band = active {
+            let gainText = settings.gains[band] == 0 ? "0 dB" : String(format: "%+.1f dB", settings.gains[band])
+            let center = CGPoint(x: x(AudioEffectSettings.frequencies[band], area), y: y(settings.gains[band], area))
+            let tag = CGRect(x: min(max(center.x - 30, area.minX), area.maxX - 60), y: max(center.y - 34, 0), width: 60, height: 20)
+            context.fill(Path(roundedRect: tag, cornerRadius: 6), with: .color(UI.accent))
+            context.draw(
+                Text(gainText).font(.system(size: 10.5, weight: .semibold)).foregroundColor(UI.accentInk),
+                at: CGPoint(x: tag.midX, y: tag.midY),
+                anchor: .center
+            )
+        }
+    }
+}
+
+// MARK: - 8D
+
+/// The listener from above with the sound circling it, at the speed and width it is set to.
+private struct OrbitView: View {
+    let seconds: Double
+    let depth: Double
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: reduceMotion)) { timeline in
+            Canvas { context, size in
+                draw(context, size, time: timeline.date.timeIntervalSinceReferenceDate)
+            }
+        }
+        .accessibilityHidden(true)
+    }
+
+    private func draw(_ context: GraphicsContext, _ size: CGSize, time: Double) {
+        let center = CGPoint(x: size.width / 2, y: size.height / 2)
+        let outer = min(size.width, size.height) / 2 - 8
+        let radius = outer * CGFloat(0.35 + 0.65 * depth)
+        let turn = reduceMotion ? 0.12 : (time / max(seconds, 1)).truncatingRemainder(dividingBy: 1)
+        let angle = turn * 2 * Double.pi
+
+        // The path it takes.
+        let ring = Path(ellipseIn: CGRect(x: center.x - radius, y: center.y - radius, width: radius * 2, height: radius * 2))
+        context.stroke(ring, with: .color(UI.ink.opacity(0.14)), style: StrokeStyle(lineWidth: 1, dash: [3, 4]))
+
+        // A fading trail behind the dot.
+        for i in 1...18 {
+            let back = angle - Double(i) * 0.045
+            let p = CGPoint(x: center.x + radius * CGFloat(sin(back)), y: center.y - radius * CGFloat(cos(back)))
+            let r = 4.5 - CGFloat(i) * 0.15
+            context.fill(
+                Path(ellipseIn: CGRect(x: p.x - r, y: p.y - r, width: r * 2, height: r * 2)),
+                with: .color(UI.accent.opacity(0.32 * (1 - Double(i) / 19)))
+            )
+        }
+
+        // The listener: a head seen from above, nose to the front (up), an ear on each side.
+        let head = Path(ellipseIn: CGRect(x: center.x - 13, y: center.y - 14, width: 26, height: 28))
+        context.fill(head, with: .color(UI.ink.opacity(0.14)))
+        context.stroke(head, with: .color(UI.ink.opacity(0.32)), lineWidth: 1)
+        var nose = Path()
+        nose.move(to: CGPoint(x: center.x - 4, y: center.y - 13))
+        nose.addLine(to: CGPoint(x: center.x, y: center.y - 20))
+        nose.addLine(to: CGPoint(x: center.x + 4, y: center.y - 13))
+        context.stroke(nose, with: .color(UI.ink.opacity(0.32)), lineWidth: 1)
+        for side in [-1.0, 1.0] {
+            let ear = Path(ellipseIn: CGRect(x: center.x + CGFloat(side) * 13 - 2.5, y: center.y - 5, width: 5, height: 10))
+            context.fill(ear, with: .color(UI.ink.opacity(0.28)))
+        }
+
+        // The sound itself.
+        let dot = CGPoint(x: center.x + radius * CGFloat(sin(angle)), y: center.y - radius * CGFloat(cos(angle)))
+        context.fill(
+            Path(ellipseIn: CGRect(x: dot.x - 11, y: dot.y - 11, width: 22, height: 22)),
+            with: .color(UI.accent.opacity(0.22))
+        )
+        context.fill(Path(ellipseIn: CGRect(x: dot.x - 5.5, y: dot.y - 5.5, width: 11, height: 11)), with: .color(UI.accent))
+    }
+}

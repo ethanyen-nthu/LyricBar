@@ -43,6 +43,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(.accessory)
+        // The Dock shows whichever icon macOS cached for the app, which after an update can be the
+        // old one. Set the one in the app, so it is always the current icon.
+        if Self.screenshotFolder() == nil, Self.selfTestReport() == nil, let icon = NSImage(named: "AppIcon") {
+            NSApp.applicationIconImage = icon
+        }
 
         // Opened from Downloads or a disk image? Offer to replace the copy in Applications.
         if Self.screenshotFolder() == nil, Self.selfTestReport() == nil, MoveToApplications.offerIfNeeded() { return }
@@ -329,7 +334,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func showSettings() {
         if settingsWindow == nil {
-            let window = AuxWindow(title: tr("LyricBar Settings"), size: CGSize(width: 840, height: 640)) { [weak self] in
+            let window = AuxWindow(title: tr("LyricBar Settings"), size: CGSize(width: 840, height: 700)) { [weak self] in
                 if let self {
                     SettingsView(store: self.store, controller: self.controller, actions: self.settingsActions)
                 }

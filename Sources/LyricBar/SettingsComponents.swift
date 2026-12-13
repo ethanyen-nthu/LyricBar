@@ -72,28 +72,32 @@ struct VersionFooter: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 3) {
-            Text(String(format: tr("Version %@"), updater.currentVersion))
-                .font(.system(size: 11.5))
-                .foregroundStyle(UI.textTertiary)
+            HStack(spacing: 8) {
+                Text(String(format: tr("Version %@"), updater.currentVersion))
+                    .font(.system(size: 11.5))
+                    .foregroundStyle(UI.textTertiary)
+                    .lineLimit(1)
+                if updater.canUpdate, !busy {
+                    Button {
+                        Task { await updater.check(userInitiated: true) }
+                    } label: {
+                        Text(tr("Check for updates"))
+                            .font(.system(size: 11.5))
+                            .accentForeground(hovering, otherwise: UI.textSecondary)
+                            .underline(hovering)
+                            .lineLimit(1)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .onHover { hovering = $0 }
+                    .animation(.lbOut(0.15), value: hovering)
+                }
+            }
             if let note {
                 Text(note)
                     .font(.system(size: 11))
                     .foregroundStyle(UI.textTertiary)
                     .fixedSize(horizontal: false, vertical: true)
-            }
-            if updater.canUpdate, !busy {
-                Button {
-                    Task { await updater.check(userInitiated: true) }
-                } label: {
-                    Text(tr("Check for updates"))
-                        .font(.system(size: 11.5))
-                        .accentForeground(hovering, otherwise: UI.textSecondary)
-                        .underline(hovering)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .onHover { hovering = $0 }
-                .animation(.lbOut(0.15), value: hovering)
             }
         }
         .accessibilityElement(children: .contain)
@@ -504,27 +508,49 @@ struct ColorRow: View {
     }
 }
 
+/// A choice from a list. A few short options sit side by side in a segmented control, so one look
+/// shows them all and one click picks; a longer list opens in a popover with a tick beside the
+/// current one. Either way the choice is made without a menu sliding open from the edge.
 struct MenuPicker<T: Hashable>: View {
     @Binding var selection: T
     let options: [(value: T, title: String)]
     var width: CGFloat = 170
+
+    /// Whether the options are few and short enough to show side by side.
+    private var fitsSegments: Bool {
+        guard (2...4).contains(options.count) else { return false }
+        var total = 0.0
+        for option in options {
+            // Wide (Chinese, Japanese, Korean) characters take about twice the room of Latin ones.
+            let text = option.title.unicodeScalars.reduce(0.0) { $0 + ($1.value >= 0x2E80 ? 13.0 : 6.6) }
+            total += text + 28
+        }
+        return total <= 340
+    }
+
+    var body: some View {
+        if fitsSegments {
+            SegmentedPicker(selection: $selection, options: options)
+        } else {
+            PopoverPicker(selection: $selection, options: options, width: width)
+        }
+    }
+}
+
+/// The closed picker is one quiet pill; it opens a list in a popover.
+private struct PopoverPicker<T: Hashable>: View {
+    @Binding var selection: T
+    let options: [(value: T, title: String)]
+    var width: CGFloat
+    @State private var open = false
     @State private var hovering = false
+    @Environment(\.colorScheme) private var scheme
 
     var body: some View {
         let current = options.first { $0.value == selection }?.title ?? ""
         let shape = RoundedRectangle(cornerRadius: 8, style: .continuous)
-        Menu {
-            ForEach(options.indices, id: \.self) { i in
-                Button {
-                    selection = options[i].value
-                } label: {
-                    if options[i].value == selection {
-                        Label(options[i].title, systemImage: "checkmark")
-                    } else {
-                        Text(options[i].title)
-                    }
-                }
-            }
+        Button {
+            open.toggle()
         } label: {
             HStack(spacing: 8) {
                 Text(current)
@@ -532,24 +558,78 @@ struct MenuPicker<T: Hashable>: View {
                     .foregroundStyle(UI.textPrimary)
                     .lineLimit(1)
                 Spacer(minLength: 4)
-                Image(systemName: "chevron.up.chevron.down")
+                Image(systemName: "chevron.down")
                     .font(.system(size: 9, weight: .semibold))
                     .foregroundStyle(UI.textTertiary)
+                    .rotationEffect(.degrees(open ? 180 : 0))
                     .accessibilityHidden(true)
             }
             .padding(.horizontal, 11)
             .padding(.vertical, 6)
             .frame(width: width)
-            .background(shape.fill(UI.ink.opacity(hovering ? 0.11 : 0.07)))
-            .overlay(shape.strokeBorder(UI.ink.opacity(hovering ? 0.15 : 0.09), lineWidth: 1))
+            .background(shape.fill(UI.ink.opacity(hovering || open ? 0.11 : 0.07)))
+            .overlay(shape.strokeBorder(UI.ink.opacity(hovering || open ? 0.15 : 0.09), lineWidth: 1))
             .contentShape(shape)
-            .onHover { hovering = $0 }
-            .animation(.lbOut(0.15), value: hovering)
         }
-        .menuStyle(.button)
         .buttonStyle(.plain)
-        .menuIndicator(.hidden)
+        .onHover { hovering = $0 }
+        .animation(.lbOut(0.15), value: hovering)
+        .animation(.lbOut(0.18), value: open)
+        .popover(isPresented: $open, arrowEdge: .bottom) {
+            list.environment(\.colorScheme, scheme)
+        }
         .fixedSize()
+        .accessibilityValue(current)
+    }
+
+    private var list: some View {
+        let rows = CGFloat(options.count)
+        return ScrollView {
+            VStack(alignment: .leading, spacing: 1) {
+                ForEach(options.indices, id: \.self) { i in
+                    PickerRow(title: options[i].title, selected: options[i].value == selection) {
+                        selection = options[i].value
+                        open = false
+                    }
+                }
+            }
+            .padding(6)
+        }
+        .scrollIndicators(.hidden)
+        .frame(width: max(width, 210), height: min(rows * 30 + 12, 330))
+    }
+}
+
+private struct PickerRow: View {
+    let title: String
+    let selected: Bool
+    let action: () -> Void
+    @State private var hovering = false
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 8) {
+                Image(systemName: "checkmark")
+                    .font(.system(size: 10, weight: .bold))
+                    .frame(width: 12)
+                    .opacity(selected ? 1 : 0)
+                    .accentForeground(true)
+                    .accessibilityHidden(true)
+                Text(title)
+                    .font(.system(size: 12.5, weight: selected ? .medium : .regular))
+                    .foregroundStyle(UI.textPrimary)
+                    .lineLimit(1)
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, 8)
+            .frame(height: 29)
+            .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(UI.ink.opacity(hovering ? 0.09 : 0)))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .onHover { hovering = $0 }
+        .animation(.lbOut(0.1), value: hovering)
+        .accessibilityAddTraits(selected ? .isSelected : [])
     }
 }
 
@@ -863,7 +943,7 @@ struct ScreenPicker: View {
 // MARK: - Sidebar
 
 enum SettingsTab: String, CaseIterable, Identifiable {
-    case general, currentSong, music, floating, topBar, lockScreen, fullScreen, lyrics, hotkeys, app, about
+    case general, currentSong, music, sound, floating, topBar, lockScreen, fullScreen, lyrics, hotkeys, app, about
     var id: String { rawValue }
 
     var title: String {
@@ -871,6 +951,7 @@ enum SettingsTab: String, CaseIterable, Identifiable {
         case .general: return tr("General")
         case .currentSong: return tr("Current song")
         case .music: return tr("Music")
+        case .sound: return tr("Sound")
         case .floating: return tr("Floating window")
         case .topBar: return tr("Top bar")
         case .lockScreen: return tr("Lock screen")
@@ -887,6 +968,7 @@ enum SettingsTab: String, CaseIterable, Identifiable {
         case .general: return "slider.horizontal.3"
         case .currentSong: return "music.note.list"
         case .music: return "music.note"
+        case .sound: return "slider.vertical.3"
         case .floating: return "macwindow.on.rectangle"
         case .topBar: return "rectangle.topthird.inset.filled"
         case .lockScreen: return "lock"
@@ -902,7 +984,7 @@ enum SettingsTab: String, CaseIterable, Identifiable {
     /// then the rest.
     static var groups: [(title: String?, tabs: [SettingsTab])] {
         [
-            (nil, [.general, .currentSong, .music]),
+            (nil, [.general, .currentSong, .music, .sound]),
             (tr("Where lyrics show"), [.floating, .topBar, .lockScreen, .fullScreen]),
             (tr("More"), [.lyrics, .hotkeys, .app, .about]),
         ]
@@ -963,66 +1045,62 @@ struct SettingsSidebar: View {
     @ObservedObject var store: PreferencesStore
     @Namespace private var highlight
 
-    private var version: String {
-        Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "dev"
-    }
-
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            HStack(spacing: 10) {
-                Image(nsImage: NSApp.applicationIconImage)
-                    .resizable()
-                    .frame(width: 32, height: 32)
-                VStack(alignment: .leading, spacing: 0) {
-                    Text("LyricBar")
-                        .font(.system(size: 15, weight: .semibold))
-                        .foregroundStyle(UI.textPrimary)
-                    Text(String(format: tr("Version %@"), version))
-                        .font(.system(size: 11))
-                        .foregroundStyle(UI.textTertiary)
-                }
+            HStack(spacing: 11) {
+                BrandMark(size: 34)
+                Text("LyricBar")
+                    .font(.system(size: 16, weight: .semibold))
+                    .tracking(-0.3)
+                    .foregroundStyle(UI.textPrimary)
             }
-            .padding(.top, 48)
+            .padding(.top, 44)
             .padding(.horizontal, 18)
-            .padding(.bottom, 24)
+            .padding(.bottom, 18)
 
-            VStack(spacing: 2) {
-                ForEach(SettingsTab.groups.indices, id: \.self) { index in
-                    let group = SettingsTab.groups[index]
-                    if let title = group.title {
-                        Text(title)
-                            .font(.system(size: 11, weight: .medium))
-                            .foregroundStyle(UI.textTertiary)
-                            .padding(.horizontal, 10)
-                            .padding(.top, 14)
-                            .padding(.bottom, 4)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .accessibilityAddTraits(.isHeader)
-                    }
-                    ForEach(group.tabs) { tab in
-                        SidebarRow(tab: tab, selected: router.tab == tab, highlight: highlight) { router.tab = tab }
+            // The pages scroll if the window is ever too short for all of them, so the footer
+            // below is never pushed out of the window.
+            ScrollView {
+                VStack(spacing: 2) {
+                    ForEach(SettingsTab.groups.indices, id: \.self) { index in
+                        let group = SettingsTab.groups[index]
+                        if let title = group.title {
+                            Text(title)
+                                .font(.system(size: 11, weight: .medium))
+                                .foregroundStyle(UI.textTertiary)
+                                .padding(.horizontal, 10)
+                                .padding(.top, 12)
+                                .padding(.bottom, 4)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .accessibilityAddTraits(.isHeader)
+                        }
+                        ForEach(group.tabs) { tab in
+                            SidebarRow(tab: tab, selected: router.tab == tab, highlight: highlight) { router.tab = tab }
+                        }
                     }
                 }
+                .animation(.lbOut(0.22), value: router.tab)
+                .padding(.horizontal, 10)
+                .padding(.bottom, 8)
             }
-            .animation(.lbOut(0.22), value: router.tab)
-            .padding(.horizontal, 10)
-
-            Spacer(minLength: 0)
+            .scrollIndicators(.hidden)
+            .frame(maxHeight: .infinity)
 
             UpdateBadge(store: store)
 
             ConnectionBadge(controller: controller, store: store, showGeneral: { router.tab = .music })
                 .padding(.horizontal, 12)
-                .padding(.top, 12)
+                .padding(.top, 10)
 
-            VStack(alignment: .leading, spacing: 5) {
+            VStack(alignment: .leading, spacing: 4) {
                 MadeByLink()
                 VersionFooter(store: store)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, 18)
             .padding(.top, 12)
-            .padding(.bottom, 16)
+            .padding(.bottom, 14)
+            .layoutPriority(1)
         }
         .frame(width: 208)
         .frame(maxHeight: .infinity)

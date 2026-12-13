@@ -19,7 +19,7 @@ extension ScreenshotRunner {
     [01:12.00]Lantern, lantern, lead me home
     """
 
-    private static func panelCover() -> NSImage {
+    static func panelCover() -> NSImage {
         NSImage(size: NSSize(width: 256, height: 256), flipped: false) { rect in
             let stops = [
                 NSColor(srgbRed: 0.10, green: 0.18, blue: 0.38, alpha: 1),

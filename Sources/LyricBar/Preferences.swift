@@ -335,6 +335,8 @@ struct Preferences: Codable, Equatable {
     var youTubeAlign = true
     /// Skip a YouTube video that lists no music, has no music hashtags and is not in the Music category (a podcast, a lecture), instead of looking up lyrics for it.
     var youTubeSongsOnly = true
+    /// For a long YouTube video that shows no song list, scroll its page down to the comments and back once, so YouTube loads them and a pinned comment that lists the songs can be read.
+    var youTubeReadComments = true
     /// The icon in the menu bar. macOS remembers an icon that was dragged out of the bar (Command-drag) and keeps it hidden; this brings it back.
     var showMenuBarIcon = true
     /// Also follow Amazon Music, TIDAL, Deezer, SoundCloud and the other music sites open in a browser tab.
@@ -571,6 +573,7 @@ extension Preferences {
         youTubeCaptions = c.value(.youTubeCaptions, youTubeCaptions)
         youTubeAlign = c.value(.youTubeAlign, youTubeAlign)
         youTubeSongsOnly = c.value(.youTubeSongsOnly, youTubeSongsOnly)
+        youTubeReadComments = c.value(.youTubeReadComments, youTubeReadComments)
         showMenuBarIcon = c.value(.showMenuBarIcon, showMenuBarIcon)
         webPlayersEnabled = c.value(.webPlayersEnabled, webPlayersEnabled)
         webPlayerSites = c.value(.webPlayerSites, webPlayerSites)

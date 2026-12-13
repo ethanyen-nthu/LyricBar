@@ -60,7 +60,10 @@ final class SoundEffects: ObservableObject {
     private func apply() {
         guard let store else { return }
         let settings = store.prefs.audioEffects
-        guard settings.isActive else {
+        // The sound stays routed through LyricBar for as long as an effect is switched on, even
+        // while the sliders are flat. Taking the path down and building it again each time a
+        // slider left or came back to zero is what made the sound glitch.
+        guard settings.isOn else {
             failedFor = nil
             shutDown()
             status = .off
@@ -186,7 +189,7 @@ final class SoundEffects: ObservableObject {
         recheck = Task { [weak self] in
             try? await Task.sleep(nanoseconds: 800_000_000)
             guard !Task.isCancelled, let self, #available(macOS 14.2, *) else { return }
-            guard let settings = self.store?.prefs.audioEffects, settings.isActive else { return }
+            guard let settings = self.store?.prefs.audioEffects, settings.isOn else { return }
             if let running = self.engine as? AudioEffectsEngine, running.isRunning {
                 let now = Set(AudioEffectsEngine.otherProcesses())
                 let deviceChanged = running.outputDeviceChanged()

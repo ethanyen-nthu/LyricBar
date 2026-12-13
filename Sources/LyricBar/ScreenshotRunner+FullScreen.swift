@@ -310,12 +310,17 @@ struct SocialPreview: View {
 
 /// The app's mark: an L whose foot is the line being sung, gold as far as it has been sung.
 struct LMark: View {
+    /// How far along the foot the gold goes, as a fraction of the width.
+    var split: Double = 0.62
+    /// The stroke's thickness as a fraction of the width.
+    var thickness: Double = 0.2
+
     var body: some View {
         GeometryReader { geo in
             let w = geo.size.width, h = geo.size.height
-            let t = w * 0.2   // thickness
+            let t = w * thickness
             let r = t / 2
-            let split = w * 0.62
+            let split = w * self.split
             let l = Path { p in
                 p.move(to: CGPoint(x: r, y: r))
                 p.addLine(to: CGPoint(x: r, y: h - r))

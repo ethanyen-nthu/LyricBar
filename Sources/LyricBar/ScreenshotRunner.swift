@@ -50,7 +50,12 @@ final class ScreenshotRunner {
         store.prefs.showTopBar = true
         // The lock-screen page only shows its options with the lyrics in the middle switched on.
         store.prefs.lockScreenMiddle = true
-        for (suffix, height) in [("", CGFloat(640)), ("-folded", CGFloat(1500)), ("-tall", CGFloat(1500))] {
+        // The Sound page with both effects on, and the Current song page with a cover.
+        store.prefs.audioEffects.equalizerOn = true
+        store.prefs.audioEffects.gains = EQPreset.rock.gains
+        store.prefs.audioEffects.eightDOn = true
+        controller.setArtworkForTesting(Self.panelCover())
+        for (suffix, height) in [("", CGFloat(700)), ("-folded", CGFloat(1500)), ("-tall", CGFloat(1500))] {
             // The page as people first see it (groups folded, tall enough to show it all), then every option at once.
             SettingsDisclosure.openAll = suffix == "-tall"
             let window = AuxWindow(title: "LyricBar Settings", size: CGSize(width: 840, height: height)) {
@@ -143,10 +148,6 @@ final class ScreenshotRunner {
         store.prefs.musicApp = .appleMusic
         store.prefs.musicEQMode = "custom"
         store.prefs.musicEQBands = [6, 5, 3, 1, -1, 0, 2, 3, 4, 6]
-        // And the sound effects with both switched on.
-        store.prefs.audioEffects.equalizerOn = true
-        store.prefs.audioEffects.gains = EQPreset.rock.gains
-        store.prefs.audioEffects.eightDOn = true
         for language in [UILanguage.english, UILanguage.traditionalChinese] {
             store.prefs.language = language
             await settle(0.4)
@@ -154,9 +155,11 @@ final class ScreenshotRunner {
                 SettingsView(store: store, controller: controller, router: router)
             }
             window.show()
-            router.tab = .music
-            await settle(0.7)
-            if let w = window.nsWindow { snapshot(w, name: "\(language.rawValue)-settings-sound-tall") }
+            for tab in [SettingsTab.music, SettingsTab.sound] {
+                router.tab = tab
+                await settle(0.7)
+                if let w = window.nsWindow { snapshot(w, name: "\(language.rawValue)-settings-\(tab.rawValue)-tall") }
+            }
             window.close()
         }
         store.prefs.language = .english

@@ -56,11 +56,42 @@ public struct AudioEffectSettings: Equatable, Codable, Sendable {
     public var isActive: Bool {
         (equalizerOn && gains.contains { abs($0) >= 0.05 }) || eightDOn
     }
+
+    /// Whether either effect is switched on, even if it does not change the sound yet. The sound
+    /// stays routed through LyricBar while this is true, so moving a slider away from flat never
+    /// has to rebuild the audio path (which is what made the sound glitch).
+    public var isOn: Bool { equalizerOn || eightDOn }
+
+    /// How much the whole sound is turned down so that boosts do not make loud music clip, in
+    /// decibels (zero or less). Music keeps most of its energy in the low and middle bands, so the
+    /// average boost is weighted that way; a share of the biggest boost is added, and the limiter
+    /// catches the rest.
+    public var autoLevel: Double {
+        guard equalizerOn else { return 0 }
+        let weights = [0.06, 0.14, 0.2, 0.2, 0.16, 0.11, 0.06, 0.04, 0.02, 0.01]
+        let biggest = max(0, gains.max() ?? 0)
+        var power = 0.0
+        for band in 0..<Self.bandCount { power += weights[band] * pow(10, gains[band] / 10) }
+        let average = max(0, 10 * log10(power))
+        return -(0.35 * biggest + 0.65 * average)
+    }
+
+    /// How much the equalizer changes a tone of `frequency`, in decibels (the auto level not
+    /// included). It is worked out from the same filter maths the sound goes through.
+    public func equalizerResponse(at frequency: Double, sampleRate: Double = 48_000) -> Double {
+        guard equalizerOn else { return 0 }
+        var total = 0.0
+        for band in 0..<Self.bandCount where abs(gains[band]) >= 0.02 {
+            let design = AudioEffectsProcessor.design(band: band, gainDB: gains[band], sampleRate: sampleRate)
+            total += 20 * log10(max(design.magnitude(at: frequency, sampleRate: sampleRate), 1e-9))
+        }
+        return total
+    }
 }
 
 /// Starting points for the equalizer.
 public enum EQPreset: String, CaseIterable, Codable, Sendable {
-    case flat, bass, treble, vocal, rock, electronic, loudness
+    case flat, bass, treble, vocal, rock, electronic, loudness, pop, acoustic
 
     public var gains: [Double] {
         switch self {
@@ -71,6 +102,8 @@ public enum EQPreset: String, CaseIterable, Codable, Sendable {
         case .rock: return [5, 4, 2, -1, -2, -1, 2, 4, 5, 5]
         case .electronic: return [5, 4, 1, 0, -2, 2, 1, 2, 4, 5]
         case .loudness: return [5, 3, 0, 0, -1, 0, 0, 1, 3, 4]
+        case .pop: return [-1, 1, 3, 4, 3, 0, -1, -1, -2, -2]
+        case .acoustic: return [4, 4, 3, 1, 2, 2, 3, 3, 3, 2]
         }
     }
 
@@ -84,105 +117,211 @@ public enum EQPreset: String, CaseIterable, Codable, Sendable {
 
 // MARK: - The sound
 
+/// One equalizer band as a state-variable filter in the "zero-delay feedback" (trapezoidal) form.
+/// Unlike the usual biquad, its memory stays meaningful when its settings are changed while sound
+/// is passing through, so moving a slider or switching preset does not click or ring.
+struct EQBandDesign {
+    var g: Double, k: Double
+    var a1: Double, a2: Double, a3: Double
+    var m0: Double, m1: Double, m2: Double
+
+    /// How strongly the band changes a tone of `frequency`: the filter's own transfer function,
+    /// evaluated where the digital filter sits (so it matches what is heard, not an idealised curve).
+    func magnitude(at frequency: Double, sampleRate: Double) -> Double {
+        let f = min(max(frequency, 1), sampleRate * 0.499)
+        let w = tan(Double.pi * f / sampleRate) / g
+        let dr = 1 - w * w
+        let di = k * w
+        let d2 = max(dr * dr + di * di, 1e-30)
+        let invR = dr / d2
+        let invI = -di / d2
+        let hr = m0 + m1 * (-w * invI) + m2 * invR
+        let hi = m1 * (w * invR) + m2 * invI
+        return (hr * hr + hi * hi).squareRoot()
+    }
+}
+
 /// Applies the effects to sound as it goes by. One of these is owned by whatever is listening to the
 /// sound; `configure` may be called from any thread, `process` from the audio thread, and neither
 /// waits for the other.
+///
+/// The chain is: auto level, ten filter bands, the 8D rotation (with a small room), then a
+/// look-ahead limiter that keeps the result from ever passing full scale without the harsh
+/// distortion of plain clipping.
 public final class AudioEffectsProcessor {
     public let sampleRate: Double
 
     private let lock = NSLock()
     private var pending: Prepared?
 
-    // MARK: Equalizer
-
-    private struct Biquad {
-        var b0 = 1.0, b1 = 0.0, b2 = 0.0, a1 = 0.0, a2 = 0.0
-        var z1L = 0.0, z2L = 0.0, z1R = 0.0, z2R = 0.0
-    }
-
     /// What the audio thread is told to head for, worked out away from it.
     private struct Prepared {
         var settings: AudioEffectSettings
         var gains: [Double]
-        var preamp: Double
+        var preampDB: Double
     }
 
+    private static let bands = AudioEffectSettings.bandCount
+    private static let bellQ = 1.41
+    private static let shelfQ = 0.707
+    private static let ceiling = 0.99
+
     private var settings = AudioEffectSettings()
-    private var filters = [Biquad](repeating: Biquad(), count: AudioEffectSettings.bandCount)
-    private var used = [Bool](repeating: false, count: AudioEffectSettings.bandCount)
-    /// Where each band's gain is now, and where it is going. A change is made in small steps, so
-    /// that moving a slider, or switching a preset, does not click.
-    private var gainNow = [Double](repeating: 0, count: AudioEffectSettings.bandCount)
-    private var gainGoal = [Double](repeating: 0, count: AudioEffectSettings.bandCount)
-    private var preampNow = 1.0
-    private var preampGoal = 1.0
+
+    // Filter storage, kept as plain memory so the audio thread does no bookkeeping.
+    private let coef: UnsafeMutablePointer<Double>      // per band: a1 a2 a3 m0 m1 m2
+    private let state: UnsafeMutablePointer<Double>     // per band: left ic1 ic2, right ic1 ic2
+    private let gainNow: UnsafeMutablePointer<Double>
+    private let gainGoal: UnsafeMutablePointer<Double>
+    private let used: UnsafeMutablePointer<Bool>
+    private var anyUsed = false
+
+    /// Where the level is now and is going, in decibels; it eases, so it never jumps.
+    private var preampNowDB = 0.0
+    private var preampGoalDB = 0.0
+    private var preampGain = 1.0
     /// How much of the 8D sound is mixed in, 0 to 1, moving towards 0 or 1 when it is switched.
     private var eightMix = 0.0
 
-    // MARK: 8D
+    /// Frames between one small step of the controls and the next, and how far each step goes.
+    private let chunk: Int
+    private let ease: Double
 
+    // 8D
     private var phase = 0.0
     private let delayMask = 255
-    private var delayLine = [Float](repeating: 0, count: 256)
+    private let delayLine: UnsafeMutablePointer<Double>
     private var delayPos = 0
     private var shadow = 0.0
     private var reverb: Reverb
 
+    // The look-ahead limiter
+    private let limN: Int
+    private let limDelay: UnsafeMutablePointer<Double>  // left, right for each of the last limN frames
+    private let limNeed: UnsafeMutablePointer<Double>
+    private let limHs: UnsafeMutablePointer<Double>
+    private var limPos = 0
+    private var limSum: Double
+    private var limHold = 1.0
+    private let limRelease: Double
+
+    private var wasRunning = false
+
+    // A short fade at the start, so taking over the sound does not begin with a jump.
+    private var fadeTotal = 1
+    private var fadeLeft = 0
+
     public init(sampleRate: Double) {
-        self.sampleRate = min(max(sampleRate, 8_000), 192_000)
-        reverb = Reverb(sampleRate: min(max(sampleRate, 8_000), 192_000))
+        let rate = min(max(sampleRate, 8_000), 192_000)
+        let n = AudioEffectSettings.bandCount
+        let block = max(16, Int(rate / 1_500))
+        let look = max(8, Int(rate * 0.001))
+
+        let coefMemory = UnsafeMutablePointer<Double>.allocate(capacity: n * 6)
+        coefMemory.initialize(repeating: 0, count: n * 6)
+        for band in 0..<n { Self.store(Self.design(band: band, gainDB: 0, sampleRate: rate), into: coefMemory + band * 6) }
+        let stateMemory = UnsafeMutablePointer<Double>.allocate(capacity: n * 4)
+        stateMemory.initialize(repeating: 0, count: n * 4)
+        let nowMemory = UnsafeMutablePointer<Double>.allocate(capacity: n)
+        nowMemory.initialize(repeating: 0, count: n)
+        let goalMemory = UnsafeMutablePointer<Double>.allocate(capacity: n)
+        goalMemory.initialize(repeating: 0, count: n)
+        let usedMemory = UnsafeMutablePointer<Bool>.allocate(capacity: n)
+        usedMemory.initialize(repeating: false, count: n)
+        let delayMemory = UnsafeMutablePointer<Double>.allocate(capacity: 256)
+        delayMemory.initialize(repeating: 0, count: 256)
+        let limDelayMemory = UnsafeMutablePointer<Double>.allocate(capacity: look * 2)
+        limDelayMemory.initialize(repeating: 0, count: look * 2)
+        let limNeedMemory = UnsafeMutablePointer<Double>.allocate(capacity: look)
+        limNeedMemory.initialize(repeating: 1, count: look)
+        let limHsMemory = UnsafeMutablePointer<Double>.allocate(capacity: look)
+        limHsMemory.initialize(repeating: 1, count: look)
+
+        self.sampleRate = rate
+        reverb = Reverb(sampleRate: rate)
+        chunk = block
+        ease = 1 - exp(-(Double(block) / rate) / 0.008)
+        coef = coefMemory
+        state = stateMemory
+        gainNow = nowMemory
+        gainGoal = goalMemory
+        used = usedMemory
+        delayLine = delayMemory
+        limN = look
+        limDelay = limDelayMemory
+        limNeed = limNeedMemory
+        limHs = limHsMemory
+        limSum = Double(look)
+        limRelease = 1 - exp(-1 / (0.08 * rate))
+    }
+
+    deinit {
+        coef.deallocate()
+        state.deallocate()
+        gainNow.deallocate()
+        gainGoal.deallocate()
+        used.deallocate()
+        delayLine.deallocate()
+        limDelay.deallocate()
+        limNeed.deallocate()
+        limHs.deallocate()
+    }
+
+    /// How late the sound comes out while the effects are on (the limiter looks ahead), in frames.
+    public var latencyFrames: Int { limN - 1 }
+
+    /// Starts the sound from silence and brings it up over `seconds`.
+    public func fadeIn(seconds: Double) {
+        fadeTotal = max(1, Int(seconds * sampleRate))
+        fadeLeft = fadeTotal
     }
 
     /// Changes the settings; takes effect within a moment, without a click.
     public func configure(_ new: AudioEffectSettings) {
         let value = new.clamped()
-        // Boosts are made up for by turning everything down, so loud music does not clip.
-        let loudest = value.equalizerOn ? max(0, value.gains.max() ?? 0) : 0
         let prepared = Prepared(
             settings: value,
-            gains: value.equalizerOn ? value.gains : [Double](repeating: 0, count: AudioEffectSettings.bandCount),
-            preamp: pow(10, -loudest / 20)
+            gains: value.equalizerOn ? value.gains : [Double](repeating: 0, count: Self.bands),
+            preampDB: value.autoLevel
         )
         lock.lock()
         pending = prepared
         lock.unlock()
     }
 
-    enum Kind { case peaking, lowShelf, highShelf }
+    // MARK: Filter design
 
-    /// Filter coefficients from Robert Bristow-Johnson's audio EQ cookbook, divided through by a0.
-    static func coefficients(_ kind: Kind, frequency: Double, gainDB: Double, sampleRate: Double) -> (b0: Double, b1: Double, b2: Double, a1: Double, a2: Double) {
-        let f = min(frequency, sampleRate * 0.45)
+    /// The filter for one band at a gain: a low shelf for the first band, a high shelf for the
+    /// last, a bell for the rest.
+    static func design(band: Int, gainDB: Double, sampleRate: Double) -> EQBandDesign {
+        let f0 = min(AudioEffectSettings.frequencies[band], sampleRate * 0.45)
         let A = pow(10, gainDB / 40)
-        let w0 = 2 * Double.pi * f / sampleRate
-        let cosW = cos(w0), sinW = sin(w0)
-        let b0: Double, b1: Double, b2: Double, a0: Double, a1: Double, a2: Double
-        switch kind {
-        case .peaking:
-            let alpha = sinW / (2 * 1.41)
-            b0 = 1 + alpha * A; b1 = -2 * cosW; b2 = 1 - alpha * A
-            a0 = 1 + alpha / A; a1 = -2 * cosW; a2 = 1 - alpha / A
-        case .lowShelf:
-            let alpha = sinW / 2 * 2.0.squareRoot()
-            let s = 2 * A.squareRoot() * alpha
-            b0 = A * ((A + 1) - (A - 1) * cosW + s)
-            b1 = 2 * A * ((A - 1) - (A + 1) * cosW)
-            b2 = A * ((A + 1) - (A - 1) * cosW - s)
-            a0 = (A + 1) + (A - 1) * cosW + s
-            a1 = -2 * ((A - 1) + (A + 1) * cosW)
-            a2 = (A + 1) + (A - 1) * cosW - s
-        case .highShelf:
-            let alpha = sinW / 2 * 2.0.squareRoot()
-            let s = 2 * A.squareRoot() * alpha
-            b0 = A * ((A + 1) + (A - 1) * cosW + s)
-            b1 = -2 * A * ((A - 1) + (A + 1) * cosW)
-            b2 = A * ((A + 1) + (A - 1) * cosW - s)
-            a0 = (A + 1) - (A - 1) * cosW + s
-            a1 = 2 * ((A - 1) - (A + 1) * cosW)
-            a2 = (A + 1) - (A - 1) * cosW - s
+        let t = tan(Double.pi * f0 / sampleRate)
+        let g: Double, k: Double, m0: Double, m1: Double, m2: Double
+        if band == 0 {
+            g = t / A.squareRoot()
+            k = 1 / shelfQ
+            m0 = 1; m1 = k * (A - 1); m2 = A * A - 1
+        } else if band == bands - 1 {
+            g = t * A.squareRoot()
+            k = 1 / shelfQ
+            m0 = A * A; m1 = k * (1 - A) * A; m2 = 1 - A * A
+        } else {
+            g = t
+            k = 1 / (bellQ * A)
+            m0 = 1; m1 = k * (A * A - 1); m2 = 0
         }
-        return (b0 / a0, b1 / a0, b2 / a0, a1 / a0, a2 / a0)
+        let a1 = 1 / (1 + g * (g + k))
+        let a2 = g * a1
+        let a3 = g * a2
+        return EQBandDesign(g: g, k: k, a1: a1, a2: a2, a3: a3, m0: m0, m1: m1, m2: m2)
     }
+
+    private static func store(_ d: EQBandDesign, into c: UnsafeMutablePointer<Double>) {
+        c[0] = d.a1; c[1] = d.a2; c[2] = d.a3; c[3] = d.m0; c[4] = d.m1; c[5] = d.m2
+    }
+
+    // MARK: Processing
 
     /// Changes the sound in place. `data` holds `frames` frames of `channels` interleaved floats; the
     /// first two channels are treated as left and right, any others are left alone.
@@ -192,84 +331,109 @@ public final class AudioEffectsProcessor {
             if let next = pending {
                 pending = nil
                 settings = next.settings
-                gainGoal = next.gains
-                preampGoal = next.preamp
+                for band in 0..<Self.bands { gainGoal[band] = next.gains[band] }
+                preampGoalDB = next.preampDB
             }
             lock.unlock()
         }
-
         var done = 0
         while done < frames {
-            let count = min(Self.chunk, frames - done)
+            let count = min(chunk, frames - done)
             stepControls()
-            let eq = preampNow != 1 || used.contains(true)
-            let eight = eightMix > 0
-            if eq || eight {
-                render(data + done * channels, frames: count, channels: channels, eq: eq, eight: eight)
+            let running = settings.isOn || anyUsed || eightMix > 0 || preampNowDB != 0
+            if running {
+                if !wasRunning { clearLimiter() }
+                render(data + done * channels, frames: count, channels: channels)
             }
+            wasRunning = running
             done += count
         }
+        // Keep the limiter's running total honest over a long time.
+        var sum = 0.0
+        for i in 0..<limN { sum += limHs[i] }
+        limSum = sum
     }
 
-    /// Frames between one small step of the controls and the next.
-    private static let chunk = 64
+    /// Forgets whatever the limiter held, so old sound is not played when the effects come on.
+    private func clearLimiter() {
+        for i in 0..<(limN * 2) { limDelay[i] = 0 }
+        for i in 0..<limN { limNeed[i] = 1; limHs[i] = 1 }
+        limSum = Double(limN)
+        limHold = 1
+        limPos = 0
+    }
 
     /// Moves every control a little towards where it is meant to be.
     private func stepControls() {
-        for band in 0..<AudioEffectSettings.bandCount where gainNow[band] != gainGoal[band] {
-            let gap = gainGoal[band] - gainNow[band]
-            gainNow[band] = abs(gap) <= 0.6 ? gainGoal[band] : gainNow[band] + (gap > 0 ? 0.6 : -0.6)
-            let kind: Kind = band == 0 ? .lowShelf : (band == AudioEffectSettings.bandCount - 1 ? .highShelf : .peaking)
-            let c = Self.coefficients(kind, frequency: AudioEffectSettings.frequencies[band], gainDB: gainNow[band], sampleRate: sampleRate)
-            filters[band].b0 = c.b0; filters[band].b1 = c.b1; filters[band].b2 = c.b2
-            filters[band].a1 = c.a1; filters[band].a2 = c.a2
-            let on = abs(gainNow[band]) >= 0.05
+        var changed = false
+        for band in 0..<Self.bands {
+            let goal = gainGoal[band]
+            let now = gainNow[band]
+            if now == goal { continue }
+            let gap = goal - now
+            let next = abs(gap) < 0.01 ? goal : now + gap * ease
+            gainNow[band] = next
+            Self.store(Self.design(band: band, gainDB: next, sampleRate: sampleRate), into: coef + band * 6)
+            let on = abs(next) >= 0.02
             if !on && used[band] {
-                filters[band].z1L = 0; filters[band].z2L = 0; filters[band].z1R = 0; filters[band].z2R = 0
+                for i in 0..<4 { state[band * 4 + i] = 0 }
             }
             used[band] = on
+            changed = true
         }
-        if preampNow != preampGoal {
-            let gap = preampGoal - preampNow
-            preampNow = abs(gap) < 1e-4 ? preampGoal : preampNow + gap * 0.25
+        if changed {
+            var any = false
+            for band in 0..<Self.bands where used[band] { any = true }
+            anyUsed = any
+        }
+        if preampNowDB != preampGoalDB {
+            let gap = preampGoalDB - preampNowDB
+            preampNowDB = abs(gap) < 0.01 ? preampGoalDB : preampNowDB + gap * ease
+            preampGain = pow(10, preampNowDB / 20)
         }
         let mixGoal = settings.eightDOn ? 1.0 : 0.0
         if eightMix != mixGoal {
-            let step = Double(Self.chunk) / (0.06 * sampleRate)
+            let step = Double(chunk) / (0.06 * sampleRate)
             let gap = mixGoal - eightMix
             eightMix = abs(gap) <= step ? mixGoal : eightMix + (gap > 0 ? step : -step)
             if eightMix == 0 { shadow = 0 }
         }
     }
 
-    private func render(_ data: UnsafeMutablePointer<Float>, frames: Int, channels: Int, eq: Bool, eight: Bool) {
+    private func render(_ data: UnsafeMutablePointer<Float>, frames: Int, channels: Int) {
         let depth = settings.eightDDepth
         let room = settings.eightDRoom
         let mix = eightMix
+        let eight = mix > 0
         let step = 2 * Double.pi / (settings.eightDSeconds * sampleRate)
         let maxDelay = 0.00066 * sampleRate
         let shadowAlphaFront = 1 - exp(-2 * Double.pi * 14_000 / sampleRate)
         let shadowAlphaBehind = 1 - exp(-2 * Double.pi * 2_500 / sampleRate)
+        let bandCount = Self.bands
+        let preamp = preampGain
+        let ceiling = Self.ceiling
 
         for frame in 0..<frames {
             let at = frame * channels
-            var l = Double(data[at])
-            var r = Double(data[at + 1])
+            var l = Double(data[at]) * preamp
+            var r = Double(data[at + 1]) * preamp
 
-            if eq {
-                l *= preampNow
-                r *= preampNow
-                for band in 0..<AudioEffectSettings.bandCount where used[band] {
-                    let b0 = filters[band].b0, b1 = filters[band].b1, b2 = filters[band].b2
-                    let a1 = filters[band].a1, a2 = filters[band].a2
-                    let yl = b0 * l + filters[band].z1L
-                    filters[band].z1L = b1 * l - a1 * yl + filters[band].z2L
-                    filters[band].z2L = b2 * l - a2 * yl
-                    let yr = b0 * r + filters[band].z1R
-                    filters[band].z1R = b1 * r - a1 * yr + filters[band].z2R
-                    filters[band].z2R = b2 * r - a2 * yr
-                    l = yl
-                    r = yr
+            if anyUsed {
+                for band in 0..<bandCount where used[band] {
+                    let c = coef + band * 6
+                    let s = state + band * 4
+                    var v3 = l - s[1]
+                    var v1 = c[0] * s[0] + c[1] * v3
+                    var v2 = s[1] + c[1] * s[0] + c[2] * v3
+                    s[0] = 2 * v1 - s[0]
+                    s[1] = 2 * v2 - s[1]
+                    l = c[3] * l + c[4] * v1 + c[5] * v2
+                    v3 = r - s[3]
+                    v1 = c[0] * s[2] + c[1] * v3
+                    v2 = s[3] + c[1] * s[2] + c[2] * v3
+                    s[2] = 2 * v1 - s[2]
+                    s[3] = 2 * v2 - s[3]
+                    r = c[3] * r + c[4] * v1 + c[5] * v2
                 }
             }
 
@@ -284,14 +448,14 @@ public final class AudioEffectsProcessor {
                 // The head shadows the highs of a sound that is behind it.
                 let alpha = shadowAlphaFront + (shadowAlphaBehind - shadowAlphaFront) * behind * depth
                 shadow += alpha * (mid - shadow)
-                let source = Float(shadow * (1 - 0.2 * behind * depth))
+                let source = shadow * (1 - 0.2 * behind * depth)
 
                 delayLine[delayPos & delayMask] = source
                 // The far ear hears it a moment later.
                 let lateL = max(0, sine) * maxDelay
                 let lateR = max(0, -sine) * maxDelay
-                let heardL = Double(Self.read(delayLine, delayPos, lateL, delayMask))
-                let heardR = Double(Self.read(delayLine, delayPos, lateR, delayMask))
+                let heardL = Self.read(delayLine, delayPos, lateL, delayMask)
+                let heardR = Self.read(delayLine, delayPos, lateR, delayMask)
                 delayPos = (delayPos + 1) & delayMask
 
                 let angle = (sine + 1) * Double.pi / 4
@@ -310,21 +474,51 @@ public final class AudioEffectsProcessor {
                 r = r * (1 - mix) + outR * mix
             }
 
-            data[at] = Float(Self.limit(l))
-            data[at + 1] = Float(Self.limit(r))
+            // The limiter looks ahead by about a millisecond: it works out how much each frame
+            // needs to come down, holds the lowest need over the window, lets go slowly, and
+            // spreads each change over the window, so the sound is turned down before a peak
+            // arrives and never clipped.
+            let peak = max(abs(l), abs(r))
+            let need = peak > ceiling ? ceiling / peak : 1
+            limNeed[limPos] = need
+            var lowest = need
+            for i in 0..<limN where limNeed[i] < lowest { lowest = limNeed[i] }
+            let eased = min(lowest, limHold + (1 - limHold) * limRelease)
+            limHold = eased
+            limSum += eased - limHs[limPos]
+            limHs[limPos] = eased
+            let gain = limSum / Double(limN)
+            let oldest = (limPos + 1) % limN
+            var outL = limDelay[oldest * 2] * gain
+            var outR = limDelay[oldest * 2 + 1] * gain
+            limDelay[limPos * 2] = l
+            limDelay[limPos * 2 + 1] = r
+            limPos = oldest
+
+            if fadeLeft > 0 {
+                let progress = 1 - Double(fadeLeft) / Double(fadeTotal)
+                let g = 0.5 - 0.5 * cos(Double.pi * progress)
+                outL *= g
+                outR *= g
+                fadeLeft -= 1
+            }
+
+            data[at] = Float(Self.limit(outL))
+            data[at + 1] = Float(Self.limit(outR))
         }
     }
 
     /// The sample `delay` samples ago, between two when it falls between.
-    private static func read(_ line: [Float], _ position: Int, _ delay: Double, _ mask: Int) -> Float {
+    private static func read(_ line: UnsafeMutablePointer<Double>, _ position: Int, _ delay: Double, _ mask: Int) -> Double {
         let whole = Int(delay)
-        let fraction = Float(delay - Double(whole))
+        let fraction = delay - Double(whole)
         let a = line[(position - whole) & mask]
         let b = line[(position - whole - 1) & mask]
         return a + (b - a) * fraction
     }
 
-    /// Never louder than full scale: below 0.9 the sound is untouched, above it eases to a ceiling.
+    /// The last line of defence, never louder than full scale: below 0.9 the sound is untouched,
+    /// above it eases to a ceiling. The limiter in front means this is almost never reached.
     @inline(__always)
     static func limit(_ x: Double) -> Double {
         let a = abs(x)

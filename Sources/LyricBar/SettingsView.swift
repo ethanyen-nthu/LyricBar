@@ -54,6 +54,7 @@ struct SettingsView: View {
         case .general: GeneralPage(store: store, controller: controller)
         case .currentSong: CurrentSongPage(store: store, controller: controller, findAnother: actions.openSearch)
         case .music: MusicPage(store: store, controller: controller, browser: controller.browser)
+        case .sound: SoundPage(store: store)
         case .floating: FloatingPage(store: store, editLayout: actions.editLayout)
         case .topBar: TopBarPage(store: store, controller: controller)
         case .lockScreen: LockScreenPage(store: store, placeLockLyrics: actions.placeLockLyrics)
@@ -292,12 +293,16 @@ private struct MusicPage: View {
                         detail: tr("A YouTube video that lists no music under its description, has no music hashtags and is not in the Music category (a podcast, a lecture) is not looked up for lyrics. Turn this off to look up every video."),
                         isOn: $store.prefs.youTubeSongsOnly
                     )
+                    ToggleRow(
+                        title: tr("Read the comments for a song list"),
+                        detail: tr("When a long video lists its songs only in a pinned comment, LyricBar scrolls the page down to the comments and back, once for that video, so YouTube loads them. Turn this off if you would rather the page never moves."),
+                        isOn: $store.prefs.youTubeReadComments
+                    )
                     BrowserStatusRow(browser: browser)
                 }
             }
 
             SoundSettings(store: store)
-            SoundEffectsSettings(store: store)
         }
     }
 }
@@ -1723,9 +1728,7 @@ private struct AboutPage: View {
     var body: some View {
         VStack(spacing: 0) {
             Spacer(minLength: 0)
-            Image(nsImage: NSApp.applicationIconImage)
-                .resizable()
-                .frame(width: 120, height: 120)
+            BrandMark(size: 104)
             Text("LyricBar")
                 .font(.system(size: 28, weight: .semibold))
                 .tracking(-0.4)

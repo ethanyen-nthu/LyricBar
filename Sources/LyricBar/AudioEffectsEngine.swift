@@ -84,6 +84,7 @@ final class AudioEffectsEngine {
         let uid = try Self.deviceUID(output)
         processor = AudioEffectsProcessor(sampleRate: Self.nominalRate(output))
         processor.configure(settings)
+        processor.fadeIn(seconds: 0.06)
 
         let apps = Self.otherProcesses()
         guard !apps.isEmpty else { throw Failure.waiting }

@@ -10,10 +10,7 @@ struct WelcomeView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            Image(nsImage: NSApp.applicationIconImage)
-                .resizable()
-                .frame(width: 72, height: 72)
-                .shadow(color: .black.opacity(0.45), radius: 14, y: 7)
+            BrandMark(size: 64)
 
             Text(tr("Welcome to LyricBar"))
                 .font(.system(size: 26, weight: .semibold))

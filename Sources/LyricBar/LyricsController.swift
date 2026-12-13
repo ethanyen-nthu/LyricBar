@@ -142,6 +142,11 @@ final class LyricsController: ObservableObject {
             }
             .store(in: &cancellables)
         store.$prefs
+            .map(\.youTubeReadComments)
+            .removeDuplicates()
+            .sink { BrowserVideoScript.readComments = $0 }
+            .store(in: &cancellables)
+        store.$prefs
             .map { ($0.youTubeEnabled && $0.appEnabled, $0.youTubeCaptions, $0.youTubeAlign, $0.webPlayersEnabled, $0.webPlayerSites, $0.youTubeSongsOnly) }
             .removeDuplicates { $0 == $1 }
             .sink { [weak self] on, captions, aligning, web, sites, songsOnly in
@@ -317,6 +322,14 @@ final class LyricsController: ObservableObject {
         refreshArtwork()
     }
     private var panelWantsArtwork = false
+
+    /// Lets the Current song page ask for the cover while it is showing.
+    func setSongPageWantsArtwork(_ wanted: Bool) {
+        guard wanted != songPageWantsArtwork else { return }
+        songPageWantsArtwork = wanted
+        refreshArtwork()
+    }
+    private var songPageWantsArtwork = false
 
     /// The followed app's name, for the sentences that mention it.
     var playerName: String { musicApp.displayName }
@@ -1187,7 +1200,7 @@ final class LyricsController: ObservableObject {
     }
 
     private func refreshArtwork() {
-        guard store.prefs.showAlbumArt || artworkWanted || panelWantsArtwork else {
+        guard store.prefs.showAlbumArt || artworkWanted || panelWantsArtwork || songPageWantsArtwork else {
             if artwork != nil { artwork = nil }
             artworkURL = nil
             return
