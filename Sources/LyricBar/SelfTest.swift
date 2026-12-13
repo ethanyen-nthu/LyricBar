@@ -132,7 +132,7 @@ final class SelfTestRunner {
         var captionText = '{"events":[{"tStartMs":1000,"dDurationMs":1000,"segs":[{"utf8":"Hi"}]}]}';
         var isAd = false;
         var responseID = 'abc123';
-        var videoLength = 200, description = '';
+        var videoLength = 200, description = '', pageDescription = '';
         function makeStore(start) {
           var data = start;
           return {
@@ -180,6 +180,7 @@ final class SelfTestRunner {
           title: 'tab title',
           querySelector: function(q) {
             if (q === 'video') return { duration: videoLength, currentTime: 12.5, paused: false, ended: false };
+            if (q === '#description-inline-expander') return pageDescription ? { innerText: pageDescription } : null;
             if (q === 'ytmusic-player-bar .title') return { textContent: '  Blinding Lights ' };
             if (q === 'ytmusic-player-bar .byline') return { textContent: 'The Weeknd • After Hours • 2020' };
             return null;
@@ -243,15 +244,24 @@ final class SelfTestRunner {
         description = ['Tracklist', '0:00 Eve - Kaikai Kitan', '3:40 Ado - Usseewa', '7:22 LiSA - Gurenge'].join(nl);
         """)
         if let short = read(nil) {
-            expect(short.desc == nil, "a 200 s video sent its description")
+            expect(short.desc == nil && short.dd == nil, "a 200 s video sent its description")
         } else { problems.append("the read of a short video with times in its description gave nothing") }
         context.evaluateScript("videoLength = 1500;")
         if let long = read(nil) {
             expect(long.desc?.contains("3:40 Ado - Usseewa") == true, "a long video that lists songs did not send its description (\(long.desc ?? "none"))")
+            expect(long.dd?.hasPrefix("player:") == true && long.dd?.contains("times:3") == true, "the note on where the description came from is wrong (\(long.dd ?? "none"))")
             let entries = TrackList.parse(description: long.desc ?? "", duration: 1500) ?? []
             expect(entries.count == 3 && entries[1].start == 220, "the description read from the page did not split into three songs (\(entries.count))")
         } else { problems.append("the read of a long video with a list of songs gave nothing") }
-        context.evaluateScript("videoLength = 200; description = '';")
+        // When the player's own answer has no description, the one written on the page is used.
+        context.evaluateScript("""
+        pageDescription = description; description = '';
+        """)
+        if let page = read(nil) {
+            expect(page.desc?.contains("7:22 LiSA - Gurenge") == true, "the description on the page was not used when the player gave none (\(page.dd ?? "no note"))")
+            expect(page.dd?.contains("text:") == true, "the note did not say the page's text was used (\(page.dd ?? "none"))")
+        } else { problems.append("the read with only the page's description gave nothing") }
+        context.evaluateScript("videoLength = 200; description = ''; pageDescription = '';")
         if let plain = read(nil) { expect(plain.desc == nil, "a video with no list sent a description") }
 
         let request = CaptionFetchRequest(id: "abc123", language: "en", kind: "")

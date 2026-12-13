@@ -67,6 +67,8 @@ struct BrowserVideoState: Decodable, Sendable {
     var cat: String?
     /// The description of a long video that lists songs with times, for splitting it into songs.
     var desc: String?
+    /// Where the page's description was looked for and what was found, for a long video.
+    var dd: String?
     var tr: [Track]?
     /// The caption download the page was asked to start: its state, and the file once.
     var cs: String?
@@ -228,8 +230,22 @@ enum BrowserVideoScript {
     }
     }catch(e){}
     o.tr=tr;
-    try{var sd=(pr&&pr.videoDetails&&pr.videoDetails.videoId===id&&pr.videoDetails.shortDescription)||'';
-    if(sd&&!o.music&&v.duration>=600){var hh=sd.match(/[0-9]+:[0-5][0-9]/g);if(hh&&hh.length>=3){o.desc=sd.slice(0,9000);}}}catch(e){}
+    var dd='';
+    if(!o.music&&v.duration>=600){
+    try{
+    var sd='';
+    if(pr&&pr.videoDetails&&pr.videoDetails.videoId===id){sd=pr.videoDetails.shortDescription||'';dd='player:'+sd.length;}
+    else{dd='player:'+(pr?(pr.videoDetails?'other video':'no details'):'none');}
+    if(!sd){var ip=window.ytInitialPlayerResponse;if(ip&&ip.videoDetails&&ip.videoDetails.videoId===id){sd=ip.videoDetails.shortDescription||'';dd+=' page:'+sd.length;}}
+    if(!sd){var fl=document.querySelector('ytd-watch-flexy');var wid=fl&&fl.getAttribute('video-id');
+    if(!wid||wid===id){var de=document.querySelector('#description-inline-expander')||document.querySelector('ytd-watch-metadata #description')||document.querySelector('#description-inner');
+    if(de){sd=String(de.innerText||de.textContent||'');dd+=' text:'+sd.length;}else{dd+=' text:none';}}else{dd+=' text:other video';}}
+    var hh=sd?sd.match(/[0-9]+:[0-5][0-9]/g):null;
+    dd+=' times:'+(hh?hh.length:0);
+    if(sd&&hh&&hh.length>=3){o.desc=sd.slice(0,9000);}
+    }catch(e){dd='error '+String(e);}
+    o.dd=dd;
+    }
     var C=window.__lbCap=window.__lbCap||{};
     if(W&&W.id===id&&C[id]&&C[id].taken){delete C[id];}
     if(W&&W.id===id&&ct&&!C[id]&&!o.ad){
@@ -479,6 +495,9 @@ final class BrowserVideoMonitor: ObservableObject {
     private var lastText: (id: String, text: YouTubeTitle.VideoText)?
     /// The songs inside a long video, by video id, read once from its description (empty: no list).
     private var trackLists: [String: [TrackList.Entry]] = [:]
+    /// What the page said about a long video's description, for "Copy Diagnostics".
+    private var descriptionNotes: [String: String] = [:]
+    private var lastLongID: String?
     /// Where the song now showing starts in its video. Zero for a video that is one song.
     private var songStart: Double = 0
     private var scans = 0
@@ -627,6 +646,15 @@ final class BrowserVideoMonitor: ObservableObject {
             return
         }
 
+        if let note = s.dd {
+            lastLongID = id
+            let line = note + (s.desc == nil ? "; no list of songs sent" : "; description sent")
+            if descriptionNotes[id]?.hasPrefix(line) != true {
+                descriptionNotes[id] = line
+                if descriptionNotes.count > 20, let old = descriptionNotes.keys.first(where: { $0 != id }) { descriptionNotes[old] = nil }
+                EventLog.shared.note("YouTube: long video \(id), description: \(line)")
+            }
+        }
         // A long video whose description lists its songs is shown one song at a time.
         if s.music != true, let list = songList(for: id, description: s.desc, duration: duration), !list.isEmpty,
            showListedSong(reading, id: id, list: list, position: position, duration: duration) {
@@ -684,6 +712,7 @@ final class BrowserVideoMonitor: ObservableObject {
         guard let description else { return nil }
         let list = TrackList.parse(description: description, duration: duration) ?? []
         trackLists[id] = list
+        descriptionNotes[id] = (descriptionNotes[id] ?? "") + (list.isEmpty ? "; the description holds no usable list of songs" : "; \(list.count) songs listed")
         if trackLists.count > 20, let old = trackLists.keys.first(where: { $0 != id }) { trackLists[old] = nil }
         if !list.isEmpty { EventLog.shared.note("YouTube: video \(id) lists \(list.count) songs in its description; each is looked up on its own") }
         return list
@@ -975,6 +1004,7 @@ final class BrowserVideoMonitor: ObservableObject {
         out.append("  now: \(String(describing: status))")
         out.append("  last video: \(lastVideo)")
         if let lastProblem { out.append("  problem: \(lastProblem)") }
+        if let id = lastLongID, let note = descriptionNotes[id] { out.append("  last long video \(id), its description: \(note)") }
         if let id = snapshot?.trackID.dropFirst("youtube:".count), let outcome = outcomes[String(id)] {
             switch outcome {
             case .pending: out.append("  captions: downloading")
