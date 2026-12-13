@@ -46,6 +46,30 @@ enum FullScreenStyle: String, Codable, CaseIterable, Identifiable {
     }
 }
 
+/// How the lyrics line up in their column.
+enum FullScreenAlign: String, Codable, CaseIterable, Identifiable {
+    case look, left, center
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .look: return tr("As the look has it")
+        case .left: return tr("Left")
+        case .center: return tr("Centre")
+        }
+    }
+
+    /// Whether the lines start at the left edge of the column; `lookDefault` is the look's own choice.
+    func leading(_ lookDefault: Bool) -> Bool {
+        switch self {
+        case .look: return lookDefault
+        case .left: return true
+        case .center: return false
+        }
+    }
+}
+
 /// How many lines of lyrics are on screen around the one being sung.
 enum FullScreenReach: String, Codable, CaseIterable, Identifiable {
     case one, few, many
@@ -155,6 +179,9 @@ struct FullScreenScene {
     /// The cover, already blurred, for the cover stage's haze.
     var blurred: NSImage?
     var palette: [PaletteColor] = ArtworkPalette.fallback(seed: "lyricbar")
+    /// Where the person has put the parts, and how the lyrics line up.
+    var layout = StageLayout()
+    var lyricsAlign = FullScreenAlign.look
     var showInfo = true
     var showProgress = true
     var showClock = false
@@ -240,6 +267,8 @@ struct FullScreenScene {
     mutating func apply(_ p: Preferences) {
         style = p.fullScreenStyle
         lively = p.fullScreenLively
+        layout = p.fullScreenLayout
+        lyricsAlign = p.fullScreenLyricsAlign
         showInfo = p.fullScreenShowInfo
         showProgress = p.fullScreenShowProgress
         showClock = p.fullScreenShowClock

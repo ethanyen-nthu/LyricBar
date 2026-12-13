@@ -362,6 +362,11 @@ struct Preferences: Codable, Equatable {
     var fullScreenWordEffect = FullScreenWordEffect.lightUp
     var fullScreenLineEffect = FullScreenLineEffect.still
     var fullScreenTextScale = 1.0
+    /// Where the person has dragged the lyrics, cover, song, time and clock to. Untouched, each
+    /// sits where its look puts it.
+    var fullScreenLayout = StageLayout()
+    /// How the full-screen lines line up; by default as each look has it.
+    var fullScreenLyricsAlign = FullScreenAlign.look
     var fullScreenFont = FontDesignChoice.standard
     /// 0 to 1: black laid over the background.
     var fullScreenDim = 0.0
@@ -605,6 +610,8 @@ extension Preferences {
         fullScreenWordEffect = c.value(.fullScreenWordEffect, fullScreenWordEffect)
         fullScreenLineEffect = c.value(.fullScreenLineEffect, fullScreenLineEffect)
         fullScreenTextScale = min(max(c.value(.fullScreenTextScale, fullScreenTextScale), 0.5), 2)
+        fullScreenLayout = c.value(.fullScreenLayout, fullScreenLayout).clamped()
+        fullScreenLyricsAlign = c.value(.fullScreenLyricsAlign, fullScreenLyricsAlign)
         fullScreenFont = c.value(.fullScreenFont, fullScreenFont)
         fullScreenDim = min(max(c.value(.fullScreenDim, fullScreenDim), 0), 0.85)
         fullScreenUsesCover = c.value(.fullScreenUsesCover, fullScreenUsesCover)

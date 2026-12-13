@@ -72,7 +72,8 @@ final class BetterLyricsTests: XCTestCase {
             XCTAssertTrue(url.contains("d=202"), url)
             return data
         })
-        let record = try await XCTUnwrap(source.find(TrackQuery(title: "Blinding Lights", artist: "The Weeknd", album: "After Hours", duration: 201.6)))
+        let found = await source.find(TrackQuery(title: "Blinding Lights", artist: "The Weeknd", album: "After Hours", duration: 201.6))
+        let record = try XCTUnwrap(found)
         XCTAssertTrue(record.hasSynced)
         XCTAssertTrue(WordTimingUpgrade.hasWords(record))
         XCTAssertEqual(LyricSourceName.name(forRecordID: record.id), "Better Lyrics")

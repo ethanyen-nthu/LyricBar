@@ -9,8 +9,17 @@ import SwiftUI
 struct FullScreenStage: View {
     let scene: FullScreenScene
     let size: CGSize
+    /// Set while the person is arranging the parts: each one gets an outline and can be dragged.
+    var edit: StageEditor?
+
+    init(scene: FullScreenScene, size: CGSize, edit: StageEditor? = nil) {
+        self.scene = scene
+        self.size = size
+        self.edit = edit
+    }
 
     private var unit: CGFloat { min(size.width, size.height) }
+    private var layout: StageLayout { scene.layout }
 
     var body: some View {
         // Every layer is pinned to exactly the frame's size. A background that is drawn larger
@@ -24,12 +33,52 @@ struct FullScreenStage: View {
             lyrics
                 .frame(width: size.width, height: size.height)
                 .mask(edgeFade)
+            if scene.style == .stage, !scene.lines.isEmpty { stageCover.frame(width: size.width, height: size.height) }
             extras
                 .frame(width: size.width, height: size.height)
+            if let edit, !scene.lines.isEmpty {
+                lyricsHandle(edit)
+            }
         }
         .frame(width: size.width, height: size.height)
+        .coordinateSpace(name: StageEditor.space)
         .clipped()
     }
+
+    /// The outline to drag the lyrics by: a band across the middle, where the current line is.
+    private func lyricsHandle(_ edit: StageEditor) -> some View {
+        let offset = layout.lyrics
+        let width = lyricsWidth
+        return StageChrome(part: .lyrics, title: tr("Lyrics"), size: size, edit: edit)
+            .frame(width: width, height: size.height * 0.34)
+            .offset(x: lyricsBaseX + offset.dx * size.width, y: offset.dy * size.height)
+            .frame(width: size.width, height: size.height)
+    }
+
+    /// How wide the lyric column is in each look.
+    private var lyricsWidth: CGFloat {
+        switch scene.style {
+        case .glow: return size.width * 0.80
+        case .poster: return size.width * 0.84
+        case .stage: return size.width * 0.44
+        case .abstract: return size.width * 0.74
+        }
+    }
+
+    /// Where the column's middle sits, left or right of the middle of the frame, before any move.
+    private var lyricsBaseX: CGFloat {
+        switch scene.style {
+        case .glow, .abstract: return 0
+        case .poster: return size.width * 0.085 + lyricsWidth / 2 - size.width / 2
+        case .stage:
+            let left = (size.width - stageTotalWidth) / 2
+            return left + stageCoverSide + size.width * 0.06 + lyricsWidth / 2 - size.width / 2
+        }
+    }
+
+    private var stageCoverSide: CGFloat { min(size.height * 0.56, size.width * 0.34) }
+    private var stageTotalWidth: CGFloat { stageCoverSide + size.width * 0.06 + size.width * 0.44 }
+    private var stageCoverBaseX: CGFloat { (size.width - stageTotalWidth) / 2 + stageCoverSide / 2 - size.width / 2 }
 
     /// Lines fade out before they reach the top and bottom edges, so they never run into the
     /// song title or the progress bar.
@@ -64,34 +113,45 @@ struct FullScreenStage: View {
         if scene.lines.isEmpty {
             placeholder
         } else {
+            let move = layout.lyrics
             switch scene.style {
             case .glow:
                 LyricColumn(
                     scene: scene, width: size.width * 0.80, height: size.height,
-                    fontSize: unit * 0.085 * scene.textScale, weight: .bold, leading: false, spacing: unit * 0.04, glow: true
+                    fontSize: unit * 0.085 * scene.textScale, weight: .bold, leading: scene.lyricsAlign.leading(false), spacing: unit * 0.04, glow: true
                 )
+                .offset(x: move.dx * size.width, y: move.dy * size.height)
             case .poster:
                 LyricColumn(
                     scene: scene, width: size.width * 0.84, height: size.height,
-                    fontSize: unit * 0.13 * scene.textScale, weight: .heavy, leading: true, spacing: unit * 0.055, glow: false
+                    fontSize: unit * 0.13 * scene.textScale, weight: .heavy, leading: scene.lyricsAlign.leading(true), spacing: unit * 0.055, glow: false
                 )
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.leading, size.width * 0.085)
+                .offset(x: move.dx * size.width, y: move.dy * size.height)
             case .stage:
-                HStack(spacing: size.width * 0.06) {
-                    cover
-                    LyricColumn(
-                        scene: scene, width: size.width * 0.44, height: size.height,
-                        fontSize: unit * 0.068 * scene.textScale, weight: .semibold, leading: true, spacing: unit * 0.035, glow: false
-                    )
-                }
+                LyricColumn(
+                    scene: scene, width: size.width * 0.44, height: size.height,
+                    fontSize: unit * 0.068 * scene.textScale, weight: .semibold, leading: scene.lyricsAlign.leading(true), spacing: unit * 0.035, glow: false
+                )
+                .offset(x: lyricsBaseX + move.dx * size.width, y: move.dy * size.height)
             case .abstract:
                 LyricColumn(
                     scene: scene, width: size.width * 0.74, height: size.height,
-                    fontSize: unit * 0.078 * scene.textScale, weight: .semibold, leading: false, spacing: unit * 0.04, glow: true
+                    fontSize: unit * 0.078 * scene.textScale, weight: .semibold, leading: scene.lyricsAlign.leading(false), spacing: unit * 0.04, glow: true
                 )
+                .offset(x: move.dx * size.width, y: move.dy * size.height)
             }
         }
+    }
+
+    /// The cover on the cover stage, in its own layer so it can be moved on its own.
+    private var stageCover: some View {
+        let move = layout.cover
+        return cover
+            .overlay { if let edit { StageChrome(part: .cover, title: tr("Cover"), size: size, edit: edit) } }
+            .scaleEffect(move.scale)
+            .offset(x: stageCoverBaseX + move.dx * size.width, y: move.dy * size.height)
     }
 
     private var placeholder: some View {
@@ -176,48 +236,42 @@ struct FullScreenStage: View {
 
     private var extras: some View {
         let shift = scene.reduceMotion ? 0 : unit * 0.006 * sin(scene.time * 0.011)
+        let margin = unit * 0.05
+        let cardSide = unit * 0.075
         return ZStack {
             ZStack {
-                if showsCoverCard || (scene.showInfo && !scene.title.isEmpty) {
-                    HStack(spacing: unit * 0.014) {
-                        if showsCoverCard { coverCard }
-                        if scene.showInfo, !scene.title.isEmpty {
-                            VStack(alignment: .leading, spacing: unit * 0.006) {
-                                Text(scene.title)
-                                    .font(.system(size: unit * 0.024, weight: .semibold))
-                                    .foregroundColor(Color.white.opacity(0.92))
-                                    .lineLimit(1)
-                                if !scene.artist.isEmpty {
-                                    Text(scene.artist)
-                                        .font(.system(size: unit * 0.019, weight: .regular))
-                                        .foregroundColor(Color.white.opacity(0.62))
-                                        .lineLimit(1)
-                                }
-                            }
-                        }
-                    }
-                    .shadow(color: Color.black.opacity(0.5), radius: 4)
-                    .frame(maxWidth: size.width * 0.5, alignment: .leading)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
-                    .padding(unit * 0.05)
+                if showsCoverCard {
+                    placed(.cover, title: tr("Cover"), anchor: .bottomLeading, coverCard)
+                        .shadow(color: Color.black.opacity(0.5), radius: 4)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
+                        .padding(margin)
+                }
+                if scene.showInfo, !scene.title.isEmpty {
+                    placed(.info, title: tr("Song"), anchor: .bottomLeading, infoText(height: showsCoverCard ? cardSide : nil))
+                        .shadow(color: Color.black.opacity(0.5), radius: 4)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
+                        .padding(margin)
+                        .padding(.leading, showsCoverCard ? cardSide + unit * 0.014 : 0)
                 }
                 if scene.showTimes, scene.duration > 0 {
-                    Text(Self.timeText(elapsed: scene.elapsed, duration: scene.duration))
-                        .font(.system(size: unit * 0.021, weight: .medium))
-                        .monospacedDigit()
-                        .foregroundColor(Color.white.opacity(0.7))
+                    placed(.times, title: tr("Time"), anchor: .bottomTrailing,
+                           Text(Self.timeText(elapsed: scene.elapsed, duration: scene.duration))
+                            .font(.system(size: unit * 0.021, weight: .medium))
+                            .monospacedDigit()
+                            .foregroundColor(Color.white.opacity(0.7)))
                         .shadow(color: Color.black.opacity(0.5), radius: 4)
                         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
-                        .padding(unit * 0.05)
+                        .padding(margin)
                 }
                 if scene.showClock {
-                    Text(scene.now.formatted(date: .omitted, time: .shortened))
-                        .font(.system(size: unit * 0.026, weight: .medium))
-                        .monospacedDigit()
-                        .foregroundColor(Color.white.opacity(0.7))
+                    placed(.clock, title: tr("Clock"), anchor: .topTrailing,
+                           Text(scene.now.formatted(date: .omitted, time: .shortened))
+                            .font(.system(size: unit * 0.026, weight: .medium))
+                            .monospacedDigit()
+                            .foregroundColor(Color.white.opacity(0.7)))
                         .shadow(color: Color.black.opacity(0.5), radius: 4)
                         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
-                        .padding(unit * 0.05)
+                        .padding(margin)
                 }
             }
             .offset(x: shift, y: shift)
@@ -235,6 +289,34 @@ struct FullScreenStage: View {
                 }
             }
         }
+    }
+
+    /// The song and artist, as a block of two lines.
+    private func infoText(height: CGFloat?) -> some View {
+        VStack(alignment: .leading, spacing: unit * 0.006) {
+            Text(scene.title)
+                .font(.system(size: unit * 0.024, weight: .semibold))
+                .foregroundColor(Color.white.opacity(0.92))
+                .lineLimit(1)
+            if !scene.artist.isEmpty {
+                Text(scene.artist)
+                    .font(.system(size: unit * 0.019, weight: .regular))
+                    .foregroundColor(Color.white.opacity(0.62))
+                    .lineLimit(1)
+            }
+        }
+        .frame(maxWidth: size.width * 0.42, alignment: .leading)
+        .frame(height: height, alignment: .leading)
+    }
+
+    /// One movable part: moved and sized as the layout says, with an outline to drag it by while
+    /// the person is arranging. The outline sits inside the move, so it follows the part.
+    private func placed<V: View>(_ part: StagePart, title: String, anchor: UnitPoint, _ content: V) -> some View {
+        let move = layout[part]
+        return content
+            .overlay { if let edit { StageChrome(part: part, title: title, size: size, edit: edit).padding(-8) } }
+            .scaleEffect(move.scale, anchor: anchor)
+            .offset(x: move.dx * size.width, y: move.dy * size.height)
     }
 }
 

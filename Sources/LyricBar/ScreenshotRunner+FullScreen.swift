@@ -148,6 +148,26 @@ extension ScreenshotRunner {
                 scene.breakLength = 9
                 scene.center = 2.5
             }),
+            ("arranged-stage", .stage, { scene in
+                // The lyrics on the left, the cover on the far right.
+                scene.layout.lyrics = StageOffset(dx: -0.387, dy: 0, scale: 1)
+                scene.layout.cover = StageOffset(dx: 0.571, dy: 0, scale: 0.9)
+                scene.lyricsAlign = .left
+                scene.showTimes = true
+                scene.elapsed = 74
+                scene.duration = 215
+            }),
+            ("arranged-glow", .glow, { scene in
+                scene.showCover = true
+                scene.showTimes = true
+                scene.showClock = true
+                scene.elapsed = 74
+                scene.duration = 215
+                scene.layout.lyrics = StageOffset(dx: 0.18, dy: -0.05, scale: 1)
+                scene.layout.info = StageOffset(dx: 0.5, dy: -0.78, scale: 1.3)
+                scene.layout.cover = StageOffset(dx: 0.5, dy: -0.78, scale: 1.3)
+                scene.lyricsAlign = .left
+            }),
             ("one-breathing", .abstract, { scene in
                 scene.reach = .one
                 scene.lineEffect = .breathe
@@ -162,6 +182,25 @@ extension ScreenshotRunner {
             if writePNG(FullScreenStage(scene: scene, size: stillSize), size: stillSize, to: folder.appendingPathComponent(file)) {
                 print("wrote \(file)")
             }
+        }
+
+        // The outlines shown while the parts are being arranged.
+        var arrangeScene = sampleScene(style: .glow, position: 2.2 * 2 + 1.1, time: 40, cover: cover, blurred: blurred, palette: palette)
+        arrangeScene.showCover = true
+        arrangeScene.showTimes = true
+        arrangeScene.showClock = true
+        arrangeScene.elapsed = 74
+        arrangeScene.duration = 215
+        let outlined = StageEditor { _, _, _ in }
+        if writePNG(FullScreenStage(scene: arrangeScene, size: stillSize, edit: outlined), size: stillSize, to: folder.appendingPathComponent("fullscreen-opt-arrange-outline.png")) {
+            print("wrote fullscreen-opt-arrange-outline.png")
+        }
+        var arrangeStage = sampleScene(style: .stage, position: 2.2 * 2 + 1.1, time: 40, cover: cover, blurred: blurred, palette: palette)
+        arrangeStage.showTimes = true
+        arrangeStage.elapsed = 74
+        arrangeStage.duration = 215
+        if writePNG(FullScreenStage(scene: arrangeStage, size: stillSize, edit: outlined), size: stillSize, to: folder.appendingPathComponent("fullscreen-opt-arrange-outline-stage.png")) {
+            print("wrote fullscreen-opt-arrange-outline-stage.png")
         }
 
         // Frames for the README's demo: each look for three seconds, ten frames a second.

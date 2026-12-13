@@ -360,6 +360,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             importLyrics: { [weak self] in self?.importLyricsFile() },
             reportProblem: { [weak self] in self?.reportProblem() },
             openFullScreen: { [weak self] in self?.fullScreen?.show() },
+            arrangeFullScreen: { [weak self] in self?.fullScreen?.show(arranging: true) },
             syncLyrics: { [weak self] in self?.showSyncEditor() },
             exportSettings: { [weak self] in self?.exportSettings() },
             importSettings: { [weak self] in self?.importSettings() },

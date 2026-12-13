@@ -62,7 +62,9 @@ final class FullScreenController: NSObject {
         if isShowing { hide() } else { show() }
     }
 
-    func show(overLockScreen: Bool = false) {
+    /// `arranging` opens it with the parts outlined, ready to be dragged where the person wants them.
+    func show(overLockScreen: Bool = false, arranging: Bool = false) {
+        if arranging, window != nil, !overLockScreen { hide() }
         if let window {
             if !window.isOverLockScreen { window.makeKeyAndOrderFront(nil) }
             return
@@ -92,7 +94,7 @@ final class FullScreenController: NSObject {
             close: { [weak self] in self?.hide() },
             moveTo: { [weak self] name in self?.move(toScreenNamed: name) }
         )
-        let host = NSHostingView(rootView: FullScreenLiveView(controller: controller, store: store, art: art, actions: actions))
+        let host = NSHostingView(rootView: FullScreenLiveView(controller: controller, store: store, art: art, actions: actions, arranging: arranging))
         host.frame = NSRect(origin: .zero, size: screen.frame.size)
         host.autoresizingMask = [.width, .height]
         w.contentView = host
@@ -243,21 +245,51 @@ struct FullScreenLiveView: View {
 
     @State private var lastMove = Date()
     @State private var controlsVisible = true
+    /// While true the parts are outlined and can be dragged.
+    @State private var arranging: Bool
+    /// The layout as it was when the drag began, and as it is while the drag goes on.
+    @State private var dragBase: StageLayout?
+    @State private var draft: StageLayout?
+
+    init(controller: LyricsController, store: PreferencesStore, art: FullScreenArtModel, actions: FullScreenActions, arranging: Bool = false) {
+        self.controller = controller
+        self.store = store
+        self.art = art
+        self.actions = actions
+        _arranging = State(initialValue: arranging)
+    }
+
+    /// What the stage calls as a part is dragged. The layout is saved when the drag ends.
+    private var editor: StageEditor? {
+        guard arranging else { return nil }
+        return StageEditor { part, delta, ended in
+            let base = dragBase ?? store.prefs.fullScreenLayout
+            if dragBase == nil { dragBase = base }
+            let next = base.moved(part, dx: Double(delta.width), dy: Double(delta.height))
+            if ended {
+                store.prefs.fullScreenLayout = next
+                dragBase = nil
+                draft = nil
+            } else {
+                draft = next
+            }
+        }
+    }
 
     var body: some View {
         let interval = store.prefs.fullScreenLively ? 1.0 / 60.0 : 1.0 / 30.0
         return ZStack(alignment: .top) {
             TimelineView(.animation(minimumInterval: interval)) { timeline in
                 GeometryReader { geo in
-                    FullScreenStage(scene: makeScene(at: timeline.date), size: geo.size)
+                    FullScreenStage(scene: makeScene(at: timeline.date), size: geo.size, edit: editor)
                 }
             }
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(accessibilityText)
             .accessibilityAddTraits(.updatesFrequently)
 
-            if controlsVisible {
-                FullScreenControls(store: store, actions: actions)
+            if controlsVisible || arranging {
+                FullScreenControls(store: store, actions: actions, arranging: $arranging)
                     .padding(.top, 30)
                     .transition(.opacity)
             }
@@ -276,7 +308,7 @@ struct FullScreenLiveView: View {
             // Fade the controls and hide the pointer after three quiet seconds.
             while !Task.isCancelled {
                 try? await Task.sleep(nanoseconds: 500_000_000)
-                let idle = Date().timeIntervalSince(lastMove) > 3
+                let idle = Date().timeIntervalSince(lastMove) > 3 && !arranging
                 if idle == controlsVisible {
                     withAnimation(.lbOut(0.3)) { controlsVisible = !idle }
                     if idle { NSCursor.setHiddenUntilMouseMoves(true) }
@@ -310,6 +342,7 @@ struct FullScreenLiveView: View {
         scene.blurred = art.blurred
         scene.time = date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 86_400)
         scene.now = date
+        if let draft { scene.layout = draft }
 
         if let snap = controller.snapshot {
             scene.title = snap.title
@@ -345,8 +378,48 @@ struct FullScreenLiveView: View {
 struct FullScreenControls: View {
     @ObservedObject var store: PreferencesStore
     let actions: FullScreenActions
+    @Binding var arranging: Bool
 
     var body: some View {
+        VStack(spacing: 10) {
+            if arranging {
+                arrangeBar
+            } else {
+                mainBar
+            }
+        }
+    }
+
+    /// While arranging: a short line of help, and the two things to do.
+    private var arrangeBar: some View {
+        VStack(spacing: 10) {
+            HStack(spacing: 6) {
+                Text(tr("Drag a part where you want it"))
+                    .font(.system(size: 12.5, weight: .medium))
+                    .foregroundColor(Color.white)
+                    .padding(.horizontal, 12)
+                Button(tr("Reset")) { store.prefs.fullScreenLayout = StageLayout() }
+                    .buttonStyle(PressScaleStyle())
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundColor(Color.white.opacity(store.prefs.fullScreenLayout.isDefault ? 0.4 : 1))
+                    .padding(.horizontal, 12)
+                    .frame(height: 30)
+                    .disabled(store.prefs.fullScreenLayout.isDefault)
+                Button(tr("Done")) { withAnimation(.lbOut(0.2)) { arranging = false } }
+                    .buttonStyle(PressScaleStyle())
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundColor(Color.black)
+                    .padding(.horizontal, 14)
+                    .frame(height: 30)
+                    .background(Capsule().fill(Color.white))
+            }
+            .padding(5)
+            .background(Capsule().fill(Color.black.opacity(0.62)))
+            .overlay(Capsule().strokeBorder(Color.white.opacity(0.16), lineWidth: 1))
+        }
+    }
+
+    private var mainBar: some View {
         VStack(spacing: 10) {
             HStack(spacing: 4) {
                 ForEach(FullScreenStyle.allCases) { style in
@@ -379,6 +452,18 @@ struct FullScreenControls: View {
                 }
                 .buttonStyle(PressScaleStyle())
                 .help(tr("Switch how much the background moves"))
+
+                Button {
+                    withAnimation(.lbOut(0.2)) { arranging = true }
+                } label: {
+                    Image(systemName: "rectangle.3.group")
+                        .font(.system(size: 14, weight: .medium))
+                        .foregroundColor(Color.white)
+                        .frame(width: 36, height: 30)
+                }
+                .buttonStyle(PressScaleStyle())
+                .help(tr("Arrange the parts"))
+                .accessibilityLabel(tr("Arrange the parts"))
 
                 Menu {
                     ForEach(NSScreen.screens.map(\.localizedName), id: \.self) { name in

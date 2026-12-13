@@ -11,6 +11,7 @@ struct SettingsActions {
     var importLyrics: () -> Void = {}
     var reportProblem: () -> Void = {}
     var openFullScreen: () -> Void = {}
+    var arrangeFullScreen: () -> Void = {}
     var syncLyrics: () -> Void = {}
     var exportSettings: () -> Void = {}
     var importSettings: () -> Void = {}

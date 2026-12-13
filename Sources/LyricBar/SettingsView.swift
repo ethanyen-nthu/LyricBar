@@ -57,7 +57,7 @@ struct SettingsView: View {
         case .floating: FloatingPage(store: store, editLayout: actions.editLayout)
         case .topBar: TopBarPage(store: store, controller: controller)
         case .lockScreen: LockScreenPage(store: store, placeLockLyrics: actions.placeLockLyrics)
-        case .fullScreen: FullScreenPage(store: store, openFullScreen: actions.openFullScreen)
+        case .fullScreen: FullScreenPage(store: store, openFullScreen: actions.openFullScreen, arrange: actions.arrangeFullScreen)
         case .lyrics: LyricsPage(store: store, controller: controller, openSearch: actions.openSearch, importFile: actions.importLyrics, syncLyrics: actions.syncLyrics)
         case .hotkeys: HotKeysPage(store: store)
         case .app: AppPage(store: store, exportSettings: actions.exportSettings, importSettings: actions.importSettings)
@@ -985,6 +985,7 @@ private enum FullScreenPart: Hashable {
 private struct FullScreenPage: View {
     @ObservedObject var store: PreferencesStore
     var openFullScreen: () -> Void
+    var arrange: () -> Void
     @State private var part: FullScreenPart = .lyrics
 
     private var screenNames: [String] { NSScreen.screens.map(\.localizedName) }
@@ -1100,6 +1101,32 @@ private struct FullScreenPage: View {
             }
 
             case .show:
+            SettingsSection(
+                tr("Arrange"),
+                footnote: tr("Drag the lyrics, cover, song, time and clock wherever you like, such as the lyrics on the left and the cover on the far right. The same arrangement is used for every look.")
+            ) {
+                Row(tr("Arrange the parts"), detail: tr("Opens full screen with each part outlined, ready to drag.")) {
+                    Button(tr("Arrange…"), action: arrange)
+                        .buttonStyle(PillButtonStyle())
+                }
+                Row(tr("Lyrics line up")) {
+                    MenuPicker(
+                        selection: $store.prefs.fullScreenLyricsAlign,
+                        options: FullScreenAlign.allCases.map { (value: $0, title: $0.title) },
+                        width: 170
+                    )
+                }
+                SliderRow(
+                    title: tr("Cover size"),
+                    value: $store.prefs.fullScreenLayout.cover.scale, range: 0.5...2, step: 0.05, format: "%.0f", suffix: "%", scaled: true
+                )
+                Row(tr("Put every part back")) {
+                    Button(tr("Reset")) { store.prefs.fullScreenLayout = StageLayout() }
+                        .buttonStyle(PillButtonStyle())
+                        .disabled(store.prefs.fullScreenLayout.isDefault)
+                }
+            }
+
             SettingsSection(tr("On screen")) {
                 ToggleRow(title: tr("Song and artist"), detail: tr("Small, in a corner."), isOn: $store.prefs.fullScreenShowInfo)
                 ToggleRow(
