@@ -463,6 +463,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let wantsWindows = store.prefs.fullScreenOnLockScreen || store.prefs.lockScreenMiddle
         spaceGuard?.lockChanged(locked: locked, stepAside: wantsWindows)
         lockLyrics?.setLocked(locked)
+        topBar?.setScreenLocked(locked)
         if !locked, lockOpened {
             fullScreen?.hide()
             lockOpened = false

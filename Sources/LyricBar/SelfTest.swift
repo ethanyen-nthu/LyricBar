@@ -695,12 +695,26 @@ final class SelfTestRunner {
         store.prefs.showTopBar = true
         await settle(1.5)
         let visible = app.testingWindows.topBar?.isVisible == true
+        // It lives in the system layer above every Space (full-screen ones too), when macOS has that layer.
+        let layerReady = LockScreenSpace.shared.prepare()
+        let inLayer = app.testingWindows.topBar?.level == .inLockScreenSpace
+        let drawn = app.testingWindows.topBar.map { WindowProbe.isOnScreen($0) } ?? false
+        // While the Mac is locked the bar steps out of the way of the lock screen, and comes back.
+        _ = app.simulateLockForTesting(true)
+        await settle(1.0)
+        let hiddenWhenLocked = app.testingWindows.topBar?.isVisible != true
+        _ = app.simulateLockForTesting(false)
+        await settle(1.0)
+        let backAfterUnlock = app.testingWindows.topBar?.isVisible == true
         store.prefs.showTopBar = false
         await settle(0.6)
         let gone = app.testingWindows.topBar?.isVisible != true
         guard visible else { return .fail("not on screen with the switch on (and \"only when the menu bar is hidden\" off)") }
         guard gone else { return .fail("still on screen with the switch off") }
-        return .pass("shows with its switch and hides without it")
+        if layerReady, !inLayer { return .fail("the system layer is ready (\(LockScreenSpace.shared.status)) but the top bar is not in it (level \(app.testingWindows.topBar?.level.rawValue ?? 0))") }
+        guard hiddenWhenLocked else { return .fail("still showing while the Mac is locked") }
+        guard backAfterUnlock else { return .fail("did not come back after unlocking") }
+        return .pass("shows with its switch and hides without it; \(inLayer ? "in the system layer" : "ordinary window level (layer: \(LockScreenSpace.shared.status))"), drawn by the system: \(drawn ? "yes" : "no"); steps aside while locked")
     }
 
     private func wordModes() async -> Outcome {

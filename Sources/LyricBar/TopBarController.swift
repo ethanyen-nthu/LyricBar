@@ -118,6 +118,10 @@ final class TopBarController: NSObject {
     private var probeScreen: NSScreen?
     private var activeScreenCache: (time: TimeInterval, screen: NSScreen?) = (0, nil)
     private var isShown = false
+    /// True while the bar sits in the system layer (see LockScreenSpace) instead of an ordinary window level.
+    private(set) var inSystemLayer = false
+    /// The Mac is locked: the bar stays out of the way of the lock screen.
+    private var screenLocked = false
     private var pointerAtTop = false
     private var lastWanted = false
     private let layoutModel = TopBarLayout()
@@ -218,9 +222,9 @@ final class TopBarController: NSObject {
         // The floating lyrics step aside while the top bar is the one in use, and stay
         // aside while the pointer is only passing the top edge.
         controller.setTopBarActive(outcome.wanted)
-        let visible = outcome.visible
+        let visible = outcome.visible && !screenLocked
 
-        decision = "lyrics to show: \(hasContent ? "yes" : "no"), menu bar: \(menuText), pointer: \(atTop ? "at the top" : "away"), so \(visible ? "show" : "hide")"
+        decision = "lyrics to show: \(hasContent ? "yes" : "no"), menu bar: \(menuText), pointer: \(atTop ? "at the top" : "away"), so \(visible ? "show" : (screenLocked ? "hide (the Mac is locked)" : "hide"))"
         if !wasAtTop && !atTop {
             awayDecision = decision
             awayReading = probe.reading
@@ -358,7 +362,14 @@ final class TopBarController: NSObject {
 
     /// A short look at what the bar decided, for the full-screen log.
     var statusSummary: String {
-        "top bar \(isShown ? "showing" : "hidden") (\(decision)); menu bar check: \(probe.reading.summary)"
+        "top bar \(isShown ? "showing" : "hidden") in \(inSystemLayer ? "the system layer" : "an ordinary window level") (\(decision)); menu bar check: \(probe.reading.summary)"
+    }
+
+    /// The Mac locked or unlocked. The bar is not meant for the lock screen, so it steps out of the way.
+    func setScreenLocked(_ locked: Bool) {
+        guard locked != screenLocked else { return }
+        screenLocked = locked
+        refresh()
     }
 
     func diagnosticLines() -> [String] {
@@ -377,6 +388,8 @@ final class TopBarController: NSObject {
         out.append("Top bar now: \(isShown ? "showing" : "hidden"); when the pointer was last away from the top: \(awayDecision)")
         let drawn = panel.isVisible ? (WindowProbe.isOnScreen(panel) ? "yes" : "NO") : "not shown"
         out.append("Top bar window: \(Int(f.width)) x \(Int(f.height)) at \(Int(f.origin.x)), \(Int(f.origin.y)), ordered in: \(panel.isVisible ? "yes" : "no"), drawn by the system: \(drawn), alpha \(alpha), level \(panel.level.rawValue)")
+        let layerText = inSystemLayer ? "the system layer above every Space, full-screen ones included" : "an ordinary window level"
+        out.append("Top bar layer: \(layerText); layer status: \(LockScreenSpace.shared.status)")
         out.append("Top bar covers the menu bar: \(isShown && !p.topBarOnlyWhenMenuBarHidden ? "yes, it is set to Always" : (isShown ? "only while the menu bar is hidden" : "not right now"))")
         if let screen = targetScreen(p) {
             let sf = screen.frame
@@ -393,14 +406,28 @@ final class TopBarController: NSObject {
 
     // MARK: Showing and hiding
 
+    /// Where the window lives. An ordinary window can only be drawn in a full-screen app's Space if
+    /// macOS agrees, and on some versions it doesn't, which leaves the notch band black. The system layer
+    /// (the same one the lock-screen lyrics use) is a space of its own above all the others, so no
+    /// Space can leave the bar out. If that layer can't be made, the bar is an ordinary window as before.
+    private func placeWindow() {
+        panel.collectionBehavior = .lyricPanel(overFullscreen: true)
+        if LockScreenSpace.shared.add(panel) {
+            panel.level = .inLockScreenSpace
+            inSystemLayer = true
+        } else {
+            panel.level = .lyricsOverFullscreen
+            inSystemLayer = false
+        }
+    }
+
     private func setShown(_ visible: Bool) {
         guard visible != isShown else { return }
         isShown = visible
 
         if visible {
             // Say again where this window may go, in case something changed it, then order it in.
-            panel.level = .lyricsOverFullscreen
-            panel.collectionBehavior = .lyricPanel(overFullscreen: true)
+            placeWindow()
             panel.alphaValue = 0
             panel.orderFrontRegardless()
             NSAnimationContext.runAnimationGroup { context in

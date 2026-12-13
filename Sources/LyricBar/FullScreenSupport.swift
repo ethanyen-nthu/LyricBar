@@ -153,7 +153,9 @@ final class SpaceGuard {
         misses += 1
         let names = up.filter { item in missing.contains { $0 === item.window } }.map { $0.name }.joined(separator: ", ")
         // In LyricBar's own window (Settings) the app is active, so this isn't another app's full-screen Space.
-        let canStep = wantsDockIcon() && NSApp.activationPolicy() == .regular && !NSApp.isActive
+        // A window in the system layer doesn't depend on the Dock icon, so stepping it aside would only lose the icon.
+        let onlySystemLayer = missing.allSatisfy { LockScreenSpace.shared.contains($0) }
+        let canStep = wantsDockIcon() && NSApp.activationPolicy() == .regular && !NSApp.isActive && !onlySystemLayer
         let action = DrawRecovery.action(failures: misses, canStepDockAside: canStep)
         recover(missing, shown: up.map { $0.window }, action: action)
         recoveries += 1
@@ -170,23 +172,30 @@ final class SpaceGuard {
         }
     }
 
+    /// Orders a lyric window in. A window that lives in the system layer is put back into it first,
+    /// in case macOS dropped it from there.
+    private func bringForward(_ window: NSWindow) {
+        LockScreenSpace.shared.restore(window)
+        window.orderFrontRegardless()
+    }
+
     private func recover(_ missing: [NSWindow], shown: [NSWindow], action: DrawRecovery.Action) {
         switch action {
         case .nothing:
             return
         case .orderAgain:
-            for window in missing { window.orderFrontRegardless() }
+            for window in missing { bringForward(window) }
         case .dockIconAside:
             NSApp.setActivationPolicy(.accessory)
             dockIconSuspended = true
-            for window in shown { window.orderFrontRegardless() }
+            for window in shown { bringForward(window) }
         case .registerAgain:
             for window in missing {
                 let behavior = window.collectionBehavior
                 window.collectionBehavior = []
                 window.collectionBehavior = behavior
                 window.orderOut(nil)
-                window.orderFrontRegardless()
+                bringForward(window)
             }
         }
     }
@@ -195,7 +204,7 @@ final class SpaceGuard {
     /// around then, so bring them forward and check that they are really drawn.
     func systemResumed(_ reason: String) {
         note("System back: \(reason)")
-        for item in lyricWindows() where item.window.isVisible { item.window.orderFrontRegardless() }
+        for item in lyricWindows() where item.window.isVisible { bringForward(item.window) }
         scheduleChecks([0.5, 2.0, 5.0], label: "after \(reason)")
     }
 
@@ -203,7 +212,7 @@ final class SpaceGuard {
         let front = NSWorkspace.shared.frontmostApplication?.localizedName ?? "unknown"
         note("Space changed (front app: \(front))")
         // Bring the lyric windows to the front of the Space that just appeared.
-        for item in lyricWindows() where item.window.isVisible { item.window.orderFrontRegardless() }
+        for item in lyricWindows() where item.window.isVisible { bringForward(item.window) }
         // Try as a regular app again first; the check below undoes it if that hides the lyrics.
         if wantsDockIcon(), dockIconSuspended {
             NSApp.setActivationPolicy(.regular)
@@ -249,14 +258,14 @@ final class SpaceGuard {
         // Ordering them in again is often enough.
         for item in missing {
             item.window.orderOut(nil)
-            item.window.orderFrontRegardless()
+            bringForward(item.window)
         }
         var action = "ordered in again"
-        if wantsDockIcon(), NSApp.activationPolicy() == .regular {
+        if wantsDockIcon(), NSApp.activationPolicy() == .regular, !missing.allSatisfy({ LockScreenSpace.shared.contains($0.window) }) {
             NSApp.setActivationPolicy(.accessory)
             dockIconSuspended = true
             action += ", and the Dock icon stepped aside"
-            for item in shown { item.window.orderFrontRegardless() }
+            for item in shown { bringForward(item.window) }
         }
         lastCheck = "\(names) not drawn in this Space; \(action)"
         note("\(label): NOT drawn: \(names); \(action). \(state)")

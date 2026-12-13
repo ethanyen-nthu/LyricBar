@@ -27,6 +27,8 @@ final class LockScreenSpace {
     private var space: Int32 = 0
     private var addWindows: AddWindows?
     private var tried = false
+    /// The windows that were moved in, by window number.
+    private var members: Set<Int> = []
     /// What happened, for "Copy Diagnostics".
     private(set) var status = "not used yet"
 
@@ -69,7 +71,17 @@ final class LockScreenSpace {
     func add(_ window: NSWindow) -> Bool {
         guard prepare(), let addWindows, window.windowNumber > 0 else { return false }
         _ = addWindows(connection, space, [window.windowNumber] as CFArray, 7)
+        members.insert(window.windowNumber)
         return true
+    }
+
+    /// True for a window that was moved into the space.
+    func contains(_ window: NSWindow) -> Bool { members.contains(window.windowNumber) }
+
+    /// Puts a window that belongs in the space back into it, if it was moved in before. Others are left alone.
+    func restore(_ window: NSWindow) {
+        guard contains(window) else { return }
+        add(window)
     }
 }
 
