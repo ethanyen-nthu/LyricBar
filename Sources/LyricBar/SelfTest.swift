@@ -1000,6 +1000,7 @@ final class SelfTestRunner {
             let host = NSHostingView(rootView: view)
             host.frame = NSRect(origin: .zero, size: PlayerPanelView.size)
             let window = NSWindow(contentRect: host.frame, styleMask: [.borderless], backing: .buffered, defer: false)
+            window.isReleasedWhenClosed = false   // an NSWindow made in code is otherwise freed a second time on close
             window.contentView = host
             window.orderFront(nil)
             defer { window.close() }

@@ -284,7 +284,7 @@ private struct PanelLyrics: View {
     private var lyricList: some View {
         let canSeek = controller.status == .synced && !controller.demoMode
         return ScrollViewReader { proxy in
-            ScrollView {
+            ScrollView(showsIndicators: false) {
                 LazyVStack(alignment: .leading, spacing: 4) {
                     ForEach(Array(controller.lines.enumerated()), id: \.offset) { index, line in
                         PanelLine(

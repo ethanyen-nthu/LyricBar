@@ -63,6 +63,7 @@ extension ScreenshotRunner {
             let host = NSHostingView(rootView: ZStack { Color(nsColor: background); view })
             host.frame = NSRect(origin: .zero, size: size)
             let window = NSWindow(contentRect: host.frame, styleMask: [.borderless], backing: .buffered, defer: false)
+            window.isReleasedWhenClosed = false   // an NSWindow made in code is otherwise freed a second time on close
             window.appearance = NSAppearance(named: appearance)
             window.contentView = host
             window.orderFront(nil)
