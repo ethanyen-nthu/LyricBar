@@ -748,5 +748,14 @@ enum TraditionalChineseStrings {
         ("Opens full screen with each part outlined, ready to drag.", "開啟全螢幕並為每個部分加上外框，可直接拖曳。"),
         ("Lyrics line up", "歌詞對齊方式"),
         ("Put every part back", "把每個部分放回原位"),
+        ("Follow the music", "跟著音樂"),
+        ("Just animate", "只做動畫"),
+        ("Needs macOS 14.2 or later", "需要 macOS 14.2 或更新版本"),
+        ("Sound bars", "音量長條"),
+        ("Bars that rise and fall at the bottom, like a level meter.", "在底部隨音量起伏的長條，像音量表一樣。"),
+        ("It listens while full screen is open. macOS asks for System Audio Recording the first time.", "只在全螢幕開啟時聆聽。第一次時 macOS 會詢問「系統音訊錄製」。"),
+        ("Listening to the sound your Mac is playing.", "正在聆聽你的 Mac 正在播放的聲音。"),
+        ("Nothing is coming through. Allow LyricBar under System Settings, Privacy & Security, Screen & System Audio Recording.", "沒有聽到任何聲音。請到「系統設定」→「隱私權與安全性」→「螢幕與系統音訊錄製」允許 LyricBar。"),
+        ("Can't listen: %@. The bars just animate instead.", "無法聆聽：%@。長條改為單純動畫。"),
     ]
 }

@@ -253,6 +253,13 @@ struct FullScreenStage: View {
                         .padding(margin)
                         .padding(.leading, showsCoverCard ? cardSide + unit * 0.014 : 0)
                 }
+                if !scene.bars.isEmpty {
+                    placed(.bars, title: tr("Sound bars"), anchor: .bottom,
+                           SoundBarsView(levels: scene.bars, color: scene.wordTint(0.55))
+                            .frame(width: size.width * 0.30, height: unit * 0.13))
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+                        .padding(.bottom, unit * 0.07)
+                }
                 if scene.showTimes, scene.duration > 0 {
                     placed(.times, title: tr("Time"), anchor: .bottomTrailing,
                            Text(Self.timeText(elapsed: scene.elapsed, duration: scene.duration))

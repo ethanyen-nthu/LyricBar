@@ -66,6 +66,41 @@ struct SettingsView: View {
     }
 }
 
+/// Says whether "Follow the music" is hearing anything, and what to do when it is not.
+private struct SoundBarsStatusRow: View {
+    @ObservedObject private var bars = SoundBars.shared
+
+    private var text: String {
+        switch bars.status {
+        case .idle: return tr("It listens while full screen is open. macOS asks for System Audio Recording the first time.")
+        case .listening: return tr("Listening to the sound your Mac is playing.")
+        case .heardNothing: return tr("Nothing is coming through. Allow LyricBar under System Settings, Privacy & Security, Screen & System Audio Recording.")
+        case .unavailable(let why): return String(format: tr("Can't listen: %@. The bars just animate instead."), why)
+        }
+    }
+
+    var body: some View {
+        HStack(spacing: 10) {
+            Text(text)
+                .font(.system(size: 11.5))
+                .foregroundStyle(bars.status == .heardNothing ? UI.warn : UI.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 0)
+            if bars.status == .heardNothing {
+                Button(tr("Open Settings")) {
+                    if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_AudioCapture") { NSWorkspace.shared.open(url) }
+                }
+                .buttonStyle(PillButtonStyle())
+            }
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 10)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(UI.surface)
+        .overlay(alignment: .bottom) { UI.line.frame(height: 1) }
+    }
+}
+
 /// The small tabs at the top of a long page: one part of the page at a time.
 private struct PartTabs<T: Hashable>: View {
     @Binding var selection: T
@@ -994,6 +1029,7 @@ private struct FullScreenPage: View {
     private var previewScene: FullScreenScene {
         var scene = FullScreenScene.demo(style: store.prefs.fullScreenStyle, time: 40)
         scene.apply(store.prefs)
+        if store.prefs.soundBars != .off { scene.bars = SpectrumAnalyzer.animated(time: 3.2, playing: true) }
         scene.elapsed = 74
         scene.duration = 215
         scene.progress = 74.0 / 215.0
@@ -1115,6 +1151,16 @@ private struct FullScreenPage: View {
                         options: FullScreenAlign.allCases.map { (value: $0, title: $0.title) },
                         width: 170
                     )
+                }
+                Row(tr("Sound bars"), detail: tr("Bars that rise and fall at the bottom, like a level meter.")) {
+                    MenuPicker(
+                        selection: $store.prefs.soundBars,
+                        options: SoundBarsMode.allCases.map { (value: $0, title: $0.title) },
+                        width: 170
+                    )
+                }
+                if store.prefs.soundBars == .live {
+                    SoundBarsStatusRow()
                 }
                 SliderRow(
                     title: tr("Cover size"),

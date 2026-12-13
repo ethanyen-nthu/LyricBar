@@ -181,6 +181,8 @@ struct FullScreenScene {
     var palette: [PaletteColor] = ArtworkPalette.fallback(seed: "lyricbar")
     /// Where the person has put the parts, and how the lyrics line up.
     var layout = StageLayout()
+    /// The heights of the sound bars, 0 to 1, or none when they are off.
+    var bars: [Float] = []
     var lyricsAlign = FullScreenAlign.look
     var showInfo = true
     var showProgress = true

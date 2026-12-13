@@ -367,6 +367,8 @@ struct Preferences: Codable, Equatable {
     var fullScreenLayout = StageLayout()
     /// How the full-screen lines line up; by default as each look has it.
     var fullScreenLyricsAlign = FullScreenAlign.look
+    /// Bars that rise and fall on the full-screen lyrics: off, following the Mac's sound, or just moving.
+    var soundBars = SoundBarsMode.off
     var fullScreenFont = FontDesignChoice.standard
     /// 0 to 1: black laid over the background.
     var fullScreenDim = 0.0
@@ -612,6 +614,7 @@ extension Preferences {
         fullScreenTextScale = min(max(c.value(.fullScreenTextScale, fullScreenTextScale), 0.5), 2)
         fullScreenLayout = c.value(.fullScreenLayout, fullScreenLayout).clamped()
         fullScreenLyricsAlign = c.value(.fullScreenLyricsAlign, fullScreenLyricsAlign)
+        soundBars = c.value(.soundBars, soundBars)
         fullScreenFont = c.value(.fullScreenFont, fullScreenFont)
         fullScreenDim = min(max(c.value(.fullScreenDim, fullScreenDim), 0), 0.85)
         fullScreenUsesCover = c.value(.fullScreenUsesCover, fullScreenUsesCover)

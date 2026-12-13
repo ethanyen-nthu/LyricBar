@@ -296,6 +296,9 @@ struct FullScreenLiveView: View {
         }
         .background(Color.black)
         .ignoresSafeArea()
+        .onAppear { SoundBars.shared.begin(mode: store.prefs.soundBars) }
+        .onDisappear { SoundBars.shared.end() }
+        .onChange(of: store.prefs.soundBars) { SoundBars.shared.modeChanged($0) }
         .onContinuousHover { phase in
             if case .active = phase {
                 lastMove = Date()
@@ -343,6 +346,7 @@ struct FullScreenLiveView: View {
         scene.time = date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 86_400)
         scene.now = date
         if let draft { scene.layout = draft }
+        scene.bars = SoundBars.shared.levels(time: scene.time, playing: controller.snapshot?.isPlaying ?? false, uptime: uptime)
 
         if let snap = controller.snapshot {
             scene.title = snap.title

@@ -748,5 +748,14 @@ enum JapaneseStrings {
         ("Opens full screen with each part outlined, ready to drag.", "フルスクリーンを開き、各パーツに枠を付けてドラッグできる状態にします。"),
         ("Lyrics line up", "歌詞の揃え方"),
         ("Put every part back", "すべてのパーツを元に戻す"),
+        ("Follow the music", "音楽に合わせる"),
+        ("Just animate", "動かすだけ"),
+        ("Needs macOS 14.2 or later", "macOS 14.2 以降が必要です"),
+        ("Sound bars", "サウンドバー"),
+        ("Bars that rise and fall at the bottom, like a level meter.", "下部で上下するバー。レベルメーターのように動きます。"),
+        ("It listens while full screen is open. macOS asks for System Audio Recording the first time.", "フルスクリーンを開いている間だけ聞き取ります。初回は macOS が「システムオーディオ録音」の許可を求めます。"),
+        ("Listening to the sound your Mac is playing.", "Mac が再生している音を聞き取っています。"),
+        ("Nothing is coming through. Allow LyricBar under System Settings, Privacy & Security, Screen & System Audio Recording.", "音が届いていません。システム設定 → プライバシーとセキュリティ → 画面とシステムオーディオの録音 で LyricBar を許可してください。"),
+        ("Can't listen: %@. The bars just animate instead.", "聞き取れません：%@。代わりにバーはアニメーションだけになります。"),
     ]
 }

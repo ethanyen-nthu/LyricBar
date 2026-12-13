@@ -157,6 +157,17 @@ extension ScreenshotRunner {
                 scene.elapsed = 74
                 scene.duration = 215
             }),
+            ("sound-bars", .stage, { scene in
+                scene.bars = SpectrumAnalyzer.animated(time: 6.4, playing: true)
+                scene.showTimes = true
+                scene.elapsed = 74
+                scene.duration = 215
+            }),
+            ("sound-bars-moved", .glow, { scene in
+                // Dragged up to the right of the lyrics, bigger.
+                scene.bars = SpectrumAnalyzer.animated(time: 2.1, playing: true)
+                scene.layout.bars = StageOffset(dx: 0.30, dy: -0.30, scale: 1.4)
+            }),
             ("arranged-glow", .glow, { scene in
                 scene.showCover = true
                 scene.showTimes = true

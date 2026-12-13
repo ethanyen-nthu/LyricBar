@@ -2,7 +2,7 @@ import Foundation
 
 /// The parts of a screen LyricBar draws that a person can move.
 public enum StagePart: String, Codable, CaseIterable, Sendable {
-    case lyrics, cover, info, times, clock
+    case lyrics, cover, info, times, clock, bars
 }
 
 /// How far one part has been moved from where its look puts it, and how big it is. The distances
@@ -57,10 +57,11 @@ public struct StageLayout: Codable, Equatable, Sendable {
     public var info = StageOffset.still
     public var times = StageOffset.still
     public var clock = StageOffset.still
+    public var bars = StageOffset.still
 
     public init() {}
 
-    private enum CodingKeys: String, CodingKey { case lyrics, cover, info, times, clock }
+    private enum CodingKeys: String, CodingKey { case lyrics, cover, info, times, clock, bars }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -69,6 +70,7 @@ public struct StageLayout: Codable, Equatable, Sendable {
         info = try c.decodeIfPresent(StageOffset.self, forKey: .info) ?? .still
         times = try c.decodeIfPresent(StageOffset.self, forKey: .times) ?? .still
         clock = try c.decodeIfPresent(StageOffset.self, forKey: .clock) ?? .still
+        bars = try c.decodeIfPresent(StageOffset.self, forKey: .bars) ?? .still
     }
 
     public subscript(part: StagePart) -> StageOffset {
@@ -79,6 +81,7 @@ public struct StageLayout: Codable, Equatable, Sendable {
             case .info: return info
             case .times: return times
             case .clock: return clock
+            case .bars: return bars
             }
         }
         set {
@@ -89,6 +92,7 @@ public struct StageLayout: Codable, Equatable, Sendable {
             case .info: info = value
             case .times: times = value
             case .clock: clock = value
+            case .bars: bars = value
             }
         }
     }

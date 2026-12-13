@@ -55,4 +55,14 @@ final class StageLayoutTests: XCTestCase {
         XCTAssertTrue(StageLayout.overlap((0.5, 0.5, 0.4, 0.4), (0.6, 0.5, 0.4, 0.4)))
         XCTAssertFalse(StageLayout.overlap((0.2, 0.5, 0.2, 0.2), (0.8, 0.5, 0.2, 0.2)))
     }
+
+    func testALayoutSavedBeforeTheBarsExistedStillLoads() throws {
+        let old = #"{"lyrics":{"dx":-0.2,"dy":0,"scale":1},"cover":{"dx":0.4,"dy":0,"scale":1}}"#
+        let layout = try JSONDecoder().decode(StageLayout.self, from: Data(old.utf8))
+        XCTAssertEqual(layout.lyrics.dx, -0.2, accuracy: 1e-9)
+        XCTAssertTrue(layout.bars.isStill)
+        // And the bars can be dragged like any other part.
+        let moved = layout.moved(.bars, dx: 0.1, dy: -0.2)
+        XCTAssertEqual(moved.bars.dy, -0.2, accuracy: 1e-9)
+    }
 }

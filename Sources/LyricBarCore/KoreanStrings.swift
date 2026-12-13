@@ -748,5 +748,14 @@ enum KoreanStrings {
         ("Opens full screen with each part outlined, ready to drag.", "전체 화면을 열고 각 부분에 윤곽선을 표시해 바로 끌 수 있게 합니다."),
         ("Lyrics line up", "가사 정렬"),
         ("Put every part back", "모든 부분을 원래대로"),
+        ("Follow the music", "음악에 맞추기"),
+        ("Just animate", "움직이기만"),
+        ("Needs macOS 14.2 or later", "macOS 14.2 이상이 필요합니다"),
+        ("Sound bars", "사운드 바"),
+        ("Bars that rise and fall at the bottom, like a level meter.", "하단에서 오르내리는 막대로, 레벨 미터처럼 움직입니다."),
+        ("It listens while full screen is open. macOS asks for System Audio Recording the first time.", "전체 화면이 열려 있는 동안에만 듣습니다. 처음에는 macOS가 시스템 오디오 녹음 권한을 묻습니다."),
+        ("Listening to the sound your Mac is playing.", "Mac에서 재생 중인 소리를 듣고 있습니다."),
+        ("Nothing is coming through. Allow LyricBar under System Settings, Privacy & Security, Screen & System Audio Recording.", "소리가 들어오지 않습니다. 시스템 설정 → 개인정보 보호 및 보안 → 화면 및 시스템 오디오 녹음에서 LyricBar를 허용하세요."),
+        ("Can't listen: %@. The bars just animate instead.", "들을 수 없습니다: %@. 대신 막대가 애니메이션으로만 움직입니다."),
     ]
 }
