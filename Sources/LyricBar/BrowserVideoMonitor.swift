@@ -69,6 +69,15 @@ struct BrowserVideoState: Decodable, Sendable {
     var desc: String?
     /// Where the page's description was looked for and what was found, for a long video.
     var dd: String?
+    /// The music YouTube lists under the description (its songs with their singers), whether the page's
+    /// description data was read for this video, and the hashtags in its description.
+    struct Shelf: Decodable, Sendable {
+        var t: String?
+        var a: String?
+    }
+    var sh: [Shelf]?
+    var shk: Bool?
+    var ht: [String]?
     var tr: [Track]?
     /// The caption download the page was asked to start: its state, and the file once.
     var cs: String?
@@ -113,6 +122,8 @@ enum BrowserVideoStatus: Equatable {
     case noBrowser
     case noVideoTab([String])
     case watching(browser: String, title: String)
+    /// A video that lists no music and says nothing of music: no lyrics are looked up for it.
+    case notASong(browser: String, title: String)
     case needsAutomation(browser: String)
     case needsJavaScript(browser: String)
     case failed(browser: String, message: String)
@@ -242,6 +253,25 @@ enum BrowserVideoScript {
     }
     }catch(e){}
     o.tr=tr;
+    try{(function(){
+    if(!o.cat){var mf2=pr&&pr.videoDetails&&pr.videoDetails.videoId===id&&pr.microformat&&pr.microformat.playerMicroformatRenderer;if(mf2&&mf2.category)o.cat=String(mf2.category);}
+    if(o.music)return;
+    var fl0=document.querySelector('ytd-watch-flexy');var wd0=fl0&&fl0.data;
+    var wv0=null;try{wv0=fl0&&fl0.getAttribute('video-id');}catch(x){}
+    var we0=wd0&&wd0.currentVideoEndpoint&&wd0.currentVideoEndpoint.watchEndpoint&&wd0.currentVideoEndpoint.watchEndpoint.videoId;
+    if(!wd0||!(we0?we0===id:wv0===id))return;
+    var sh=[];var panel=false;var ep0=wd0.engagementPanels||[];
+    for(var a=0;a<ep0.length;a++){var rr0=ep0[a]&&ep0[a].engagementPanelSectionListRenderer;var it0=rr0&&rr0.content&&rr0.content.structuredDescriptionContentRenderer&&rr0.content.structuredDescriptionContentRenderer.items;if(!it0)continue;panel=true;
+    for(var b=0;b<it0.length;b++){var hc=it0[b]&&it0[b].horizontalCardListRenderer;var cs0=hc&&hc.cards;if(!cs0)continue;
+    for(var c=0;c<cs0.length&&sh.length<80;c++){var vm=cs0[c]&&cs0[c].videoAttributeViewModel;if(!vm||!vm.title)continue;var tp=vm.onTap&&vm.onTap.innertubeCommand;if(!(tp&&tp.watchEndpoint))continue;sh.push({t:String(vm.title),a:String(vm.subtitle||'')});}}}
+    if(panel)o.shk=true;
+    if(sh.length)o.sh=sh;
+    var tags=[];var addTags=function(t){var m=String(t||'').split(String.fromCharCode(10)).join(' ').split(' ');for(var q=0;q<m.length&&tags.length<20;q++){var w=m[q];if(w.charAt(0)==='#'&&w.length>1&&w.length<=40&&tags.indexOf(w)<0)tags.push(w);}};
+    var cn0=(wd0.contents&&wd0.contents.twoColumnWatchNextResults&&wd0.contents.twoColumnWatchNextResults.results&&wd0.contents.twoColumnWatchNextResults.results.results&&wd0.contents.twoColumnWatchNextResults.results.results.contents)||[];
+    for(var k=0;k<cn0.length;k++){var pi=cn0[k]&&cn0[k].videoPrimaryInfoRenderer;var stl=pi&&pi.superTitleLink&&pi.superTitleLink.runs;if(stl){for(var g=0;g<stl.length;g++){addTags(stl[g].text);}}
+    var si0=cn0[k]&&cn0[k].videoSecondaryInfoRenderer;if(si0&&si0.attributedDescription&&si0.attributedDescription.content)addTags(si0.attributedDescription.content);}
+    if(tags.length)o.ht=tags;
+    })();}catch(x){}
     var dd='';
     if(!o.music&&v.duration>=600){
     try{
@@ -273,6 +303,8 @@ enum BrowserVideoScript {
     return best;});
     var F=window.__lbDescFetch=window.__lbDescFetch||{};
     get('fetched',function(){var f=F[id];return f&&f.s==='done'?f.t:'';});
+    var SEEN=window.__lbSeen=window.__lbSeen||{};if(!SEEN[id])SEEN[id]=Date.now();
+    get('comment',function(){var th=document.querySelectorAll('ytd-comment-thread-renderer #content-text, ytd-comment-view-model #content-text');dd+=' comments:'+th.length;if(Date.now()-SEEN[id]<4000)return '';var best='',bn=2;for(var i2=0;i2<th.length&&i2<40;i2++){var t2=String(th[i2].textContent||'');var m2=t2.match(/[0-9]+:[0-5][0-9]/g);var n2=m2?m2.length:0;if(n2>bn){bn=n2;best=t2;}}return best;});
     if(!wid||wid===id){
     get('text',function(){var de=document.querySelector('#description-inline-expander')||document.querySelector('ytd-watch-metadata #description')||document.querySelector('#description-inner');if(!de)return '';var a=String(de.textContent||''),b=String(de.innerText||'');return a.length>b.length?a:b;});
     }else{dd+=' text:other video';}
@@ -533,6 +565,9 @@ final class BrowserVideoMonitor: ObservableObject {
     private var pageCaptionsStuck = Set<String>()
     private var tracksSeen: [String: [BrowserVideoState.Track]] = [:]
     private(set) var useAlignment = true
+    /// A video that says nothing of music is not looked up for lyrics.
+    private(set) var songsOnly = true
+    private var shelfJudged: [String: Int] = [:]
     private var fetchRequest: CaptionFetchRequest?
     private var lastProblem: String?
     private var lastScanSeconds: TimeInterval = 0
@@ -556,8 +591,9 @@ final class BrowserVideoMonitor: ObservableObject {
     /// The self-test and the screenshots show one fixed status instead of reading a browser.
     private var pinnedStatus: BrowserVideoStatus?
 
-    func configure(enabled newEnabled: Bool, captions: Bool, aligning: Bool = true, webPlayers: Bool = true, extraSites extra: [String] = []) {
+    func configure(enabled newEnabled: Bool, captions: Bool, aligning: Bool = true, webPlayers: Bool = true, extraSites extra: [String] = [], songsOnly only: Bool = true) {
         useCaptions = captions
+        songsOnly = only
         useAlignment = aligning
         useWebPlayers = webPlayers
         extraSites = extra
@@ -708,11 +744,35 @@ final class BrowserVideoMonitor: ObservableObject {
             }
         }
         // A long video whose description lists its songs is shown one song at a time.
-        if s.music != true, let list = songList(for: id, description: s.desc, title: s.title ?? "", duration: duration), !list.isEmpty,
+        let shelf = (s.sh ?? []).compactMap { entry -> ShelfSong? in
+            let title = (entry.t ?? "").trimmingCharacters(in: .whitespaces)
+            return title.isEmpty ? nil : ShelfSong(title: title, artist: (entry.a ?? "").trimmingCharacters(in: .whitespaces))
+        }
+        if s.music != true, let list = songList(for: id, description: s.desc, shelf: shelf, title: s.title ?? "", duration: duration), !list.isEmpty,
            showListedSong(reading, id: id, list: list, position: position, duration: duration) {
             return
         }
         songStart = 0
+
+        // A video that lists no music, has no music hashtags and is not in the Music category is not looked up.
+        if s.music != true, songsOnly {
+            let listing = estimating.contains(id) || trackLists[id]?.isEmpty == false
+            let verdict = SongSignals.judge(category: s.cat, shelf: shelf, shelfKnown: s.shk == true, hashtags: s.ht ?? [],
+                                            title: s.title ?? "", channel: s.author ?? "", listsSongs: listing)
+            if case .notSong(let why) = verdict {
+                if snapshot != nil { snapshot = nil }
+                candidate = nil
+                fetchRequest = nil
+                lastText = nil
+                lastVideo = "\(id) \"\(s.title ?? "")\", \(reading.browser.displayName), not looked up: \(why)"
+                let skipped = BrowserVideoStatus.notASong(browser: reading.browser.displayName, title: s.title ?? "")
+                if status != skipped {
+                    status = skipped
+                    EventLog.shared.note("YouTube: video \(id) is not looked up for lyrics: \(why)")
+                }
+                return
+            }
+        }
 
         var guess: YouTubeTitle.Guess
         if s.music == true {
@@ -760,29 +820,36 @@ final class BrowserVideoMonitor: ObservableObject {
 
     /// The songs a long video lists in its description, read once per video. Nil until the page has sent the description,
     /// and while a guess for a list without times is being made.
-    private func songList(for id: String, description: String?, title: String, duration: Double) -> [TrackList.Entry]? {
+    private func songList(for id: String, description: String?, shelf: [ShelfSong] = [], title: String, duration: Double) -> [TrackList.Entry]? {
         if let known = trackLists[id] {
             // A list stays. "No list" is looked at again when the page sends a clearly longer description (the page
             // fills it in after the video starts), or a different one that does hold a list (the page's own text
             // comes first, and the whole description a moment later).
-            guard known.isEmpty, let description, let judged = descriptionJudged[id], description != judged else { return known }
+            guard known.isEmpty, let description, let judged = descriptionJudged[id] else { return known }
+            let shelfNew = shelf.count >= 3 && (shelfJudged[id] ?? 0) < 3
+            guard description != judged || shelfNew else { return known }
             let longer = description.count > judged.count + 30
-            let holdsList = TrackList.parse(description: description, duration: duration)?.isEmpty == false || UntimedSongList.names(in: description) != nil
+            let holdsList = TrackList.parse(description: description, duration: duration)?.isEmpty == false
+                || UntimedSongList.names(in: description) != nil || shelf.count >= 3
             guard longer || holdsList else { return known }
             trackLists[id] = nil
         }
         guard let description else { return nil }
         descriptionJudged[id] = description
+        shelfJudged[id] = shelf.count
         if descriptionJudged.count > 20, let old = descriptionJudged.keys.first(where: { $0 != id }) { descriptionJudged[old] = nil }
         if let timed = TrackList.parse(description: description, duration: duration), !timed.isEmpty {
             store(list: timed, for: id, note: "\(timed.count) songs listed with times")
             EventLog.shared.note("YouTube: video \(id) lists \(timed.count) songs with times in its description; each is looked up on its own")
             return timed
         }
-        if let names = UntimedSongList.names(in: description), let estimator = songEstimator {
+        // The description's own list, or else the music YouTube lists under it, in the order it plays.
+        let fromShelf = UntimedSongList.names(in: description) == nil && shelf.count >= 3
+        let listed = UntimedSongList.names(in: description) ?? (shelf.count >= 3 ? shelf.map(\.line) : nil)
+        if let names = listed, let estimator = songEstimator {
             if !estimating.contains(id) {
                 estimating.insert(id)
-                descriptionNotes[id] = (descriptionNotes[id] ?? "") + "; \(names.count) songs listed without times, working out where each starts"
+                descriptionNotes[id] = (descriptionNotes[id] ?? "") + "; \(names.count) songs listed\(fromShelf ? " by YouTube under the description" : "") without times, working out where each starts"
                 EventLog.shared.note("YouTube: video \(id) names \(names.count) songs without times; working out where each starts from their lengths")
                 Task { [weak self] in
                     let result = await estimator(names, title, duration)
@@ -1119,6 +1186,15 @@ final class BrowserVideoMonitor: ObservableObject {
     /// The list of songs the app settles on for a long video, given what the page sent as its description.
     func songListForTesting(id: String, description: String?, title: String, duration: Double) -> [TrackList.Entry]? {
         songList(for: id, description: description, title: title, duration: duration)
+    }
+
+    /// A reading of a YouTube tab handed over as the page's JSON would be, twice (a video must look the same twice).
+    func readForTesting(json: String) {
+        guard let data = json.data(using: .utf8), let state = try? JSONDecoder().decode(BrowserVideoState.self, from: data) else { return }
+        let now = ProcessInfo.processInfo.systemUptime
+        let reading = TabReading(browser: .chrome, window: 1, tab: 1, state: state, sampledAt: now)
+        show(reading, now: now)
+        show(reading, now: now)
     }
 
     func pinStatusForTesting(_ value: BrowserVideoStatus?) {

@@ -234,11 +234,11 @@ final class AppSwapTests: XCTestCase {
         try? String(contentsOf: app.appendingPathComponent("Contents/marker.txt"), encoding: .utf8)
     }
 
-    private func runScript(source: URL, destination: URL, cleanup: URL) throws {
+    private func runScript(source: URL, destination: URL, cleanup: URL, log: URL? = nil, state: URL? = nil) throws {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/bin/sh")
         // PID 999999 doesn't exist, so the script doesn't wait. The opener is stubbed out.
-        process.arguments = ["-c", AppSwap.script, "sh", "999999", source.path, destination.path, cleanup.path]
+        process.arguments = ["-c", AppSwap.script, "sh", "999999", source.path, destination.path, cleanup.path, log?.path ?? "", state?.path ?? ""]
         process.environment = ["LYRICBAR_OPEN": "/usr/bin/true", "PATH": "/usr/bin:/bin"]
         try process.run()
         process.waitUntilExit()
@@ -272,6 +272,28 @@ final class AppSwapTests: XCTestCase {
         try runScript(source: source, destination: destination, cleanup: root.appendingPathComponent("nothing"))
 
         XCTAssertEqual(marker(of: destination), "new")
+    }
+
+    func testSaysOkOrFailedAndLogsWhy() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("swap-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: root) }
+        let destination = root.appendingPathComponent("Applications/LyricBar.app")
+        let source = root.appendingPathComponent("work/LyricBar.app")
+        let log = root.appendingPathComponent("logs/update.log")
+        let state = root.appendingPathComponent("support/LyricBar/update-result")
+        try FileManager.default.createDirectory(at: log.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try makeApp(at: destination, marker: "old")
+
+        try runScript(source: root.appendingPathComponent("missing.app"), destination: destination, cleanup: root.appendingPathComponent("nothing"), log: log, state: state)
+        XCTAssertEqual(try String(contentsOf: state, encoding: .utf8).trimmingCharacters(in: .whitespacesAndNewlines), "failed")
+        XCTAssertTrue((try String(contentsOf: log, encoding: .utf8)).contains("could not copy the new app"))
+        XCTAssertEqual(marker(of: destination), "old")
+
+        try makeApp(at: source, marker: "new")
+        try runScript(source: source, destination: destination, cleanup: root.appendingPathComponent("nothing"), log: log, state: state)
+        XCTAssertEqual(try String(contentsOf: state, encoding: .utf8).trimmingCharacters(in: .whitespacesAndNewlines), "ok")
+        XCTAssertEqual(marker(of: destination), "new")
+        XCTAssertFalse(FileManager.default.fileExists(atPath: destination.path + ".old"))
     }
 
     func testKeepsOldAppWhenTheNewOneCannotBeCopied() throws {

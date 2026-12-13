@@ -176,6 +176,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             showWelcome()
         }
         scheduleUpdateChecks()
+        // An update that could not replace the app says so now, instead of the app coming back unchanged.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2) { if UpdateOutcome.takeFailure() { UpdateOutcome.explainFailure() } }
     }
 
     private static func selfTestReport() -> URL? {
@@ -212,6 +214,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// Opening LyricBar again (from Finder, Spotlight, Launchpad or its Dock icon) while it
     /// is running brings up Settings, so there is always a way in without knowing a shortcut.
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        menuBar?.showIconAgain()
         showSettings()
         return true
     }
@@ -695,6 +698,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         out += controller.diagnosticLines()
         let p = store.prefs
         let policy = NSApp.activationPolicy() == .regular ? "regular (Dock icon)" : "accessory (no Dock icon)"
+        out.append(menuBar?.iconReport() ?? "Menu bar icon: not set up")
         out.append("App type: \(policy); Dock icon setting: \(p.showInDock ? "on" : "off"); Dock icon stepped aside for a full-screen Space: \(spaceGuard?.dockIconSuspended == true ? "yes" : "no")")
         out.append("Lock screen lyrics in the middle: \(lockLyrics?.report() ?? "not set up")")
         out.append("Lock screen: full-screen lyrics \(p.fullScreenOnLockScreen ? "on" : "off"), lyrics in the middle \(p.lockScreenMiddle ? "on" : "off"); window layer above the lock screen: \(LockScreenSpace.shared.status); locked now: \(screenLocked ? "yes" : "no"), session says: \(Self.sessionIsLocked() ? "locked" : "unlocked"); last change: \(lockSeenBy)")

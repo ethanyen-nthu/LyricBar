@@ -701,5 +701,15 @@ enum TraditionalChineseStrings {
         ("Song position", "歌曲進度"),
         ("Open a player panel when clicking the menu bar icon", "點一下選單列圖示時開啟播放面板"),
         ("Song controls, the lyrics and their timing in one drop-down. Right-click the icon for the full menu. Off: a click opens the menu.", "把歌曲控制、歌詞和歌詞時間放在同一個下拉面板。在圖示上按右鍵可開啟完整選單。關閉時：點一下就開啟選單。"),
+        ("Skip videos that aren't music", "略過不是音樂的影片"),
+        ("A YouTube video that lists no music under its description, has no music hashtags and is not in the Music category (a podcast, a lecture) is not looked up for lyrics. Turn this off to look up every video.", "說明欄下沒有列出音樂、沒有音樂主題標籤、分類也不是「音樂」的 YouTube 影片（例如 Podcast、課程）不會去找歌詞。關閉後會查找每一支影片。"),
+        ("Not a song", "不是歌曲"),
+        ("“%@” in %@ lists no music, so lyrics aren't looked up for it.", "「%@」（%@）沒有列出任何音樂，所以不會查找歌詞。"),
+        ("LyricBar couldn't replace itself", "LyricBar 無法取代自己"),
+        ("The new version was downloaded, but macOS wouldn't let this copy be swapped. You are still on the old version. Allow LyricBar under System Settings, Privacy & Security, App Management and try again, or update with Homebrew (brew upgrade --cask lyricbar), or download the new version from the releases page.", "新版本已下載，但 macOS 不允許換掉這個副本，所以目前仍是舊版本。請在「系統設定」→「隱私權與安全性」→「App 管理」中允許 LyricBar 後再試一次，或用 Homebrew 更新（brew upgrade --cask lyricbar），或到發佈頁面下載新版本。"),
+        ("Open App Management Settings", "開啟「App 管理」設定"),
+        ("Automatic update checks are off.", "自動檢查更新已關閉。"),
+        ("Show the menu bar icon", "顯示選單列圖示"),
+        ("If the icon is missing from the top of the screen, switch this on. macOS keeps an icon hidden once it has been dragged out of the menu bar, and hides icons when the bar is full. Copy Diagnostics says where macOS put it.", "如果螢幕頂端找不到圖示，請開啟這個選項。圖示一旦被拖出選單列，macOS 會一直把它藏起來；選單列太滿時也會隱藏圖示。「複製診斷資訊」會說明 macOS 把圖示放在哪裡。"),
     ]
 }

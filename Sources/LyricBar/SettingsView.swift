@@ -251,6 +251,11 @@ private struct MusicPage: View {
                         detail: tr("Some videos start with an intro, so the lyrics come too early. LyricBar compares the video's automatic captions with the lyrics and moves them to match. The captions are used only for timing, and a time you set yourself is left alone."),
                         isOn: $store.prefs.youTubeAlign
                     )
+                    ToggleRow(
+                        title: tr("Skip videos that aren't music"),
+                        detail: tr("A YouTube video that lists no music under its description, has no music hashtags and is not in the Music category (a podcast, a lecture) is not looked up for lyrics. Turn this off to look up every video."),
+                        isOn: $store.prefs.youTubeSongsOnly
+                    )
                     BrowserStatusRow(browser: browser)
                 }
             }
@@ -285,6 +290,11 @@ private struct AppPage: View {
 
             SettingsSection(tr("Startup")) {
                 LaunchAtLoginRow()
+                ToggleRow(
+                    title: tr("Show the menu bar icon"),
+                    detail: tr("If the icon is missing from the top of the screen, switch this on. macOS keeps an icon hidden once it has been dragged out of the menu bar, and hides icons when the bar is full. Copy Diagnostics says where macOS put it."),
+                    isOn: $store.prefs.showMenuBarIcon
+                )
                 ToggleRow(
                     title: tr("Show LyricBar in the Dock"),
                     detail: tr("Makes it easy to find. Click its Dock icon to open Settings. It steps aside in full-screen apps so lyrics can show."),
@@ -374,6 +384,10 @@ private struct BrowserStatusRow: View {
                     UI.accent)
         case .watching(let browserName, let title):
             return (tr("Following"), String(format: tr("“%@” in %@"), title, browserName), UI.ok)
+        case .notASong(let browserName, let title):
+            return (tr("Not a song"),
+                    String(format: tr("“%@” in %@ lists no music, so lyrics aren't looked up for it."), title, browserName),
+                    UI.textTertiary)
         case .needsAutomation(let browserName):
             return (tr("Needs your OK"),
                     String(format: tr("Allow LyricBar to control %@: System Settings, Privacy & Security, Automation."), browserName),

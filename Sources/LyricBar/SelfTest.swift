@@ -96,6 +96,7 @@ final class SelfTestRunner {
         // page, its AppleScript is compiled, and a video is handed to the app as a browser would.
         await check("YouTube", "the option is off until it is switched on") { self.youTubeOffByDefault() }
         await check("YouTube", "the page script reads a mock YouTube page: video, position, caption tracks, caption download, ads, YouTube Music") { await self.youTubeReader() }
+        await check("YouTube", "a video that lists no music is not looked up for lyrics, a song is, and the setting turns it off") { await self.youTubeSongCheck() }
         await check("YouTube", "a description that arrives in pieces: the page's short text first, the whole description a moment later") { await self.youTubeDescriptionLater() }
         await check("YouTube", "the browser scripts compile for every supported browser installed here") { self.browserScriptsCompile() }
         await check("YouTube", "a video's own captions become the lyrics and the lines follow the clock") { await self.youTubeCaptionsAsLyrics() }
@@ -147,6 +148,28 @@ final class SelfTestRunner {
             return .fail("the list was lost when the page's own text came again")
         }
         return .pass("8 songs found in the whole description after the page's short text had said \"no list\"")
+    }
+
+    private func youTubeSongCheck() async -> Outcome {
+        func video(id: String, title: String, channel: String, extra: String) -> String {
+            #"{"ok":true,"id":"\#(id)","title":"\#(title)","author":"\#(channel)","t":10,"dur":300,"n":1,"paused":false,"ad":false,"api":true,"tr":[]\#(extra)}"#
+        }
+        let monitor = BrowserVideoMonitor()
+        // A lecture: the page's data was read, no music is listed, the category is not Music.
+        monitor.readForTesting(json: video(id: "talk1", title: "How to learn Python in a weekend", channel: "Code School", extra: ##","cat":"Education","shk":true,"ht":["#python"]"##))
+        guard monitor.snapshot == nil else { return .fail("a lecture was looked up for lyrics") }
+        guard case .notASong = monitor.status else { return .fail("the status did not say it was not a song (\(monitor.status))") }
+        // A song YouTube lists music for.
+        monitor.readForTesting(json: video(id: "song1", title: "Blinding Lights", channel: "The Weeknd", extra: #","shk":true,"sh":[{"t":"Blinding Lights","a":"The Weeknd"}]"#))
+        guard monitor.snapshot?.title == "Blinding Lights" else { return .fail("a video with music listed under it was not followed (\(monitor.snapshot?.title ?? "nothing"))") }
+        // The page's data not read yet: nothing is decided, the video is followed as before.
+        monitor.readForTesting(json: video(id: "unknown1", title: "Some Title Without Cues", channel: "Someone", extra: ""))
+        guard monitor.snapshot?.title == "Some Title Without Cues" else { return .fail("a video the page said nothing about was skipped") }
+        // With the setting off, the lecture is looked up too.
+        monitor.configure(enabled: false, captions: true, songsOnly: false)
+        monitor.readForTesting(json: video(id: "talk2", title: "How to learn Rust in a weekend", channel: "Code School", extra: #","cat":"Education","shk":true"#))
+        guard monitor.snapshot?.title == "How to learn Rust in a weekend" else { return .fail("the setting did not turn the check off") }
+        return .pass("a lecture is skipped, a video with music listed is followed, an unknown one is followed, and the setting turns the check off")
     }
 
     private func youTubeReader() async -> Outcome {
@@ -210,7 +233,7 @@ final class SelfTestRunner {
         var fakeNow = 1700000000000;
         Date.now = function() { fakeNow += 250; return fakeNow; };
         var bar = {};
-        var flexyData = null, watchPage = '';
+        var flexyData = null, watchPage = '', commentTexts = [];
         var document = {
           title: 'tab title',
           querySelector: function(q) {
@@ -222,6 +245,7 @@ final class SelfTestRunner {
             return null;
           },
           getElementById: function(i) { return i === 'movie_player' ? player : null; },
+          querySelectorAll: function(q) { return String(q).indexOf('comment') >= 0 ? commentTexts.map(function(t) { return { textContent: t }; }) : []; },
           createElement: function(tag) { var el = { tag: tag, textContent: '', remove: function() { var i = styles.indexOf(el); if (i >= 0) styles.splice(i, 1); } }; return el; },
           head: { appendChild: function(el) { styles.push(el); } }
         };
@@ -336,7 +360,32 @@ final class SelfTestRunner {
             expect(asked.dd?.contains("used:fetched") == true && asked.desc?.contains("Die For You") == true, "the description the page sent was not used (\(asked.dd ?? "none"))")
             expect((UntimedSongList.names(in: asked.desc ?? "")?.count ?? 0) == 3, "the songs were not read from the page's own description")
         } else { problems.append("the read after asking the page for its description gave nothing") }
-        context.evaluateScript("videoLength = 200; description = ''; pageDescription = ''; flexyData = null; watchPage = '';")
+        // A video whose songs are in the pinned comment, with the music YouTube lists and the hashtags: all three are read.
+        context.evaluateScript(#"""
+        videoLength = 3600; description = ''; pageDescription = 'Playlist ... more';
+        flexyData = { currentVideoEndpoint: { watchEndpoint: { videoId: 'abc123' } }, contents: { twoColumnWatchNextResults: { results: { results: { contents: [
+          { videoPrimaryInfoRenderer: { superTitleLink: { runs: [{ text: '#sza' }, { text: ' ' }, { text: '#Playlist' }] } } },
+          { videoSecondaryInfoRenderer: { attributedDescription: { content: 'No list here' } } } ] } } } },
+          engagementPanels: [{ engagementPanelSectionListRenderer: { content: { structuredDescriptionContentRenderer: { items: [{ horizontalCardListRenderer: { cards: [
+            { videoAttributeViewModel: { title: 'Kill Bill', subtitle: 'SZA', onTap: { innertubeCommand: { watchEndpoint: { videoId: 'k1' } } } } },
+            { videoAttributeViewModel: { title: 'BMF', subtitle: 'SZA', onTap: { innertubeCommand: { watchEndpoint: { videoId: 'k2' } } } } },
+            { videoAttributeViewModel: { title: 'Not a song', subtitle: 'x', onTap: { innertubeCommand: { browseEndpoint: {} } } } } ] } }] } } } }] };
+        commentTexts = ['nice playlist', ['[ 00:00:00 ] : Kill Bill', '[ 00:02:33 ] : BMF', '[ 00:05:28 ] : Luther'].join(nl)];
+        window.__lbSeen = { abc123: 0 };
+        """#)
+        if let rich = read(nil) {
+            expect(rich.sh?.count == 2 && rich.sh?.first?.t == "Kill Bill" && rich.sh?.first?.a == "SZA", "the music YouTube lists under the description was not read (\(rich.sh?.count ?? 0) songs)")
+            expect(rich.shk == true, "the page's description data was not noted as read")
+            expect(rich.ht?.contains("#Playlist") == true, "the hashtags were not read (\(rich.ht ?? []))")
+            expect(rich.dd?.contains("used:comment") == true && rich.desc?.contains("[ 00:02:33 ] : BMF") == true, "the pinned comment with the song times was not used (\(rich.dd ?? "none"))")
+            expect((TrackList.parse(description: rich.desc ?? "", duration: 3600)?.count ?? 0) == 3, "the times in the comment did not split into three songs")
+        } else { problems.append("the read of a video with a shelf, hashtags and a pinned comment gave nothing") }
+        // Comments that have only just appeared are not trusted: they may still be the last video's.
+        context.evaluateScript("window.__lbSeen = { abc123: fakeNow + 100000 };")
+        if let fresh = read(nil) {
+            expect(fresh.dd?.contains("used:comment") != true, "comments that had just appeared were used")
+        } else { problems.append("the read with fresh comments gave nothing") }
+        context.evaluateScript("videoLength = 200; description = ''; pageDescription = ''; flexyData = null; watchPage = ''; commentTexts = [];")
         if let plain = read(nil) { expect(plain.desc == nil, "a video with no list sent a description") }
 
         let request = CaptionFetchRequest(id: "abc123", language: "en", kind: "")

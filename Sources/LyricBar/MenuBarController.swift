@@ -26,6 +26,17 @@ final class MenuBarController: NSObject, NSMenuDelegate, NSPopoverDelegate {
         popover.delegate = self
         popover.contentSize = PlayerPanelView.size
         applyClickStyle()
+        // macOS keeps an icon that was once dragged out of the menu bar (Command-drag) hidden for good, and
+        // starts the app that way: the icon is asked to show on every launch.
+        statusItem.isVisible = app.store.prefs.showMenuBarIcon
+        app.store.$prefs
+            .map { $0.showMenuBarIcon }
+            .removeDuplicates()
+            .dropFirst()
+            .sink { [weak self] on in
+                Task { @MainActor [weak self] in self?.statusItem.isVisible = on }
+            }
+            .store(in: &cancellables)
         // Switching between the panel and the plain menu takes effect at once.
         app.store.$prefs
             .map { $0.menuBarPanel }
@@ -169,6 +180,20 @@ final class MenuBarController: NSObject, NSMenuDelegate, NSPopoverDelegate {
             },
             installUpdate: closing { $0.promptForUpdate() }
         )
+    }
+
+    /// Asks for the icon again, for when the Dock icon is clicked and the menu bar icon is missing.
+    func showIconAgain() {
+        if app.store.prefs.showMenuBarIcon { statusItem.isVisible = true }
+    }
+
+    /// For the diagnostics: whether the icon was asked to show, and where macOS put it.
+    func iconReport() -> String {
+        guard let window = statusItem.button?.window else { return "Menu bar icon: asked to show: \(statusItem.isVisible ? "yes" : "no"); no window, so macOS is not drawing it" }
+        let f = window.frame
+        let onScreen = NSScreen.screens.contains { $0.frame.intersects(f) }
+        let screens = NSScreen.screens.map { "\(Int($0.frame.width))x\(Int($0.frame.height))" }.joined(separator: ", ")
+        return "Menu bar icon: asked to show: \(statusItem.isVisible ? "yes" : "no"), setting \(app.store.prefs.showMenuBarIcon ? "on" : "off"); window \(Int(f.width))x\(Int(f.height)) at \(Int(f.minX)), \(Int(f.minY)); on a screen: \(onScreen ? "yes" : "no") (screens \(screens)); window visible: \(window.isVisible ? "yes" : "no"). If it is not in the menu bar, macOS may be hiding it: System Settings, Menu Bar, allow LyricBar; or the bar is full."
     }
 
     /// For the self-test: whether a click on the icon goes to the menu itself or to the panel's own action.

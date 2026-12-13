@@ -67,8 +67,21 @@ public enum TrackList {
         let latest = entries[k].end - 5
         guard time >= earliest, time <= latest else { return nil }
         var moved = entries
+        let before = entries[k].start
         moved[k].start = time
         moved[k - 1].end = time
+        // A list that was guessed from the songs' lengths drifts the same way all along: what one start
+        // was out by, the ones after it are out by about as much, in proportion to what is left of the
+        // video. So the later guessed starts move with it, and the last song still ends where the video does.
+        let finish = entries[entries.count - 1].end
+        if entries[k].estimated, finish - before > 1, finish - time > 10, k + 1 < entries.count {
+            let scale = (finish - time) / (finish - before)
+            for j in (k + 1)..<entries.count where entries[j].estimated {
+                let start = time + (entries[j].start - before) * scale
+                moved[j].start = start
+                moved[j - 1].end = start
+            }
+        }
         return (moved, k)
     }
 

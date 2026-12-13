@@ -701,5 +701,15 @@ enum JapaneseStrings {
         ("Song position", "再生位置"),
         ("Open a player panel when clicking the menu bar icon", "メニューバーのアイコンをクリックしたらプレーヤーパネルを開く"),
         ("Song controls, the lyrics and their timing in one drop-down. Right-click the icon for the full menu. Off: a click opens the menu.", "曲の操作、歌詞、歌詞のタイミングを1つのドロップダウンにまとめます。アイコンを右クリックすると通常のメニューが開きます。オフにすると、クリックでメニューが開きます。"),
+        ("Skip videos that aren't music", "音楽ではない動画をスキップ"),
+        ("A YouTube video that lists no music under its description, has no music hashtags and is not in the Music category (a podcast, a lecture) is not looked up for lyrics. Turn this off to look up every video.", "概要欄に音楽が載っておらず、音楽のハッシュタグもなく、カテゴリも「音楽」ではない YouTube 動画（ポッドキャストや講義など）は、歌詞を探しません。オフにすると、すべての動画で探します。"),
+        ("Not a song", "曲ではありません"),
+        ("“%@” in %@ lists no music, so lyrics aren't looked up for it.", "「%@」（%@）には音楽が載っていないため、歌詞は探しません。"),
+        ("LyricBar couldn't replace itself", "LyricBar は自分自身を入れ替えられませんでした"),
+        ("The new version was downloaded, but macOS wouldn't let this copy be swapped. You are still on the old version. Allow LyricBar under System Settings, Privacy & Security, App Management and try again, or update with Homebrew (brew upgrade --cask lyricbar), or download the new version from the releases page.", "新しいバージョンはダウンロードされましたが、macOS がこのコピーの入れ替えを許可しませんでした。まだ古いバージョンのままです。「システム設定」→「プライバシーとセキュリティ」→「Appの管理」で LyricBar を許可してからもう一度お試しいただくか、Homebrew（brew upgrade --cask lyricbar）で更新するか、リリースページから新しいバージョンをダウンロードしてください。"),
+        ("Open App Management Settings", "「Appの管理」設定を開く"),
+        ("Automatic update checks are off.", "自動アップデート確認はオフです。"),
+        ("Show the menu bar icon", "メニューバーのアイコンを表示"),
+        ("If the icon is missing from the top of the screen, switch this on. macOS keeps an icon hidden once it has been dragged out of the menu bar, and hides icons when the bar is full. Copy Diagnostics says where macOS put it.", "アイコンが画面上部に見当たらないときは、これをオンにしてください。メニューバーの外へドラッグしたアイコンは macOS が隠したままにし、バーがいっぱいのときも隠します。「診断情報をコピー」で macOS がアイコンをどこに置いたかが分かります。"),
     ]
 }

@@ -142,10 +142,10 @@ final class LyricsController: ObservableObject {
             }
             .store(in: &cancellables)
         store.$prefs
-            .map { ($0.youTubeEnabled && $0.appEnabled, $0.youTubeCaptions, $0.youTubeAlign, $0.webPlayersEnabled, $0.webPlayerSites) }
+            .map { ($0.youTubeEnabled && $0.appEnabled, $0.youTubeCaptions, $0.youTubeAlign, $0.webPlayersEnabled, $0.webPlayerSites, $0.youTubeSongsOnly) }
             .removeDuplicates { $0 == $1 }
-            .sink { [weak self] on, captions, aligning, web, sites in
-                self?.browser.configure(enabled: on, captions: captions, aligning: aligning, webPlayers: web, extraSites: WebPlayerSites.extraHosts(from: sites))
+            .sink { [weak self] on, captions, aligning, web, sites, songsOnly in
+                self?.browser.configure(enabled: on, captions: captions, aligning: aligning, webPlayers: web, extraSites: WebPlayerSites.extraHosts(from: sites), songsOnly: songsOnly)
             }
             .store(in: &cancellables)
         monitor.$access.assign(to: &$access)

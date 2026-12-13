@@ -701,5 +701,15 @@ enum KoreanStrings {
         ("Song position", "재생 위치"),
         ("Open a player panel when clicking the menu bar icon", "메뉴 막대 아이콘을 클릭하면 플레이어 패널 열기"),
         ("Song controls, the lyrics and their timing in one drop-down. Right-click the icon for the full menu. Off: a click opens the menu.", "곡 제어, 가사, 가사 타이밍을 하나의 드롭다운에 모았습니다. 아이콘을 오른쪽 클릭하면 전체 메뉴가 열립니다. 끄면 클릭했을 때 메뉴가 열립니다."),
+        ("Skip videos that aren't music", "음악이 아닌 영상 건너뛰기"),
+        ("A YouTube video that lists no music under its description, has no music hashtags and is not in the Music category (a podcast, a lecture) is not looked up for lyrics. Turn this off to look up every video.", "설명란에 음악이 나열되어 있지 않고, 음악 해시태그도 없고, 카테고리도 '음악'이 아닌 YouTube 영상(팟캐스트, 강의 등)은 가사를 찾지 않습니다. 끄면 모든 영상에서 가사를 찾습니다."),
+        ("Not a song", "노래가 아님"),
+        ("“%@” in %@ lists no music, so lyrics aren't looked up for it.", "“%@” (%@)에는 음악이 나열되어 있지 않아 가사를 찾지 않습니다."),
+        ("LyricBar couldn't replace itself", "LyricBar가 자신을 교체하지 못했습니다"),
+        ("The new version was downloaded, but macOS wouldn't let this copy be swapped. You are still on the old version. Allow LyricBar under System Settings, Privacy & Security, App Management and try again, or update with Homebrew (brew upgrade --cask lyricbar), or download the new version from the releases page.", "새 버전은 내려받았지만 macOS가 이 사본을 교체하도록 허용하지 않았습니다. 아직 이전 버전입니다. 시스템 설정 → 개인정보 보호 및 보안 → 앱 관리에서 LyricBar를 허용한 뒤 다시 시도하거나, Homebrew(brew upgrade --cask lyricbar)로 업데이트하거나, 릴리스 페이지에서 새 버전을 내려받으세요."),
+        ("Open App Management Settings", "앱 관리 설정 열기"),
+        ("Automatic update checks are off.", "자동 업데이트 확인이 꺼져 있습니다."),
+        ("Show the menu bar icon", "메뉴 막대 아이콘 표시"),
+        ("If the icon is missing from the top of the screen, switch this on. macOS keeps an icon hidden once it has been dragged out of the menu bar, and hides icons when the bar is full. Copy Diagnostics says where macOS put it.", "화면 위쪽에 아이콘이 보이지 않으면 이 옵션을 켜세요. 메뉴 막대 밖으로 끌어낸 아이콘은 macOS가 계속 숨기고, 막대가 가득 차도 아이콘을 숨깁니다. '진단 정보 복사'에서 macOS가 아이콘을 어디에 두었는지 알 수 있습니다."),
     ]
 }

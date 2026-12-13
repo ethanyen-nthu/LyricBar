@@ -129,22 +129,51 @@ public enum UpdateCheck {
 }
 
 /// The shell script that swaps one app bundle for another once the running app has quit.
-/// Arguments: the PID to wait for, the new app, the app to replace, and a folder to delete
-/// afterwards (may be empty). The new copy is made beside the old one first, so a failed
-/// copy never leaves the user with nothing installed.
+/// Arguments: the PID to wait for, the new app, the app to replace, a folder to delete
+/// afterwards (may be empty), a log file to write to (may be empty) and a file to write
+/// "ok" or "failed" to (may be empty). The new copy is made beside the old one first, and the
+/// old one is only moved aside, so a failed swap never leaves the user with nothing installed:
+/// it puts the old one back and says so, and the app tells the person the next time it starts.
 public enum AppSwap {
     public static let script = """
-    PID="$1"; SRC="$2"; DST="$3"; TMP="$4"
+    PID="$1"; SRC="$2"; DST="$3"; TMP="$4"; LOG="${5:-/dev/null}"; STATE="$6"
     OPEN="${LYRICBAR_OPEN:-/usr/bin/open}"
+    : >> "$LOG" 2>/dev/null || LOG=/dev/null
+    say() { echo "$(/bin/date '+%F %T') $*" >> "$LOG" 2>/dev/null; }
+    say "update: waiting for $PID, then $SRC -> $DST"
     i=0
     while kill -0 "$PID" 2>/dev/null && [ "$i" -lt 150 ]; do sleep 0.2; i=$((i+1)); done
-    NEW="$DST.new"
-    /bin/rm -rf "$NEW"
-    if /usr/bin/ditto "$SRC" "$NEW"; then
+    NEW="$DST.new"; OLD="$DST.old"
+    RESULT=failed
+    /bin/rm -rf "$NEW" "$OLD" 2>/dev/null
+    if /usr/bin/ditto "$SRC" "$NEW" 2>>"$LOG"; then
       /usr/bin/xattr -dr com.apple.quarantine "$NEW" 2>/dev/null
-      /bin/rm -rf "$DST" && /bin/mv "$NEW" "$DST"
+      if [ -e "$DST" ]; then
+        if /bin/mv "$DST" "$OLD" 2>>"$LOG"; then
+          if /bin/mv "$NEW" "$DST" 2>>"$LOG"; then
+            RESULT=ok
+            /bin/rm -rf "$OLD" 2>>"$LOG"
+          else
+            say "could not put the new app in place; putting the old one back"
+            /bin/mv "$OLD" "$DST" 2>>"$LOG"
+          fi
+        else
+          say "could not move the old app aside"
+        fi
+      elif /bin/mv "$NEW" "$DST" 2>>"$LOG"; then
+        RESULT=ok
+      else
+        say "could not put the new app in place"
+      fi
+    else
+      say "could not copy the new app"
     fi
-    /bin/rm -rf "$NEW"
+    /bin/rm -rf "$NEW" 2>/dev/null
+    say "update: $RESULT"
+    if [ -n "$STATE" ]; then
+      /bin/mkdir -p "$(/usr/bin/dirname "$STATE")" 2>/dev/null
+      echo "$RESULT" > "$STATE" 2>/dev/null
+    fi
     "$OPEN" "$DST"
     if [ -n "$TMP" ]; then /bin/rm -rf "$TMP"; fi
     """

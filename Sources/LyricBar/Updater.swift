@@ -44,10 +44,62 @@ enum AppReplacer {
 
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/bin/sh")
-        process.arguments = ["-c", AppSwap.script, "sh", String(ProcessInfo.processInfo.processIdentifier), source.path, destination.path, cleanup?.path ?? ""]
+        try? FileManager.default.removeItem(at: UpdateOutcome.stateFile)
+        process.arguments = ["-c", AppSwap.script, "sh", String(ProcessInfo.processInfo.processIdentifier), source.path, destination.path, cleanup?.path ?? "",
+                             UpdateOutcome.logFile.path, UpdateOutcome.stateFile.path]
         process.standardOutput = FileHandle.nullDevice
         process.standardError = FileHandle.nullDevice
         try process.run()
+    }
+}
+
+/// What the swap script left behind, read when the app starts again: an update that could not replace the
+/// app used to look like nothing had happened.
+enum UpdateOutcome {
+    static var logFile: URL {
+        FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Logs/LyricBar-update.log")
+    }
+
+    static var stateFile: URL {
+        let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
+            ?? FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Application Support")
+        return base.appendingPathComponent("LyricBar/update-result")
+    }
+
+    /// The last lines the script logged, for the diagnostics and the message.
+    static func logTail(lines: Int = 8) -> String {
+        guard let text = try? String(contentsOf: logFile, encoding: .utf8) else { return "" }
+        return text.split(separator: "\n").suffix(lines).joined(separator: "\n")
+    }
+
+    /// True once, after an update that failed to replace the app. The note is for the log and the diagnostics.
+    static func takeFailure() -> Bool {
+        guard let text = try? String(contentsOf: stateFile, encoding: .utf8) else { return false }
+        try? FileManager.default.removeItem(at: stateFile)
+        let result = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        EventLog.shared.note("update: the swap script said \(result)")
+        let tail = logTail()
+        if !tail.isEmpty { EventLog.shared.note("update log: " + tail.replacingOccurrences(of: "\n", with: " | ")) }
+        return result == "failed"
+    }
+
+    @MainActor
+    static func explainFailure() {
+        let alert = NSAlert()
+        alert.messageText = tr("LyricBar couldn't replace itself")
+        alert.informativeText = tr("The new version was downloaded, but macOS wouldn't let this copy be swapped. You are still on the old version. Allow LyricBar under System Settings, Privacy & Security, App Management and try again, or update with Homebrew (brew upgrade --cask lyricbar), or download the new version from the releases page.")
+        alert.addButton(withTitle: tr("Open App Management Settings"))
+        alert.addButton(withTitle: tr("Open download page"))
+        alert.addButton(withTitle: tr("Close"))
+        NSApp.activate(ignoringOtherApps: true)
+        switch alert.runModal() {
+        case .alertFirstButtonReturn:
+            if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_AppBundles") { NSWorkspace.shared.open(url) }
+        case .alertSecondButtonReturn:
+            if let url = URL(string: "https://github.com/ethanyen-nthu/LyricBar/releases/latest") { NSWorkspace.shared.open(url) }
+        default:
+            break
+        }
     }
 }
 

@@ -320,6 +320,10 @@ struct Preferences: Codable, Equatable {
     var youTubeCaptions = true
     /// Compare the lyrics with the video's captions and move them when the video starts with an intro.
     var youTubeAlign = true
+    /// Skip a YouTube video that lists no music, has no music hashtags and is not in the Music category (a podcast, a lecture), instead of looking up lyrics for it.
+    var youTubeSongsOnly = true
+    /// The icon in the menu bar. macOS remembers an icon that was dragged out of the bar (Command-drag) and keeps it hidden; this brings it back.
+    var showMenuBarIcon = true
     /// Also follow Amazon Music, TIDAL, Deezer, SoundCloud and the other music sites open in a browser tab.
     var webPlayersEnabled = true
     /// More sites to follow, typed by the person (host names, separated by commas).
@@ -537,6 +541,8 @@ extension Preferences {
         youTubeEnabled = c.value(.youTubeEnabled, youTubeEnabled)
         youTubeCaptions = c.value(.youTubeCaptions, youTubeCaptions)
         youTubeAlign = c.value(.youTubeAlign, youTubeAlign)
+        youTubeSongsOnly = c.value(.youTubeSongsOnly, youTubeSongsOnly)
+        showMenuBarIcon = c.value(.showMenuBarIcon, showMenuBarIcon)
         webPlayersEnabled = c.value(.webPlayersEnabled, webPlayersEnabled)
         webPlayerSites = c.value(.webPlayerSites, webPlayerSites)
         topBarFollowsActiveDisplay = c.value(.topBarFollowsActiveDisplay, topBarFollowsActiveDisplay)

@@ -43,6 +43,62 @@ struct MadeByLink: View {
     }
 }
 
+/// The version that is running, and a way to ask whether there is a newer one, for people who have
+/// the automatic check off.
+struct VersionFooter: View {
+    @ObservedObject private var updater = Updater.shared
+    @ObservedObject var store: PreferencesStore
+    @State private var hovering = false
+
+    private var busy: Bool {
+        switch updater.state {
+        case .checking, .downloading, .installing: return true
+        default: return false
+        }
+    }
+
+    private var note: String? {
+        switch updater.state {
+        case .checking: return tr("Checking…")
+        case .upToDate: return tr("You're up to date")
+        case .available(let version): return String(format: tr("LyricBar %@ is available"), version)
+        case .failed: return tr("Couldn't check for updates")
+        case .downloading: return tr("Downloading…")
+        case .installing: return tr("Installing. LyricBar will restart.")
+        case .idle: return store.prefs.checkForUpdates ? nil : tr("Automatic update checks are off.")
+        }
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Text(String(format: tr("Version %@"), updater.currentVersion))
+                .font(.system(size: 11.5))
+                .foregroundStyle(UI.textTertiary)
+            if let note {
+                Text(note)
+                    .font(.system(size: 11))
+                    .foregroundStyle(UI.textTertiary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            if updater.canUpdate, !busy {
+                Button {
+                    Task { await updater.check(userInitiated: true) }
+                } label: {
+                    Text(tr("Check for updates"))
+                        .font(.system(size: 11.5))
+                        .accentForeground(hovering, otherwise: UI.textSecondary)
+                        .underline(hovering)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .onHover { hovering = $0 }
+                .animation(.lbOut(0.15), value: hovering)
+            }
+        }
+        .accessibilityElement(children: .contain)
+    }
+}
+
 // MARK: - Buttons
 
 struct PillButtonStyle: ButtonStyle {
@@ -956,10 +1012,14 @@ struct SettingsSidebar: View {
                 .padding(.horizontal, 12)
                 .padding(.top, 12)
 
-            MadeByLink()
-                .padding(.horizontal, 18)
-                .padding(.top, 12)
-                .padding(.bottom, 16)
+            VStack(alignment: .leading, spacing: 5) {
+                MadeByLink()
+                VersionFooter(store: store)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 18)
+            .padding(.top, 12)
+            .padding(.bottom, 16)
         }
         .frame(width: 208)
         .frame(maxHeight: .infinity)

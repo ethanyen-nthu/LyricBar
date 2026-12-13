@@ -145,8 +145,18 @@ final class UntimedSongListTests: XCTestCase {
         ]
         let moved = TrackList.movingNearestStart(to: 225, in: list)
         XCTAssertEqual(moved?.index, 1)
-        XCTAssertEqual(moved?.entries.map { $0.start }, [0, 225, 430])
-        XCTAssertEqual(moved?.entries.map { $0.end }, [225, 430, 700])
+        XCTAssertEqual(Array(moved?.entries.map { $0.start }.prefix(2) ?? []), [0, 225])
+        // The guessed start after it moves in proportion to what is left of the video (430 → 443.5), and the end stays.
+        XCTAssertEqual(moved?.entries[2].start ?? 0, 443.5, accuracy: 0.01)
+        XCTAssertEqual(Array(moved?.entries.map { $0.end }.prefix(2) ?? []), [225, 443.5])
+        XCTAssertEqual(moved?.entries.last?.end, 700)
+        // Starts that were written in the description are not guessed, so they stay.
+        let written = [
+            TrackList.Entry(start: 0, end: 200, text: "A", estimated: true),
+            TrackList.Entry(start: 200, end: 430, text: "B", estimated: true),
+            TrackList.Entry(start: 430, end: 700, text: "C"),
+        ]
+        XCTAssertEqual(TrackList.movingNearestStart(to: 225, in: written)?.entries.map { $0.start }, [0, 225, 430])
         XCTAssertEqual(TrackList.movingNearestStart(to: 410, in: list)?.index, 2, "nearer to the third start")
         XCTAssertNil(TrackList.movingNearestStart(to: 1000, in: list), "far from every start")
         XCTAssertNil(TrackList.movingNearestStart(to: 3, in: list), "the first song stays at the start, and 3 s is too close to it")
