@@ -130,7 +130,10 @@ final class LyricsController: ObservableObject {
         // The master switch: off, nothing is chosen, so nothing is shown and no lyrics are looked up.
         let switchedOn = store.$prefs.map(\.appEnabled).removeDuplicates()
         Publishers.CombineLatest3(monitor.$snapshot, browser.$snapshot, switchedOn)
-            .sink { [weak self] music, web, on in self?.handleMonitorSnapshot(on ? Self.choose(music: music, web: web) : nil) }
+            .sink { [weak self] music, web, on in
+                guard let self else { return }
+                self.handleMonitorSnapshot(on ? self.choose(music: music, web: web) : nil)
+            }
             .store(in: &cancellables)
         switchedOn
             .sink { [weak self] on in
@@ -185,16 +188,21 @@ final class LyricsController: ObservableObject {
     // MARK: Sources
 
     /// What is playing: the music app, or a video in the browser. Whatever plays wins.
-    private static func choose(music: PlaybackSnapshot?, web: PlaybackSnapshot?) -> PlaybackSnapshot? {
-        switch PlaybackSourcePick.pick(musicPlaying: music?.isPlaying, browserPlaying: web?.isPlaying) {
+    private func choose(music: PlaybackSnapshot?, web: PlaybackSnapshot?) -> PlaybackSnapshot? {
+        let pick = PlaybackSourcePick.pick(musicPlaying: music?.isPlaying, browserPlaying: web?.isPlaying, lastPlayed: lastPlayedSource)
+        if music?.isPlaying == true || web?.isPlaying == true { lastPlayedSource = pick }
+        switch pick {
         case .music: return music
         case .browser: return web
         case .none: return nil
         }
     }
 
+    /// Which source played last, so that with both paused the one just heard stays up.
+    private var lastPlayedSource: PlaybackSourcePick?
+
     private func chosenSnapshot() -> PlaybackSnapshot? {
-        store.prefs.appEnabled ? Self.choose(music: monitor.snapshot, web: browser.snapshot) : nil
+        store.prefs.appEnabled ? choose(music: monitor.snapshot, web: browser.snapshot) : nil
     }
 
     // MARK: Derived state
@@ -1000,10 +1008,10 @@ final class LyricsController: ObservableObject {
     /// Keeps the list of lines and notes up to date and finds the one being shown at `position`.
     private func updateItems(position: TimeInterval, duration: TimeInterval) {
         // A note worked out from the timing is only as good as the timing: not for lyrics spread evenly.
-        let key = ItemsKey(duration: Int(duration.rounded()), withBreaks: store.prefs.showNoteForGaps && status == .synced)
+        let key = ItemsKey(duration: duration.isFinite ? Int(duration.rounded()) : 0, withBreaks: store.prefs.showNoteForGaps && status == .synced)
         if key != itemsKey {
             itemsKey = key
-            items = LyricItems.make(lines: lines, duration: duration > 0 ? duration : nil, withBreaks: key.withBreaks)
+            items = LyricItems.make(lines: lines, duration: duration.isFinite && duration > 0 ? duration : nil, withBreaks: key.withBreaks)
         }
         let at = LyricItems.index(in: items, at: position)
         if at != itemIndex { itemIndex = at }

@@ -401,6 +401,11 @@ final class PlaybackSourcePickTests: XCTestCase {
         XCTAssertEqual(PlaybackSourcePick.pick(musicPlaying: false, browserPlaying: false), .music)
         XCTAssertEqual(PlaybackSourcePick.pick(musicPlaying: nil, browserPlaying: false), .browser)
         XCTAssertEqual(PlaybackSourcePick.pick(musicPlaying: nil, browserPlaying: nil), .none)
+        // Both paused: the one that played last stays up.
+        XCTAssertEqual(PlaybackSourcePick.pick(musicPlaying: false, browserPlaying: false, lastPlayed: .browser), .browser)
+        XCTAssertEqual(PlaybackSourcePick.pick(musicPlaying: false, browserPlaying: false, lastPlayed: .music), .music)
+        XCTAssertEqual(PlaybackSourcePick.pick(musicPlaying: false, browserPlaying: nil, lastPlayed: .browser), .music, "the video is gone: fall back to what is left")
+        XCTAssertEqual(PlaybackSourcePick.pick(musicPlaying: true, browserPlaying: false, lastPlayed: .browser), .music, "playing still wins")
     }
 }
 

@@ -32,6 +32,10 @@ public enum LyricItems {
     public static let minimumNote: TimeInterval = 4
     /// A line that is sung more slowly than the even pace it is timed at keeps its place this long.
     public static let noteDelay: TimeInterval = 0.8
+    /// A sung line stays up at least this long before a ♪ replaces it, however short its words,
+    /// and the ♪ has at least `shortestNote` before the next line.
+    public static let shortestLine: TimeInterval = 3.2
+    public static let shortestNote: TimeInterval = 3
     /// The number the id of a worked-out ♪ starts from, plus the number of the line before it.
     public static let noteIDBase = 1_000_000
 
@@ -54,7 +58,9 @@ public enum LyricItems {
             items.append(LyricItem(id: i, line: i, text: line.text, time: line.time, isNote: false))
             guard withBreaks, !(lines.indices.contains(i + 1) && isBlank(lines[i + 1])),
                   let gap = LineProgress.breakAfter(index: i, in: lines, duration: duration, minimum: minimumNote) else { continue }
-            items.append(LyricItem(id: noteIDBase + i, line: nil, text: "", time: gap.start + noteDelay, isNote: true))
+            let at = max(gap.start + noteDelay, line.time + shortestLine)
+            guard gap.end - at >= shortestNote else { continue }
+            items.append(LyricItem(id: noteIDBase + i, line: nil, text: "", time: at, isNote: true))
         }
         return items
     }

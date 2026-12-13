@@ -194,10 +194,14 @@ public enum PlaybackSourcePick: Equatable, Sendable {
     case none
 
     /// Whatever is playing wins, the music app first. With nothing playing, what is paused is
-    /// shown, again the music app first. Each argument is nil when that source has nothing.
-    public static func pick(musicPlaying: Bool?, browserPlaying: Bool?) -> PlaybackSourcePick {
+    /// shown: the one that played last when it is known (a paused video stays up rather than
+    /// giving way to a song that was paused hours ago), otherwise the music app first.
+    /// Each source argument is nil when that source has nothing.
+    public static func pick(musicPlaying: Bool?, browserPlaying: Bool?, lastPlayed: PlaybackSourcePick? = nil) -> PlaybackSourcePick {
         if musicPlaying == true { return .music }
         if browserPlaying == true { return .browser }
+        if lastPlayed == .browser, browserPlaying != nil { return .browser }
+        if lastPlayed == .music, musicPlaying != nil { return .music }
         if musicPlaying != nil { return .music }
         if browserPlaying != nil { return .browser }
         return .none
