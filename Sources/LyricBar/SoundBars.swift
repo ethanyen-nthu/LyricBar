@@ -118,10 +118,11 @@ final class SoundBars: ObservableObject {
             if playing {
                 if playingSince == nil { playingSince = uptime; audibleAtStart = tap.audibleSamples }
                 // Eight seconds of music and not one audible sample: nothing is getting through.
+                // Changed on the next turn: this runs while a view is being drawn, where publishing is not allowed.
                 if let since = playingSince, uptime - since > 8, tap.audibleSamples == audibleAtStart, status == .listening {
-                    status = .heardNothing
+                    DispatchQueue.main.async { [weak self] in self?.status = .heardNothing }
                 } else if status == .heardNothing, tap.audibleSamples > audibleAtStart + 2000 {
-                    status = .listening
+                    DispatchQueue.main.async { [weak self] in self?.status = .listening }
                 }
                 return analyzer.analyze(tap.latest())
             }
