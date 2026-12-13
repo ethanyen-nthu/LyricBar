@@ -1,6 +1,7 @@
 import AppKit
 import Combine
 import LyricBarCore
+import SwiftUI
 
 @MainActor
 final class MenuBarController: NSObject, NSMenuDelegate, NSPopoverDelegate {
