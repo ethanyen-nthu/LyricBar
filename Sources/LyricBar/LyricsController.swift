@@ -419,10 +419,10 @@ final class LyricsController: ObservableObject {
         }
         out.append("Lyrics: \(describeStatus { $0 }), \(lines.count) lines")
         if let record = currentRecord, let first = lines.first, let last = lines.last {
-            let source = record.id < 0 ? "NetEase" : "LRCLIB #\(record.id)"
+            let source = LyricSourceName.name(forRecordID: record.id)
             let theirs = record.duration.map { String(format: "%.0f s", $0) } ?? "unknown length"
             let ours = snapshot.map { String(format: "%.0f s", $0.duration) } ?? "?"
-            out.append("Lyrics copy: \(source), timed against \(theirs); the song playing is \(ours)")
+            out.append("Lyrics copy: \(source), timed against \(theirs); the song playing is \(ours); \(WordTimingUpgrade.hasWords(record) ? "with the time of every word" : "timed by line only")")
             out.append(String(format: "Lyrics span: first line at %.1f s, last line at %.1f s", first.time, last.time))
         }
         if let snap = snapshot, !lines.isEmpty {
@@ -567,7 +567,12 @@ final class LyricsController: ObservableObject {
 
         let staleAfter = Self.untimedRecheckInterval
         let missWait = Self.missRetryInterval
-        let extra: (any FallbackLyricsSource)? = store.prefs.useNetEase ? NetEaseSource() : nil
+        // Other sources, only the ones the person turned on. Kugou goes first: it times every word.
+        var others: [any FallbackLyricsSource] = []
+        if store.prefs.useKugou { others.append(KugouSource()) }
+        if store.prefs.useNetEase { others.append(NetEaseSource()) }
+        let extra: (any FallbackLyricsSource)? = others.isEmpty ? nil : FallbackChain(others)
+        let words: (any FallbackLyricsSource)? = store.prefs.useKugou ? KugouSource() : nil
         // The lyrics saved in a song's own tags in Music are the last place to look.
         let tagID: String? = id.hasPrefix("applemusic:") ? String(id.dropFirst("applemusic:".count)) : nil
         let isYouTube = id.hasPrefix("youtube:")
@@ -647,12 +652,25 @@ final class LyricsController: ObservableObject {
                 // once more, in case the one kept is timed differently from most of the rest.
                 let recheckTiming = cached.hasSynced && cached.id > 0 && !pickedByHand
                     && cache.load(key: Self.timingCheckedKey(id)) == nil
+                if words != nil, cached.hasSynced, cached.id > 0, !pickedByHand, !WordTimingUpgrade.hasWords(cached),
+                   cache.load(key: Self.wordsCheckedKey(id)) == nil {
+                    // A copy saved before word timing was turned on: ask once whether a word-timed copy agrees with it.
+                    cache.save(cached, key: Self.wordsCheckedKey(id))
+                    if let other = await KugouSource().find(query), let better = WordTimingUpgrade.upgraded(cached, with: other),
+                       !Task.isCancelled, self?.loadedTrackID == id {
+                        cache.save(better, key: id)
+                        self?.lookupTrace.append("Kugou: a word-timed copy that agrees with these lyrics, using it")
+                        EventLog.shared.note("lyrics: swapped in word-timed lyrics from Kugou")
+                        self?.apply(record: better, trackID: id)
+                        return
+                    }
+                }
                 if !cache.isStale(key: id, record: cached, maxAge: staleAfter) && !recheckLength && !recheckTiming { return }
                 // Saved without timing a while ago: show it, but look again in case a timed copy exists now.
             }
             let started = ProcessInfo.processInfo.systemUptime
             do {
-                var result = try await provider.lookup(query, extra: extra)
+                var result = try await provider.lookup(query, extra: extra, words: words)
                 // Also when the first answer is text only: a timed copy may exist under the other reading.
                 if isYouTube, result.record?.hasSynced != true, result.failure == nil {
                     // The title may not have been read as a song and an artist the right way (or
@@ -889,6 +907,8 @@ final class LyricsController: ObservableObject {
 
     /// Where the note that a song's copies were compared on timing is kept.
     private static func timingCheckedKey(_ trackID: String) -> String { "timing-checked-" + trackID }
+    /// Where the note that a word-timed copy was looked for is kept.
+    private static func wordsCheckedKey(_ trackID: String) -> String { "words-checked-" + trackID }
 
     /// Where the note that a match was picked by hand is kept.
     /// Where "no lyrics found" is remembered. A YouTube video's title is read more ways since 0.7.9, so a miss

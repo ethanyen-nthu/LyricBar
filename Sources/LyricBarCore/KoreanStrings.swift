@@ -229,7 +229,6 @@ enum KoreanStrings {
         ("Romanization", "로마자 표기"),
         ("Show a Latin-alphabet line under non-Latin lyrics.", "라틴 문자가 아닌 가사 아래에 로마자 줄을 표시합니다."),
         ("Sources", "출처"),
-        ("Lyrics come from LRCLIB. Unsynced lyrics are spread evenly across the song, so their timing is only approximate.", "가사는 LRCLIB에서 가져옵니다. 싱크 없는 가사는 곡 전체에 고르게 나뉘므로 타이밍은 대략적입니다."),
         ("Use unsynced lyrics as a fallback", "싱크 없는 가사를 대체로 사용"),
         ("Wrong lyrics?", "가사가 틀렸나요?"),
         ("Find lyrics…", "가사 찾기…"),
@@ -679,5 +678,8 @@ enum KoreanStrings {
         ("No song start is close enough to move", "옮길 만큼 가까운 곡 시작점이 없습니다"),
         ("No album cover", "앨범 커버 없음"),
         ("Choose none, or where it goes next to the lines.", "표시하지 않거나, 가사 옆 어디에 둘지 고릅니다."),
+        ("Word-by-word lyrics from Kugou", "Kugou 단어별 가사"),
+        ("Lights up each word as it is sung, and finds songs LRCLIB doesn't have. Sends the song's name, artist and length to lyrics.kugou.com.", "노래에 맞춰 단어마다 밝혀 주고, LRCLIB에 없는 곡도 찾습니다. 곡명, 아티스트, 길이를 lyrics.kugou.com으로 보냅니다."),
+        ("Lyrics come from LRCLIB. With Kugou on, lyrics that match LRCLIB's are swapped for the word-timed copy. Unsynced lyrics are spread evenly across the song, so their timing is only approximate.", "가사는 LRCLIB에서 가져옵니다. Kugou를 켜면 LRCLIB와 일치하는 가사가 단어별 타이밍이 있는 버전으로 바뀝니다. 동기화되지 않은 가사는 곡 전체에 고르게 배치되므로 타이밍은 대략적입니다."),
     ]
 }

@@ -285,7 +285,14 @@ public struct LyricsProvider: Sendable {
     /// flag) is kept as a fallback while the search goes on, because LRCLIB often holds
     /// several copies of one song and the exact lookup can land on the untimed one.
     /// A single failed request doesn't end the lookup; two do.
-    public func lookup(_ query: TrackQuery, extra: (any FallbackLyricsSource)? = nil) async throws -> LookupResult {
+    ///
+    /// `words`, a source whose lyrics carry word timing, is asked about a song LRCLIB has timed
+    /// by line only; its copy is used instead when it plainly agrees with LRCLIB's.
+    public func lookup(
+        _ query: TrackQuery,
+        extra: (any FallbackLyricsSource)? = nil,
+        words: (any FallbackLyricsSource)? = nil
+    ) async throws -> LookupResult {
         var run = LookupRun(source: client)
         var primary: LRCLIBRecord?
         do {
@@ -293,7 +300,15 @@ public struct LyricsProvider: Sendable {
         } catch is TooManyFailures {
             // Fall through with whatever was found so far.
         }
-        if let primary {
+        if var primary {
+            if let words, primary.hasSynced, !WordTimingUpgrade.hasWords(primary) {
+                if let other = await words.find(query), let better = WordTimingUpgrade.upgraded(primary, with: other) {
+                    run.trace.append("\(words.name): a word-timed copy that agrees with these lyrics, using it")
+                    primary = better
+                } else {
+                    run.trace.append("\(words.name): no word-timed copy that agrees with these lyrics")
+                }
+            }
             return LookupResult(record: primary, failure: nil, trace: run.trace, candidates: run.seen)
         }
         // LRCLIB had nothing timed. Another source, if the person turned one on, gets a go

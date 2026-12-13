@@ -491,6 +491,9 @@ struct Preferences: Codable, Equatable {
     /// Also look on NetEase Cloud Music when LRCLIB has nothing. Off by default, because it
     /// sends the song's name and artist to a second service.
     var useNetEase = false
+    /// Also use Kugou's lyrics: it times every word, and it has songs LRCLIB lacks. Off by
+    /// default for the same reason as NetEase: it sends the song's name to another service.
+    var useKugou = false
 
     // Apple Music equalizer: "off", the id of one of LyricBar's sounds, or "custom".
     var musicEQMode = "off"
@@ -531,6 +534,7 @@ extension Preferences {
         webPlayerSites = c.value(.webPlayerSites, webPlayerSites)
         topBarFollowsActiveDisplay = c.value(.topBarFollowsActiveDisplay, topBarFollowsActiveDisplay)
         useNetEase = c.value(.useNetEase, useNetEase)
+        useKugou = c.value(.useKugou, useKugou)
         hideWhenPaused = c.value(.hideWhenPaused, hideWhenPaused)
         hideWhenNoLyrics = c.value(.hideWhenNoLyrics, hideWhenNoLyrics)
         showOverFullscreen = c.value(.showOverFullscreen, showOverFullscreen)

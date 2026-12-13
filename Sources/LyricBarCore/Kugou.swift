@@ -1,0 +1,337 @@
+import Foundation
+
+/// Kugou's lyric format (KRC): a lyric file where every word has its own start and length.
+/// The service sends it scrambled with a fixed key and compressed; this reads it back into
+/// the enhanced LRC text the rest of LyricBar already understands.
+public enum KRC {
+    private static let key: [UInt8] = [64, 71, 97, 119, 94, 50, 116, 71, 81, 54, 49, 45, 206, 210, 110, 105]
+
+    /// The text inside a downloaded KRC (given as base64), or nil when it is not one.
+    public static func decode(base64: String) -> String? {
+        guard let raw = Data(base64Encoded: base64), raw.count > 12,
+              raw.prefix(4) == Data("krc1".utf8)
+        else { return nil }
+        var bytes = [UInt8](raw.dropFirst(4))
+        for index in bytes.indices { bytes[index] ^= key[index % key.count] }
+        // What is left is a zlib stream: a two byte header, the compressed data and a four byte
+        // checksum. Apple's decompressor wants the compressed data alone; the whole stream is
+        // tried second, in case a system version wants the wrapper.
+        var attempts: [Data] = []
+        if bytes.count > 6, bytes[0] & 0x0F == 8 { attempts.append(Data(bytes[2..<(bytes.count - 4)])) }
+        attempts.append(Data(bytes))
+        for attempt in attempts {
+            guard let out = try? (attempt as NSData).decompressed(using: .zlib) else { continue }
+            if let text = String(data: Data(referencing: out), encoding: .utf8) {
+                return text.hasPrefix("\u{FEFF}") ? String(text.dropFirst()) : text
+            }
+        }
+        return nil
+    }
+
+    private static let wordTag = try! NSRegularExpression(pattern: "<(\\d+),(\\d+),(-?\\d+)>")
+
+    private static func stamp(_ ms: Int) -> String {
+        let ms = max(0, ms)
+        return String(format: "%02d:%02d.%02d", ms / 60_000, (ms % 60_000) / 1000, (ms % 1000) / 10)
+    }
+
+    /// Enhanced LRC (`[mm:ss.xx]<mm:ss.xx>word<mm:ss.xx>word`) from KRC text, with the credit
+    /// lines (who wrote, produced or mixed the song) and the "Artist - Title" line some copies
+    /// start with left out. Nil when fewer than three lines remain.
+    public static func enhancedLRC(from krc: String, title: String = "", artist: String = "") -> String? {
+        struct Row { var start: Int; var text: String; var lrc: String }
+        var rows: [Row] = []
+        for raw in krc.split(whereSeparator: { $0.isNewline }) {
+            let line = String(raw)
+            guard line.first == "[", let close = line.firstIndex(of: "]") else { continue }
+            let head = line[line.index(after: line.startIndex)..<close].split(separator: ",", omittingEmptySubsequences: false)
+            // Lines about the file ("[ti:…]") have no two numbers; they are skipped.
+            guard head.count == 2, let start = Int(head[0]), Int(head[1]) != nil else { continue }
+            let body = String(line[line.index(after: close)...])
+            let ns = body as NSString
+            let tags = wordTag.matches(in: body, range: NSRange(location: 0, length: ns.length))
+            var text = ""
+            var lrc = "[\(stamp(start))]"
+            if tags.isEmpty {
+                text = body.trimmingCharacters(in: .whitespaces)
+                lrc += text
+            } else {
+                for (i, tag) in tags.enumerated() {
+                    guard let offset = Int(ns.substring(with: tag.range(at: 1))) else { continue }
+                    let from = tag.range.location + tag.range.length
+                    let to = i + 1 < tags.count ? tags[i + 1].range.location : ns.length
+                    let piece = ns.substring(with: NSRange(location: from, length: to - from))
+                    text += piece
+                    if !piece.isEmpty { lrc += "<\(stamp(start + offset))>" + piece }
+                }
+                text = text.trimmingCharacters(in: .whitespaces)
+            }
+            guard !text.isEmpty else { continue }
+            rows.append(Row(start: start, text: text, lrc: lrc))
+        }
+
+        // Credits sit at the very top (and sometimes the very end), so only those places are
+        // looked at: a lyric line that happens to contain a colon in the middle stays.
+        let titleKey = ChineseScript.matchKey(title)
+        let artistKey = ChineseScript.matchKey(artist)
+        var kept: [Row] = []
+        for (index, row) in rows.enumerated() {
+            let atEdge = index < 15 || index >= rows.count - 6
+            if atEdge, isCredit(row.text) { continue }
+            if index < 3, !titleKey.isEmpty {
+                let key = ChineseScript.matchKey(row.text)
+                if key.contains(titleKey), artistKey.isEmpty || key.contains(artistKey), key.count <= titleKey.count + artistKey.count + 4 { continue }
+            }
+            kept.append(row)
+        }
+        guard kept.count >= 3 else { return nil }
+        return kept.map(\.lrc).joined(separator: "\n")
+    }
+
+    private static let credit = try! NSRegularExpression(
+        pattern: #"^\s*(作词|作詞|作曲|编曲|編曲|制作人?|製作人?|监制|監製|词|曲|混音|母带|母帶|录音|錄音|吉他|吉他手|贝斯|鼓|和声|和聲|出品|发行|發行|版权|版權|未经|未經|原唱|企划|企劃|统筹|統籌|작사|작곡|편곡|프로듀서|Lyrics?|Words?|Written|Composed?|Composer|Music|Arranged?|Arranger|Produced|Producer|Remixed|Mixed|Mix|Mastered|Master|Recorded|Engineered|Programmed|Co-?produced|Executive|Publisher|Published|Vocals?|Guitars?|Bass|Drums|Keyboards?|Strings|Piano|Backing|Lyricist|ISRC|OP|SP|Label)\b[^:：]{0,40}[:：]"#,
+        options: [.caseInsensitive]
+    )
+
+    static func isCredit(_ text: String) -> Bool {
+        credit.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)) != nil
+    }
+}
+
+/// Kugou's public lyric endpoints (unofficial, so every answer is checked and any surprise
+/// means "nothing found"). Its lyrics carry the time of every word.
+public struct KugouSource: FallbackLyricsSource {
+    public struct Candidate: Equatable, Sendable {
+        public var id: String
+        public var accessKey: String
+        public var title: String
+        public var artist: String
+        public var seconds: Double
+        public var score: Int
+    }
+
+    public typealias Fetch = @Sendable (URLRequest) async throws -> Data
+
+    public let name = "Kugou"
+    public var givesWordTiming: Bool { true }
+    private let fetch: Fetch
+
+    public init(fetch: @escaping Fetch = KugouSource.liveFetch) {
+        self.fetch = fetch
+    }
+
+    public static let liveFetch: Fetch = { request in
+        let (data, response) = try await URLSession.shared.data(for: request)
+        guard let http = response as? HTTPURLResponse, http.statusCode == 200, data.count < 2_000_000 else {
+            throw LyricsError.invalidResponse
+        }
+        return data
+    }
+
+    // MARK: Lookup
+
+    public func find(_ query: TrackQuery) async -> LRCLIBRecord? {
+        guard query.duration > 0, !query.title.isEmpty else { return nil }
+        do {
+            let keyword = [query.artist, query.title].filter { !$0.isEmpty }.joined(separator: " - ")
+            let found = Self.parseSearch(try await fetch(Self.searchRequest(keyword, duration: query.duration)))
+            for candidate in Self.pick(found, for: query).prefix(2) {
+                let data = try await fetch(Self.downloadRequest(id: candidate.id, accessKey: candidate.accessKey))
+                guard let lrc = Self.parseDownload(data, title: query.title, artist: query.artist) else { continue }
+                return LRCLIBRecord(
+                    id: LyricSourceName.kugouBase - (Int(candidate.id) ?? 0),
+                    trackName: candidate.title,
+                    artistName: candidate.artist,
+                    albumName: nil,
+                    // As with NetEase, the length the copy was timed against is not published.
+                    duration: nil,
+                    instrumental: false,
+                    plainLyrics: nil,
+                    syncedLyrics: lrc
+                )
+            }
+        } catch {
+            return nil
+        }
+        return nil
+    }
+
+    // MARK: Requests
+
+    static func searchRequest(_ keyword: String, duration: TimeInterval) -> URLRequest {
+        var parts = URLComponents(string: "https://lyrics.kugou.com/search")!
+        parts.queryItems = [
+            URLQueryItem(name: "ver", value: "1"),
+            URLQueryItem(name: "man", value: "yes"),
+            URLQueryItem(name: "client", value: "pc"),
+            URLQueryItem(name: "duration", value: String(Int(duration * 1000))),
+            URLQueryItem(name: "keyword", value: keyword),
+        ]
+        parts.percentEncodedQuery = parts.percentEncodedQuery?.replacingOccurrences(of: "+", with: "%2B")
+        return baseRequest(parts.url!)
+    }
+
+    static func downloadRequest(id: String, accessKey: String) -> URLRequest {
+        var parts = URLComponents(string: "https://lyrics.kugou.com/download")!
+        parts.queryItems = [
+            URLQueryItem(name: "ver", value: "1"),
+            URLQueryItem(name: "client", value: "pc"),
+            URLQueryItem(name: "id", value: id),
+            URLQueryItem(name: "accesskey", value: accessKey),
+            URLQueryItem(name: "fmt", value: "krc"),
+            URLQueryItem(name: "charset", value: "utf8"),
+        ]
+        return baseRequest(parts.url!)
+    }
+
+    private static func baseRequest(_ url: URL) -> URLRequest {
+        var request = URLRequest(url: url)
+        request.timeoutInterval = 8
+        request.cachePolicy = .reloadIgnoringLocalCacheData
+        request.setValue("LyricBar/1.0 (https://github.com/ethanyen-nthu/LyricBar)", forHTTPHeaderField: "User-Agent")
+        return request
+    }
+
+    // MARK: Reading answers
+
+    /// A number that may be written as text or as a number.
+    private struct Flexible: Decodable {
+        let text: String
+        init(from decoder: Decoder) throws {
+            let box = try decoder.singleValueContainer()
+            if let value = try? box.decode(String.self) { text = value }
+            else if let value = try? box.decode(Int.self) { text = String(value) }
+            else { throw DecodingError.typeMismatch(String.self, .init(codingPath: decoder.codingPath, debugDescription: "not an id")) }
+        }
+    }
+
+    private struct SearchAnswer: Decodable {
+        struct Item: Decodable {
+            let id: Flexible
+            let accesskey: String
+            let song: String?
+            let singer: String?
+            let duration: Int?
+            let score: Int?
+        }
+        let candidates: [Item]?
+    }
+
+    public static func parseSearch(_ data: Data) -> [Candidate] {
+        guard let answer = try? JSONDecoder().decode(SearchAnswer.self, from: data) else { return [] }
+        return (answer.candidates ?? []).compactMap { item in
+            guard let ms = item.duration, ms > 0, let song = item.song, !song.isEmpty, !item.accesskey.isEmpty else { return nil }
+            return Candidate(
+                id: item.id.text, accessKey: item.accesskey, title: song,
+                artist: item.singer ?? "", seconds: Double(ms) / 1000, score: item.score ?? 0
+            )
+        }
+    }
+
+    private struct DownloadAnswer: Decodable { let content: String? }
+
+    /// The enhanced LRC in a download answer, or nil when it is not word-timed lyrics of a song.
+    public static func parseDownload(_ data: Data, title: String = "", artist: String = "") -> String? {
+        guard let answer = try? JSONDecoder().decode(DownloadAnswer.self, from: data),
+              let content = answer.content, !content.isEmpty,
+              let text = KRC.decode(base64: content)
+        else { return nil }
+        return KRC.enhancedLRC(from: text, title: title, artist: artist)
+    }
+
+    // MARK: Choosing
+
+    /// Songs that are plainly the one playing: the same title (in either Chinese script,
+    /// ignoring brackets), an artist in common and a length within a few seconds. Closest
+    /// length first, then the better score. Wrong lyrics are worse than none.
+    public static func pick(_ candidates: [Candidate], for q: TrackQuery) -> [Candidate] {
+        let wantTitle = ChineseScript.matchKey(q.title)
+        let wantArtist = ChineseScript.matchKey(q.artist)
+        guard !wantTitle.isEmpty, q.duration > 0 else { return [] }
+        let allowance = max(3, min(6, q.duration * 0.03))
+
+        return candidates
+            .filter { candidate in
+                guard ChineseScript.matchKey(candidate.title) == wantTitle else { return false }
+                guard abs(candidate.seconds - q.duration) <= allowance else { return false }
+                if wantArtist.isEmpty { return true }
+                let have = ChineseScript.matchKey(candidate.artist)
+                return !have.isEmpty && (have.contains(wantArtist) || wantArtist.contains(have))
+            }
+            .sorted {
+                let a = abs($0.seconds - q.duration), b = abs($1.seconds - q.duration)
+                return abs(a - b) > 0.5 ? a < b : $0.score > $1.score
+            }
+    }
+}
+
+/// Where a lyric record came from, told by its number: LRCLIB's are positive, the other
+/// sources use negative ones.
+public enum LyricSourceName {
+    /// Kugou records are numbered from here downwards, far from NetEase's.
+    public static let kugouBase = -1_000_000_000_000
+
+    public static func name(forRecordID id: Int) -> String {
+        if id > 0 { return "LRCLIB #\(id)" }
+        return id <= kugouBase / 2 ? "Kugou" : "NetEase"
+    }
+}
+
+/// Tries several other sources in turn.
+public struct FallbackChain: FallbackLyricsSource {
+    public let sources: [any FallbackLyricsSource]
+    public var name: String { sources.map(\.name).joined(separator: " and ") }
+
+    public init(_ sources: [any FallbackLyricsSource]) { self.sources = sources }
+
+    public func find(_ query: TrackQuery) async -> LRCLIBRecord? {
+        for source in sources {
+            if let found = await source.find(query), found.hasSynced { return found }
+        }
+        return nil
+    }
+}
+
+/// Lyrics that LRCLIB has timed by line, replaced by a copy that also has word timing, when
+/// the two plainly agree.
+public enum WordTimingUpgrade {
+    /// True when at least half the lines carry word timing.
+    public static func hasWords(_ record: LRCLIBRecord) -> Bool {
+        let lines = LRC.parse(record.syncedLyrics ?? "").filter { !$0.text.isEmpty }
+        guard !lines.isEmpty else { return false }
+        return lines.filter { !$0.words.isEmpty }.count * 2 >= lines.count
+    }
+
+    /// `candidate` in place of `base` when it has word timing and the same lines at the same
+    /// times: at least 70% of the base's lines are found in it within three seconds, and the
+    /// typical gap is under a second. Two independent copies agreeing is the proof that the
+    /// word-timed one is the same song, cut the same way. Otherwise nil.
+    public static func upgraded(_ base: LRCLIBRecord, with candidate: LRCLIBRecord) -> LRCLIBRecord? {
+        guard hasWords(candidate), let words = candidate.syncedLyrics else { return nil }
+        let a = LRC.parse(base.syncedLyrics ?? "").map { (time: $0.time, key: ChineseScript.matchKey($0.text)) }.filter { !$0.key.isEmpty }
+        let b = LRC.parse(words).map { (time: $0.time, key: ChineseScript.matchKey($0.text)) }.filter { !$0.key.isEmpty }
+        guard a.count >= 4, b.count >= 4 else { return nil }
+
+        var gaps: [Double] = []
+        for line in a {
+            let near = b.filter { $0.key == line.key && abs($0.time - line.time) <= 3 }
+            if let best = near.min(by: { abs($0.time - line.time) < abs($1.time - line.time) }) {
+                gaps.append(best.time - line.time)
+            }
+        }
+        guard Double(gaps.count) >= Double(a.count) * 0.7 else { return nil }
+        let sorted = gaps.sorted()
+        guard abs(sorted[sorted.count / 2]) <= 1.0 else { return nil }
+
+        return LRCLIBRecord(
+            id: candidate.id,
+            trackName: base.trackName ?? candidate.trackName,
+            artistName: base.artistName ?? candidate.artistName,
+            albumName: base.albumName,
+            duration: base.duration,
+            instrumental: false,
+            plainLyrics: base.plainLyrics,
+            syncedLyrics: words
+        )
+    }
+}

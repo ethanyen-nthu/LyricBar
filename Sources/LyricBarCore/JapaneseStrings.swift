@@ -229,7 +229,6 @@ enum JapaneseStrings {
         ("Romanization", "ローマ字表記"),
         ("Show a Latin-alphabet line under non-Latin lyrics.", "ラテン文字以外の歌詞の下に、ローマ字の行を表示します。"),
         ("Sources", "取得元"),
-        ("Lyrics come from LRCLIB. Unsynced lyrics are spread evenly across the song, so their timing is only approximate.", "歌詞は LRCLIB から取得します。タイミングのない歌詞は曲全体に均等に割り振られるため、タイミングはおおよそです。"),
         ("Use unsynced lyrics as a fallback", "タイミングのない歌詞を代わりに使う"),
         ("Wrong lyrics?", "歌詞が違う?"),
         ("Find lyrics…", "歌詞を探す…"),
@@ -679,5 +678,8 @@ enum JapaneseStrings {
         ("No song start is close enough to move", "動かせる曲の開始位置が近くにありません"),
         ("No album cover", "アルバムカバーなし"),
         ("Choose none, or where it goes next to the lines.", "表示しないか、歌詞のどこに置くかを選びます。"),
+        ("Word-by-word lyrics from Kugou", "Kugou の単語ごとの歌詞"),
+        ("Lights up each word as it is sung, and finds songs LRCLIB doesn't have. Sends the song's name, artist and length to lyrics.kugou.com.", "歌うのに合わせて 1 語ずつ光らせ、LRCLIB にない曲も見つけます。曲名・アーティスト・長さを lyrics.kugou.com に送ります。"),
+        ("Lyrics come from LRCLIB. With Kugou on, lyrics that match LRCLIB's are swapped for the word-timed copy. Unsynced lyrics are spread evenly across the song, so their timing is only approximate.", "歌詞は LRCLIB から取得します。Kugou をオンにすると、LRCLIB と一致する歌詞は単語ごとのタイミング付きのものに置き換わります。同期されていない歌詞は曲全体に均等に割り当てるため、タイミングはおおよそです。"),
     ]
 }

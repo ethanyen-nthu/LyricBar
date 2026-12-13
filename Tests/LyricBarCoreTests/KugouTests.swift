@@ -1,0 +1,239 @@
+import XCTest
+@testable import LyricBarCore
+
+/// A made-up KRC file (scrambled and compressed the way Kugou sends it): a title line, a credit,
+/// five sung lines (one with a single word, one in Chinese) and a publisher line at the end.
+private let fixture = "a3JjMTjbNCfvXLdnRerIJ0hcwO3dgxRmlOLdGkt9KLzJgCblygZDMwtNURTGSHQ+O7W0sP8XXDcr0HX46kH2sNZt0NDWs+eT8XEoP6sWncHe3fRXqxp+h4TraSdGspCeYqG1hB5Ca1R3JPAzfcg7n1Keln+DGum0vAwdIQDlSwrB/SQLRn8Q7KnDACOkCW+Wj+vFy9tTdD6gS6h6e1UtS844JiGhGFBcHyt79aX4PKX5x14+vdlR9H+zQ+YSwBSPmYxPNxZ2EukiZ34q3OYn3HyMMp2JLl6Q0ZmAmJ4F041XAIGLIiJ0EW4EZUlf1JsL2Uo0x5q2FfN58pkmMsKPetAvb8mxMx8="
+
+final class KRCTests: XCTestCase {
+    func testTheScrambledFileIsReadBack() throws {
+        let text = try XCTUnwrap(KRC.decode(base64: fixture))
+        XCTAssertTrue(text.contains("[5000,2000]<0,400,0>Hello <400,600,0>dark <1000,1000,0>room"), text)
+        XCTAssertFalse(text.hasPrefix("\u{FEFF}"))
+    }
+
+    func testSomethingThatIsNotKRCIsRefused() {
+        XCTAssertNil(KRC.decode(base64: "not base64 at all"))
+        XCTAssertNil(KRC.decode(base64: Data("plain text, not scrambled".utf8).base64EncodedString()))
+    }
+
+    func testEveryWordKeepsItsOwnTime() throws {
+        let text = try XCTUnwrap(KRC.decode(base64: fixture))
+        let lrc = try XCTUnwrap(KRC.enhancedLRC(from: text, title: "Night Song", artist: "Band"))
+        let lines = LRC.parse(lrc)
+        XCTAssertEqual(lines.map(\.text), ["Hello dark room", "I wait here", "Plain", "你好", "One more"], lrc)
+        XCTAssertEqual(lines[0].time, 5.0, accuracy: 0.001)
+        XCTAssertEqual(lines[0].words.map(\.time).map { ($0 * 100).rounded() / 100 }, [5.0, 5.4, 6.0])
+        XCTAssertEqual(lines[0].words.map(\.text), ["Hello ", "dark ", "room"])
+        XCTAssertEqual(lines[3].words.map(\.text), ["你", "好"])
+        XCTAssertEqual(lines[3].words[1].time, 17.5, accuracy: 0.001)
+        // A line with one word has no word timing to show, but keeps its time.
+        XCTAssertEqual(lines[2].time, 12.0, accuracy: 0.001)
+        XCTAssertTrue(lines[2].words.isEmpty)
+    }
+
+    func testCreditsAndTheTitleLineAreLeftOutButNotLyricsWithAColon() throws {
+        let krc = """
+        [ti:x]
+        [0,100]<0,100,0>Night Song - Band
+        [200,100]<0,100,0>作词：某人
+        [300,100]<0,100,0>Written by：Someone
+        [5000,1000]<0,500,0>He said: <500,500,0>go
+        [7000,1000]<0,500,0>Second <500,500,0>line
+        [9000,1000]<0,500,0>Third <500,500,0>line
+        """
+        let lrc = try XCTUnwrap(KRC.enhancedLRC(from: krc, title: "Night Song", artist: "Band"))
+        XCTAssertEqual(LRC.parse(lrc).map(\.text), ["He said: go", "Second line", "Third line"])
+    }
+
+    func testTooFewLinesIsNotASong() {
+        XCTAssertNil(KRC.enhancedLRC(from: "[5000,1000]<0,500,0>One <500,500,0>line\n[7000,1000]<0,500,0>Two <500,500,0>lines"))
+    }
+
+    func testALineWithoutWordTagsKeepsItsText() throws {
+        let krc = "[1000,1000]one\n[3000,1000]two\n[5000,1000]three"
+        let lrc = try XCTUnwrap(KRC.enhancedLRC(from: krc))
+        XCTAssertEqual(LRC.parse(lrc).map(\.text), ["one", "two", "three"])
+    }
+}
+
+final class KugouSourceTests: XCTestCase {
+    private let searchJSON = """
+    {"status":200,"info":"OK","candidates":[
+      {"id":"111","accesskey":"AAA","singer":"Band","song":"Night Song","duration":259000,"score":60},
+      {"id":222,"accesskey":"BBB","singer":"Other","song":"Night Song","duration":259000,"score":90},
+      {"id":"333","accesskey":"CCC","singer":"Band","song":"Night Song (Live)","duration":301000,"score":70},
+      {"id":"444","accesskey":"DDD","singer":"Band","song":"Night Song","duration":262500,"score":80},
+      {"id":"555","accesskey":"EEE","singer":"Band","song":"Day Song","duration":259000,"score":99}
+    ]}
+    """
+
+    func testSearchAnswersAreRead() {
+        let found = KugouSource.parseSearch(Data(searchJSON.utf8))
+        XCTAssertEqual(found.map(\.id), ["111", "222", "333", "444", "555"])
+        XCTAssertEqual(found[0].accessKey, "AAA")
+        XCTAssertEqual(found[0].seconds, 259, accuracy: 0.001)
+        XCTAssertTrue(KugouSource.parseSearch(Data("{\"status\":200}".utf8)).isEmpty)
+        XCTAssertTrue(KugouSource.parseSearch(Data("nonsense".utf8)).isEmpty)
+    }
+
+    func testOnlyThePlayingSongIsPicked() {
+        let found = KugouSource.parseSearch(Data(searchJSON.utf8))
+        let query = TrackQuery(title: "Night Song", artist: "Band", album: "", duration: 259)
+        // Same artist and title, within a few seconds. Not the other artist, the other title, or the 301 s live cut.
+        XCTAssertEqual(KugouSource.pick(found, for: query).map(\.id), ["111", "444"])
+    }
+
+    func testTheClosestLengthComesFirst() {
+        let found = KugouSource.parseSearch(Data(searchJSON.utf8))
+        let query = TrackQuery(title: "Night Song", artist: "Band", album: "", duration: 262)
+        XCTAssertEqual(KugouSource.pick(found, for: query).first?.id, "444")
+    }
+
+    func testNothingIsPickedWithoutALength() {
+        let found = KugouSource.parseSearch(Data(searchJSON.utf8))
+        XCTAssertTrue(KugouSource.pick(found, for: TrackQuery(title: "Night Song", artist: "Band", album: "", duration: 0)).isEmpty)
+    }
+
+    func testADownloadAnswerBecomesWordTimedLyrics() throws {
+        let answer = "{\"status\":200,\"fmt\":\"krc\",\"content\":\"\(fixture)\"}"
+        let lrc = try XCTUnwrap(KugouSource.parseDownload(Data(answer.utf8), title: "Night Song", artist: "Band"))
+        XCTAssertEqual(LRC.parse(lrc).count, 5)
+        XCTAssertNil(KugouSource.parseDownload(Data("{\"status\":200,\"content\":\"\"}".utf8)))
+    }
+
+    func testTheRequestsAreForTheRightService() throws {
+        let search = KugouSource.searchRequest("Band - Night Song", duration: 259)
+        let url = try XCTUnwrap(search.url?.absoluteString)
+        XCTAssertTrue(url.hasPrefix("https://lyrics.kugou.com/search?"), url)
+        XCTAssertTrue(url.contains("duration=259000"), url)
+        XCTAssertTrue(url.contains("keyword=Band%20-%20Night%20Song"), url)
+        let download = try XCTUnwrap(KugouSource.downloadRequest(id: "111", accessKey: "AAA").url?.absoluteString)
+        XCTAssertTrue(download.contains("fmt=krc") && download.contains("accesskey=AAA"), download)
+    }
+
+    func testTheSourcesAreNamedByTheirNumbers() {
+        XCTAssertEqual(LyricSourceName.name(forRecordID: 42), "LRCLIB #42")
+        XCTAssertEqual(LyricSourceName.name(forRecordID: -1234), "NetEase")
+        XCTAssertEqual(LyricSourceName.name(forRecordID: LyricSourceName.kugouBase - 34988004), "Kugou")
+    }
+
+    func testAnEnabledSourceThatFindsNothingFailsQuietly() async {
+        let source = KugouSource { _ in throw LyricsError.invalidResponse }
+        let found = await source.find(TrackQuery(title: "Night Song", artist: "Band", album: "", duration: 259))
+        XCTAssertNil(found)
+    }
+
+    func testTheWholeLookupThroughTheSource() async throws {
+        let answers: [String: String] = [
+            "search": searchJSON,
+            "download": "{\"status\":200,\"content\":\"\(fixture)\"}",
+        ]
+        let source = KugouSource { request in
+            let key = request.url?.path.contains("search") == true ? "search" : "download"
+            return Data(try XCTUnwrap(answers[key]).utf8)
+        }
+        let record = await source.find(TrackQuery(title: "Night Song", artist: "Band", album: "", duration: 259))
+        XCTAssertEqual(record?.id, LyricSourceName.kugouBase - 111)
+        XCTAssertEqual(record.map(WordTimingUpgrade.hasWords), true)
+    }
+}
+
+private func sample(_ lrc: String, id: Int) -> LRCLIBRecord {
+    LRCLIBRecord(id: id, trackName: "Night Song", artistName: "Band", albumName: "Al", duration: 259, instrumental: false, plainLyrics: nil, syncedLyrics: lrc)
+}
+
+private let lineTimed = """
+[00:10.00]Hello dark room
+[00:14.00]I wait here
+[00:18.00]The night is long
+[00:22.00]And so am I
+[00:26.00]Hold on to me
+[00:30.00]Hold on tonight
+"""
+
+private func wordTimed(shift: Double = 0.3, text: [String]? = nil) -> String {
+    let words = text ?? ["Hello dark room", "I wait here", "The night is long", "And so am I", "Hold on to me", "Hold on tonight"]
+    return words.enumerated().map { index, line in
+        let start = 10.0 + Double(index) * 4 + shift
+        let parts = line.split(separator: " ")
+        let tags = parts.enumerated().map { i, word in
+            "<00:" + String(format: "%05.2f", start + Double(i) * 0.4) + ">" + word + (i < parts.count - 1 ? " " : "")
+        }.joined()
+        return "[00:" + String(format: "%05.2f", start) + "]" + tags
+    }.joined(separator: "\n")
+}
+
+final class WordTimingUpgradeTests: XCTestCase {
+    func testLineTimingAloneHasNoWords() {
+        XCTAssertFalse(WordTimingUpgrade.hasWords(sample(lineTimed, id: 1)))
+        XCTAssertTrue(WordTimingUpgrade.hasWords(sample(wordTimed(), id: -5)))
+    }
+
+    func testTheSameLyricsTimedAlikeAreSwappedForTheWordTimedCopy() throws {
+        let base = sample(lineTimed, id: 7)
+        let better = try XCTUnwrap(WordTimingUpgrade.upgraded(base, with: sample(wordTimed(), id: -5)))
+        XCTAssertEqual(better.id, -5)
+        XCTAssertEqual(better.duration, 259, "keeps the length LRCLIB knows")
+        XCTAssertTrue(WordTimingUpgrade.hasWords(better))
+    }
+
+    func testDifferentLyricsAreNotSwapped() {
+        let other = wordTimed(text: ["Totally other words", "Nothing alike here", "Another line again", "Somewhere else", "Far away now", "Not the same"])
+        XCTAssertNil(WordTimingUpgrade.upgraded(sample(lineTimed, id: 7), with: sample(other, id: -5)))
+    }
+
+    func testACopyTimedMuchLaterIsNotSwapped() {
+        XCTAssertNil(WordTimingUpgrade.upgraded(sample(lineTimed, id: 7), with: sample(wordTimed(shift: 2.5), id: -5)))
+    }
+
+    func testACopyWithoutWordsIsNotAnUpgrade() {
+        XCTAssertNil(WordTimingUpgrade.upgraded(sample(lineTimed, id: 7), with: sample(lineTimed, id: -5)))
+    }
+}
+
+private struct KgStubSource: LyricsSource {
+    var getResult: Result<LRCLIBRecord?, Error> = .success(nil)
+    func get(_ q: TrackQuery) async throws -> LRCLIBRecord? { try getResult.get() }
+    func search(title: String?, artist: String?, query: String?) async throws -> [LRCLIBRecord] { [] }
+}
+
+private struct KgStubWords: FallbackLyricsSource {
+    let name = "Stub"
+    var givesWordTiming: Bool { true }
+    var record: LRCLIBRecord?
+    func find(_ query: TrackQuery) async -> LRCLIBRecord? { record }
+}
+
+final class WordTimingLookupTests: XCTestCase {
+    private let query = TrackQuery(title: "Night Song", artist: "Band", album: "Al", duration: 259)
+
+    func testAWordTimedCopyThatAgreesReplacesLRCLIBsLineTimedOne() async throws {
+        let provider = LyricsProvider(client: KgStubSource(getResult: .success(sample(lineTimed, id: 7))))
+        let result = try await provider.lookup(query, words: KgStubWords(record: sample(wordTimed(), id: -5)))
+        XCTAssertEqual(result.record?.id, -5)
+        XCTAssertTrue(result.trace.contains { $0.contains("Stub: a word-timed copy") })
+    }
+
+    func testADisagreeingCopyLeavesLRCLIBsAlone() async throws {
+        let provider = LyricsProvider(client: KgStubSource(getResult: .success(sample(lineTimed, id: 7))))
+        let result = try await provider.lookup(query, words: KgStubWords(record: sample(wordTimed(shift: 3), id: -5)))
+        XCTAssertEqual(result.record?.id, 7)
+        XCTAssertTrue(result.trace.contains { $0.contains("Stub: no word-timed copy") })
+    }
+
+    func testNothingIsAskedWhenLRCLIBsCopyAlreadyHasWords() async throws {
+        let provider = LyricsProvider(client: KgStubSource(getResult: .success(sample(wordTimed(), id: 7))))
+        let result = try await provider.lookup(query, words: KgStubWords(record: sample(wordTimed(), id: -5)))
+        XCTAssertEqual(result.record?.id, 7)
+        XCTAssertFalse(result.trace.contains { $0.contains("Stub") })
+    }
+
+    func testTheChainTriesEachSourceInTurn() async {
+        let first = KgStubWords(record: nil)
+        let second = KgStubWords(record: sample(wordTimed(), id: -9))
+        let found = await FallbackChain([first, second]).find(query)
+        XCTAssertEqual(found?.id, -9)
+        XCTAssertEqual(FallbackChain([first, second]).name, "Stub and Stub")
+    }
+}

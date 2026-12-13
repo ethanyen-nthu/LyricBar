@@ -88,6 +88,7 @@ final class SelfTestRunner {
 
         // The lookup itself, for a spread of songs.
         await check("Lookup", "live lookup finds timed lyrics for English and Chinese songs") { await self.lookups() }
+        await check("Lookup", "Kugou gives word-by-word lyrics for real songs, and they replace LRCLIB's line-timed ones only when they agree") { await self.kugouWords() }
 
         // The YouTube option has no browser to read here, so its page script runs against a mock
         // page, its AppleScript is compiled, and a video is handed to the app as a browser would.
@@ -686,7 +687,7 @@ final class SelfTestRunner {
                 traceNote = result.trace.filter { $0.contains("compared") || $0.contains("agree") || $0.contains("closer") }
                     .map { $0.trimmingCharacters(in: .whitespaces) }.joined(separator: " | ")
                 if let record = result.record {
-                    let source = record.id < 0 ? "NetEase" : "LRCLIB #\(record.id)"
+                    let source = LyricSourceName.name(forRecordID: record.id)
                     let length = record.duration.map { "\(Int($0.rounded())) s" } ?? "unknown length"
                     let spans = Lyrics.make(from: record, duration: song.seconds, allowUnsynced: false)
                     if record.hasSynced, let lyrics = spans, let first = lyrics.lines.first(where: { !Self.looksLikeCredit($0.text) }), let last = lyrics.lines.last {
@@ -712,6 +713,46 @@ final class SelfTestRunner {
         if reached == 0 { return .skip("could not reach the lyrics servers from here") }
         if timed < songs.count * 2 / 3 { return .fail("timed lyrics for only \(timed) of \(songs.count) songs; see the notes above") }
         return .pass("timed lyrics for \(timed) of \(songs.count) songs")
+    }
+
+    /// Looks real songs up on Kugou: its lyrics should time every word, and a song LRCLIB has
+    /// timed by line should be swapped for the word-timed copy when the two agree.
+    private func kugouWords() async -> Outcome {
+        let songs: [(title: String, artist: String, seconds: Double)] = [
+            ("Blinding Lights", "The Weeknd", 200),
+            ("Shape of You", "Ed Sheeran", 234),
+            ("Anti-Hero", "Taylor Swift", 201),
+            ("Dynamite", "BTS", 199),
+            ("夜に駆ける", "YOASOBI", 261),
+            ("晴天", "周杰伦", 269),
+        ]
+        let kugou = KugouSource()
+        let provider = LyricsProvider()
+        var table: [String] = []
+        var withWords = 0
+        var upgraded = 0
+        var reached = 0
+        for song in songs {
+            let query = TrackQuery(title: song.title, artist: song.artist, album: "", duration: song.seconds)
+            var line = "\(song.title) / \(song.artist): "
+            guard let record = await kugou.find(query) else { table.append(line + "nothing from Kugou"); continue }
+            reached += 1
+            let lines = LRC.parse(record.syncedLyrics ?? "")
+            let words = lines.filter { !$0.words.isEmpty }.count
+            if WordTimingUpgrade.hasWords(record) { withWords += 1 }
+            line += "\(lines.count) lines, \(words) with word timing, first: \(lines.first?.text.prefix(40) ?? "")"
+            if let result = try? await provider.lookup(query, extra: nil, words: kugou), let used = result.record {
+                let name = LyricSourceName.name(forRecordID: used.id)
+                if name == "Kugou" { upgraded += 1 }
+                line += "; with LRCLIB first: \(name), \(result.trace.last.map { $0.trimmingCharacters(in: .whitespaces) } ?? "")"
+            }
+            table.append(line)
+        }
+        notes.append("Kugou:<br>" + table.joined(separator: "<br>"))
+        print(table.joined(separator: "\n"))
+        if reached == 0 { return .skip("could not reach Kugou from here") }
+        if withWords < songs.count / 2 { return .fail("word timing for only \(withWords) of \(songs.count) songs; see the notes above") }
+        return .pass("word timing for \(withWords) of \(songs.count) songs; \(upgraded) swapped in for LRCLIB's line-timed copy")
     }
 
     /// Credit lines such as "作词 : …" that many Chinese files start with.

@@ -229,7 +229,6 @@ enum TraditionalChineseStrings {
         ("Romanization", "羅馬拼音"),
         ("Show a Latin-alphabet line under non-Latin lyrics.", "在非拉丁文字歌詞下方多顯示一行拉丁字母。"),
         ("Sources", "來源"),
-        ("Lyrics come from LRCLIB. Unsynced lyrics are spread evenly across the song, so their timing is only approximate.", "歌詞來自 LRCLIB。沒有時間軸的歌詞會平均分配在整首歌上，所以時間只是大概。"),
         ("Use unsynced lyrics as a fallback", "沒有同步歌詞時改用純文字歌詞"),
         ("Wrong lyrics?", "歌詞不對？"),
         ("Find lyrics…", "尋找歌詞…"),
@@ -679,5 +678,8 @@ enum TraditionalChineseStrings {
         ("No song start is close enough to move", "附近沒有可以移動的歌曲起點"),
         ("No album cover", "不顯示專輯封面"),
         ("Choose none, or where it goes next to the lines.", "選擇不顯示，或放在歌詞的哪一側。"),
+        ("Word-by-word lyrics from Kugou", "酷狗的逐字歌詞"),
+        ("Lights up each word as it is sung, and finds songs LRCLIB doesn't have. Sends the song's name, artist and length to lyrics.kugou.com.", "隨著演唱逐字點亮歌詞，也能找到 LRCLIB 沒有的歌。會把歌名、歌手與長度傳送到 lyrics.kugou.com。"),
+        ("Lyrics come from LRCLIB. With Kugou on, lyrics that match LRCLIB's are swapped for the word-timed copy. Unsynced lyrics are spread evenly across the song, so their timing is only approximate.", "歌詞來自 LRCLIB。開啟酷狗後，與 LRCLIB 相符的歌詞會換成逐字計時的版本。未同步的歌詞會平均分配在整首歌上，因此時間只是大約。"),
     ]
 }

@@ -7,6 +7,12 @@ public protocol FallbackLyricsSource: Sendable {
     /// Timed lyrics for the song, or nil. Never throws: a service that is down or changed
     /// simply has nothing to add.
     func find(_ query: TrackQuery) async -> LRCLIBRecord?
+    /// True when the lyrics it gives carry the time of every word, not only of every line.
+    var givesWordTiming: Bool { get }
+}
+
+public extension FallbackLyricsSource {
+    var givesWordTiming: Bool { false }
 }
 
 /// NetEase Cloud Music's public web endpoints (unofficial, so every answer is checked and

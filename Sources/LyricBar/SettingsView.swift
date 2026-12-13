@@ -1397,8 +1397,13 @@ private struct LyricsPage: View {
             }
             #endif
 
-            SettingsSection(tr("Sources"), footnote: tr("Lyrics come from LRCLIB. Unsynced lyrics are spread evenly across the song, so their timing is only approximate.")) {
+            SettingsSection(tr("Sources"), footnote: tr("Lyrics come from LRCLIB. With Kugou on, lyrics that match LRCLIB's are swapped for the word-timed copy. Unsynced lyrics are spread evenly across the song, so their timing is only approximate.")) {
                 ToggleRow(title: tr("Use unsynced lyrics as a fallback"), isOn: $store.prefs.fallbackUnsynced)
+                ToggleRow(
+                    title: tr("Word-by-word lyrics from Kugou"),
+                    detail: tr("Lights up each word as it is sung, and finds songs LRCLIB doesn't have. Sends the song's name, artist and length to lyrics.kugou.com."),
+                    isOn: $store.prefs.useKugou
+                )
                 ToggleRow(
                     title: tr("Also search NetEase Cloud Music"),
                     detail: tr("Helps with Chinese songs LRCLIB doesn't have. Sends the song's name and artist to music.163.com."),
