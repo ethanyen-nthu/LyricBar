@@ -125,7 +125,7 @@ final class TrackListTests: XCTestCase {
             "Kendrick Lamar - LOVE. FEAT. ZACARI", "Post Malone, Swae Lee -  Sunflower", "Frank Ocean - Pink + White",
             "Frank Ocean - Thinkin Bout You", "Kanye West, PARTYNEXTDOOR - Ghost Town", "Kanye West, Pusha T - Runaway",
         ])
-        XCTAssertEqual(list.map { TrackList.index(in: $0, at: 400) }, 2)
+        XCTAssertEqual(list.flatMap { TrackList.index(in: $0, at: 400) }, 2)
         XCTAssertEqual(list?.last?.end, 1576)
     }
 }
