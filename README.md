@@ -184,7 +184,7 @@ Click the icon and this drops down: back, play or pause and next, a bar to jump 
 
 ## Honest status
 
-What a Mac-based test run checks on every change: the unit tests, a self-test that runs the real app (windows, settings, a real lyrics lookup, a live check that Kugou gives word timing for six real songs, the lock-screen window with a sample cover, the lyric card), and the settings screenshots here. What has **not** been tried by anyone on a real Mac: most of the browser features (YouTube and the other music sites are beta), the lock screen in the middle or full screen (experimental), and the word-timed source with a long listening session. A bug report with **Copy Diagnostics** (`⌘I`) is the fastest way to get something fixed.
+What a Mac-based test run checks on every change: the unit tests, a self-test that runs the real app (windows, settings, a real lyrics lookup, a live check that Kugou gives word timing for six real songs, the lock-screen window with a sample cover, the lyric card), and the settings screenshots here. What has **not** been tried by anyone on a real Mac: most of the browser features (YouTube and the other music sites are beta), the lock screen in the middle or full screen (experimental), and the word-timed source with a long listening session. The sound effects are new in how they are built (the equalizer filters, the limiter and the reverb are checked by unit tests that measure the sound, but nobody has listened for clicks on a real Mac across every setting yet), and so are the away full screen that closes on any movement, the comment reading for YouTube song lists, and the redrawn logo and Dock icon. A bug report with **Copy Diagnostics** (`⌘I`) is the fastest way to get something fixed.
 
 ## Install
 
@@ -290,7 +290,7 @@ You can re-record all of them in **Settings → Hotkeys**.
   <img src="docs/screenshots/lock-screen.png" alt="LyricBar lock screen settings: a small picture of the lock screen that follows your choices, with the cover on the left and the line before" width="420">
 </p>
 
-The settings screenshots are the real settings window of version 0.7.19, and the full-screen ones are the real full-screen views with sample lyrics, all rendered by the build on a Mac. See `scripts/screenshots.sh`. That Mac has no Spotify installed, which is why the Spotify card says **Not installed**.
+The settings screenshots are the real settings window (rendered from the code of the release they sit next to), and the full-screen ones are the real full-screen views with sample lyrics, all rendered by the build on a Mac. See `scripts/screenshots.sh`. That Mac has no Spotify installed, which is why the Spotify card says **Not installed**.
 
 ## Questions
 
