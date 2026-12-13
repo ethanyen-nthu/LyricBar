@@ -11,7 +11,7 @@ private struct FakeSource: LyricsSource {
     }
 }
 
-private func record(_ id: Int, _ name: String, _ artist: String, _ length: Double) -> LRCLIBRecord {
+private func songRecord(_ id: Int, _ name: String, _ artist: String, _ length: Double) -> LRCLIBRecord {
     LRCLIBRecord(id: id, trackName: name, artistName: artist, albumName: nil, duration: length, plainLyrics: nil, syncedLyrics: "[00:01.00]one\n[00:05.00]two")
 }
 
@@ -64,15 +64,15 @@ final class UntimedSongListTests: XCTestCase {
         var records: [LRCLIBRecord] = []
         var id = 1
         for (name, length) in weeknd {
-            for jitter in [-1.0, 0, 1] { records.append(record(id, name, "The Weeknd", length + jitter)); id += 1 }
+            for jitter in [-1.0, 0, 1] { records.append(songRecord(id, name, "The Weeknd", length + jitter)); id += 1 }
             // A cover by someone else, with another length, for the first song.
-            if id < 8 { records.append(record(id, name, "Some Cover Band", length + 40)); id += 1 }
+            if id < 8 { records.append(songRecord(id, name, "Some Cover Band", length + 40)); id += 1 }
         }
         return FakeSource(records: records)
     }
 
     func testSongsAreLaidEndToEndByTheirLengths() async {
-        let total = weeknd.map(\.1).reduce(0, +)
+        let total = weeknd.map { $0.1 }.reduce(0, +)
         let names = UntimedSongList.names(in: jukebox) ?? []
         let result = await UntimedSongList.estimate(names: names, videoTitle: "[Rewind] the weeknd songs you'll never skip", duration: total, source: database())
         guard let entries = result.entries else { return XCTFail(result.note) }
@@ -81,7 +81,7 @@ final class UntimedSongListTests: XCTestCase {
         XCTAssertEqual(entries[1].start, 200, accuracy: 0.5)
         XCTAssertEqual(entries[2].start, 430, accuracy: 0.5)
         XCTAssertEqual(entries.last?.end ?? 0, total, accuracy: 0.01)
-        XCTAssertTrue(entries.allSatisfy(\.estimated))
+        XCTAssertTrue(entries.allSatisfy { $0.estimated })
         // The singer is the one most of the songs share, not the cover band.
         XCTAssertEqual(entries[0].text, "The Weeknd - Blinding Lights")
     }
@@ -102,11 +102,11 @@ final class UntimedSongListTests: XCTestCase {
 
     func testLinesThatNameTheSingerAreUsedAsTheyAre() async {
         let source = FakeSource(records: [
-            record(1, "Alpha", "Singer One", 200), record(2, "Beta", "Singer Two", 220), record(3, "Gamma", "Singer Three", 240),
+            songRecord(1, "Alpha", "Singer One", 200), songRecord(2, "Beta", "Singer Two", 220), songRecord(3, "Gamma", "Singer Three", 240),
         ])
         let result = await UntimedSongList.estimate(
             names: ["Singer One - Alpha", "Singer Two - Beta", "Singer Three - Gamma"], videoTitle: "mix", duration: 660, source: source)
-        XCTAssertEqual(result.entries?.map(\.text), ["Singer One - Alpha", "Singer Two - Beta", "Singer Three - Gamma"], result.note)
+        XCTAssertEqual(result.entries?.map { $0.text }, ["Singer One - Alpha", "Singer Two - Beta", "Singer Three - Gamma"], result.note)
         XCTAssertEqual(result.entries?[2].start ?? 0, 420, accuracy: 0.5)
     }
 }
