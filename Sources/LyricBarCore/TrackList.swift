@@ -11,11 +11,14 @@ public enum TrackList {
         public var end: Double
         /// What the uploader wrote next to the time, "Artist - Song" or just the song.
         public var text: String
+        /// True when the start was worked out from the songs' lengths and not written in the description.
+        public var estimated: Bool
 
-        public init(start: Double, end: Double, text: String) {
+        public init(start: Double, end: Double, text: String, estimated: Bool = false) {
             self.start = start
             self.end = end
             self.text = text
+            self.estimated = estimated
         }
 
         public var length: Double { end - start }

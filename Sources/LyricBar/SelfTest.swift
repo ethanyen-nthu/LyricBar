@@ -261,6 +261,14 @@ final class SelfTestRunner {
             expect(page.desc?.contains("7:22 LiSA - Gurenge") == true, "the description on the page was not used when the player gave none (\(page.dd ?? "no note"))")
             expect(page.dd?.contains("text:") == true, "the note did not say the page's text was used (\(page.dd ?? "none"))")
         } else { problems.append("the read with only the page's description gave nothing") }
+        // A list of songs with no times is sent too, so the app can work out where each starts.
+        context.evaluateScript("""
+        description = ['Welcome', '', 'Tracklist', 'Blinding Lights', 'Starboy', 'Die For You', '', 'Subscribe'].join(nl);
+        """)
+        if let names = read(nil) {
+            expect(names.desc?.contains("Starboy") == true, "a long video that names songs without times did not send its description (\(names.dd ?? "none"))")
+            expect((UntimedSongList.names(in: names.desc ?? "")?.count ?? 0) == 3, "the names were not read from the description the page sent")
+        } else { problems.append("the read of a long video with a list of names gave nothing") }
         context.evaluateScript("videoLength = 200; description = ''; pageDescription = '';")
         if let plain = read(nil) { expect(plain.desc == nil, "a video with no list sent a description") }
 

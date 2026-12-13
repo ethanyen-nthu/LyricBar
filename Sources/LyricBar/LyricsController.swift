@@ -115,6 +115,11 @@ final class LyricsController: ObservableObject {
         }
 
         browser.musicIsPlaying = { [weak self] in self?.monitor.snapshot?.isPlaying == true }
+        // A long video that names its songs without times: where each starts is worked out from their lengths.
+        let source = provider.client
+        browser.songEstimator = { names, title, duration in
+            await UntimedSongList.estimate(names: names, videoTitle: title, duration: duration, source: source)
+        }
         // The master switch: off, nothing is chosen, so nothing is shown and no lyrics are looked up.
         let switchedOn = store.$prefs.map(\.appEnabled).removeDuplicates()
         Publishers.CombineLatest3(monitor.$snapshot, browser.$snapshot, switchedOn)

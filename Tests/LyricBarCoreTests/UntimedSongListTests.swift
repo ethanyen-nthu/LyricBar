@@ -1,0 +1,112 @@
+import XCTest
+@testable import LyricBarCore
+
+/// A database with a few timed copies of each song.
+private struct FakeSource: LyricsSource {
+    var records: [LRCLIBRecord]
+    func get(_ q: TrackQuery) async throws -> LRCLIBRecord? { nil }
+    func search(title: String?, artist: String?, query: String?) async throws -> [LRCLIBRecord] {
+        let wanted = YouTubeTitle.key(title ?? "")
+        return records.filter { YouTubeTitle.key($0.trackName ?? "").hasPrefix(wanted) && (artist == nil || YouTubeTitle.key($0.artistName ?? "") == YouTubeTitle.key(artist ?? "")) }
+    }
+}
+
+private func record(_ id: Int, _ name: String, _ artist: String, _ length: Double) -> LRCLIBRecord {
+    LRCLIBRecord(id: id, trackName: name, artistName: artist, albumName: nil, duration: length, plainLyrics: nil, syncedLyrics: "[00:01.00]one\n[00:05.00]two")
+}
+
+final class UntimedSongListTests: XCTestCase {
+    private let jukebox = """
+    Welcome to Jukebox 🎧
+    Press play, let the vinyl spin, and get lost in The Weeknd.
+
+    🎵 Tracklist
+    Blinding Lights
+    Starboy
+    Die For You
+    The Hills
+    Save Your Tears
+    Call Out My Name
+    I Feel It Coming
+    Can't Feel My Face
+
+    Subscribe to Jukebox for more Rewind playlists 🤍
+    Turn on notifications so you never miss the next one.
+
+    #theweeknd #rewind #jukebox #playlist2026
+    """
+
+    func testNamesUnderATracklistHeading() {
+        XCTAssertEqual(UntimedSongList.names(in: jukebox), [
+            "Blinding Lights", "Starboy", "Die For You", "The Hills", "Save Your Tears", "Call Out My Name", "I Feel It Coming", "Can't Feel My Face",
+        ])
+    }
+
+    func testNumberedAndBulletedLists() {
+        XCTAssertEqual(UntimedSongList.names(in: "Songs:\n1. Alpha Song\n2. Beta Song\n3. Gamma Song\n\nthanks"), ["Alpha Song", "Beta Song", "Gamma Song"])
+        XCTAssertEqual(UntimedSongList.names(in: "Intro text here\n\n1) One More Time\n2) Two Step\n3) Three Little Birds\n4) Four Seasons"),
+                       ["One More Time", "Two Step", "Three Little Birds", "Four Seasons"])
+        XCTAssertEqual(UntimedSongList.names(in: "歌單\n• 晴天\n• 七里香\n• 稻香"), ["晴天", "七里香", "稻香"])
+    }
+
+    func testProseIsNotAList() {
+        XCTAssertNil(UntimedSongList.names(in: "Thanks for watching, please subscribe.\nNew video every week.\nFollow me on socials."))
+        XCTAssertNil(UntimedSongList.names(in: "Tracklist coming soon\nSubscribe\nLike"))
+        XCTAssertNil(UntimedSongList.names(in: ""))
+    }
+
+    private let weeknd: [(String, Double)] = [
+        ("Blinding Lights", 200), ("Starboy", 230), ("Die For You", 260), ("The Hills", 242),
+        ("Save Your Tears", 215), ("Call Out My Name", 228), ("I Feel It Coming", 269), ("Can't Feel My Face", 215),
+    ]
+
+    private func database() -> FakeSource {
+        var records: [LRCLIBRecord] = []
+        var id = 1
+        for (name, length) in weeknd {
+            for jitter in [-1.0, 0, 1] { records.append(record(id, name, "The Weeknd", length + jitter)); id += 1 }
+            // A cover by someone else, with another length, for the first song.
+            if id < 8 { records.append(record(id, name, "Some Cover Band", length + 40)); id += 1 }
+        }
+        return FakeSource(records: records)
+    }
+
+    func testSongsAreLaidEndToEndByTheirLengths() async {
+        let total = weeknd.map(\.1).reduce(0, +)
+        let names = UntimedSongList.names(in: jukebox) ?? []
+        let result = await UntimedSongList.estimate(names: names, videoTitle: "[Rewind] the weeknd songs you'll never skip", duration: total, source: database())
+        guard let entries = result.entries else { return XCTFail(result.note) }
+        XCTAssertEqual(entries.count, 8)
+        XCTAssertEqual(entries[0].start, 0)
+        XCTAssertEqual(entries[1].start, 200, accuracy: 0.5)
+        XCTAssertEqual(entries[2].start, 430, accuracy: 0.5)
+        XCTAssertEqual(entries.last?.end ?? 0, total, accuracy: 0.01)
+        XCTAssertTrue(entries.allSatisfy(\.estimated))
+        // The singer is the one most of the songs share, not the cover band.
+        XCTAssertEqual(entries[0].text, "The Weeknd - Blinding Lights")
+    }
+
+    func testAVideoThatDoesNotAddUpIsNotSplit() async {
+        let names = UntimedSongList.names(in: jukebox) ?? []
+        let result = await UntimedSongList.estimate(names: names, videoTitle: "mix", duration: 3000, source: database())
+        XCTAssertNil(result.entries, result.note)
+        XCTAssertTrue(result.note.contains("too far apart"), result.note)
+    }
+
+    func testSongsTheDatabaseDoesNotKnowAreNotGuessed() async {
+        let names = ["Blinding Lights", "Starboy", "Nobody Has This One", "Nor This One", "Or This"]
+        let result = await UntimedSongList.estimate(names: names, videoTitle: "mix", duration: 1000, source: database())
+        XCTAssertNil(result.entries)
+        XCTAssertTrue(result.note.hasPrefix("not split"), result.note)
+    }
+
+    func testLinesThatNameTheSingerAreUsedAsTheyAre() async {
+        let source = FakeSource(records: [
+            record(1, "Alpha", "Singer One", 200), record(2, "Beta", "Singer Two", 220), record(3, "Gamma", "Singer Three", 240),
+        ])
+        let result = await UntimedSongList.estimate(
+            names: ["Singer One - Alpha", "Singer Two - Beta", "Singer Three - Gamma"], videoTitle: "mix", duration: 660, source: source)
+        XCTAssertEqual(result.entries?.map(\.text), ["Singer One - Alpha", "Singer Two - Beta", "Singer Three - Gamma"], result.note)
+        XCTAssertEqual(result.entries?[2].start ?? 0, 420, accuracy: 0.5)
+    }
+}
