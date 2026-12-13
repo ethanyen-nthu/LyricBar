@@ -42,6 +42,22 @@ final class UntimedSongListTests: XCTestCase {
         ])
     }
 
+    /// The description of the video where this was reported, as YouTube's own page data holds it: the first two
+    /// lines, a heading, the song names, and a call to subscribe.
+    func testTheDescriptionOfARealMixIsReadAsEightSongs() {
+        let real = "Welcome to Jukebox 🎧\nPress play, let the vinyl spin, and get lost in The Weeknd.\n\n🎵 Tracklist\nBlinding Lights\nStarboy\nDie For You\nThe Hills\nSave Your Tears\nCall Out My Name\nI Feel It Coming\nCan't Feel My Face\n\nSubscribe to Jukebox for more Rewind playlists 🤍"
+        XCTAssertEqual(UntimedSongList.names(in: real)?.count, 8)
+        // What the page's text alone gives (only the first lines of the description, cut at "more") is not a list.
+        XCTAssertNil(UntimedSongList.names(in: "Welcome to Jukebox 🎧\nPress play, let the vinyl spin, and get lost in The Weeknd.\n…more\nPeople mentioned\nMusic\n7 songs"))
+    }
+
+    func testOtherWaysToHeadAListAreRecognised() {
+        for heading in ["Songs in this mix:", "In this video:", "Song list", "Playlist", "Track list", "Songs:", "Lineup", "In this mix"] {
+            let text = "Some mix of music\n\n\(heading)\nAlpha Song\nBeta Song\nGamma Song\n\nthanks for listening"
+            XCTAssertEqual(UntimedSongList.names(in: text)?.count, 3, heading)
+        }
+    }
+
     func testNumberedAndBulletedLists() {
         XCTAssertEqual(UntimedSongList.names(in: "Songs:\n1. Alpha Song\n2. Beta Song\n3. Gamma Song\n\nthanks"), ["Alpha Song", "Beta Song", "Gamma Song"])
         XCTAssertEqual(UntimedSongList.names(in: "Intro text here\n\n1) One More Time\n2) Two Step\n3) Three Little Birds\n4) Four Seasons"),
@@ -90,6 +106,17 @@ final class UntimedSongListTests: XCTestCase {
         XCTAssertTrue(entries.allSatisfy { $0.estimated })
         // The singer is the one most of the songs share, not the cover band.
         XCTAssertEqual(entries[0].text, "The Weeknd - Blinding Lights")
+    }
+
+    /// The video that was reported: eight songs that add up to about 1870 s inside 2086 s of video.
+    func testTheReportedMixIsSplitAndSaidToBeRough() async {
+        let names = UntimedSongList.names(in: jukebox) ?? []
+        let result = await UntimedSongList.estimate(names: names, videoTitle: "[Rewind] the weeknd songs you'll never skip", duration: 2086, source: database())
+        guard let entries = result.entries else { return XCTFail(result.note) }
+        XCTAssertEqual(entries.count, 8)
+        XCTAssertEqual(entries.first?.start ?? -1, 0)
+        XCTAssertEqual(entries.last?.end ?? 0, 2086, accuracy: 0.01)
+        XCTAssertTrue(result.note.contains("rough"), result.note)
     }
 
     func testAVideoThatDoesNotAddUpIsNotSplit() async {

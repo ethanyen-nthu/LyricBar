@@ -96,6 +96,7 @@ final class SelfTestRunner {
         // page, its AppleScript is compiled, and a video is handed to the app as a browser would.
         await check("YouTube", "the option is off until it is switched on") { self.youTubeOffByDefault() }
         await check("YouTube", "the page script reads a mock YouTube page: video, position, caption tracks, caption download, ads, YouTube Music") { await self.youTubeReader() }
+        await check("YouTube", "a description that arrives in pieces: the page's short text first, the whole description a moment later") { await self.youTubeDescriptionLater() }
         await check("YouTube", "the browser scripts compile for every supported browser installed here") { self.browserScriptsCompile() }
         await check("YouTube", "a video's own captions become the lyrics and the lines follow the clock") { await self.youTubeCaptionsAsLyrics() }
         await check("YouTube", "lyrics are lined up with the video's captions when it starts with an intro") { await self.youTubeAlignment() }
@@ -116,6 +117,36 @@ final class SelfTestRunner {
             return .fail("the browser reader is active while the option is off: \(controller.browser.status)")
         }
         return .pass("off in a fresh file and in a file from an older version")
+    }
+
+    /// The page's own text holds only the first lines of the description, and it is what arrives first. The songs are
+    /// in the description that arrives next, and "no list" must not stick.
+    private func youTubeDescriptionLater() async -> Outcome {
+        let monitor = BrowserVideoMonitor()
+        monitor.songEstimator = { names, _, duration in
+            let step = duration / Double(max(names.count, 1))
+            let entries = names.enumerated().map { TrackList.Entry(start: Double($0.offset) * step, end: Double($0.offset + 1) * step, text: $0.element, estimated: true) }
+            return (entries, "stand-in estimate")
+        }
+        let page = "Welcome to Jukebox 🎧\nPress play, let the vinyl spin, and get lost in The Weeknd. …more\nPeople mentioned\nMusic\n7 songs\n" + String(repeating: "Blinding Lights The Weeknd After Hours ", count: 20)
+        let whole = "Welcome to Jukebox 🎧\nPress play, let the vinyl spin, and get lost in The Weeknd.\n\n🎵 Tracklist\nBlinding Lights\nStarboy\nDie For You\nThe Hills\nSave Your Tears\nCall Out My Name\nI Feel It Coming\nCan't Feel My Face\n\nSubscribe to Jukebox for more Rewind playlists 🤍"
+        guard let first = monitor.songListForTesting(id: "mix", description: page, title: "[Rewind] the weeknd songs", duration: 2086), first.isEmpty else {
+            return .fail("the page's own text was taken for a list of songs")
+        }
+        guard monitor.songListForTesting(id: "mix", description: whole, title: "[Rewind] the weeknd songs", duration: 2086) == nil else {
+            return .fail("the whole description that came after the page's text was not looked at (\"no list\" stuck)")
+        }
+        var list: [TrackList.Entry]?
+        for _ in 0..<40 where list == nil {
+            try? await Task.sleep(nanoseconds: 50_000_000)
+            list = monitor.songListForTesting(id: "mix", description: whole, title: "[Rewind] the weeknd songs", duration: 2086)
+        }
+        guard let list, list.count == 8 else { return .fail("the songs were not split once the whole description arrived (\(list?.count ?? 0) songs)") }
+        // The page's text coming back does not undo it.
+        if monitor.songListForTesting(id: "mix", description: page, title: "[Rewind] the weeknd songs", duration: 2086)?.count != 8 {
+            return .fail("the list was lost when the page's own text came again")
+        }
+        return .pass("8 songs found in the whole description after the page's short text had said \"no list\"")
     }
 
     private func youTubeReader() async -> Outcome {
@@ -179,10 +210,12 @@ final class SelfTestRunner {
         var fakeNow = 1700000000000;
         Date.now = function() { fakeNow += 250; return fakeNow; };
         var bar = {};
+        var flexyData = null, watchPage = '';
         var document = {
           title: 'tab title',
           querySelector: function(q) {
             if (q === 'video') return { duration: videoLength, currentTime: 12.5, paused: false, ended: false };
+            if (q === 'ytd-watch-flexy') return flexyData ? { getAttribute: function(a) { return a === 'video-id' ? 'abc123' : null; }, data: flexyData } : null;
             if (q === '#description-inline-expander') return pageDescription ? { innerText: pageDescription.slice(0, 20), textContent: pageDescription } : null;
             if (q === 'ytmusic-player-bar .title') return { textContent: '  Blinding Lights ' };
             if (q === 'ytmusic-player-bar .byline') return { textContent: 'The Weeknd • After Hours • 2020' };
@@ -193,7 +226,7 @@ final class SelfTestRunner {
           head: { appendChild: function(el) { styles.push(el); } }
         };
         var fetched = [];
-        function fetch(url) { fetched.push(url); return Promise.resolve({ status: 200, text: function() { return Promise.resolve(captionText); } }); }
+        function fetch(url) { fetched.push(url); var body = String(url).indexOf('/watch?v=') === 0 ? watchPage : captionText; return Promise.resolve({ status: 200, text: function() { return Promise.resolve(body); } }); }
         """)
 
         func read(_ request: CaptionFetchRequest?) -> BrowserVideoState? {
@@ -273,7 +306,37 @@ final class SelfTestRunner {
             expect(names.desc?.contains("Starboy") == true, "a long video that names songs without times did not send its description (\(names.dd ?? "none"))")
             expect((UntimedSongList.names(in: names.desc ?? "")?.count ?? 0) == 3, "the names were not read from the description the page sent")
         } else { problems.append("the read of a long video with a list of names gave nothing") }
-        context.evaluateScript("videoLength = 200; description = ''; pageDescription = '';")
+        // A video reached by clicking from another one: the player gives no description and the text on the page
+        // holds only its first lines (and a lot else). The whole description is in the page's own data.
+        context.evaluateScript(#"""
+        videoLength = 2086; description = '';
+        pageDescription = 'Welcome to Jukebox' + nl + 'Press play ... more' + nl + 'People mentioned ' + new Array(60).join('padding ');
+        flexyData = { currentVideoEndpoint: { watchEndpoint: { videoId: 'abc123' } }, contents: { twoColumnWatchNextResults: { results: { results: { contents: [
+          { videoPrimaryInfoRenderer: {} },
+          { videoSecondaryInfoRenderer: { attributedDescription: { content: ['Welcome to Jukebox', '', '🎵 Tracklist', 'Blinding Lights', 'Starboy', 'Die For You', 'The Hills', '', 'Subscribe'].join(nl) } } } ] } } } } };
+        """#)
+        if let data = read(nil) {
+            expect(data.desc?.contains("Starboy") == true, "the description in the page's data was not used (\(data.dd ?? "none"))")
+            expect(data.dd?.contains("used:next") == true, "the note did not say the page's data was used (\(data.dd ?? "none"))")
+            expect((UntimedSongList.names(in: data.desc ?? "")?.count ?? 0) == 4, "the songs were not read from the description in the page's data")
+        } else { problems.append("the read with the description only in the page's data gave nothing") }
+        // The same, with the data of another video still on the page: it is not used.
+        context.evaluateScript("flexyData.currentVideoEndpoint.watchEndpoint.videoId = 'other999';")
+        if let other = read(nil) {
+            expect(other.desc?.contains("Starboy") != true, "the description of another video was used (\(other.dd ?? "none"))")
+        } else { problems.append("the read with another video's data gave nothing") }
+        // With neither, the page is asked for once, and its own description is used on the next read.
+        context.evaluateScript(#"""
+        flexyData = null; delete window.__lbDescFetch;
+        watchPage = '<html>{"videoDetails":{"videoId":"abc123","title":"Mix","shortDescription":"Welcome\\n\\n\\ud83c\\udfb5 Tracklist\\nBlinding Lights\\nStarboy\\nDie For You\\n\\nSubscribe \\u0026 more \\"quoted\\"","isCrawlable":true}}</html>';
+        """#)
+        _ = read(nil)
+        if let asked = read(nil) {
+            expect(js("fetched.join(' ')").contains("/watch?v=abc123"), "the page was not asked for its own description")
+            expect(asked.dd?.contains("used:fetched") == true && asked.desc?.contains("Die For You") == true, "the description the page sent was not used (\(asked.dd ?? "none"))")
+            expect((UntimedSongList.names(in: asked.desc ?? "")?.count ?? 0) == 3, "the songs were not read from the page's own description")
+        } else { problems.append("the read after asking the page for its description gave nothing") }
+        context.evaluateScript("videoLength = 200; description = ''; pageDescription = ''; flexyData = null; watchPage = '';")
         if let plain = read(nil) { expect(plain.desc == nil, "a video with no list sent a description") }
 
         let request = CaptionFetchRequest(id: "abc123", language: "en", kind: "")

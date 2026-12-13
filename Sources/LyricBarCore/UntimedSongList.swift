@@ -18,6 +18,7 @@ public enum UntimedSongList {
 
     private static let headerWords = [
         "tracklist", "tracklisting", "tracks", "songs", "songlist", "playlist", "setlist", "musiclist",
+        "inthismix", "inthisvideo", "lineup",
         "曲目", "歌單", "歌单", "歌曲", "收錄", "收录", "収録", "トラックリスト", "セットリスト", "트랙리스트", "수록곡",
     ]
 
