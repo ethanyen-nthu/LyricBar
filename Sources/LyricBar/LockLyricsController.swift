@@ -69,9 +69,13 @@ final class LockLyricsController {
             return "on, locked, but the window was not made"
         }
         let f = panel.frame
-        return String(format: "showing %.0f x %.0f at %.0f, %.0f (%.0f%% across, %.0f%% down the screen), level %d, drawn by the system: %@, layer above the lock screen: %@",
+        let cover = p.lockScreenCover
+            ? "\(p.lockScreenCoverPlace.rawValue), picture \(controller.artwork.map { "\(Int($0.size.width)) x \(Int($0.size.height))" } ?? "not loaded")"
+            : "off"
+        let lines = "line before \(p.lockScreenPrevious ? "on" : "off"), next line \(p.lockScreenNext ? "on" : "off")"
+        return String(format: "showing %.0f x %.0f at %.0f, %.0f (%.0f%% across, %.0f%% down the screen), level %d, drawn by the system: %@, layer above the lock screen: %@, cover: %@, %@",
                       f.width, f.height, f.minX, f.minY, Double(p.lockScreenMiddleX) * 100, Double(p.lockScreenMiddleHeight) * 100, panel.level.rawValue,
-                      WindowProbe.isOnScreen(panel) ? "yes" : "NO", LockScreenSpace.shared.status)
+                      WindowProbe.isOnScreen(panel) ? "yes" : "NO", LockScreenSpace.shared.status, cover, lines)
     }
 
     /// After the display or the Mac wakes: put the window back into the layer and in front, in case it was lost.
@@ -230,10 +234,9 @@ struct LockBlock<Cover: View, Current: View, Footer: View>: View {
         .frame(maxWidth: .infinity, alignment: align.alignment)
         Group {
             if hasCover && side {
-                HStack(spacing: 22) {
-                    if p.lockScreenCoverPlace == .left { cover }
+                LockSideBySide(coverOnLeft: p.lockScreenCoverPlace == .left, spacing: 22) {
+                    cover
                     text
-                    if p.lockScreenCoverPlace == .right { cover }
                 }
             } else if hasCover {
                 VStack(alignment: align.horizontal, spacing: 14) {
@@ -314,6 +317,42 @@ private struct LockLyricsView: View {
                 }
             }
         )
+    }
+}
+
+/// The cover and the lines side by side. The cover keeps its own size and the lines get the rest of
+/// the width, so neither can end up with no room: the lines never get less than a small column.
+/// The first of the two views is the cover, the second the lines.
+private struct LockSideBySide: Layout {
+    var coverOnLeft: Bool
+    var spacing: CGFloat
+
+    private func widths(_ proposal: ProposedViewSize, _ subviews: Subviews) -> (total: CGFloat, cover: CGFloat, text: CGFloat) {
+        let cover = subviews[0].sizeThatFits(.unspecified).width
+        if let w = proposal.width, w.isFinite {
+            return (w, cover, max(120, w - cover - spacing))
+        }
+        let natural = subviews[1].sizeThatFits(.unspecified).width
+        return (cover + spacing + natural, cover, natural)
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        guard subviews.count == 2 else { return .zero }
+        let w = widths(proposal, subviews)
+        let coverSize = subviews[0].sizeThatFits(.unspecified)
+        let textSize = subviews[1].sizeThatFits(ProposedViewSize(width: w.text, height: nil))
+        return CGSize(width: w.total, height: max(coverSize.height, textSize.height))
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        guard subviews.count == 2 else { return }
+        let w = widths(ProposedViewSize(width: bounds.width, height: bounds.height), subviews)
+        let coverSize = subviews[0].sizeThatFits(.unspecified)
+        let textSize = subviews[1].sizeThatFits(ProposedViewSize(width: w.text, height: nil))
+        let coverX = coverOnLeft ? bounds.minX : bounds.maxX - coverSize.width
+        let textX = coverOnLeft ? bounds.minX + coverSize.width + spacing : bounds.minX
+        subviews[0].place(at: CGPoint(x: coverX, y: bounds.midY), anchor: .leading, proposal: ProposedViewSize(coverSize))
+        subviews[1].place(at: CGPoint(x: textX, y: bounds.midY), anchor: .leading, proposal: ProposedViewSize(width: w.text, height: textSize.height))
     }
 }
 

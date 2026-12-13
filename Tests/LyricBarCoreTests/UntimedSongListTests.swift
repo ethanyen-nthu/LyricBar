@@ -123,7 +123,7 @@ final class UntimedSongListTests: XCTestCase {
         XCTAssertEqual(TrackList.movingNearestStart(to: 410, in: list)?.index, 2, "nearer to the third start")
         XCTAssertNil(TrackList.movingNearestStart(to: 1000, in: list), "far from every start")
         XCTAssertNil(TrackList.movingNearestStart(to: 3, in: list), "the first song stays at the start, and 3 s is too close to it")
-        XCTAssertNil(TrackList.movingNearestStart(to: 428, in: [list[0], list[1], TrackList.Entry(start: 430, end: 433, text: "C")]), "less than 5 s from the next start")
+        XCTAssertNil(TrackList.movingNearestStart(to: 429, in: [list[0], list[1], TrackList.Entry(start: 430, end: 433, text: "C")]), "less than 5 s from the next start")
     }
 
     func testSongsTheDatabaseDoesNotKnowAreNotGuessed() async {

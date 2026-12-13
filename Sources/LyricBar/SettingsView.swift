@@ -1231,6 +1231,16 @@ private struct LockScreenPage: View {
                         Button(tr("Place on screen…"), action: placeLockLyrics)
                             .buttonStyle(PillButtonStyle())
                     }
+                    // The choices people look for first, where they can be seen without scrolling.
+                    ToggleRow(title: tr("Line before"), isOn: $store.prefs.lockScreenPrevious)
+                    ToggleRow(title: tr("Next line"), isOn: $store.prefs.lockScreenNext)
+                    Row(tr("Album cover"), detail: tr("Choose none, or where it goes next to the lines.")) {
+                        MenuPicker(
+                            selection: lockCoverChoice,
+                            options: LockCoverChoice.allCases.map { (value: $0, title: $0.title) },
+                            width: 170
+                        )
+                    }
                 }
             }
 
@@ -1251,8 +1261,6 @@ private struct LockScreenPage: View {
                 case .lines:
                     SettingsSection(tr("Lines shown")) {
                         SliderRow(title: tr("Text size"), value: $store.prefs.lockScreenTextSize, range: 20...64, suffix: " pt")
-                        ToggleRow(title: tr("Line before"), isOn: $store.prefs.lockScreenPrevious)
-                        ToggleRow(title: tr("Next line"), isOn: $store.prefs.lockScreenNext)
                         Row(
                             tr("Word by word"),
                             detail: tr("Light up brightens each word as it is sung. Reveal shows each word only when it is sung. Needs timed lyrics: lyrics with word timing are followed exactly, others at an even pace.")
@@ -1282,13 +1290,6 @@ private struct LockScreenPage: View {
                     }
                 case .show:
                     SettingsSection(tr("On screen")) {
-                        Row(tr("Album cover"), detail: tr("Choose none, or where it goes next to the lines.")) {
-                            MenuPicker(
-                                selection: lockCoverChoice,
-                                options: LockCoverChoice.allCases.map { (value: $0, title: $0.title) },
-                                width: 170
-                            )
-                        }
                         if store.prefs.lockScreenCover {
                             SliderRow(title: tr("Cover size"), value: $store.prefs.lockScreenCoverSize, range: 56...220, step: 4, suffix: " pt")
                         }

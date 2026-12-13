@@ -958,7 +958,9 @@ final class SelfTestRunner {
             store.prefs.lockScreenWordMode, store.prefs.lockScreenAlign, store.prefs.lockScreenColor
         )
         let coverWas = store.prefs.lockScreenCover
+        let coverSizeWas = store.prefs.lockScreenCoverSize
         defer {
+            store.prefs.lockScreenCoverSize = coverSizeWas
             store.prefs.lockScreenCover = coverWas
             controller.setArtworkForTesting(nil)
             store.prefs.lockScreenMiddle = was.0
@@ -1043,6 +1045,19 @@ final class SelfTestRunner {
                 if place == .right, ink.right < 0.03 { problems.append("the cover is not drawn on the right (\(summary), text \(align.rawValue))") }
             }
         }
+        // A narrow space with a big cover leaves the lines little room: they must still be drawn.
+        store.prefs.lockScreenWidth = 0.25
+        store.prefs.lockScreenCoverSize = 220
+        for place in [LockCoverPlace.left, .right] {
+            store.prefs.lockScreenCoverPlace = place
+            await settle(0.3)
+            if let ink = Self.inkShares(of: app.lockLyrics?.window) {
+                let summary = String(format: "ink %.1f%% left %.1f%% middle %.1f%% right %.1f%%", ink.all * 100, ink.left * 100, ink.middle * 100, ink.right * 100)
+                // The cover alone is solid orange; the words must add to it.
+                if ink.all < 0.2 { problems.append("a narrow space with a big cover on the \(place.rawValue) draws too little (\(summary))") }
+            } else { problems.append("the narrow window could not be drawn to check it") }
+        }
+        store.prefs.lockScreenCoverSize = coverSizeWas
         store.prefs.lockScreenWidth = look.0
         store.prefs.lockScreenBlockHeight = look.1
 
