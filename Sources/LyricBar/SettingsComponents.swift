@@ -71,33 +71,31 @@ struct VersionFooter: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 3) {
-            HStack(spacing: 8) {
-                Text(String(format: tr("Version %@"), updater.currentVersion))
-                    .font(.system(size: 11.5))
-                    .foregroundStyle(UI.textTertiary)
-                    .lineLimit(1)
-                if updater.canUpdate, !busy {
-                    Button {
-                        Task { await updater.check(userInitiated: true) }
-                    } label: {
-                        Text(tr("Check for updates"))
-                            .font(.system(size: 11.5))
-                            .accentForeground(hovering, otherwise: UI.textSecondary)
-                            .underline(hovering)
-                            .lineLimit(1)
-                            .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .onHover { hovering = $0 }
-                    .animation(.lbOut(0.15), value: hovering)
-                }
-            }
+        VStack(alignment: .leading, spacing: 2) {
+            Text(String(format: tr("Version %@"), updater.currentVersion))
+                .font(.system(size: 11.5))
+                .foregroundStyle(UI.textTertiary)
+                .lineLimit(1)
             if let note {
                 Text(note)
                     .font(.system(size: 11))
                     .foregroundStyle(UI.textTertiary)
                     .fixedSize(horizontal: false, vertical: true)
+            }
+            if updater.canUpdate, !busy {
+                Button {
+                    Task { await updater.check(userInitiated: true) }
+                } label: {
+                    Text(tr("Check for updates"))
+                        .font(.system(size: 11.5))
+                        .accentForeground(hovering, otherwise: UI.textSecondary)
+                        .underline(hovering)
+                        .lineLimit(1)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .onHover { hovering = $0 }
+                .animation(.lbOut(0.15), value: hovering)
             }
         }
         .accessibilityElement(children: .contain)

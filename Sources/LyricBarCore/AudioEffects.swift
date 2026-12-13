@@ -85,7 +85,9 @@ public struct AudioEffectSettings: Equatable, Codable, Sendable {
         var power = 0.0
         for band in 0..<Self.bandCount { power += weights[band] * pow(10, gains[band] / 10) }
         let average = max(0, 10 * log10(power))
-        return -(0.35 * biggest + 0.65 * average)
+        let down = 0.35 * biggest + 0.65 * average
+        // The weights add up to one only to within rounding, so a flat curve is not "down by 6e-16".
+        return down < 1e-9 ? 0 : -down
     }
 
     /// How much the equalizer changes a tone of `frequency`, in decibels (the auto level not

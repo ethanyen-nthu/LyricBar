@@ -155,22 +155,27 @@ private struct SongHero: View {
     }
 
     /// The cover, blurred and washed out behind the card, so the card takes the song's colours.
+    /// It is drawn over a clear rectangle the size of the card, so the big blurred picture can never
+    /// make the background larger than the card (a picture that fills its space reports the size it
+    /// fills, which is bigger than the card).
     @ViewBuilder private var wash: some View {
-        ZStack {
-            UI.surface
-            if let image = controller.artwork {
-                Image(nsImage: image)
-                    .resizable()
-                    .aspectRatio(contentMode: .fill)
-                    .scaleEffect(1.6)
-                    .blur(radius: 46)
-                    .saturation(1.25)
-                    .opacity(0.5)
-            } else {
-                LinearGradient(colors: [UI.accent.opacity(0.20), UI.accent.opacity(0.02)], startPoint: .topLeading, endPoint: .bottomTrailing)
+        Color.clear.overlay {
+            ZStack {
+                UI.surface
+                if let image = controller.artwork {
+                    Image(nsImage: image)
+                        .resizable()
+                        .aspectRatio(contentMode: .fill)
+                        .scaleEffect(1.6)
+                        .blur(radius: 46)
+                        .saturation(1.25)
+                        .opacity(0.5)
+                } else {
+                    LinearGradient(colors: [UI.accent.opacity(0.20), UI.accent.opacity(0.02)], startPoint: .topLeading, endPoint: .bottomTrailing)
+                }
+                // Keeps the text readable whatever the cover is, on a light window or a dark one.
+                UI.windowSolid.opacity(0.46)
             }
-            // Keeps the text readable whatever the cover is, on a light window or a dark one.
-            UI.windowSolid.opacity(0.46)
         }
     }
 

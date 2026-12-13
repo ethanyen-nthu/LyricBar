@@ -1,0 +1,25 @@
+# LyricBar
+
+> LyricBar is a free, open-source (GPL-3.0) macOS menu bar app that shows time-synced lyrics for whatever is playing on a Mac: Spotify, Apple Music, and YouTube or YouTube Music in a browser. It also has a system-wide ten-band equalizer, 8D audio, reverb and sound bars. No account, no ads, no API key. Requires macOS 13 or later (the equalizer, 8D and reverb need macOS 14.2 or later).
+
+LyricBar is made by ethanyen-nthu. It is signed and notarized by Apple, installs with Homebrew, and updates itself.
+
+## What it does
+
+- Synced lyrics in a floating window, in the top bar next to the camera notch, in a full-screen view with four looks, and on the lock screen (experimental).
+- Word-by-word lyrics from optional sources (Kugou, Better Lyrics), checked against the song before use.
+- Follows YouTube and YouTube Music in a browser (beta); a long video listing many songs is split into its songs.
+- Equalizer (ten bands, drag a curve), 8D audio, reverb and sound bars for everything the Mac plays.
+- Lyrics come from LRCLIB first. Interface in English, Traditional and Simplified Chinese, Japanese and Korean.
+- Private: it asks the Spotify or Music app what is playing and looks lyrics up by song name.
+
+## Install
+
+- Homebrew: `brew tap ethanyen-nthu/lyricbar https://github.com/ethanyen-nthu/LyricBar` then `brew install --cask lyricbar`
+- Or download the .dmg from the latest GitHub release.
+
+## Links
+
+- [README](https://github.com/ethanyen-nthu/LyricBar/blob/main/README.md): features, comparison with Lyric Fever and LyricsX, FAQ, honest status of what has and has not been tried on a real Mac
+- [Releases](https://github.com/ethanyen-nthu/LyricBar/releases)
+- [Issues](https://github.com/ethanyen-nthu/LyricBar/issues)
