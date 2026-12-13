@@ -38,6 +38,7 @@ extension ScreenshotRunner {
     func renderPanel() async {
         let controller = app.controller
         let store = app.store
+        let savedAppearance = store.prefs.uiAppearance
         controller.setDemo(false)
         store.prefs.showOverlay = false
         app.monitor.pollingPausedForTesting = true
@@ -59,6 +60,8 @@ extension ScreenshotRunner {
             ("menubar-panel-light", NSAppearance.Name.aqua, NSColor(srgbRed: 0.93, green: 0.93, blue: 0.94, alpha: 1)),
         ] {
             guard let view = app.testingPanel() else { continue }
+            // The panel follows LyricBar's own light or dark setting, and "match system" is dark on the build machine.
+            store.prefs.uiAppearance = appearance == .aqua ? .light : .dark
             let size = PlayerPanelView.size
             let host = NSHostingView(rootView: ZStack { Color(nsColor: background); view })
             host.frame = NSRect(origin: .zero, size: size)
@@ -71,6 +74,7 @@ extension ScreenshotRunner {
             snapshot(window, name: name)
             window.close()
         }
+        store.prefs.uiAppearance = savedAppearance
         controller.setPanelWantsArtwork(false)
         app.monitor.setSnapshotForTesting(nil)
     }
