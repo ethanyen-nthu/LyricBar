@@ -692,5 +692,14 @@ enum JapaneseStrings {
         ("Stop using it", "使用をやめる"),
         ("Save the lyrics I find into it", "見つけた歌詞をフォルダに保存"),
         ("Writes each timed song as \"Artist - Title.lrc\". A file that is already there is never replaced.", "時間付きの曲を \"アーティスト - 曲名.lrc\" として保存します。すでにあるファイルは上書きしません。"),
+        ("Lyrics timing", "歌詞のタイミング"),
+        ("Previous song", "前の曲"),
+        ("Next song", "次の曲"),
+        ("Play", "再生"),
+        ("Pause", "一時停止"),
+        ("All options", "すべてのオプション"),
+        ("Song position", "再生位置"),
+        ("Open a player panel when clicking the menu bar icon", "メニューバーのアイコンをクリックしたらプレーヤーパネルを開く"),
+        ("Song controls, the lyrics and their timing in one drop-down. Right-click the icon for the full menu. Off: a click opens the menu.", "曲の操作、歌詞、歌詞のタイミングを1つのドロップダウンにまとめます。アイコンを右クリックすると通常のメニューが開きます。オフにすると、クリックでメニューが開きます。"),
     ]
 }

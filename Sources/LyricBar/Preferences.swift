@@ -335,6 +335,9 @@ struct Preferences: Codable, Equatable {
     /// The current line as text beside the menu bar icon. Off unless chosen: on a Mac with a
     /// notch a wider icon can end up hidden behind it.
     var menuBarLyric = false
+    /// A click on the menu bar icon opens the player panel; the plain menu is a right-click away.
+    /// Off, a click opens the menu, as it did before the panel.
+    var menuBarPanel = true
     /// Bundle IDs of apps that hide the lyrics while they are in front.
     var hideInApps: [String] = []
 
@@ -573,6 +576,7 @@ extension Preferences {
         showInDock = c.value(.showInDock, showInDock)
         language = c.value(.language, language)
         menuBarLyric = c.value(.menuBarLyric, menuBarLyric)
+        menuBarPanel = c.value(.menuBarPanel, menuBarPanel)
         hideInApps = c.value(.hideInApps, hideInApps)
         fullScreenWhenIdle = c.value(.fullScreenWhenIdle, fullScreenWhenIdle)
         fullScreenIdleMinutes = min(max(c.value(.fullScreenIdleMinutes, fullScreenIdleMinutes), 1), 120)

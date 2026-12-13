@@ -692,5 +692,14 @@ enum KoreanStrings {
         ("Stop using it", "사용 중지"),
         ("Save the lyrics I find into it", "찾은 가사를 폴더에 저장"),
         ("Writes each timed song as \"Artist - Title.lrc\". A file that is already there is never replaced.", "타이밍이 있는 곡을 \"아티스트 - 곡명.lrc\" 으로 저장합니다. 이미 있는 파일은 덮어쓰지 않습니다."),
+        ("Lyrics timing", "가사 타이밍"),
+        ("Previous song", "이전 곡"),
+        ("Next song", "다음 곡"),
+        ("Play", "재생"),
+        ("Pause", "일시 정지"),
+        ("All options", "모든 옵션"),
+        ("Song position", "재생 위치"),
+        ("Open a player panel when clicking the menu bar icon", "메뉴 막대 아이콘을 클릭하면 플레이어 패널 열기"),
+        ("Song controls, the lyrics and their timing in one drop-down. Right-click the icon for the full menu. Off: a click opens the menu.", "곡 제어, 가사, 가사 타이밍을 하나의 드롭다운에 모았습니다. 아이콘을 오른쪽 클릭하면 전체 메뉴가 열립니다. 끄면 클릭했을 때 메뉴가 열립니다."),
     ]
 }

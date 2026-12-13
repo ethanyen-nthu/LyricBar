@@ -280,6 +280,44 @@ final class LyricsController: ObservableObject {
         if snap.trackID.hasPrefix("youtube:") || snap.trackID.hasPrefix("ytchapter:") || snap.trackID.hasPrefix("web:") { browser.seek(to: target) } else { monitor.seek(to: target) }
     }
 
+    // MARK: Play, pause, next, back
+
+    /// True while there is a song to press play, pause, next or back for.
+    var canControlPlayback: Bool { !demoMode && snapshot != nil }
+
+    /// Next and back work for the music apps and YouTube; another music site's page has no button LyricBar can press.
+    var canSkip: Bool { canControlPlayback && snapshot?.trackID.hasPrefix("web:") != true }
+
+    private var followsBrowserVideo: Bool {
+        guard let id = snapshot?.trackID else { return false }
+        return id.hasPrefix("youtube:") || id.hasPrefix("ytchapter:") || id.hasPrefix("web:")
+    }
+
+    func togglePlayPause() {
+        guard canControlPlayback else { return }
+        if followsBrowserVideo { browser.togglePlayPause() } else { monitor.togglePlayPause() }
+    }
+
+    func skip(forward: Bool) {
+        guard canSkip else { return }
+        if followsBrowserVideo { browser.skip(forward: forward) } else { monitor.skip(forward: forward) }
+    }
+
+    /// Jumps the song to a place along its bar, from 0 to 1.
+    func seek(toFraction fraction: Double) {
+        guard canControlPlayback, let snap = snapshot, snap.duration > 0 else { return }
+        let target = PlaybackClock.time(atFraction: fraction, duration: snap.duration)
+        if followsBrowserVideo { browser.seek(to: target) } else { monitor.seek(to: target) }
+    }
+
+    /// Lets the menu bar panel ask for the cover while it is open, apart from the full-screen and lock-screen views.
+    func setPanelWantsArtwork(_ wanted: Bool) {
+        guard wanted != panelWantsArtwork else { return }
+        panelWantsArtwork = wanted
+        refreshArtwork()
+    }
+    private var panelWantsArtwork = false
+
     /// The followed app's name, for the sentences that mention it.
     var playerName: String { musicApp.displayName }
 
@@ -1140,7 +1178,7 @@ final class LyricsController: ObservableObject {
     }
 
     private func refreshArtwork() {
-        guard store.prefs.showAlbumArt || artworkWanted else {
+        guard store.prefs.showAlbumArt || artworkWanted || panelWantsArtwork else {
             if artwork != nil { artwork = nil }
             artworkURL = nil
             return

@@ -3,10 +3,13 @@ import Combine
 import LyricBarCore
 
 @MainActor
-final class MenuBarController: NSObject, NSMenuDelegate {
+final class MenuBarController: NSObject, NSMenuDelegate, NSPopoverDelegate {
     private let statusItem: NSStatusItem
     private unowned let app: AppDelegate
     private var cancellables = Set<AnyCancellable>()
+    private let menu = NSMenu()
+    private let popover = NSPopover()
+    private var panelClosedAt = Date.distantPast
 
     init(app: AppDelegate) {
         self.app = app
@@ -17,9 +20,20 @@ final class MenuBarController: NSObject, NSMenuDelegate {
             button.image = Self.glyph()
             button.setAccessibilityLabel("LyricBar")
         }
-        let menu = NSMenu()
         menu.delegate = self
-        statusItem.menu = menu
+        popover.behavior = .transient
+        popover.delegate = self
+        popover.contentSize = PlayerPanelView.size
+        applyClickStyle()
+        // Switching between the panel and the plain menu takes effect at once.
+        app.store.$prefs
+            .map { $0.menuBarPanel }
+            .removeDuplicates()
+            .dropFirst()
+            .sink { [weak self] _ in
+                Task { @MainActor [weak self] in self?.applyClickStyle() }
+            }
+            .store(in: &cancellables)
 
         // The current line beside the icon, when that is switched on. Both objects announce a
         // change just before it happens, so look again on the next turn.
@@ -59,6 +73,112 @@ final class MenuBarController: NSObject, NSMenuDelegate {
             button.imagePosition = .imageLeft
             button.setAccessibilityLabel("LyricBar: " + line)
         }
+    }
+
+    // MARK: Panel
+
+    /// A click on the icon opens the panel; a right-click or control-click opens the menu. With
+    /// the panel switched off the status item shows the menu itself, for either click.
+    private func applyClickStyle() {
+        guard let button = statusItem.button else { return }
+        if app.store.prefs.menuBarPanel {
+            statusItem.menu = nil
+            button.target = self
+            button.action = #selector(iconClicked(_:))
+            button.sendAction(on: [.leftMouseUp, .rightMouseUp])
+        } else {
+            closePanel()
+            button.target = nil
+            button.action = nil
+            statusItem.menu = menu
+        }
+    }
+
+    @objc private func iconClicked(_ sender: Any?) {
+        let event = NSApp.currentEvent
+        let wantsMenu = event?.type == .rightMouseUp || event?.modifierFlags.contains(.control) == true
+        // With LyricBar off the menu is all there is: it holds the way back on.
+        if wantsMenu || !app.store.prefs.appEnabled {
+            popUpMenu()
+        } else if popover.isShown {
+            closePanel()
+        } else if Date().timeIntervalSince(panelClosedAt) > 0.4 {
+            // A click on the icon while the panel is open first closes it, as a click outside, and then
+            // arrives here: that click closes the panel and does not open it again.
+            showPanel()
+        }
+    }
+
+    /// The menu, from the icon, while the panel is the click's answer: the status item takes
+    /// the menu for as long as it is open.
+    private func popUpMenu() {
+        guard let button = statusItem.button else { return }
+        closePanel()
+        statusItem.menu = menu
+        button.performClick(nil)
+        if app.store.prefs.menuBarPanel { statusItem.menu = nil }
+    }
+
+    private func showPanel() {
+        guard let button = statusItem.button else { return }
+        let controller = app.controller
+        controller.setPanelWantsArtwork(true)
+        let view = PlayerPanelView(controller: controller, store: app.store, actions: panelActions())
+        // Made fresh each time, so it starts from what is playing now and nothing keeps running while it is closed.
+        popover.contentViewController = NSHostingController(rootView: view)
+        popover.appearance = app.store.prefs.uiAppearance.nsAppearance
+        popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
+        popover.contentViewController?.view.window?.makeKey()
+    }
+
+    private func closePanel() {
+        if popover.isShown { popover.performClose(nil) }
+    }
+
+    func popoverWillClose(_ notification: Notification) {
+        panelClosedAt = Date()
+    }
+
+    func popoverDidClose(_ notification: Notification) {
+        app.controller.setPanelWantsArtwork(false)
+        popover.contentViewController = nil
+    }
+
+    /// Each of these closes the panel first, so what it opens is not behind it.
+    private func panelActions() -> PlayerPanelActions {
+        func closing(_ work: @escaping @MainActor (AppDelegate) -> Void) -> () -> Void {
+            return { [weak self] in
+                guard let self else { return }
+                self.closePanel()
+                work(self.app)
+            }
+        }
+        return PlayerPanelActions(
+            showMenu: { [weak self] in self?.popUpMenu() },
+            openSettings: closing { $0.showSettings() },
+            toggleFullScreen: closing { $0.toggleFullScreen() },
+            timeLyrics: closing { $0.showSyncEditor() },
+            findLyrics: closing { $0.showLyricSearch() },
+            anotherVersion: closing { app in Task { await app.controller.tryAnotherVersion() } },
+            importLyrics: closing { $0.importLyricsFile() },
+            reloadLyrics: closing { $0.controller.reloadLyrics() },
+            allowAccess: { [weak self] in
+                self?.closePanel()
+                self?.allowPlayerAccess()
+            },
+            installUpdate: closing { $0.promptForUpdate() }
+        )
+    }
+
+    /// For the self-test: whether a click on the icon goes to the menu itself or to the panel's own action.
+    func testingClickStyle() -> (hasMenu: Bool, hasAction: Bool)? {
+        guard let button = statusItem.button else { return nil }
+        return (statusItem.menu != nil, button.action != nil)
+    }
+
+    /// For the self-test: the panel as a view, without a status item to hang it on.
+    func testingPanelView() -> PlayerPanelView {
+        PlayerPanelView(controller: app.controller, store: app.store, actions: panelActions())
     }
 
     // MARK: Menu

@@ -1033,6 +1033,45 @@ final class BrowserVideoMonitor: ObservableObject {
         runInTab(tab.browser, window: tab.window, tab: tab.tab, js: js)
     }
 
+    // MARK: Play, pause, next and back
+
+    /// Plays or pauses the video, and shows it at once instead of at the next look at the tab.
+    func togglePlayPause() {
+        guard var current = snapshot, let tab = lastTab else { return }
+        let now = ProcessInfo.processInfo.systemUptime
+        current.position = current.position(at: now)
+        current.sampledAt = now
+        current.isPlaying.toggle()
+        snapshot = current
+        let js = "(function(){var v=document.querySelector('video');if(!v||!(v.duration>0)){v=document.querySelector('audio');}if(v){if(v.paused){v.play();}else{v.pause();}}return 'ok';})()"
+        EventLog.shared.note(current.isPlaying ? "YouTube: play pressed in the panel" : "YouTube: pause pressed in the panel")
+        runInTab(tab.browser, window: tab.window, tab: tab.tab, js: js)
+    }
+
+    /// The next or the previous song. In a video split into songs that is the next or the
+    /// previous one of the list; otherwise the page's own next and back buttons are pressed.
+    func skip(forward: Bool) {
+        guard let snap = snapshot, let tab = lastTab else { return }
+        let now = ProcessInfo.processInfo.systemUptime
+        if snap.trackID.hasPrefix("ytchapter:") {
+            let parts = snap.trackID.split(separator: ":", omittingEmptySubsequences: false)
+            guard parts.count == 3, let index = Int(parts[2]), let list = trackLists[String(parts[1])],
+                  let target = TrackList.skipTarget(in: list, current: index, playedSeconds: snap.position(at: now), forward: forward)
+            else { return }
+            let number = String(format: "%.2f", locale: Locale(identifier: "en_US_POSIX"), list[target].start + 0.05)
+            let js = "(function(){var v=document.querySelector('video');if(!v||!(v.duration>0)){v=document.querySelector('audio');}if(v){v.currentTime=\(number);}return 'ok';})()"
+            EventLog.shared.note("YouTube: \(forward ? "next" : "previous") song pressed in the panel, to song \(target + 1) of \(list.count)")
+            runInTab(tab.browser, window: tab.window, tab: tab.tab, js: js)
+            return
+        }
+        let button = forward ? ".ytp-next-button, ytmusic-player-bar .next-button" : ".ytp-prev-button, ytmusic-player-bar .previous-button"
+        // With no previous video to go back to, "back" starts this one over.
+        let restart = forward ? "false" : "true"
+        let js = "(function(){var b=document.querySelector('\(button)');if(b&&b.offsetParent!==null){b.click();return 'ok';}var v=document.querySelector('video');if(!v||!(v.duration>0)){v=document.querySelector('audio');}if(v&&\(restart)){v.currentTime=0;}return 'none';})()"
+        EventLog.shared.note("YouTube: \(forward ? "next" : "previous") pressed in the panel")
+        runInTab(tab.browser, window: tab.window, tab: tab.tab, js: js)
+    }
+
     // MARK: Testing
 
     /// The self-test has no browser, so it hands over a video and the state of its captions.

@@ -78,6 +78,7 @@ final class SelfTestRunner {
         await check("Real song", "floating window follows its switch") { await self.floatingWindowReal() }
         await check("Real song", "menu: every item has an action that exists") { await self.menuItems() }
         await check("Real song", "a lyric line can be copied as a picture") { await self.lyricCard() }
+        await check("Real song", "the menu bar panel: its buttons act on the song at once, it draws, and the icon opens the panel or the menu as set") { await self.menuBarPanel() }
         await check("Real song", "hide when paused hides the window and the menu says why") { await self.pausedHides() }
         await check("Real song", "Time-the-lyrics window opens") { await self.syncEditorReal() }
         await check("Real song", "per-song timing nudges, resets and follows lyricbar://offset") { await self.offsets() }
@@ -963,6 +964,80 @@ final class SelfTestRunner {
         LyricCard.copy(image, text: "Hello darkness, my old friend")
         let onBoard = NSPasteboard.general.canReadObject(forClasses: [NSImage.self], options: nil)
         return onBoard ? .pass(String(format: "%d x %d, words cover %.1f%%, on the clipboard", width, height, share * 100)) : .fail("the picture did not reach the clipboard")
+    }
+
+    private func menuBarPanel() async -> Outcome {
+        var problems: [String] = []
+        play("Night Ferry", "Lantern Hours", seconds: 200, at: 30)
+        try? await Task.sleep(nanoseconds: 400_000_000)
+        var sent: [String] = []
+        app.monitor.transportForTesting = { sent.append($0) }
+        defer { app.monitor.transportForTesting = nil }
+
+        // The buttons: each reaches the music app, and play and pause show at once.
+        if !controller.canControlPlayback || !controller.canSkip { problems.append("the buttons are off while a song plays") }
+        controller.togglePlayPause()
+        if app.monitor.snapshot?.isPlaying != false { problems.append("pause was not shown at once") }
+        controller.togglePlayPause()
+        if app.monitor.snapshot?.isPlaying != true { problems.append("play was not shown at once") }
+        controller.skip(forward: true)
+        controller.skip(forward: false)
+        if sent != ["playpause", "playpause", "next track", "previous track"] { problems.append("the music app was sent \(sent)") }
+
+        // The demo song is not a real one: nothing is sent for it.
+        sent.removeAll()
+        controller.setDemo(true)
+        if controller.canControlPlayback { problems.append("the buttons are live on the demo song") }
+        controller.togglePlayPause()
+        controller.skip(forward: true)
+        if !sent.isEmpty { problems.append("the demo song sent \(sent)") }
+        controller.setDemo(false)
+        play("Night Ferry", "Lantern Hours", seconds: 200, at: 30)
+        try? await Task.sleep(nanoseconds: 300_000_000)
+
+        // The panel draws: the play button is in the accent colour.
+        if let view = app.testingPanel() {
+            let host = NSHostingView(rootView: view)
+            host.frame = NSRect(origin: .zero, size: PlayerPanelView.size)
+            let window = NSWindow(contentRect: host.frame, styleMask: [.borderless], backing: .buffered, defer: false)
+            window.contentView = host
+            window.orderFront(nil)
+            defer { window.close() }
+            try? await Task.sleep(nanoseconds: 600_000_000)
+            host.layoutSubtreeIfNeeded()
+            if let rep = host.bitmapImageRepForCachingDisplay(in: host.bounds) {
+                host.cacheDisplay(in: host.bounds, to: rep)
+                var accent = 0
+                for y in stride(from: 0, to: rep.pixelsHigh, by: 2) {
+                    for x in stride(from: 0, to: rep.pixelsWide, by: 2) {
+                        guard let c = rep.colorAt(x: x, y: y)?.usingColorSpace(.sRGB), c.alphaComponent > 0.9 else { continue }
+                        if c.redComponent > 0.7, c.greenComponent > 0.55, c.blueComponent < 0.65, c.redComponent - c.blueComponent > 0.2 { accent += 1 }
+                    }
+                }
+                if accent < 150 { problems.append("the panel did not draw its play button (\(accent) accent pixels)") }
+            } else {
+                problems.append("the panel could not be drawn")
+            }
+        } else {
+            problems.append("there is no panel")
+        }
+
+        // The icon: the panel's own action while it is on, the menu itself while it is off.
+        let start = store.prefs.menuBarPanel
+        store.prefs.menuBarPanel = false
+        try? await Task.sleep(nanoseconds: 250_000_000)
+        let off = app.testingClickStyle()
+        store.prefs.menuBarPanel = true
+        try? await Task.sleep(nanoseconds: 250_000_000)
+        let on = app.testingClickStyle()
+        store.prefs.menuBarPanel = start
+        try? await Task.sleep(nanoseconds: 250_000_000)
+        if off?.hasMenu != true || off?.hasAction != false { problems.append("panel off: the icon should open the menu itself") }
+        if on?.hasMenu != false || on?.hasAction != true { problems.append("panel on: the icon should run its own action, with no menu attached") }
+
+        return problems.isEmpty
+            ? .pass("play, pause, next and back reach the music app, the panel draws, and the icon follows the setting")
+            : .fail(problems.joined(separator: "; "))
     }
 
     // MARK: A real song, played through the app without a music app

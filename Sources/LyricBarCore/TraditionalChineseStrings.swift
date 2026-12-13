@@ -692,5 +692,14 @@ enum TraditionalChineseStrings {
         ("Stop using it", "不再使用"),
         ("Save the lyrics I find into it", "將找到的歌詞存入其中"),
         ("Writes each timed song as \"Artist - Title.lrc\". A file that is already there is never replaced.", "每首有時間軸的歌會存成 \"歌手 - 歌名.lrc\"。已存在的檔案絕不會被覆蓋。"),
+        ("Lyrics timing", "歌詞時間"),
+        ("Previous song", "上一首"),
+        ("Next song", "下一首"),
+        ("Play", "播放"),
+        ("Pause", "暫停"),
+        ("All options", "所有選項"),
+        ("Song position", "歌曲進度"),
+        ("Open a player panel when clicking the menu bar icon", "點一下選單列圖示時開啟播放面板"),
+        ("Song controls, the lyrics and their timing in one drop-down. Right-click the icon for the full menu. Off: a click opens the menu.", "把歌曲控制、歌詞和歌詞時間放在同一個下拉面板。在圖示上按右鍵可開啟完整選單。關閉時：點一下就開啟選單。"),
     ]
 }

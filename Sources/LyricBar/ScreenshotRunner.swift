@@ -6,7 +6,7 @@ import LyricBarCore
 /// Started with `LyricBar --screenshots <folder>`; not reachable from the UI.
 @MainActor
 final class ScreenshotRunner {
-    private let app: AppDelegate
+    let app: AppDelegate
     let folder: URL
 
     init(app: AppDelegate, folder: URL) {
@@ -301,15 +301,17 @@ final class ScreenshotRunner {
         if let w = search.nsWindow { snapshot(w, name: "search") }
         search.close()
 
+        await renderPanel()
+
         print("screenshots written to \(folder.path)")
         NSApp.terminate(nil)
     }
 
-    private func settle(_ seconds: Double) async {
+    func settle(_ seconds: Double) async {
         try? await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000))
     }
 
-    private func snapshot(_ window: NSWindow, name: String) {
+    func snapshot(_ window: NSWindow, name: String) {
         guard let view = window.contentView else { return }
         view.layoutSubtreeIfNeeded()
         guard let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) else {

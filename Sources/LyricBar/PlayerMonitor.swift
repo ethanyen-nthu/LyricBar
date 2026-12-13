@@ -223,6 +223,15 @@ private func runSeekScript(_ app: MusicApp, to seconds: TimeInterval) {
     script.executeAndReturnError(&error)
 }
 
+/// Presses play/pause, next or back in the music app. Only if the app is already running:
+/// a command sent to a closed app would open it. Runs on `scriptQueue`.
+private func runTransportScript(_ app: MusicApp, _ command: String) {
+    let source = "if application \"\(app.scriptName)\" is running then\n    tell application \"\(app.scriptName)\"\n        with timeout of 5 seconds\n            \(command)\n        end timeout\n    end tell\nend if"
+    guard let script = NSAppleScript(source: source) else { return }
+    var error: NSDictionary?
+    script.executeAndReturnError(&error)
+}
+
 private func runPlayerScript(_ app: MusicApp) -> FetchResult {
     if cachedScripts[app] == nil {
         cachedScripts[app] = makePlayerScript(app)
@@ -471,6 +480,55 @@ final class PlayerMonitor: ObservableObject {
         Task { [weak self] in
             try? await Task.sleep(nanoseconds: 500_000_000)
             self?.refreshNow()
+        }
+    }
+
+    /// Play or pause, shown at once instead of when the player next answers.
+    func togglePlayPause() {
+        guard var current = snapshot else { return }
+        let now = ProcessInfo.processInfo.systemUptime
+        current.position = current.position(at: now)
+        current.sampledAt = now
+        current.isPlaying.toggle()
+        snapshot = current
+        lastSeekAt = now
+        positionGuard.reset()
+        positionFrozen = false
+        EventLog.shared.note(current.isPlaying ? "play pressed in the panel" : "pause pressed in the panel")
+        send("playpause")
+        refreshSoon()
+    }
+
+    /// The next song, or the one before (a song well under way starts over first, as the app itself does).
+    func skip(forward: Bool) {
+        guard snapshot != nil else { return }
+        lastSeekAt = ProcessInfo.processInfo.systemUptime
+        positionGuard.reset()
+        positionFrozen = false
+        EventLog.shared.note(forward ? "next song pressed in the panel" : "previous song pressed in the panel")
+        send(forward ? "next track" : "previous track")
+        refreshSoon()
+    }
+
+    /// The self-test has no music app, so it takes the commands in its place.
+    var transportForTesting: ((String) -> Void)?
+
+    private func send(_ command: String) {
+        if let transportForTesting {
+            transportForTesting(command)
+            return
+        }
+        let asked = app
+        scriptQueue.async { runTransportScript(asked, command) }
+    }
+
+    /// Asks the player again a moment after a press, and once more when it has surely changed.
+    private func refreshSoon() {
+        Task { [weak self] in
+            for delay in [400_000_000, 1_200_000_000] as [UInt64] {
+                try? await Task.sleep(nanoseconds: delay)
+                self?.refreshNow()
+            }
         }
     }
 

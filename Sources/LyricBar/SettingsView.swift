@@ -166,6 +166,11 @@ private struct GeneralPage: View {
 
             CollapsibleSection(tr("Menu bar")) {
                 ToggleRow(
+                    title: tr("Open a player panel when clicking the menu bar icon"),
+                    detail: tr("Song controls, the lyrics and their timing in one drop-down. Right-click the icon for the full menu. Off: a click opens the menu."),
+                    isOn: $store.prefs.menuBarPanel
+                )
+                ToggleRow(
                     title: tr("Show the current line in the menu bar"),
                     detail: tr("Next to the LyricBar icon. On a Mac with a notch, a wider icon can end up hidden behind it."),
                     isOn: $store.prefs.menuBarLyric

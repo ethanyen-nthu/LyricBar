@@ -189,6 +189,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         (settingsWindow?.nsWindow, welcomeWindow?.nsWindow, searchWindow?.nsWindow, syncWindow?.nsWindow, topBar?.window)
     }
 
+    func testingPanel() -> PlayerPanelView? { menuBar?.testingPanelView() }
+    func testingClickStyle() -> (hasMenu: Bool, hasAction: Bool)? { menuBar?.testingClickStyle() }
+
     func testingMenu() -> NSMenu? {
         guard let menuBar else { return nil }
         let menu = NSMenu()
