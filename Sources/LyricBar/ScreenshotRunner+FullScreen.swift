@@ -276,7 +276,7 @@ struct SocialPreview: View {
                         .lineSpacing(7)
                         .padding(.top, 14)
                 }
-                .frame(width: 600, alignment: .leading)
+                .frame(width: 540, alignment: .leading)
                 Rectangle()
                     .fill(LinearGradient(colors: [Self.gold.opacity(0), Self.gold.opacity(0.55), Self.gold.opacity(0)], startPoint: .top, endPoint: .bottom))
                     .frame(width: 2, height: 420)
@@ -285,10 +285,10 @@ struct SocialPreview: View {
                         line(text, index: index)
                     }
                 }
-                .padding(.leading, 64)
+                .padding(.leading, 56)
                 Spacer(minLength: 0)
             }
-            .padding(.leading, 96)
+            .padding(.leading, 80)
         }
         .frame(width: size.width, height: size.height)
     }
@@ -296,12 +296,12 @@ struct SocialPreview: View {
     /// The third line is the one being sung: lit up to about half way, the rest dimmer.
     private func line(_ text: String, index: Int) -> some View {
         let distance = abs(index - 2)
-        let font = Font.system(size: 42, weight: .semibold)
+        let font = Font.system(size: 40, weight: .semibold)
         return ZStack(alignment: .leading) {
             Text(text).font(font).foregroundColor(Color.white.opacity(index == 2 ? 0.30 : max(0.30 - Double(distance) * 0.07, 0.12)))
             if index == 2 {
                 Text(text).font(font).foregroundColor(Self.cream)
-                    .mask(alignment: .leading) { Rectangle().frame(width: 235) }
+                    .mask(alignment: .leading) { Rectangle().frame(width: 226) }
             }
         }
         .fixedSize()
