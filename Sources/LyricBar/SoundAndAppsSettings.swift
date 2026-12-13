@@ -186,8 +186,8 @@ struct SoundEffectsSettings: View {
 
     private func bandColumn(_ index: Int) -> some View {
         let gain = store.prefs.audioEffects.gains[index]
-        let frequency = AudioEffectSettings.frequencies[index]
-        let label = frequency >= 1_000 ? String(format: "%gk", frequency / 1_000) : String(format: "%g", frequency)
+        // The same labels as the Apple Music equalizer above.
+        let label = ["32", "64", "125", "250", "500", "1K", "2K", "4K", "8K", "16K"][index]
         return VStack(spacing: 6) {
             Text(Self.gainText(gain))
                 .font(.system(size: 10.5))
