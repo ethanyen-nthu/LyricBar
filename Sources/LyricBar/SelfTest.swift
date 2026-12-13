@@ -263,6 +263,7 @@ final class SelfTestRunner {
         } else { problems.append("the read with only the page's description gave nothing") }
         // A list of songs with no times is sent too, so the app can work out where each starts.
         context.evaluateScript("""
+        pageDescription = '';
         description = ['Welcome', '', 'Tracklist', 'Blinding Lights', 'Starboy', 'Die For You', '', 'Subscribe'].join(nl);
         """)
         if let names = read(nil) {
@@ -609,6 +610,7 @@ final class SelfTestRunner {
         var last = controller.currentIndex
         var late: [Double] = []
         var backwards = 0
+        var wrongText: [String] = []
         let end = Date().addingTimeInterval(9)
         while Date() < end {
             await settle(0.004)
@@ -618,6 +620,15 @@ final class SelfTestRunner {
                 let now = ProcessInfo.processInfo.systemUptime
                 let position = snap.position(at: now) - controller.effectiveOffset(for: snap.trackID)
                 if let from = last, to < from { backwards += 1 } else { late.append(position - controller.lines[to].time) }
+                // The top bar and the lock screen read the line and the next one from the shared list.
+                let line = controller.lines[to].text
+                if !line.isEmpty, controller.currentText != line { wrongText.append("line \(to + 1) shows \(controller.currentText ?? "nothing")") }
+                if controller.lines.indices.contains(to + 1) {
+                    let following = controller.lines[to + 1].text
+                    let expected = following.isEmpty ? "♪" : following
+                    // A ♪ may stand between the two lines when the gap is long, which it is not in the demo.
+                    if !line.isEmpty, controller.nextText != expected { wrongText.append("after line \(to + 1) comes \(controller.nextText ?? "nothing")") }
+                }
             }
             last = index
         }
@@ -628,6 +639,7 @@ final class SelfTestRunner {
         let detail = String(format: "%d line changes, shown %.0f ms late on average, worst %.0f ms, earliest %.0f ms", late.count, mean * 1000, worst * 1000, early * 1000)
         if worst > 0.25 { return .fail(detail + " (more than 250 ms)") }
         if backwards > 0 { return .fail(detail + ", and the line went backwards \(backwards) time(s)") }
+        if let wrong = wrongText.first, label == "demo song" { return .fail(detail + ", and " + wrong) }
         return .pass(detail)
     }
 

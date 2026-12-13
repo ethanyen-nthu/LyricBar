@@ -123,18 +123,25 @@ public enum LineProgress {
     /// Shorter gaps between lines are just a breath.
     public static let minimumBreak: TimeInterval = 5
 
-    /// The break `position` falls in, or nil. `index` is the line being sung, nil before the
-    /// first one. A break starts when the line has been sung and ends when the next begins.
-    /// Blank timed lines already stand for a break (the lyrics show a note there), so they
-    /// have none of their own.
-    public static func currentBreak(index: Int?, in lines: [LyricLine], at position: TimeInterval) -> Break? {
+    /// The stretch of music after line `index` (or before the first line when `index` is nil)
+    /// with nothing sung in it, if it is at least `minimum` seconds long. The line is taken as
+    /// sung at an even pace, or by its word timing when the lyrics have it, and the stretch runs
+    /// to the next line. After the last line it runs to the end of the song when that is known.
+    /// A blank timed line already stands for a break, so it has none of its own.
+    public static func breakAfter(index: Int?, in lines: [LyricLine], duration: TimeInterval? = nil, minimum: TimeInterval = minimumBreak) -> Break? {
         let start: TimeInterval
         let end: TimeInterval
         if let index {
-            guard lines.indices.contains(index), lines.indices.contains(index + 1) else { return nil }
+            guard lines.indices.contains(index) else { return nil }
             let line = lines[index]
             guard !line.text.trimmingCharacters(in: .whitespaces).isEmpty else { return nil }
-            end = lines[index + 1].time
+            if lines.indices.contains(index + 1) {
+                end = lines[index + 1].time
+            } else if let duration, duration > line.time {
+                end = duration
+            } else {
+                return nil
+            }
             if let last = line.words.last, line.words.count >= 2 {
                 start = max(last.time + 0.6, line.time)
             } else {
@@ -145,8 +152,15 @@ public enum LineProgress {
             start = 0
             end = first.time
         }
-        guard end - start >= minimumBreak, position >= start, position < end else { return nil }
+        guard end - start >= minimum else { return nil }
         return Break(start: start, end: end)
+    }
+
+    /// The break `position` falls in, or nil. `index` is the line being sung, nil before the
+    /// first one. A break starts when the line has been sung and ends when the next begins.
+    public static func currentBreak(index: Int?, in lines: [LyricLine], at position: TimeInterval, duration: TimeInterval? = nil) -> Break? {
+        guard let found = breakAfter(index: index, in: lines, duration: duration), position >= found.start, position < found.end else { return nil }
+        return found
     }
 
     /// How many of the line's words are lit at this point: a word lights up when its turn begins.

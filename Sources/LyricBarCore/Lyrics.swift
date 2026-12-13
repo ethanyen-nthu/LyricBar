@@ -167,8 +167,9 @@ public struct LinePair: Equatable, Sendable {
     }
 
     /// `current` is the index of the line being sung, or nil before the first one.
-    /// An empty line that is being sung shows as a note. Nil when there are no lines.
-    public static func make(texts: [String], current: Int?) -> LinePair? {
+    /// An empty line that is being sung shows as a note, and so does any other when `notes` is set.
+    /// Nil when there are no lines.
+    public static func make(texts: [String], current: Int?, notes: Bool = false) -> LinePair? {
         guard !texts.isEmpty else { return nil }
         let i = current ?? -1
         let currentIsLeft = i % 2 == 0          // -1 (before the first line) counts as the right
@@ -178,7 +179,7 @@ public struct LinePair: Equatable, Sendable {
         func text(_ index: Int) -> String {
             guard texts.indices.contains(index) else { return "" }
             let t = texts[index]
-            return index == i && t.isEmpty ? "\u{266A}" : t
+            return (index == i || notes) && t.isEmpty ? "\u{266A}" : t
         }
         let focus: Focus = current == nil ? .neither : (currentIsLeft ? .left : .right)
         return LinePair(left: text(leftIndex), right: text(rightIndex), focus: focus)

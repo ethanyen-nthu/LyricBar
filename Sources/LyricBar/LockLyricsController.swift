@@ -172,6 +172,8 @@ struct LockBlock<Cover: View, Current: View, Footer: View>: View {
     let artist: String
     let previous: String
     let next: String
+    /// Which line each of the three is, so one that moves from "next" to "now" is followed, not replaced.
+    let ids: LockLineIDs
     let cover: Cover
     let current: Current
     let footer: Footer
@@ -183,6 +185,7 @@ struct LockBlock<Cover: View, Current: View, Footer: View>: View {
         artist: String,
         previous: String,
         next: String,
+        ids: LockLineIDs = LockLineIDs(),
         @ViewBuilder cover: () -> Cover,
         @ViewBuilder current: () -> Current,
         @ViewBuilder footer: () -> Footer
@@ -193,6 +196,7 @@ struct LockBlock<Cover: View, Current: View, Footer: View>: View {
         self.artist = artist
         self.previous = previous
         self.next = next
+        self.ids = ids
         self.cover = cover()
         self.current = current()
         self.footer = footer()
@@ -215,26 +219,7 @@ struct LockBlock<Cover: View, Current: View, Footer: View>: View {
                     .lineLimit(1)
             }
         }
-        let lines = VStack(alignment: align.horizontal, spacing: 10) {
-            if !previous.isEmpty {
-                Text(previous)
-                    .font(.system(size: max(13, size * 0.6), weight: .medium, design: .rounded))
-                    .opacity(0.5)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.7)
-            }
-            current
-                .font(.system(size: size, weight: .semibold, design: .rounded))
-                .lineLimit(2)
-                .minimumScaleFactor(0.6)
-            if !next.isEmpty {
-                Text(next)
-                    .font(.system(size: max(13, size * 0.6), weight: .medium, design: .rounded))
-                    .opacity(0.62)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.7)
-            }
-        }
+        let lines = LockLines(previous: previous, next: next, ids: ids, size: size, align: align, current: current)
         let text = VStack(alignment: align.horizontal, spacing: 12) {
             if showSong && !p.lockScreenSongBelow { song }
             lines
@@ -280,12 +265,18 @@ private struct LockLyricsView: View {
 
     var body: some View {
         let p = store.prefs
-        let index = controller.currentIndex
+        let items = controller.items
+        let at = controller.itemIndex.flatMap { items.indices.contains($0) ? $0 : nil }
         let current = controller.currentText ?? ""
-        let previousIndex = (index ?? 0) - 1
-        let previous = p.lockScreenPrevious && index != nil && controller.lines.indices.contains(previousIndex) ? controller.lines[previousIndex].text : ""
-        let nextIndex = (index ?? -1) + 1
-        let next = p.lockScreenNext && controller.lines.indices.contains(nextIndex) ? controller.lines[nextIndex].text : ""
+        // The lines come from the same list the top bar follows, so a stretch of music is a ♪ here
+        // too, and it is the "next line" before it comes.
+        let slot: (Int) -> (id: Int, text: String)? = { k in
+            guard items.indices.contains(k), let text = controller.text(of: items[k]) else { return nil }
+            return (items[k].id, text)
+        }
+        let before = p.lockScreenPrevious ? at.flatMap { slot($0 - 1) } : nil
+        let after = p.lockScreenNext ? slot((at ?? -1) + 1) : nil
+        let ids = LockLineIDs(previous: before?.id ?? LockLineIDs.none - 1, current: at.map { items[$0].id } ?? LockLineIDs.none, next: after?.id ?? LockLineIDs.none - 2)
         let song = controller.snapshot
         let progress = p.lockScreenWordMode == .off ? nil : controller.topBarProgress()
         let art = p.lockScreenCover ? controller.artwork : nil
@@ -295,8 +286,9 @@ private struct LockLyricsView: View {
             hasCover: art != nil,
             title: song?.title ?? "",
             artist: song?.artist ?? "",
-            previous: previous,
-            next: next,
+            previous: before?.text ?? "",
+            next: after?.text ?? "",
+            ids: ids,
             cover: {
                 if let art {
                     Image(nsImage: art)
@@ -315,8 +307,6 @@ private struct LockLyricsView: View {
                         Text(current)
                     }
                 }
-                .id(index ?? -1)
-                .transition(.opacity)
             },
             footer: {
                 if (p.lockScreenProgress || p.lockScreenTimes), let song, song.duration > 0 {
@@ -324,7 +314,136 @@ private struct LockLyricsView: View {
                 }
             }
         )
-        .animation(.easeOut(duration: 0.2), value: index)
+    }
+}
+
+/// Which line is which on the lock screen. The same line keeps the same number as it moves
+/// from "next" to "now" to "before".
+struct LockLineIDs: Equatable {
+    var previous = -1
+    var current = 0
+    var next = 1
+    /// For a place with no line: far from any real line number.
+    static let none = -10_000
+}
+
+/// The lines on the lock screen: the one before, the one being sung and the one after. Each
+/// keeps its own identity, so when the song moves on, the next line travels up into the middle
+/// and grows into the current one, the line that was current shrinks and moves up, and a new
+/// next line comes in from below. Nothing vanishes in one place and appears in another.
+struct LockLines<Current: View>: View {
+    let previous: String
+    let next: String
+    let ids: LockLineIDs
+    let size: CGFloat
+    let align: TextAlignChoice
+    let current: Current
+
+    private enum Role { case previous, current, next }
+
+    private struct Row: Identifiable {
+        var id: Int
+        var role: Role
+        var text: String
+    }
+
+    private var rows: [Row] {
+        var rows: [Row] = []
+        if !previous.isEmpty { rows.append(Row(id: ids.previous, role: .previous, text: previous)) }
+        rows.append(Row(id: ids.current, role: .current, text: ""))
+        if !next.isEmpty { rows.append(Row(id: ids.next, role: .next, text: next)) }
+        return rows
+    }
+
+    /// The lines around the current one are drawn at the same size and shrunk, so a line that
+    /// becomes the current one grows smoothly instead of being redrawn at another size.
+    private var sideScale: CGFloat { min(1, max(13, size * 0.6) / max(size, 1)) }
+
+    private var anchorX: CGFloat {
+        switch align {
+        case .leading: return 0
+        case .center: return 0.5
+        case .trailing: return 1
+        }
+    }
+
+    var body: some View {
+        let shown = rows
+        LockLineStack(anchor: anchorX, spacing: 10) {
+            ForEach(shown) { row in
+                content(row)
+                    .frame(maxWidth: .infinity, alignment: align.alignment)
+                    .scaleEffect(row.role == .current ? 1 : sideScale, anchor: UnitPoint(x: anchorX, y: 0))
+                    .opacity(row.role == .current ? 1 : (row.role == .previous ? 0.5 : 0.62))
+                    .layoutValue(key: LineScaleKey.self, value: row.role == .current ? 1 : sideScale)
+                    .transition(transition(for: row.role))
+            }
+        }
+        .animation(Animation.lbReduced(.timingCurve(0.45, 0, 0.2, 1, duration: 0.42)), value: shown.map { $0.id * 4 + ($0.role == .current ? 1 : $0.role == .next ? 2 : 3) })
+    }
+
+    @ViewBuilder
+    private func content(_ row: Row) -> some View {
+        if row.role == .current {
+            current
+                .font(.system(size: size, weight: .semibold, design: .rounded))
+                .lineLimit(2)
+                .minimumScaleFactor(0.6)
+        } else {
+            Text(row.text)
+                .font(.system(size: size, weight: .medium, design: .rounded))
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
+        }
+    }
+
+    private func transition(for role: Role) -> AnyTransition {
+        switch role {
+        case .previous: return .asymmetric(insertion: .opacity, removal: .opacity.combined(with: .offset(y: -10)))
+        case .current: return .opacity
+        case .next: return .asymmetric(insertion: .opacity.combined(with: .offset(y: 14)), removal: .opacity)
+        }
+    }
+}
+
+/// How much a line is shrunk, told to the stack so it leaves only the room the shrunk line takes.
+private struct LineScaleKey: LayoutValueKey {
+    static let defaultValue: CGFloat = 1
+}
+
+/// Stacks lines top to bottom, each at its own scale. A line is asked for the width it would
+/// have at full size, so it wraps as it will once it is shrunk, and is placed so that the
+/// shrunk line sits on the chosen side (left, middle, right) of the block.
+private struct LockLineStack: Layout {
+    var anchor: CGFloat
+    var spacing: CGFloat
+
+    private func width(_ proposal: ProposedViewSize, _ subviews: Subviews) -> CGFloat {
+        if let w = proposal.width, w.isFinite { return w }
+        return subviews.map { $0.sizeThatFits(.unspecified).width }.max() ?? 0
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let w = width(proposal, subviews)
+        var height: CGFloat = 0
+        for (i, sub) in subviews.enumerated() {
+            let s = max(sub[LineScaleKey.self], 0.1)
+            height += sub.sizeThatFits(ProposedViewSize(width: w / s, height: nil)).height * s
+            if i > 0 { height += spacing }
+        }
+        return CGSize(width: w, height: height)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        var y = bounds.minY
+        for sub in subviews {
+            let s = max(sub[LineScaleKey.self], 0.1)
+            let w = bounds.width / s
+            let natural = sub.sizeThatFits(ProposedViewSize(width: w, height: nil))
+            let x = bounds.minX + (bounds.width - w) * anchor
+            sub.place(at: CGPoint(x: x, y: y), anchor: .topLeading, proposal: ProposedViewSize(width: w, height: natural.height))
+            y += natural.height * s + spacing
+        }
     }
 }
 

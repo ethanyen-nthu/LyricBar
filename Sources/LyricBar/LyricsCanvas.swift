@@ -75,6 +75,8 @@ struct LyricsCanvas: View {
     let toast: String?
     /// Translated lines by line number; empty when translation is off.
     var translations: [Int: String] = [:]
+    /// True while the music plays on its own after the active line: the line gives way to a ♪.
+    var inNote = false
     /// The real window uses behind-window blur; the in-app preview can't, so it
     /// swaps in a SwiftUI material.
     var systemBlur = true
@@ -236,7 +238,8 @@ struct LyricsCanvas: View {
             let isActive = index == current
             let distance = abs(index - current)
             let size = isActive ? p.fontSize : p.fontSize * p.inactiveScale
-            let shown = line.text.isEmpty ? (p.showNoteForGaps ? "♪" : " ") : line.text
+            let isNote = isActive && inNote
+            let shown = isNote ? "♪" : (line.text.isEmpty ? (p.showNoteForGaps ? "♪" : " ") : line.text)
 
             VStack(alignment: p.textAlign.horizontal, spacing: 3) {
                 Text(shown)
@@ -245,14 +248,14 @@ struct LyricsCanvas: View {
                     .foregroundStyle(isActive ? p.activeColor.color : p.inactiveColor.color)
                     .lineLimit(isActive ? 2 : 1)
                     .minimumScaleFactor(0.7)
-                if p.showRomanization, let romanized = Romanizer.romanize(line.text) {
+                if p.showRomanization, !isNote, let romanized = Romanizer.romanize(line.text) {
                     Text(romanized)
                         .font(makeFont(p, size: size * 0.58, weight: .regular))
                         .foregroundStyle(isActive ? p.activeColor.color.opacity(0.78) : p.inactiveColor.color)
                         .lineLimit(1)
                         .minimumScaleFactor(0.7)
                 }
-                if let translated = translations[index], !translated.isEmpty {
+                if !isNote, let translated = translations[index], !translated.isEmpty {
                     Text(translated)
                         .font(makeFont(p, size: size * 0.62, weight: .regular))
                         .foregroundStyle(isActive ? p.activeColor.color.opacity(0.85) : p.inactiveColor.color)
@@ -300,7 +303,8 @@ struct OverlayView: View {
                 header: header,
                 artwork: controller.artwork,
                 toast: controller.toast,
-                translations: store.prefs.translateLyrics && store.prefs.translationInOverlay ? controller.translations : [:]
+                translations: store.prefs.translateLyrics && store.prefs.translationInOverlay ? controller.translations : [:],
+                inNote: controller.inWorkedOutNote
             )
             .coordinateSpace(name: LyricsCanvas.spaceName)
             .onPreferenceChange(LineFramesKey.self) { hitMap?.frames = $0 }
@@ -314,6 +318,7 @@ struct OverlayView: View {
 
     private var spokenLine: String {
         if let placeholder = controller.placeholder { return placeholder }
+        if controller.inWorkedOutNote { return tr("Instrumental") }
         guard let index = controller.currentIndex, controller.lines.indices.contains(index) else { return "" }
         var spoken = controller.lines[index].text
         if store.prefs.translateLyrics, store.prefs.translationInOverlay, let translated = controller.translations[index] {

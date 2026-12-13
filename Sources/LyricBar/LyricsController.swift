@@ -22,8 +22,15 @@ final class LyricsController: ObservableObject {
     @Published private(set) var status: Status = .idle {
         didSet { statusChanged() }
     }
-    @Published private(set) var lines: [LyricLine] = []
+    @Published private(set) var lines: [LyricLine] = [] {
+        didSet { itemsKey = nil }
+    }
     @Published private(set) var currentIndex: Int?
+    /// The lines in the order they are shown, with a ♪ where the music plays on its own, and the
+    /// one being shown now. The top bar and the lock screen follow these, so the ♪ is the "next
+    /// line" before it comes instead of an empty place.
+    @Published private(set) var items: [LyricItem] = []
+    @Published private(set) var itemIndex: Int?
     @Published private(set) var snapshot: PlaybackSnapshot?
     @Published private(set) var artwork: NSImage?
     /// Translated lines of the current song by line number, once translation is switched on
@@ -193,32 +200,44 @@ final class LyricsController: ObservableObject {
     // MARK: Derived state
 
     var currentText: String? {
-        guard let i = currentIndex, lines.indices.contains(i) else { return nil }
-        let text = lines[i].text
-        if text.isEmpty { return store.prefs.showNoteForGaps ? "♪" : nil }
-        return text
+        guard let i = itemIndex, items.indices.contains(i) else { return nil }
+        return text(of: items[i])
     }
 
-    /// The line after the current one. Before the first line, that is the first line.
+    /// The line after the current one. Before the first line, that is the first line. A stretch
+    /// of music with no words shows as ♪, so the place is not left empty.
     var nextText: String? {
-        let next = (currentIndex ?? -1) + 1
-        guard lines.indices.contains(next) else { return nil }
-        let text = lines[next].text
-        return text.isEmpty ? nil : text
+        let next = (itemIndex ?? -1) + 1
+        guard items.indices.contains(next) else { return nil }
+        return text(of: items[next])
+    }
+
+    /// What an entry says: its words, "♪" for music, or nothing when notes are switched off.
+    func text(of item: LyricItem) -> String? {
+        if item.isNote { return store.prefs.showNoteForGaps ? "♪" : nil }
+        return item.text
+    }
+
+    /// True while a ♪ that no blank line stands for is shown: the music is playing on its own
+    /// after a line that the lyrics keep as the current one.
+    var inWorkedOutNote: Bool {
+        guard let i = itemIndex, items.indices.contains(i) else { return false }
+        return items[i].isNote && items[i].line == nil
     }
 
     /// Two lines that each keep their own side, for the top bar's "keep lines in place"
     /// mode. Nil while there are no lyrics to pair up.
     var linePair: LinePair? {
         guard hasLyrics else { return nil }
-        return LinePair.make(texts: lines.map(\.text), current: currentIndex)
+        return LinePair.make(texts: lines.map(\.text), current: currentIndex, notes: store.prefs.showNoteForGaps)
     }
 
     /// What the top bar needs to show the current line word by word: nil unless the lyrics have
     /// real timing and the line has words. Unsynced and estimated lyrics are spread evenly, so
     /// a word being "sung" would only be a guess.
     func topBarProgress() -> TopBarProgress? {
-        guard status == .synced, let index = currentIndex, lines.indices.contains(index),
+        guard status == .synced, let at = itemIndex, items.indices.contains(at), !items[at].isNote,
+              let index = items[at].line, lines.indices.contains(index),
               !lines[index].text.isEmpty, let snap = snapshot else { return nil }
         let lines = self.lines
         let offset = effectiveOffset(for: snap.trackID)
@@ -497,6 +516,7 @@ final class LyricsController: ObservableObject {
         currentRecord = nil
         lines = []
         currentIndex = nil
+        clearItems()
         status = .idle
         artwork = nil
         artworkURL = nil
@@ -508,6 +528,7 @@ final class LyricsController: ObservableObject {
         currentRecord = nil
         lines = []
         currentIndex = nil
+        clearItems()
         artwork = nil
         artworkURL = nil
         lastLoadAttempt = ProcessInfo.processInfo.systemUptime
@@ -705,6 +726,7 @@ final class LyricsController: ObservableObject {
             status = record.hasPlainText ? .untimed : .notFound
         }
         currentIndex = nil
+        clearItems()
         tick()
         if trackID.hasPrefix("youtube:"), status == .synced { startAlignment(for: trackID) }
     }
@@ -961,6 +983,32 @@ final class LyricsController: ObservableObject {
         }
     }
 
+    /// What `items` was made from, so it is made again only when that changes. The lines
+    /// clear it whenever they are replaced.
+    private struct ItemsKey: Equatable {
+        var duration: Int
+        var withBreaks: Bool
+    }
+    private var itemsKey: ItemsKey?
+
+    private func clearItems() {
+        itemsKey = nil
+        if !items.isEmpty { items = [] }
+        if itemIndex != nil { itemIndex = nil }
+    }
+
+    /// Keeps the list of lines and notes up to date and finds the one being shown at `position`.
+    private func updateItems(position: TimeInterval, duration: TimeInterval) {
+        // A note worked out from the timing is only as good as the timing: not for lyrics spread evenly.
+        let key = ItemsKey(duration: Int(duration.rounded()), withBreaks: store.prefs.showNoteForGaps && status == .synced)
+        if key != itemsKey {
+            itemsKey = key
+            items = LyricItems.make(lines: lines, duration: duration > 0 ? duration : nil, withBreaks: key.withBreaks)
+        }
+        let at = LyricItems.index(in: items, at: position)
+        if at != itemIndex { itemIndex = at }
+    }
+
     @objc private func tick() {
         let clock = ProcessInfo.processInfo.systemUptime
         if noticeExpiryPending, clock >= noticeUntil {
@@ -969,6 +1017,7 @@ final class LyricsController: ObservableObject {
         }
         guard var snap = snapshot else {
             if currentIndex != nil { currentIndex = nil }
+            clearItems()
             return
         }
         let now = ProcessInfo.processInfo.systemUptime
@@ -979,9 +1028,11 @@ final class LyricsController: ObservableObject {
         }
         guard !lines.isEmpty else {
             if currentIndex != nil { currentIndex = nil }
+            clearItems()
             return
         }
         let position = snap.position(at: now) - effectiveOffset(for: snap.trackID)
+        updateItems(position: position, duration: snap.duration)
         let index = LyricSync.currentIndex(in: lines, at: position)
         if index != currentIndex {
             currentIndex = index
@@ -1038,6 +1089,7 @@ final class LyricsController: ObservableObject {
             lines = DemoLyrics.lines
             status = .synced
             currentIndex = nil
+            clearItems()
             artwork = nil
             snapshot = Self.demoSnapshot(at: ProcessInfo.processInfo.systemUptime)
         } else {
