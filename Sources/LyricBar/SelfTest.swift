@@ -132,6 +132,7 @@ final class SelfTestRunner {
         var captionText = '{"events":[{"tStartMs":1000,"dDurationMs":1000,"segs":[{"utf8":"Hi"}]}]}';
         var isAd = false;
         var responseID = 'abc123';
+        var videoLength = 200, description = '';
         function makeStore(start) {
           var data = start;
           return {
@@ -150,7 +151,7 @@ final class SelfTestRunner {
         var player = {
           classList: { contains: function(c) { return isAd && c === 'ad-showing'; } },
           getVideoData: function() { return { video_id: 'abc123', title: 'Artist - Song (Official Video)', author: 'Artist' }; },
-          getPlayerResponse: function() { return { videoDetails: { videoId: responseID }, microformat: { playerMicroformatRenderer: { category: 'Music' } }, captions: { playerCaptionsTracklistRenderer: { captionTracks: [
+          getPlayerResponse: function() { return { videoDetails: { videoId: responseID, shortDescription: description }, microformat: { playerMicroformatRenderer: { category: 'Music' } }, captions: { playerCaptionsTracklistRenderer: { captionTracks: [
             { languageCode: 'en', kind: '', baseUrl: 'https://www.youtube.com/api/timedtext?v=abc123&lang=en&fmt=srv3' },
             { languageCode: 'en', kind: 'asr', baseUrl: 'https://www.youtube.com/api/timedtext?v=abc123&lang=en&kind=asr' } ] } } }; },
           loadModule: function(m) { if (m === 'captions') { captionsOn = true; loadCount++; } },
@@ -178,7 +179,7 @@ final class SelfTestRunner {
         var document = {
           title: 'tab title',
           querySelector: function(q) {
-            if (q === 'video') return { duration: 200, currentTime: 12.5, paused: false, ended: false };
+            if (q === 'video') return { duration: videoLength, currentTime: 12.5, paused: false, ended: false };
             if (q === 'ytmusic-player-bar .title') return { textContent: '  Blinding Lights ' };
             if (q === 'ytmusic-player-bar .byline') return { textContent: 'The Weeknd • After Hours • 2020' };
             return null;
@@ -234,6 +235,24 @@ final class SelfTestRunner {
             expect(next.tr?.isEmpty == true, "the caption tracks of the video before were given for the next video")
         } else { problems.append("the read after the playlist moved on gave nothing") }
         context.evaluateScript("player.getVideoData = firstVideoData; location.search = '';")
+
+        // A long video that lists its songs with times sends its description, so the app can split it into songs.
+        // A short one never does, even with times in it.
+        context.evaluateScript("""
+        var nl = String.fromCharCode(10);
+        description = ['Tracklist', '0:00 Eve - Kaikai Kitan', '3:40 Ado - Usseewa', '7:22 LiSA - Gurenge'].join(nl);
+        """)
+        if let short = read(nil) {
+            expect(short.desc == nil, "a 200 s video sent its description")
+        } else { problems.append("the read of a short video with times in its description gave nothing") }
+        context.evaluateScript("videoLength = 1500;")
+        if let long = read(nil) {
+            expect(long.desc?.contains("3:40 Ado - Usseewa") == true, "a long video that lists songs did not send its description (\(long.desc ?? "none"))")
+            let entries = TrackList.parse(description: long.desc ?? "", duration: 1500) ?? []
+            expect(entries.count == 3 && entries[1].start == 220, "the description read from the page did not split into three songs (\(entries.count))")
+        } else { problems.append("the read of a long video with a list of songs gave nothing") }
+        context.evaluateScript("videoLength = 200; description = '';")
+        if let plain = read(nil) { expect(plain.desc == nil, "a video with no list sent a description") }
 
         let request = CaptionFetchRequest(id: "abc123", language: "en", kind: "")
         if let started = read(request) {

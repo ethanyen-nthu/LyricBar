@@ -65,6 +65,8 @@ struct BrowserVideoState: Decodable, Sendable {
     var api: Bool?
     /// YouTube's category for the video ("Music", "Education", …).
     var cat: String?
+    /// The description of a long video that lists songs with times, for splitting it into songs.
+    var desc: String?
     var tr: [Track]?
     /// The caption download the page was asked to start: its state, and the file once.
     var cs: String?
@@ -226,6 +228,8 @@ enum BrowserVideoScript {
     }
     }catch(e){}
     o.tr=tr;
+    try{var sd=(pr&&pr.videoDetails&&pr.videoDetails.videoId===id&&pr.videoDetails.shortDescription)||'';
+    if(sd&&!o.music&&v.duration>=600){var hh=sd.match(/[0-9]+:[0-5][0-9]/g);if(hh&&hh.length>=3){o.desc=sd.slice(0,9000);}}}catch(e){}
     var C=window.__lbCap=window.__lbCap||{};
     if(W&&W.id===id&&C[id]&&C[id].taken){delete C[id];}
     if(W&&W.id===id&&ct&&!C[id]&&!o.ad){
@@ -473,6 +477,10 @@ final class BrowserVideoMonitor: ObservableObject {
     /// What the video in front is called and who uploaded it, as the page says, so a lookup that
     /// cannot read the title as a song and an artist can read it again.
     private var lastText: (id: String, text: YouTubeTitle.VideoText)?
+    /// The songs inside a long video, by video id, read once from its description (empty: no list).
+    private var trackLists: [String: [TrackList.Entry]] = [:]
+    /// Where the song now showing starts in its video. Zero for a video that is one song.
+    private var songStart: Double = 0
     private var scans = 0
     /// The self-test and the screenshots show one fixed status instead of reading a browser.
     private var pinnedStatus: BrowserVideoStatus?
@@ -619,6 +627,13 @@ final class BrowserVideoMonitor: ObservableObject {
             return
         }
 
+        // A long video whose description lists its songs is shown one song at a time.
+        if s.music != true, let list = songList(for: id, description: s.desc, duration: duration), !list.isEmpty,
+           showListedSong(reading, id: id, list: list, position: position, duration: duration) {
+            return
+        }
+        songStart = 0
+
         var guess: YouTubeTitle.Guess
         if s.music == true {
             // The player bar names the song a moment after the video changes.
@@ -661,6 +676,60 @@ final class BrowserVideoMonitor: ObservableObject {
             position: position,
             sampledAt: reading.sampledAt
         )
+    }
+
+    /// The songs a long video lists in its description, read once per video. Nil until the page has sent the description.
+    private func songList(for id: String, description: String?, duration: Double) -> [TrackList.Entry]? {
+        if let known = trackLists[id] { return known }
+        guard let description else { return nil }
+        let list = TrackList.parse(description: description, duration: duration) ?? []
+        trackLists[id] = list
+        if trackLists.count > 20, let old = trackLists.keys.first(where: { $0 != id }) { trackLists[old] = nil }
+        if !list.isEmpty { EventLog.shared.note("YouTube: video \(id) lists \(list.count) songs in its description; each is looked up on its own") }
+        return list
+    }
+
+    /// One song of a long video: named from the list, timed from where it starts. False when this read can't be placed in the list.
+    private func showListedSong(_ reading: TabReading, id: String, list: [TrackList.Entry], position: Double, duration: Double) -> Bool {
+        let s = reading.state
+        guard let index = TrackList.index(in: list, at: position), list.indices.contains(index) else { return false }
+        let entry = list[index]
+        var guess = YouTubeTitle.parse(title: entry.text, channel: "")
+        // The uploader of a compilation is not the singer of its songs.
+        if !guess.splitFromTitle { guess.artist = "" }
+        guard !guess.title.isEmpty else { return false }
+
+        let trackID = "ytchapter:\(id):\(index)"
+        // Moving on to the next song of the same video is not a guess: the list says so.
+        let sameVideo = snapshot?.trackID.hasPrefix("ytchapter:\(id):") == true
+        if snapshot?.trackID != trackID, !sameVideo {
+            let key = [trackID, guess.title, guess.artist].joined(separator: "|")
+            if candidate?.key == key { candidate?.count += 1 } else { candidate = (key, 1) }
+            guard (candidate?.count ?? 0) >= 2 else { return true }
+        }
+        if snapshot?.trackID != trackID {
+            EventLog.shared.note("YouTube: song \(index + 1) of \(list.count) in video \(id): \"\(guess.title)\" by \"\(guess.artist)\" (from \"\(entry.text)\", \(String(format: "%.0f", entry.start)) to \(String(format: "%.0f", entry.end)) s)")
+        }
+        candidate = nil
+        fetchRequest = nil
+        lastText = nil
+        songStart = entry.start
+        let local = max(0, position - entry.start)
+        lastVideo = "\(id) song \(index + 1) of \(list.count) \"\(guess.title)\" by \"\(guess.artist)\", \(reading.browser.displayName), \(String(format: "%.1f", local)) of \(String(format: "%.0f", entry.length)) s, \(s.paused == true ? "paused" : "playing")"
+        let watching = BrowserVideoStatus.watching(browser: reading.browser.displayName, title: guess.title)
+        if status != watching { status = watching }
+        snapshot = PlaybackSnapshot(
+            trackID: trackID,
+            title: guess.title,
+            artist: guess.artist,
+            album: "",
+            duration: entry.length,
+            artworkURL: URL(string: "https://i.ytimg.com/vi/\(id)/mqdefault.jpg"),
+            isPlaying: s.paused != true,
+            position: local,
+            sampledAt: reading.sampledAt
+        )
+        return true
     }
 
     /// A song playing on another music site: the page's media session names it, the player says where it is.
@@ -856,9 +925,11 @@ final class BrowserVideoMonitor: ObservableObject {
         current.position = target
         current.sampledAt = now
         snapshot = current
-        let number = String(format: "%.2f", locale: Locale(identifier: "en_US_POSIX"), target)
+        // A song of a longer video is timed from where it starts; the page wants the video's own time.
+        let inVideo = current.trackID.hasPrefix("ytchapter:") ? target + songStart : target
+        let number = String(format: "%.2f", locale: Locale(identifier: "en_US_POSIX"), inVideo)
         let js = "(function(){var v=document.querySelector('video');if(!v||!(v.duration>0)){v=document.querySelector('audio');}if(v){v.currentTime=\(number);}return 'ok';})()"
-        EventLog.shared.note(String(format: "YouTube: jumped to %.1f s on a click", target))
+        EventLog.shared.note(String(format: "YouTube: jumped to %.1f s on a click", inVideo))
         runInTab(tab.browser, window: tab.window, tab: tab.tab, js: js)
     }
 

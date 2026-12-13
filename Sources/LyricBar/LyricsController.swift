@@ -245,7 +245,7 @@ final class LyricsController: ObservableObject {
     func seekToLine(_ index: Int) {
         guard !demoMode, status == .synced, lines.indices.contains(index), let snap = snapshot else { return }
         let target = max(0, lines[index].time + effectiveOffset(for: snap.trackID) + 0.02)
-        if snap.trackID.hasPrefix("youtube:") || snap.trackID.hasPrefix("web:") { browser.seek(to: target) } else { monitor.seek(to: target) }
+        if snap.trackID.hasPrefix("youtube:") || snap.trackID.hasPrefix("ytchapter:") || snap.trackID.hasPrefix("web:") { browser.seek(to: target) } else { monitor.seek(to: target) }
     }
 
     /// The followed app's name, for the sentences that mention it.
@@ -512,7 +512,7 @@ final class LyricsController: ObservableObject {
 
         // Ads and podcast episodes have no lyrics.
         guard snap.trackID.hasPrefix("spotify:track:") || snap.trackID.hasPrefix("spotify:local:")
-                || snap.trackID.hasPrefix("applemusic:") || snap.trackID.hasPrefix("youtube:") || snap.trackID.hasPrefix("web:") else {
+                || snap.trackID.hasPrefix("applemusic:") || snap.trackID.hasPrefix("youtube:") || snap.trackID.hasPrefix("ytchapter:") || snap.trackID.hasPrefix("web:") else {
             status = .idle
             return
         }
