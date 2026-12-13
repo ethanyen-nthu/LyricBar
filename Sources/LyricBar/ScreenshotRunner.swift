@@ -89,6 +89,18 @@ final class ScreenshotRunner {
         await settle(0.6)
         if let w = placer.window { snapshot(w, name: "lock-position-preview-left") }
         placer.close()
+        // Arranging the parts: the cover to the right, the song and the progress moved, outlined.
+        store.prefs.lockScreenWidth = 0.85
+        store.prefs.lockScreenLayout = LockBlockLayout()
+            .moved(.cover, dx: 0.36, dy: 0)
+            .moved(.lines, dx: -0.12, dy: 0)
+            .moved(.song, dx: 0, dy: -0.28)
+        placer.begin(arranging: true)
+        await settle(0.6)
+        if let w = placer.window { snapshot(w, name: "lock-position-arrange") }
+        placer.close()
+        store.prefs.lockScreenWidth = 0.6
+        store.prefs.lockScreenLayout = LockBlockLayout()
         // The Lock screen page with that layout: its own small picture of the lock screen follows the choices.
         let lockPage = AuxWindow(title: "LyricBar Settings", size: CGSize(width: 840, height: 900)) {
             SettingsView(store: store, controller: controller, router: router)
@@ -131,6 +143,10 @@ final class ScreenshotRunner {
         store.prefs.musicApp = .appleMusic
         store.prefs.musicEQMode = "custom"
         store.prefs.musicEQBands = [6, 5, 3, 1, -1, 0, 2, 3, 4, 6]
+        // And the sound effects with both switched on.
+        store.prefs.audioEffects.equalizerOn = true
+        store.prefs.audioEffects.gains = EQPreset.rock.gains
+        store.prefs.audioEffects.eightDOn = true
         for language in [UILanguage.english, UILanguage.traditionalChinese] {
             store.prefs.language = language
             await settle(0.4)
@@ -145,6 +161,7 @@ final class ScreenshotRunner {
         }
         store.prefs.language = .english
         store.prefs.musicEQMode = "off"
+        store.prefs.audioEffects = AudioEffectSettings()
         store.prefs.musicApp = savedMusicApp
 
         // The top bar's word-by-word modes, in the live preview (a sample line that fills and restarts).

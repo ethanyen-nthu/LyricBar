@@ -67,7 +67,7 @@ final class LockPositionEditor {
         self.store = store
     }
 
-    func begin() {
+    func begin(arranging: Bool = false) {
         guard panel == nil, let screen = NSScreen.screens.first ?? NSScreen.main else { return }
         let p = store.prefs
         let target = LockLyricsLayout.frame(on: screen, prefs: p)
@@ -87,8 +87,10 @@ final class LockPositionEditor {
             done: { [weak self] in self?.finish() },
             reset: { [weak self] in self?.resetToMiddle() },
             // Dragging a part must not drag the window with it.
-            setMovable: { [weak self] movable in self?.panel?.isMovableByWindowBackground = movable }
+            setMovable: { [weak self] movable in self?.panel?.isMovableByWindowBackground = movable },
+            arranging: arranging
         ))
+        if arranging { w.isMovableByWindowBackground = false }
         host.frame = NSRect(origin: .zero, size: target.size)
         host.autoresizingMask = [.width, .height]
         w.contentView = host
@@ -137,9 +139,17 @@ private struct LockPositionView: View {
     var setMovable: (Bool) -> Void
 
     /// False: the whole block is dragged by its background. True: each part is outlined and dragged on its own.
-    @State private var arranging = false
+    @State private var arranging: Bool
     @State private var dragBase: LockBlockLayout?
     @State private var draft: LockBlockLayout?
+
+    init(store: PreferencesStore, done: @escaping () -> Void, reset: @escaping () -> Void, setMovable: @escaping (Bool) -> Void, arranging: Bool) {
+        self.store = store
+        self.done = done
+        self.reset = reset
+        self.setMovable = setMovable
+        _arranging = State(initialValue: arranging)
+    }
 
     private var editor: LockBlockEditor {
         LockBlockEditor { part, fraction, ended in
