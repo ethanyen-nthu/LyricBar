@@ -434,11 +434,13 @@ private struct PanelFooter: View {
         } label: {
             Image(systemName: "slider.horizontal.3")
                 .font(.system(size: 14))
+                .foregroundStyle(Color.primary)
                 .frame(width: 30, height: 30)
                 .contentShape(Rectangle())
         }
         .menuStyle(.borderlessButton)
         .menuIndicator(.hidden)
+        .tint(Color.primary)
         .fixedSize()
         .help(tr("Fix the Lyrics"))
         .accessibilityLabel(tr("Fix the Lyrics"))
