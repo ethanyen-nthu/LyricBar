@@ -59,6 +59,17 @@ Every picture here is drawn by the app's own views on a Mac build machine (see `
   </tr>
 </table>
 
+### The menu bar panel
+
+Click the icon and this drops down: back, play or pause and next, a bar to jump along, the lyrics (click a line to go there), buttons to move their timing, and switches for the other views. Right-click the icon for the full menu.
+
+<table>
+  <tr>
+    <td align="center"><img src="docs/screenshots/menubar-panel.png" width="300" alt="The menu bar panel, dark"><br><sub>Dark</sub></td>
+    <td align="center"><img src="docs/screenshots/menubar-panel-light.png" width="300" alt="The menu bar panel, light"><br><sub>Light</sub></td>
+  </tr>
+</table>
+
 ### Full screen: four looks that take their colours from the cover
 
 <table>
