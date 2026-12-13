@@ -307,10 +307,13 @@ extension KugouSource {
 public enum LyricSourceName {
     /// Kugou records are numbered from here downwards, far from NetEase's.
     public static let kugouBase = -1_000_000_000_000
+    /// Better Lyrics records are numbered from here downwards, below Kugou's.
+    public static let betterLyricsBase = BetterLyricsSource.baseID
 
     public static func name(forRecordID id: Int) -> String {
         if id > 0 { return "LRCLIB #\(id)" }
         if id == LyricsFolder.recordID { return "your lyrics folder" }
+        if id <= betterLyricsBase / 2 { return "Better Lyrics" }
         return id <= kugouBase / 2 ? "Kugou" : "NetEase"
     }
 }

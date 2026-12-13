@@ -501,6 +501,9 @@ struct Preferences: Codable, Equatable {
     /// Also use Kugou's lyrics: it times every word, and it has songs LRCLIB lacks. Off by
     /// default for the same reason as NetEase: it sends the song's name to another service.
     var useKugou = false
+    /// Also ask Better Lyrics for Apple Music's word-by-word lyrics. Off by default, like Kugou: it
+    /// sends the song's name, artist, album and length to api.betterlyrics.org.
+    var useBetterLyrics = false
     /// A folder of the person's own lyrics files, used before anything online. Empty for none.
     var lyricsFolder = ""
     /// Also write the timed lyrics LyricBar finds into that folder as "Artist - Title.lrc".
@@ -548,6 +551,7 @@ extension Preferences {
         topBarFollowsActiveDisplay = c.value(.topBarFollowsActiveDisplay, topBarFollowsActiveDisplay)
         useNetEase = c.value(.useNetEase, useNetEase)
         useKugou = c.value(.useKugou, useKugou)
+        useBetterLyrics = c.value(.useBetterLyrics, useBetterLyrics)
         lyricsFolder = c.value(.lyricsFolder, lyricsFolder)
         saveLyricsToFolder = c.value(.saveLyricsToFolder, saveLyricsToFolder)
         hideWhenPaused = c.value(.hideWhenPaused, hideWhenPaused)

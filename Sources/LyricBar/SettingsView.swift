@@ -52,6 +52,7 @@ struct SettingsView: View {
     private var page: some View {
         switch router.tab {
         case .general: GeneralPage(store: store, controller: controller)
+        case .currentSong: CurrentSongPage(store: store, controller: controller, findAnother: actions.openSearch)
         case .music: MusicPage(store: store, controller: controller, browser: controller.browser)
         case .floating: FloatingPage(store: store, editLayout: actions.editLayout)
         case .topBar: TopBarPage(store: store, controller: controller)
@@ -1435,12 +1436,17 @@ private struct LyricsPage: View {
             }
             #endif
 
-            SettingsSection(tr("Sources"), footnote: tr("Lyrics come from LRCLIB. With Kugou on, lyrics that match LRCLIB's are swapped for the word-timed copy. Unsynced lyrics are spread evenly across the song, so their timing is only approximate.")) {
+            SettingsSection(tr("Sources"), footnote: tr("Lyrics come from LRCLIB. With Kugou or Better Lyrics on, lyrics that match LRCLIB's are swapped for the word-timed copy. Unsynced lyrics are spread evenly across the song, so their timing is only approximate.")) {
                 ToggleRow(title: tr("Use unsynced lyrics as a fallback"), isOn: $store.prefs.fallbackUnsynced)
                 ToggleRow(
                     title: tr("Word-by-word lyrics from Kugou"),
                     detail: tr("Lights up each word as it is sung, and finds songs LRCLIB doesn't have. Sends the song's name, artist and length to lyrics.kugou.com."),
                     isOn: $store.prefs.useKugou
+                )
+                ToggleRow(
+                    title: tr("Apple Music's word-by-word lyrics from Better Lyrics"),
+                    detail: tr("A second source of lyrics that light up word by word, from a free community service. Sends the song's name, artist, album and length to api.betterlyrics.org."),
+                    isOn: $store.prefs.useBetterLyrics
                 )
                 Row(tr("Lyrics folder"), detail: lyricsFolderDetail) {
                     HStack(spacing: 8) {

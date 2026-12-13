@@ -371,7 +371,7 @@ final class SelfTestRunner {
             { videoAttributeViewModel: { title: 'BMF', subtitle: 'SZA', onTap: { innertubeCommand: { watchEndpoint: { videoId: 'k2' } } } } },
             { videoAttributeViewModel: { title: 'Not a song', subtitle: 'x', onTap: { innertubeCommand: { browseEndpoint: {} } } } } ] } }] } } } }] };
         commentTexts = ['nice playlist', ['[ 00:00:00 ] : Kill Bill', '[ 00:02:33 ] : BMF', '[ 00:05:28 ] : Luther'].join(nl)];
-        window.__lbSeen = { abc123: 0 };
+        window.__lbSeen = { abc123: 1 };
         """#)
         if let rich = read(nil) {
             expect(rich.sh?.count == 2 && rich.sh?.first?.t == "Kill Bill" && rich.sh?.first?.a == "SZA", "the music YouTube lists under the description was not read (\(rich.sh?.count ?? 0) songs)")

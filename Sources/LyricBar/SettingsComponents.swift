@@ -862,12 +862,13 @@ struct ScreenPicker: View {
 // MARK: - Sidebar
 
 enum SettingsTab: String, CaseIterable, Identifiable {
-    case general, music, floating, topBar, lockScreen, fullScreen, lyrics, hotkeys, app, about
+    case general, currentSong, music, floating, topBar, lockScreen, fullScreen, lyrics, hotkeys, app, about
     var id: String { rawValue }
 
     var title: String {
         switch self {
         case .general: return tr("General")
+        case .currentSong: return tr("Current song")
         case .music: return tr("Music")
         case .floating: return tr("Floating window")
         case .topBar: return tr("Top bar")
@@ -883,6 +884,7 @@ enum SettingsTab: String, CaseIterable, Identifiable {
     var symbol: String {
         switch self {
         case .general: return "slider.horizontal.3"
+        case .currentSong: return "music.note.list"
         case .music: return "music.note"
         case .floating: return "macwindow.on.rectangle"
         case .topBar: return "rectangle.topthird.inset.filled"
@@ -899,7 +901,7 @@ enum SettingsTab: String, CaseIterable, Identifiable {
     /// then the rest.
     static var groups: [(title: String?, tabs: [SettingsTab])] {
         [
-            (nil, [.general, .music]),
+            (nil, [.general, .currentSong, .music]),
             (tr("Where lyrics show"), [.floating, .topBar, .lockScreen, .fullScreen]),
             (tr("More"), [.lyrics, .hotkeys, .app, .about]),
         ]

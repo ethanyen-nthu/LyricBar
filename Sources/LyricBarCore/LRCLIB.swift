@@ -286,12 +286,13 @@ public struct LyricsProvider: Sendable {
     /// several copies of one song and the exact lookup can land on the untimed one.
     /// A single failed request doesn't end the lookup; two do.
     ///
-    /// `words`, a source whose lyrics carry word timing, is asked about a song LRCLIB has timed
-    /// by line only; its copy is used instead when it plainly agrees with LRCLIB's.
+    /// `words` (and `moreWords`), sources whose lyrics carry word timing, are asked in turn about a
+    /// song LRCLIB has timed by line only; the first copy that plainly agrees with LRCLIB's is used instead.
     public func lookup(
         _ query: TrackQuery,
         extra: (any FallbackLyricsSource)? = nil,
-        words: (any FallbackLyricsSource)? = nil
+        words: (any FallbackLyricsSource)? = nil,
+        moreWords: [any FallbackLyricsSource] = []
     ) async throws -> LookupResult {
         var run = LookupRun(source: client)
         var primary: LRCLIBRecord?
@@ -301,12 +302,16 @@ public struct LyricsProvider: Sendable {
             // Fall through with whatever was found so far.
         }
         if var primary {
-            if let words, primary.hasSynced, !WordTimingUpgrade.hasWords(primary) {
-                if let other = await words.find(query), let better = WordTimingUpgrade.upgraded(primary, with: other) {
-                    run.trace.append("\(words.name): a word-timed copy that agrees with these lyrics, using it")
-                    primary = better
-                } else {
-                    run.trace.append("\(words.name): no word-timed copy that agrees with these lyrics")
+            if primary.hasSynced, !WordTimingUpgrade.hasWords(primary) {
+                // Each word-timed source in turn; the first whose copy plainly agrees wins.
+                for source in ([words].compactMap { $0 } + moreWords) {
+                    if let other = await source.find(query), let better = WordTimingUpgrade.upgraded(primary, with: other) {
+                        run.trace.append("\(source.name): a word-timed copy that agrees with these lyrics, using it")
+                        primary = better
+                        break
+                    } else {
+                        run.trace.append("\(source.name): no word-timed copy that agrees with these lyrics")
+                    }
                 }
             }
             return LookupResult(record: primary, failure: nil, trace: run.trace, candidates: run.seen)
