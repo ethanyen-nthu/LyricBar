@@ -177,7 +177,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         scheduleUpdateChecks()
         // An update that could not replace the app says so now, instead of the app coming back unchanged.
-        DispatchQueue.main.asyncAfter(deadline: .now() + 2) { if UpdateOutcome.takeFailure() { UpdateOutcome.explainFailure() } }
+        Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 2_000_000_000)
+            if UpdateOutcome.takeFailure() { UpdateOutcome.explainFailure() }
+        }
     }
 
     private static func selfTestReport() -> URL? {

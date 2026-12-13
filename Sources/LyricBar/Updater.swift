@@ -73,6 +73,7 @@ enum UpdateOutcome {
     }
 
     /// True once, after an update that failed to replace the app. The note is for the log and the diagnostics.
+    @MainActor
     static func takeFailure() -> Bool {
         guard let text = try? String(contentsOf: stateFile, encoding: .utf8) else { return false }
         try? FileManager.default.removeItem(at: stateFile)

@@ -17,6 +17,9 @@ jobs:
       - name: Interface strings are all translated
         run: python3 scripts/check-strings.py
 
+      - name: Every setting is read by something
+        run: python3 scripts/check-prefs.py
+
       - name: Test
         run: swift test
 
