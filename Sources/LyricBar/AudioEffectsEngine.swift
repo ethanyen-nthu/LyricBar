@@ -88,7 +88,7 @@ final class AudioEffectsEngine {
         let apps = Self.otherProcesses()
         guard !apps.isEmpty else { throw Failure.waiting }
 
-        let description = CATapDescription(stereoMixdownOfProcesses: apps.map { NSNumber(value: $0) })
+        let description = CATapDescription(stereoMixdownOfProcesses: apps)
         description.name = "LyricBar sound effects"
         description.uuid = UUID()
         description.muteBehavior = .mutedWhenTapped

@@ -723,6 +723,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let blocked = HotKeyCenter.shared.unavailable.map(\.rawValue).sorted()
         out.append("Shortcuts: \(p.hotKeysEnabled ? "on" : "off")\(p.hotKeysOnlyWithSpotify ? " (only with \(p.musicApp.displayName) in front)" : ""); taken by another app: \(blocked.isEmpty ? "none" : blocked.joined(separator: ", "))")
         if let topBar { out += topBar.diagnosticLines() }
+        let effects = SoundEffects.shared.status
+        out.append("Sound effects: equalizer \(p.audioEffects.equalizerOn ? "on" : "off"), 8D \(p.audioEffects.eightDOn ? "on" : "off"), status \(effects); sound bars: \(p.soundBars.rawValue), \(SoundBars.shared.status)")
+        let updateLog = UpdateOutcome.logTail(lines: 6)
+        out.append(updateLog.isEmpty ? "Last update log: none" : "Last update log:\n" + updateLog.split(separator: "\n").map { "  " + $0 }.joined(separator: "\n"))
         out.append("Timing: lead \(String(format: "%.2f", p.lyricLead)) s, offset for all songs \(String(format: "%+.1f", p.globalOffset)) s")
         out.append("Screens: " + NSScreen.screens.map { "\(Int($0.frame.width))x\(Int($0.frame.height))" }.joined(separator: ", "))
         NSPasteboard.general.clearContents()
