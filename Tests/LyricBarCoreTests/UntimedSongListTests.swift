@@ -49,6 +49,12 @@ final class UntimedSongListTests: XCTestCase {
         XCTAssertEqual(UntimedSongList.names(in: "歌單\n• 晴天\n• 七里香\n• 稻香"), ["晴天", "七里香", "稻香"])
     }
 
+    func testPlainArtistDashSongLines() {
+        let text = "Late night mix\n\nThe Weeknd - Starboy\nDrake - Passionfruit\nSZA - Kill Bill\nFrank Ocean - Nights\n\nfollow me"
+        XCTAssertEqual(UntimedSongList.names(in: text), ["The Weeknd - Starboy", "Drake - Passionfruit", "SZA - Kill Bill", "Frank Ocean - Nights"])
+        XCTAssertNil(UntimedSongList.names(in: "Credits\nMusic - A. Person\nVideo - B. Person\nThanks - everyone"), "three lines are not a list")
+    }
+
     func testProseIsNotAList() {
         XCTAssertNil(UntimedSongList.names(in: "Thanks for watching, please subscribe.\nNew video every week.\nFollow me on socials."))
         XCTAssertNil(UntimedSongList.names(in: "Tracklist coming soon\nSubscribe\nLike"))

@@ -128,4 +128,10 @@ final class TrackListTests: XCTestCase {
         XCTAssertEqual(list.flatMap { TrackList.index(in: $0, at: 400) }, 2)
         XCTAssertEqual(list?.last?.end, 1576)
     }
+
+    func testTextWithNoLineBreaks() {
+        let list = parse("Tracklist 00:00 Kendrick Lamar - LOVE. 03:33 Post Malone - Sunflower 06:11 Frank Ocean - Pink + White 09:16 Frank Ocean - Thinkin Bout You", 1000)
+        XCTAssertEqual(list?.map { $0.start }, [0, 213, 371, 556])
+        XCTAssertEqual(list?[1].text, "Post Malone - Sunflower")
+    }
 }

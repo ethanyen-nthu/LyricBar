@@ -31,8 +31,10 @@ public enum TrackList {
     /// The songs of a video, or nil when the description holds no usable list.
     public static func parse(description: String, duration: Double) -> [Entry]? {
         guard duration >= shortestVideo else { return nil }
-        let found = candidates(in: description)
-        guard let run = longestRun(of: found, duration: duration), run.count >= 3 else { return nil }
+        var run = longestRun(of: candidates(in: description), duration: duration)
+        // Text copied off a page can come without its line breaks: break it before each time.
+        if (run?.count ?? 0) < 3 { run = longestRun(of: candidates(in: breakBeforeTimes(description)), duration: duration) }
+        guard let run, run.count >= 3 else { return nil }
 
         var entries: [Entry] = []
         for (index, item) in run.enumerated() {
@@ -66,6 +68,12 @@ public enum TrackList {
     private static let timePattern = try! NSRegularExpression(
         pattern: #"(?<![\d:])(?:(\d{1,2}):)?([0-5]?\d):([0-5]\d)(?![\d:])"#
     )
+
+    private static let anyTime = try! NSRegularExpression(pattern: #"(?<![\d:\n])((?:\d{1,2}:)?[0-5]?\d:[0-5]\d)(?![\d:])"#)
+
+    static func breakBeforeTimes(_ text: String) -> String {
+        anyTime.stringByReplacingMatches(in: text, range: NSRange(text.startIndex..., in: text), withTemplate: "\n$1")
+    }
 
     static func candidates(in description: String) -> [Candidate] {
         var out: [Candidate] = []

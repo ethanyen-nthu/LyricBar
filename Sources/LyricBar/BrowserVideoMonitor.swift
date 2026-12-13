@@ -233,18 +233,26 @@ enum BrowserVideoScript {
     var dd='';
     if(!o.music&&v.duration>=600){
     try{
-    var sd='';
-    if(pr&&pr.videoDetails&&pr.videoDetails.videoId===id){sd=pr.videoDetails.shortDescription||'';dd='player:'+sd.length;}
-    else{dd='player:'+(pr?(pr.videoDetails?'other video':'no details'):'none');}
-    if(!sd){var ip=window.ytInitialPlayerResponse;if(ip&&ip.videoDetails&&ip.videoDetails.videoId===id){sd=ip.videoDetails.shortDescription||'';dd+=' page:'+sd.length;}}
-    if(!sd){var fl=document.querySelector('ytd-watch-flexy');var wid=fl&&fl.getAttribute('video-id');
-    if(!wid||wid===id){var de=document.querySelector('#description-inline-expander')||document.querySelector('ytd-watch-metadata #description')||document.querySelector('#description-inner');
-    if(de){sd=String(de.innerText||de.textContent||'');dd+=' text:'+sd.length;}else{dd+=' text:none';}}else{dd+=' text:other video';}}
-    var hh=sd?sd.match(/[0-9]+:[0-5][0-9]/g):null;
-    dd+=' times:'+(hh?hh.length:0);
-    if(sd){var D=window.__lbDesc=window.__lbDesc||{};D[id]=(D[id]||0)+1;if(D[id]<=8||D[id]%30===0){o.desc=sd.slice(0,9000);}}
+    var cands=[];
+    var want=function(k,t){t=t?String(t):'';dd+=' '+k+':'+t.length;if(t)cands.push(t);};
+    var fromResp=function(r){return r&&r.videoDetails&&r.videoDetails.videoId===id?(r.videoDetails.shortDescription||''):'';};
+    var get=function(k,f){var t='';try{t=f();}catch(e){}want(k,t);};
+    dd='p:'+(p?1:0)+' gpr:'+(p?typeof p.getPlayerResponse:'-');
+    get('player',function(){return fromResp(pr);});
+    get('page',function(){return fromResp(window.ytInitialPlayerResponse);});
+    var fl=null;try{fl=document.querySelector('ytd-watch-flexy');}catch(e){}
+    get('flexy',function(){return fromResp(fl&&(fl.playerData||(fl.data&&fl.data.playerResponse)));});
+    get('manager',function(){var pm=document.querySelector('ytd-page-manager');var cd=pm&&pm.getCurrentData&&pm.getCurrentData();return fromResp(cd&&(cd.playerResponse||(cd.data&&cd.data.playerResponse)));});
+    var wid=null;try{wid=fl&&fl.getAttribute('video-id');}catch(e){}
+    if(!wid||wid===id){
+    get('text',function(){var de=document.querySelector('#description-inline-expander')||document.querySelector('ytd-watch-metadata #description')||document.querySelector('#description-inner');if(!de)return '';var a=String(de.textContent||''),b=String(de.innerText||'');return a.length>b.length?a:b;});
+    }else{dd+=' text:other video';}
+    var sd='',hits=-1;
+    for(var ci=0;ci<cands.length;ci++){var m=cands[ci].match(/[0-9]+:[0-5][0-9]/g);var n=m?m.length:0;if(n>hits||(n===hits&&cands[ci].length>sd.length)){sd=cands[ci];hits=n;}}
+    dd+=' times:'+(hits>0?hits:0);
+    if(sd){var D=window.__lbDesc=window.__lbDesc||{};var dst=D[id]||(D[id]={n:0,len:-1});dst.n++;if(dst.n<=8||sd.length!==dst.len||dst.n%30===0){o.desc=sd.slice(0,9000);}dst.len=sd.length;}
     }catch(e){dd='error '+String(e);}
-    o.dd=dd;
+    o.dd=dd.trim();
     }
     var C=window.__lbCap=window.__lbCap||{};
     if(W&&W.id===id&&C[id]&&C[id].taken){delete C[id];}
@@ -499,6 +507,7 @@ final class BrowserVideoMonitor: ObservableObject {
     private var descriptionNotes: [String: String] = [:]
     private var lastLongID: String?
     private var estimating = Set<String>()
+    private var descriptionSize: [String: Int] = [:]
     /// Set by the lyrics controller: guesses where each song of a list without times starts.
     var songEstimator: ((_ names: [String], _ title: String, _ duration: Double) async -> (entries: [TrackList.Entry]?, note: String))?
     /// Where the song now showing starts in its video. Zero for a video that is one song.
@@ -712,8 +721,14 @@ final class BrowserVideoMonitor: ObservableObject {
     /// The songs a long video lists in its description, read once per video. Nil until the page has sent the description,
     /// and while a guess for a list without times is being made.
     private func songList(for id: String, description: String?, title: String, duration: Double) -> [TrackList.Entry]? {
-        if let known = trackLists[id] { return known }
+        if let known = trackLists[id] {
+            // A list stays. "No list" is looked at again when the page sends a clearly longer description:
+            // the page fills it in after the video starts.
+            guard known.isEmpty, let description, description.count > (descriptionSize[id] ?? 0) + 30 else { return known }
+            trackLists[id] = nil
+        }
         guard let description else { return nil }
+        descriptionSize[id] = description.count
         if let timed = TrackList.parse(description: description, duration: duration), !timed.isEmpty {
             store(list: timed, for: id, note: "\(timed.count) songs listed with times")
             EventLog.shared.note("YouTube: video \(id) lists \(timed.count) songs with times in its description; each is looked up on its own")
@@ -734,7 +749,8 @@ final class BrowserVideoMonitor: ObservableObject {
             }
             return nil
         }
-        store(list: [], for: id, note: "the description holds no usable list of songs")
+        let lines = description.components(separatedBy: .newlines).filter { !$0.trimmingCharacters(in: .whitespaces).isEmpty }.count
+        store(list: [], for: id, note: "no usable list of songs in a description of \(description.count) characters on \(lines) lines")
         return []
     }
 

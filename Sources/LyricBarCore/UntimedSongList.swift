@@ -57,7 +57,25 @@ public enum UntimedSongList {
             run = []
             expected = 1
         }
-        return (3...100).contains(run.count) ? run : nil
+        if (3...100).contains(run.count) { return run }
+
+        // Lines of "Artist - Song" with no heading, four or more in a row.
+        var pairs: [String] = []
+        for line in lines where !line.isEmpty {
+            if (line.contains(" - ") || line.contains(" – ") || line.contains(" — ")), !hasTime(line), let name = songName(from: line) {
+                pairs.append(name)
+            } else {
+                if (4...100).contains(pairs.count) { return pairs }
+                pairs = []
+            }
+        }
+        return (4...100).contains(pairs.count) ? pairs : nil
+    }
+
+    private static let timeInLine = try! NSRegularExpression(pattern: #"(?<![\d:])\d{1,2}:[0-5]\d(?![\d:])"#)
+
+    private static func hasTime(_ line: String) -> Bool {
+        timeInLine.firstMatch(in: line, range: NSRange(line.startIndex..., in: line)) != nil
     }
 
     private static func isHeader(_ line: String) -> Bool {
