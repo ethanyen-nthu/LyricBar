@@ -221,6 +221,20 @@ final class SelfTestRunner {
         } else { problems.append("the read without the player's objects gave nothing") }
         context.evaluateScript("player.getVideoData = savedVideoData; player.getPlayerResponse = savedResponse; location.search = ''; document.title = 'tab title';")
 
+        // A playlist or a Mix moves on to the next video in the same tab: the next read must be that
+        // song, never the one before, and the first video's caption tracks must not follow it.
+        context.evaluateScript("""
+        var firstVideoData = player.getVideoData;
+        player.getVideoData = function() { return { video_id: 'def456', title: 'Other Singer - Other Song [Lyrics]', author: 'Other Singer - Topic' }; };
+        location.search = '?v=def456&list=RDabc123&start_radio=1&index=2';
+        """)
+        if let next = read(nil) {
+            expect(next.ok && next.id == "def456", "the next video in a playlist was not read as a new video (id \(next.id ?? "none"))")
+            expect(next.title == "Other Singer - Other Song [Lyrics]" && next.author == "Other Singer - Topic", "the next video's title and channel were not read: \(next.title ?? "none") / \(next.author ?? "none")")
+            expect(next.tr?.isEmpty == true, "the caption tracks of the video before were given for the next video")
+        } else { problems.append("the read after the playlist moved on gave nothing") }
+        context.evaluateScript("player.getVideoData = firstVideoData; location.search = '';")
+
         let request = CaptionFetchRequest(id: "abc123", language: "en", kind: "")
         if let started = read(request) {
             expect(started.cs == "loading", "the caption download did not start (state \(started.cs ?? "none"))")
