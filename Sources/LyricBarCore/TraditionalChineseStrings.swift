@@ -654,7 +654,6 @@ enum TraditionalChineseStrings {
         ("Song and artist below the lines", "歌名與歌手放在歌詞下方"),
         ("The size is the space the lyrics have. Use Place on screen to see it and move it.", "大小是歌詞可用的空間。用「在畫面上擺放」可以看到並移動它。"),
         ("As a share of the screen's width.", "佔螢幕寬度的比例。"),
-        ("Cover goes", "封面位置"),
         ("Cover size", "封面大小"),
         ("Other music sites", "其他音樂網站"),
         ("Amazon Music, TIDAL, Deezer, SoundCloud, KKBOX, LINE MUSIC, NetEase, QQ Music, Pandora, Bandcamp, Qobuz, and Apple Music and Spotify on the web. These sites tell the browser what is playing, and LyricBar reads that. The site has to be open in a tab.", "Amazon Music、TIDAL、Deezer、SoundCloud、KKBOX、LINE MUSIC、網易雲音樂、QQ 音樂、Pandora、Bandcamp、Qobuz，以及網頁版的 Apple Music 與 Spotify。這些網站會告訴瀏覽器正在播放什麼，LyricBar 讀取的就是這個。網站必須開在某個分頁裡。"),
@@ -675,5 +674,10 @@ enum TraditionalChineseStrings {
         ("Lyrics while the Mac is locked and music is playing.", "Mac 鎖定且正在播放音樂時顯示歌詞。"),
         ("Lyrics Earlier (−5 s)", "歌詞提早（−5 秒）"),
         ("Lyrics Later (+5 s)", "歌詞延後（+5 秒）"),
+        ("A Song Starts Here Now", "一首歌從這裡開始"),
+        ("Song %d now starts here", "第 %d 首歌從這裡開始"),
+        ("No song start is close enough to move", "附近沒有可以移動的歌曲起點"),
+        ("No album cover", "不顯示專輯封面"),
+        ("Choose none, or where it goes next to the lines.", "選擇不顯示，或放在歌詞的哪一側。"),
     ]
 }

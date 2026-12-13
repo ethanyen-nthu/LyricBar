@@ -209,6 +209,18 @@ enum BrowserVideoScript {
     var api=!!(p&&p.getVideoData);
     var id=d.video_id||'';
     if(!id){var mv=/[?&]v=([^&#]+)/.exec(location.search||'');if(mv)id=mv[1];}
+    var altUsed='none';
+    if(!(pr&&pr.videoDetails&&pr.videoDetails.videoId===id)){
+    var alts=[
+    ['page',function(){return window.ytInitialPlayerResponse;}],
+    ['flexy',function(){var f=document.querySelector('ytd-watch-flexy');return f&&(f.playerData||(f.data&&f.data.playerResponse));}],
+    ['manager',function(){var m=document.querySelector('ytd-page-manager');var c=m&&m.getCurrentData&&m.getCurrentData();return c&&(c.playerResponse||(c.data&&c.data.playerResponse));}],
+    ['ytdplayer',function(){var e=document.querySelector('ytd-player');return e&&e.getPlayerResponse&&e.getPlayerResponse();}],
+    ['config',function(){var y=window.ytplayer;var a=y&&y.config&&y.config.args;return (a&&a.raw_player_response)||(y&&y.bootstrapPlayerResponse);}]
+    ];
+    for(var ai=0;ai<alts.length;ai++){var rr=null;try{rr=alts[ai][1]();}catch(e){}
+    if(rr&&rr.videoDetails&&rr.videoDetails.videoId===id){pr=rr;altUsed=alts[ai][0];break;}}
+    }
     var ttl=d.title||String(document.title||'').replace(/^[(][0-9]+[)] /,'').replace(/ - YouTube( Music)?$/,'');
     var au=d.author||'';
     if(!au){try{var ae=document.querySelector('ytd-watch-metadata #owner ytd-channel-name a, #owner #channel-name a');if(ae)au=String(ae.textContent||'').trim();}catch(e){}}
@@ -237,7 +249,8 @@ enum BrowserVideoScript {
     var want=function(k,t){t=t?String(t):'';dd+=' '+k+':'+t.length;if(t)cands.push(t);};
     var fromResp=function(r){return r&&r.videoDetails&&r.videoDetails.videoId===id?(r.videoDetails.shortDescription||''):'';};
     var get=function(k,f){var t='';try{t=f();}catch(e){}want(k,t);};
-    dd='p:'+(p?1:0)+' gpr:'+(p?typeof p.getPlayerResponse:'-');
+    var ytdp=null;try{ytdp=document.querySelector('ytd-player');}catch(e){}
+    dd='p:'+(p?1:0)+' gpr:'+(p?typeof p.getPlayerResponse:'-')+' ytd:'+(ytdp?typeof ytdp.getPlayerResponse:'-')+' ytplayer:'+typeof window.ytplayer+' alt:'+altUsed;
     get('player',function(){return fromResp(pr);});
     get('page',function(){return fromResp(window.ytInitialPlayerResponse);});
     var fl=null;try{fl=document.querySelector('ytd-watch-flexy');}catch(e){}
@@ -758,6 +771,22 @@ final class BrowserVideoMonitor: ObservableObject {
         trackLists[id] = list
         descriptionNotes[id] = (descriptionNotes[id] ?? "") + "; " + note
         if trackLists.count > 20, let old = trackLists.keys.first(where: { $0 != id }) { trackLists[old] = nil }
+    }
+
+    /// For a list that was guessed from the songs' lengths: moves the song start nearest to where the video is
+    /// now to this moment. Returns what to tell the person, or nil when no start is close enough to move.
+    func markSongStart() -> String? {
+        guard let snap = snapshot, snap.trackID.hasPrefix("ytchapter:") else { return nil }
+        let parts = snap.trackID.split(separator: ":", omittingEmptySubsequences: false)
+        guard parts.count == 3 else { return nil }
+        let id = String(parts[1])
+        guard let list = trackLists[id] else { return nil }
+        let inVideo = songStart + snap.position(at: ProcessInfo.processInfo.systemUptime)
+        guard let moved = TrackList.movingNearestStart(to: inVideo, in: list) else { return nil }
+        trackLists[id] = moved.entries
+        descriptionNotes[id] = (descriptionNotes[id] ?? "") + "; song \(moved.index + 1) moved to start at \(Int(inVideo.rounded())) s by hand"
+        EventLog.shared.note("YouTube: song \(moved.index + 1) of video \(id) now starts at \(String(format: "%.0f", inVideo)) s, as the person said")
+        return String(format: tr("Song %d now starts here"), moved.index + 1)
     }
 
     /// One song of a long video: named from the list, timed from where it starts. False when this read can't be placed in the list.

@@ -71,6 +71,6 @@ struct LockSettingsPreview: View {
             .accessibilityHidden(true)
         }
         .aspectRatio(screen.width / screen.height, contentMode: .fit)
-        .frame(maxWidth: 520)
+        .frame(maxWidth: 400)
     }
 }

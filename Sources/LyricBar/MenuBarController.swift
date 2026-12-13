@@ -123,6 +123,11 @@ final class MenuBarController: NSObject, NSMenuDelegate {
         fixMenu.addItem(item(tr("Lyrics Earlier (−5 s)"), #selector(nudgeEarlierMore)))
         fixMenu.addItem(item(tr("Lyrics Later (+5 s)"), #selector(nudgeLaterMore)))
         fixMenu.addItem(item(tr("Reset for This Song"), #selector(resetOffset)))
+        if c.canMarkSongStart {
+            // A video split into songs by a guess: say where a song really starts.
+            fixMenu.addItem(.separator())
+            fixMenu.addItem(item(tr("A Song Starts Here Now"), #selector(markSongStart), symbol: "scissors"))
+        }
         fixMenu.addItem(.separator())
         fixMenu.addItem(item(tr("Time the Lyrics Yourself…"), #selector(syncLyrics), symbol: "hand.tap"))
         fixMenu.addItem(item(tr("Share Timing Fix…"), #selector(shareTimingFix), symbol: "arrow.up.circle"))
@@ -265,6 +270,7 @@ final class MenuBarController: NSObject, NSMenuDelegate {
     @objc private func nudgeEarlierMore() { app.controller.nudgeOffset(by: -5) }
     @objc private func nudgeLaterMore() { app.controller.nudgeOffset(by: 5) }
     @objc private func resetOffset() { app.controller.resetTrackOffset() }
+    @objc private func markSongStart() { app.controller.markSongStartHere() }
     @objc private func shareTimingFix() { app.controller.shareTimingFix() }
     @objc private func syncLyrics() { app.showSyncEditor() }
 

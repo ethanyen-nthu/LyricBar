@@ -51,6 +51,27 @@ public enum TrackList {
     }
 
     /// The entry playing at `position`.
+    /// The list with the song start nearest `time` moved to `time`, and the song before it ending there.
+    /// For a list that was guessed: the person says where a song really starts. The first song's
+    /// start stays at 0. Nil when no start is within `reach` seconds, or when moving it would put it
+    /// less than 5 s from the next or the previous start.
+    public static func movingNearestStart(to time: Double, in entries: [Entry], reach: Double = 150) -> (entries: [Entry], index: Int)? {
+        guard entries.count >= 2, time.isFinite else { return nil }
+        var best: Int?
+        for k in 1..<entries.count {
+            let distance = abs(entries[k].start - time)
+            if distance <= reach, best == nil || distance < abs(entries[best!].start - time) { best = k }
+        }
+        guard let k = best else { return nil }
+        let earliest = entries[k - 1].start + 5
+        let latest = entries[k].end - 5
+        guard time >= earliest, time <= latest else { return nil }
+        var moved = entries
+        moved[k].start = time
+        moved[k - 1].end = time
+        return (moved, k)
+    }
+
     public static func index(in entries: [Entry], at position: Double) -> Int? {
         guard !entries.isEmpty, position.isFinite else { return nil }
         if position < 0 { return 0 }

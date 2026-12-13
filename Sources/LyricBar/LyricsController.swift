@@ -966,6 +966,17 @@ final class LyricsController: ObservableObject {
         showToast(String(format: tr("Lyrics offset %+.1f s"), updated))
     }
 
+    /// For the self-test: a cover to draw without looking one up.
+    func setArtworkForTesting(_ image: NSImage?) { artwork = image }
+
+    /// True while a long video split into songs is playing: "A Song Starts Here Now" has something to move.
+    var canMarkSongStart: Bool { !demoMode && snapshot?.trackID.hasPrefix("ytchapter:") == true }
+
+    /// The person says a song of a split video starts now: the nearest start in the list moves here.
+    func markSongStartHere() {
+        showToast(browser.markSongStart() ?? tr("No song start is close enough to move"))
+    }
+
     func resetTrackOffset() {
         guard let id = snapshot?.trackID else { return }
         store.prefs.trackOffsets.removeValue(forKey: id)

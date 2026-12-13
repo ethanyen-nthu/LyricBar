@@ -217,9 +217,12 @@ public enum UntimedSongList {
         let total = all.reduce(0, +)
         let ratio = duration / total
         let shown = "the songs' lengths add up to \(Int(total.rounded())) s and the video is \(Int(duration.rounded())) s"
-        guard ratio >= 0.94, ratio <= 1.06 else {
+        // Videos often hold a little more than the songs: an intro, a pause between them. Up to about
+        // a third over (or a fifth under) is still laid out, spread evenly, and said to be rough.
+        guard ratio >= 0.80, ratio <= 1.30 else {
             return (nil, "not split: \(shown), too far apart to be these songs one after another")
         }
+        let exact = ratio >= 0.94 && ratio <= 1.06
         var entries: [TrackList.Entry] = []
         var start = 0.0
         for (index, length) in all.enumerated() {
@@ -228,6 +231,9 @@ public enum UntimedSongList {
             let text = artists[index].map { "\($0) - \(name)" } ?? name
             entries.append(TrackList.Entry(start: start, end: end, text: text, estimated: true))
             start = end
+        }
+        if !exact {
+            return (entries, "\(items.count) songs placed one after another by their lengths, stretched to fit (\(shown)); the lengths do not quite add up, so this is a rough guess and a song can start well away from where it is placed")
         }
         return (entries, "\(items.count) songs placed one after another by their lengths (\(shown)); this is a guess, a song can be a few seconds out")
     }

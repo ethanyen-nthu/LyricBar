@@ -654,7 +654,6 @@ enum JapaneseStrings {
         ("Song and artist below the lines", "曲名とアーティストを歌詞の下に"),
         ("The size is the space the lyrics have. Use Place on screen to see it and move it.", "大きさは歌詞に使える領域です。「画面上に配置…」で確認して動かせます。"),
         ("As a share of the screen's width.", "画面の幅に対する割合です。"),
-        ("Cover goes", "カバーの位置"),
         ("Cover size", "カバーの大きさ"),
         ("Other music sites", "ほかの音楽サイト"),
         ("Amazon Music, TIDAL, Deezer, SoundCloud, KKBOX, LINE MUSIC, NetEase, QQ Music, Pandora, Bandcamp, Qobuz, and Apple Music and Spotify on the web. These sites tell the browser what is playing, and LyricBar reads that. The site has to be open in a tab.", "Amazon Music、TIDAL、Deezer、SoundCloud、KKBOX、LINE MUSIC、NetEase、QQ Music、Pandora、Bandcamp、Qobuz、そして Web 版の Apple Music と Spotify。これらのサイトは再生中の曲をブラウザに伝えており、LyricBar はそれを読み取ります。サイトをタブで開いておく必要があります。"),
@@ -675,5 +674,10 @@ enum JapaneseStrings {
         ("Lyrics while the Mac is locked and music is playing.", "Mac がロックされていて音楽が再生中のときの歌詞。"),
         ("Lyrics Earlier (−5 s)", "歌詞を早める (−5 秒)"),
         ("Lyrics Later (+5 s)", "歌詞を遅らせる (+5 秒)"),
+        ("A Song Starts Here Now", "ここから曲が始まる"),
+        ("Song %d now starts here", "%d 曲目の開始をここに移しました"),
+        ("No song start is close enough to move", "動かせる曲の開始位置が近くにありません"),
+        ("No album cover", "アルバムカバーなし"),
+        ("Choose none, or where it goes next to the lines.", "表示しないか、歌詞のどこに置くかを選びます。"),
     ]
 }

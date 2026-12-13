@@ -1151,11 +1151,46 @@ private enum LockPart: Hashable {
     case lines, look, show, size
 }
 
+/// The album cover and where it goes, as one choice: none, above the lines, left of them or right of them.
+private enum LockCoverChoice: Hashable, CaseIterable {
+    case none, above, left, right
+
+    var title: String {
+        switch self {
+        case .none: return tr("No album cover")
+        case .above: return LockCoverPlace.above.title
+        case .left: return LockCoverPlace.left.title
+        case .right: return LockCoverPlace.right.title
+        }
+    }
+}
+
 /// Lyrics on the lock screen, with a small picture of it that follows every choice.
 private struct LockScreenPage: View {
     @ObservedObject var store: PreferencesStore
     var placeLockLyrics: () -> Void
     @State private var part: LockPart = .lines
+
+    private var lockCoverChoice: Binding<LockCoverChoice> {
+        Binding(
+            get: {
+                guard store.prefs.lockScreenCover else { return .none }
+                switch store.prefs.lockScreenCoverPlace {
+                case .above: return .above
+                case .left: return .left
+                case .right: return .right
+                }
+            },
+            set: { choice in
+                switch choice {
+                case .none: store.prefs.lockScreenCover = false
+                case .above: store.prefs.lockScreenCover = true; store.prefs.lockScreenCoverPlace = .above
+                case .left: store.prefs.lockScreenCover = true; store.prefs.lockScreenCoverPlace = .left
+                case .right: store.prefs.lockScreenCover = true; store.prefs.lockScreenCoverPlace = .right
+                }
+            }
+        )
+    }
 
     /// The two lock-screen options as one choice. Lyrics in the middle win if an older file had both.
     private var lockMode: Binding<LockScreenChoice> {
@@ -1247,7 +1282,16 @@ private struct LockScreenPage: View {
                     }
                 case .show:
                     SettingsSection(tr("On screen")) {
-                        ToggleRow(title: tr("Album cover"), isOn: $store.prefs.lockScreenCover)
+                        Row(tr("Album cover"), detail: tr("Choose none, or where it goes next to the lines.")) {
+                            MenuPicker(
+                                selection: lockCoverChoice,
+                                options: LockCoverChoice.allCases.map { (value: $0, title: $0.title) },
+                                width: 170
+                            )
+                        }
+                        if store.prefs.lockScreenCover {
+                            SliderRow(title: tr("Cover size"), value: $store.prefs.lockScreenCoverSize, range: 56...220, step: 4, suffix: " pt")
+                        }
                         ToggleRow(title: tr("Song and artist"), isOn: $store.prefs.lockScreenSong)
                         if store.prefs.lockScreenSong {
                             ToggleRow(title: tr("Song and artist below the lines"), isOn: $store.prefs.lockScreenSongBelow)
@@ -1266,18 +1310,6 @@ private struct LockScreenPage: View {
                             value: $store.prefs.lockScreenWidth, range: 0.25...0.95, step: 0.05, format: "%.0f", suffix: "%", scaled: true
                         )
                         SliderRow(title: tr("Height"), value: $store.prefs.lockScreenBlockHeight, range: 200...700, step: 10, suffix: " pt")
-                    }
-                    if store.prefs.lockScreenCover {
-                        SettingsSection(tr("Album cover")) {
-                            Row(tr("Cover goes")) {
-                                MenuPicker(
-                                    selection: $store.prefs.lockScreenCoverPlace,
-                                    options: LockCoverPlace.allCases.map { (value: $0, title: $0.title) },
-                                    width: 170
-                                )
-                            }
-                            SliderRow(title: tr("Cover size"), value: $store.prefs.lockScreenCoverSize, range: 56...220, step: 4, suffix: " pt")
-                        }
                     }
                 }
             }

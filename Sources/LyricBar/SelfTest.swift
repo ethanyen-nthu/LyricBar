@@ -957,7 +957,10 @@ final class SelfTestRunner {
             store.prefs.lockScreenWidth, store.prefs.lockScreenBlockHeight, store.prefs.lockScreenCoverPlace, store.prefs.lockScreenPrevious,
             store.prefs.lockScreenWordMode, store.prefs.lockScreenAlign, store.prefs.lockScreenColor
         )
+        let coverWas = store.prefs.lockScreenCover
         defer {
+            store.prefs.lockScreenCover = coverWas
+            controller.setArtworkForTesting(nil)
             store.prefs.lockScreenMiddle = was.0
             store.prefs.lockScreenMiddleHeight = was.1
             store.prefs.lockScreenMiddleX = was.2
@@ -1020,6 +1023,10 @@ final class SelfTestRunner {
         let sized = state()
         if abs(sized.frame.width - screen.frame.width * 0.4) > 2 { problems.append("the width did not follow the setting (\(sized.frame.width) wide on a \(screen.frame.width) screen)") }
         if abs(sized.frame.height - 300) > 2 { problems.append("the height did not follow the setting (\(sized.frame.height))") }
+        // With a cover, every place for it and every alignment of the text must really draw: the words
+        // and the cover, in the window itself and not only in a preview.
+        store.prefs.lockScreenCover = true
+        controller.setArtworkForTesting(Self.sampleCover())
         for place in LockCoverPlace.allCases {
             for align in TextAlignChoice.allCases {
                 store.prefs.lockScreenCoverPlace = place
@@ -1027,8 +1034,13 @@ final class SelfTestRunner {
                 store.prefs.lockScreenPrevious = true
                 store.prefs.lockScreenWordMode = .highlight
                 store.prefs.lockScreenColor = RGBAColor(hex: 0xFFD166)
-                await settle(0.15)
-                if !state().shown { problems.append("the lyrics went away with the cover \(place.rawValue) and the text \(align.rawValue)") }
+                await settle(0.3)
+                if !state().shown { problems.append("the lyrics went away with the cover \(place.rawValue) and the text \(align.rawValue)"); continue }
+                guard let ink = Self.inkShares(of: app.lockLyrics?.window) else { problems.append("the window could not be drawn to check it (cover \(place.rawValue), text \(align.rawValue))"); continue }
+                let summary = String(format: "ink %.1f%% left %.1f%% middle %.1f%% right %.1f%%", ink.all * 100, ink.left * 100, ink.middle * 100, ink.right * 100)
+                if ink.all < 0.004 { problems.append("nothing is drawn with the cover \(place.rawValue) and the text \(align.rawValue) (\(summary))"); continue }
+                if place == .left, ink.left < 0.03 { problems.append("the cover is not drawn on the left (\(summary), text \(align.rawValue))") }
+                if place == .right, ink.right < 0.03 { problems.append("the cover is not drawn on the right (\(summary), text \(align.rawValue))") }
             }
         }
         store.prefs.lockScreenWidth = look.0
@@ -1052,6 +1064,36 @@ final class SelfTestRunner {
         if state().shown { problems.append("showing with the option off") }
         guard problems.isEmpty else { return .fail(problems.joined(separator: "; ") + ". " + (app.lockLyrics?.report() ?? "")) }
         return .pass("locked: shown above the lock screen (level \(locked.level)) at the chosen height, followed the chosen size and every cover place and alignment, hidden when paused, unlocked or off")
+    }
+
+    /// A plain orange square, for a cover.
+    static func sampleCover() -> NSImage {
+        NSImage(size: NSSize(width: 240, height: 240), flipped: false) { rect in
+            NSColor.orange.setFill()
+            rect.fill()
+            return true
+        }
+    }
+
+    /// How much of a window's content is drawn (not see-through): all of it and its left, middle and right thirds.
+    static func inkShares(of window: NSWindow?) -> (all: Double, left: Double, middle: Double, right: Double)? {
+        guard let view = window?.contentView else { return nil }
+        view.layoutSubtreeIfNeeded()
+        guard let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { return nil }
+        view.cacheDisplay(in: view.bounds, to: rep)
+        let width = rep.pixelsWide, height = rep.pixelsHigh
+        guard width >= 3, height >= 1 else { return nil }
+        var lit = [0, 0, 0], seen = [0, 0, 0]
+        for y in stride(from: 0, to: height, by: 3) {
+            for x in stride(from: 0, to: width, by: 3) {
+                let third = min(2, x * 3 / width)
+                seen[third] += 1
+                if let color = rep.colorAt(x: x, y: y), color.alphaComponent > 0.05 { lit[third] += 1 }
+            }
+        }
+        func share(_ i: Int) -> Double { seen[i] > 0 ? Double(lit[i]) / Double(seen[i]) : 0 }
+        let total = Double(seen.reduce(0, +))
+        return (total > 0 ? Double(lit.reduce(0, +)) / total : 0, share(0), share(1), share(2))
     }
 
     private func lockLyricsPlaced() async -> Outcome {

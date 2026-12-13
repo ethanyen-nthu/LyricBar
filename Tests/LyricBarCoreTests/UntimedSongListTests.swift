@@ -99,6 +99,33 @@ final class UntimedSongListTests: XCTestCase {
         XCTAssertTrue(result.note.contains("too far apart"), result.note)
     }
 
+    func testAVideoWithSomeExtraTimeIsSplitAndSaidToBeRough() async {
+        let total = weeknd.map { $0.1 }.reduce(0, +)
+        let names = UntimedSongList.names(in: jukebox) ?? []
+        let result = await UntimedSongList.estimate(names: names, videoTitle: "mix", duration: total * 1.12, source: database())
+        guard let entries = result.entries else { return XCTFail(result.note) }
+        XCTAssertEqual(entries.count, 8)
+        XCTAssertEqual(entries.last?.end ?? 0, total * 1.12, accuracy: 0.01)
+        XCTAssertTrue(result.note.contains("rough"), result.note)
+        XCTAssertEqual(entries[1].start, 200 * 1.12, accuracy: 1)
+    }
+
+    func testMovingTheNearestStart() {
+        let list = [
+            TrackList.Entry(start: 0, end: 200, text: "A", estimated: true),
+            TrackList.Entry(start: 200, end: 430, text: "B", estimated: true),
+            TrackList.Entry(start: 430, end: 700, text: "C", estimated: true),
+        ]
+        let moved = TrackList.movingNearestStart(to: 225, in: list)
+        XCTAssertEqual(moved?.index, 1)
+        XCTAssertEqual(moved?.entries.map { $0.start }, [0, 225, 430])
+        XCTAssertEqual(moved?.entries.map { $0.end }, [225, 430, 700])
+        XCTAssertEqual(TrackList.movingNearestStart(to: 410, in: list)?.index, 2, "nearer to the third start")
+        XCTAssertNil(TrackList.movingNearestStart(to: 1000, in: list), "far from every start")
+        XCTAssertNil(TrackList.movingNearestStart(to: 3, in: list), "the first song stays at the start, and 3 s is too close to it")
+        XCTAssertNil(TrackList.movingNearestStart(to: 428, in: [list[0], list[1], TrackList.Entry(start: 430, end: 433, text: "C")]), "less than 5 s from the next start")
+    }
+
     func testSongsTheDatabaseDoesNotKnowAreNotGuessed() async {
         let names = ["Blinding Lights", "Starboy", "Nobody Has This One", "Nor This One", "Or This"]
         let result = await UntimedSongList.estimate(names: names, videoTitle: "mix", duration: 1000, source: database())

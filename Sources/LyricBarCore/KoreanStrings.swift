@@ -654,7 +654,6 @@ enum KoreanStrings {
         ("Song and artist below the lines", "곡명과 아티스트를 가사 아래에"),
         ("The size is the space the lyrics have. Use Place on screen to see it and move it.", "크기는 가사가 쓸 수 있는 공간입니다. '화면에 배치…'로 확인하고 옮길 수 있습니다."),
         ("As a share of the screen's width.", "화면 너비에 대한 비율입니다."),
-        ("Cover goes", "커버 위치"),
         ("Cover size", "커버 크기"),
         ("Other music sites", "다른 음악 사이트"),
         ("Amazon Music, TIDAL, Deezer, SoundCloud, KKBOX, LINE MUSIC, NetEase, QQ Music, Pandora, Bandcamp, Qobuz, and Apple Music and Spotify on the web. These sites tell the browser what is playing, and LyricBar reads that. The site has to be open in a tab.", "Amazon Music, TIDAL, Deezer, SoundCloud, KKBOX, LINE MUSIC, NetEase, QQ Music, Pandora, Bandcamp, Qobuz, 그리고 웹 버전의 Apple Music과 Spotify. 이 사이트들은 재생 중인 곡을 브라우저에 알려 주고, LyricBar는 그것을 읽습니다. 사이트가 탭에 열려 있어야 합니다."),
@@ -675,5 +674,10 @@ enum KoreanStrings {
         ("Lyrics while the Mac is locked and music is playing.", "Mac이 잠겨 있고 음악이 재생 중일 때의 가사."),
         ("Lyrics Earlier (−5 s)", "가사 앞당기기 (−5초)"),
         ("Lyrics Later (+5 s)", "가사 늦추기 (+5초)"),
+        ("A Song Starts Here Now", "여기서 곡이 시작됨"),
+        ("Song %d now starts here", "%d번째 곡의 시작을 여기로 옮겼습니다"),
+        ("No song start is close enough to move", "옮길 만큼 가까운 곡 시작점이 없습니다"),
+        ("No album cover", "앨범 커버 없음"),
+        ("Choose none, or where it goes next to the lines.", "표시하지 않거나, 가사 옆 어디에 둘지 고릅니다."),
     ]
 }
