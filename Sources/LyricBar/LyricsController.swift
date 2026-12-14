@@ -690,6 +690,19 @@ final class LyricsController: ObservableObject {
                     self?.lookupTrace = ["used the video's own captions as the lyrics (\(count) lines)"]
                     EventLog.shared.note("lyrics: used the video's own captions (\(count) lines)")
                     self?.apply(record: record, trackID: id)
+                    // The captions are showing. Word timing for the studio recording, moved onto this video
+                    // by the lines the captions share with it, replaces them when it plainly lines up.
+                    if !wordSources.isEmpty {
+                        let moved = await provider.shiftedWordCopy(for: record, query: query, sources: wordSources, alsoAsPlaying: true)
+                        guard !Task.isCancelled, self?.loadedTrackID == id else { return true }
+                        self?.lookupTrace += moved.trace
+                        if let better = moved.record {
+                            cache.save(better, key: id)
+                            cache.save(better, key: Self.handPickedKey(id))
+                            EventLog.shared.note("lyrics: word timing moved onto the video's captions")
+                            self?.apply(record: better, trackID: id)
+                        }
+                    }
                     return true
                 case .unavailable(let why):
                     captionNote = "the video's own captions were not used: \(why)"
@@ -763,12 +776,27 @@ final class LyricsController: ObservableObject {
                         }
                     }
                 }
+                if isYouTube, !wordSources.isEmpty, cached.hasSynced, !pickedByHand, !WordTimingUpgrade.hasWords(cached),
+                   cache.load(key: Self.shiftedCheckedKey(id)) == nil {
+                    // A video's copy saved before word timing could be moved onto a video: ask once.
+                    cache.save(cached, key: Self.shiftedCheckedKey(id))
+                    let moved = await provider.shiftedWordCopy(for: cached, query: query, sources: wordSources, alsoAsPlaying: true)
+                    if !Task.isCancelled, self?.loadedTrackID == id {
+                        self?.lookupTrace += moved.trace
+                        if let better = moved.record {
+                            cache.save(better, key: id)
+                            EventLog.shared.note("lyrics: word timing moved onto the video")
+                            self?.apply(record: better, trackID: id)
+                            return
+                        }
+                    }
+                }
                 if !cache.isStale(key: id, record: cached, maxAge: staleAfter) && !recheckLength && !recheckTiming { return }
                 // Saved without timing a while ago: show it, but look again in case a timed copy exists now.
             }
             let started = ProcessInfo.processInfo.systemUptime
             do {
-                var result = try await provider.lookup(query, extra: extra, words: words, moreWords: moreWords)
+                var result = try await provider.lookup(query, extra: extra, words: words, moreWords: moreWords, isVideo: isYouTube)
                 // Also when the first answer is text only: a timed copy may exist under the other reading.
                 if isYouTube, result.record?.hasSynced != true, result.failure == nil {
                     // The title may not have been read as a song and an artist the right way (or
@@ -781,6 +809,11 @@ final class LyricsController: ObservableObject {
                         result.trace += ["looked at the video's title again, not only as \"\(query.title)\" by \"\(query.artist)\":"] + again.trace
                         if let found = again.record {
                             result.record = found
+                            if found.hasSynced, !WordTimingUpgrade.hasWords(found), !wordSources.isEmpty {
+                                let moved = await provider.shiftedWordCopy(for: found, query: query, seen: result.candidates + again.candidates, sources: wordSources, alsoAsPlaying: true)
+                                result.trace += moved.trace
+                                if let better = moved.record { result.record = better }
+                            }
                         } else if result.record == nil {
                             result.failure = again.failure
                         }
@@ -1033,6 +1066,9 @@ final class LyricsController: ObservableObject {
     private static func timingCheckedKey(_ trackID: String) -> String { "timing-checked-" + trackID }
     /// Where the note that a word-timed copy was looked for is kept.
     /// One key for each set of sources, so turning another one on asks about the songs again.
+    /// Where the note is kept that a video's copy was already tried for word timing moved onto the video.
+    private static func shiftedCheckedKey(_ trackID: String) -> String { "words-shifted-" + trackID }
+
     private static func wordsCheckedKey(_ trackID: String, sources: [any FallbackLyricsSource]) -> String {
         "words-checked-" + trackID + (sources.count > 1 ? "-" + sources.map(\.name).joined(separator: "+") : "")
     }

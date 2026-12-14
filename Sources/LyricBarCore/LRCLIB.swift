@@ -291,11 +291,13 @@ public struct LyricsProvider: Sendable {
     ///
     /// `words` (and `moreWords`), sources whose lyrics carry word timing, are asked in turn about a
     /// song LRCLIB has timed by line only; the first copy that plainly agrees with LRCLIB's is used instead.
+    /// For a video (`isVideo`) a word-timed copy of the studio recording is also moved onto the video.
     public func lookup(
         _ query: TrackQuery,
         extra: (any FallbackLyricsSource)? = nil,
         words: (any FallbackLyricsSource)? = nil,
-        moreWords: [any FallbackLyricsSource] = []
+        moreWords: [any FallbackLyricsSource] = [],
+        isVideo: Bool = false
     ) async throws -> LookupResult {
         var run = LookupRun(source: client)
         var primary: LRCLIBRecord?
@@ -308,13 +310,20 @@ public struct LyricsProvider: Sendable {
             if primary.hasSynced, !WordTimingUpgrade.hasWords(primary) {
                 // Each word-timed source in turn; the first whose copy plainly agrees wins.
                 for source in ([words].compactMap { $0 } + moreWords) {
-                    if let other = await source.find(query), let better = WordTimingUpgrade.upgraded(primary, with: other) {
+                    if let other = await source.find(query), let better = WordTimingUpgrade.upgraded(primary, with: other, allowShift: isVideo) {
                         run.trace.append("\(source.name): a word-timed copy that agrees with these lyrics, using it")
                         primary = better
                         break
                     } else {
                         run.trace.append("\(source.name): no word-timed copy that agrees with these lyrics")
                     }
+                }
+                // A video is the studio recording behind an intro, so the word-timed copy (which only
+                // exists for the studio recording) is asked for by that length and moved onto the video.
+                if isVideo, !WordTimingUpgrade.hasWords(primary) {
+                    let moved = await shiftedWordCopy(for: primary, query: query, seen: run.seen, sources: [words].compactMap { $0 } + moreWords)
+                    run.trace += moved.trace
+                    if let better = moved.record { primary = better }
                 }
             }
             return LookupResult(record: primary, failure: nil, trace: run.trace, candidates: run.seen)

@@ -108,6 +108,7 @@ final class SelfTestRunner {
         await check("YouTube", "lyrics are lined up with the video's captions when it starts with an intro") { await self.youTubeAlignment() }
         await check("YouTube", "a video without usable captions is looked up by name, and the report says why") { await self.youTubeLookup() }
         await check("YouTube", "real YouTube Music pages: the song is read right and its lyrics are timed") { await self.youTubeMusicPages() }
+        await check("YouTube", "a video's own captions get the studio recording's word timing moved onto them") { await self.youTubeVideoWordTiming() }
         await check("Music sites", "a song from another music site is looked up by name") { await self.webPlayerLookup() }
 
         finish(took: Date().timeIntervalSince(started))
@@ -640,6 +641,61 @@ final class SelfTestRunner {
             return .fail("the report does not say why the captions were not used. " + lookupSummary())
         }
         return .pass("found by name, with the reason the captions were skipped in the report")
+    }
+
+    /// A music video is the studio recording behind an intro, and sometimes with a stretch added. Captions
+    /// for such a video are made up here from a real song's studio timing (22 s later, then 24.5 s later after
+    /// the stretch; nothing of the lyrics is kept in the repository), and the word-timed copy of the studio
+    /// recording must come out lined up with them.
+    private func youTubeVideoWordTiming() async -> Outcome {
+        let studioQuery = TrackQuery(title: "Blinding Lights", artist: "The Weeknd", album: "After Hours", duration: 200)
+        guard let studio = try? await LRCLIBClient().get(studioQuery), let text = studio.syncedLyrics else {
+            return .skip("the lyrics database did not answer, so there are no studio lines to build captions from")
+        }
+        let lines = LRC.parse(text).filter { !$0.text.isEmpty }
+        guard lines.count >= 20 else { return .skip("the studio copy has only \(lines.count) lines") }
+        let split = lines.count * 3 / 5
+        let captions = lines.enumerated().map { index, line in (time: line.time + (index < split ? 22.0 : 24.5), text: line.text) }
+        let lrc = captions.map { String(format: "[%02d:%05.2f]", Int($0.time) / 60, $0.time.truncatingRemainder(dividingBy: 60)) + $0.text }.joined(separator: "\n")
+
+        playYouTube("selftestmvwords", "Blinding Lights (Official Video)", "The Weeknd", seconds: 262.5, at: 60, captions: .ready(lrc: lrc, lineCount: lines.count))
+        defer { controller.browser.setForTesting(snapshot: nil) }
+        let end = Date().addingTimeInterval(45)
+        while Date() < end {
+            let shown = controller.lines
+            if !shown.isEmpty, shown.filter({ !$0.words.isEmpty }).count * 2 >= shown.count { break }
+            await settle(0.3)
+        }
+        await settle(0.3)
+        let shown = controller.lines
+        let report = controller.diagnosticLines()
+        guard !shown.isEmpty, shown.filter({ !$0.words.isEmpty }).count * 2 >= shown.count else {
+            if report.contains(where: { $0.contains("does not line up") }) {
+                return .fail("a word-timed copy was found but did not line up with the captions. " + lookupSummary())
+            }
+            return .skip("the word-timed sources had nothing for this song just now. " + lookupSummary())
+        }
+        guard report.contains(where: { $0.contains("lined up with these lyrics") }) else {
+            return .fail("the report does not say the word-timed copy was lined up. " + lookupSummary())
+        }
+
+        // Each line against the caption that says the same thing.
+        var wanted: [String: [Double]] = [:]
+        for caption in captions { wanted[ChineseScript.matchKey(caption.text), default: []].append(caption.time) }
+        var gaps: [Double] = []
+        for line in shown {
+            guard let times = wanted[ChineseScript.matchKey(line.text)], !times.isEmpty else { continue }
+            gaps.append(times.map { abs($0 - line.time) }.min() ?? 99)
+        }
+        guard gaps.count * 10 >= shown.count * 6 else { return .fail("only \(gaps.count) of \(shown.count) lines could be compared with the captions") }
+        let sorted = gaps.sorted()
+        let median = sorted[sorted.count / 2]
+        let high = sorted[min(sorted.count - 1, sorted.count * 9 / 10)]
+        guard median <= 0.5, high <= 1.5 else {
+            return .fail(String(format: "lines are %.2f s (middle) and %.2f s (worst tenth) from the captions", median, high))
+        }
+        let words = shown.filter { !$0.words.isEmpty }.count
+        return .pass(String(format: "%d of %d lines carry word timing, %.2f s from the captions in the middle, %.2f s at the worst tenth, across a 22 s intro and a 2.5 s stretch", words, shown.count, median, high))
     }
 
     /// Pages of YouTube Music saved from a real browser go through the app as the browser would send them.
