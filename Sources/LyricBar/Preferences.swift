@@ -337,6 +337,11 @@ struct Preferences: Codable, Equatable {
     var youTubeSongsOnly = true
     /// For a long YouTube video that shows no song list, scroll its page down to the comments and back once, so YouTube loads them and a pinned comment that lists the songs can be read.
     var youTubeReadComments = true
+    /// Plays YouTube and YouTube Music videos in the browser at `browserSpeed` times normal speed.
+    var browserSpeedOn = false
+    var browserSpeed = 0.85
+    /// Whether the pitch follows the speed (a record played slower) or stays the same.
+    var browserSpeedPitch = true
     /// The icon in the menu bar. macOS remembers an icon that was dragged out of the bar (Command-drag) and keeps it hidden; this brings it back.
     var showMenuBarIcon = true
     /// Also follow Amazon Music, TIDAL, Deezer, SoundCloud and the other music sites open in a browser tab.
@@ -577,6 +582,10 @@ extension Preferences {
         youTubeAlign = c.value(.youTubeAlign, youTubeAlign)
         youTubeSongsOnly = c.value(.youTubeSongsOnly, youTubeSongsOnly)
         youTubeReadComments = c.value(.youTubeReadComments, youTubeReadComments)
+        browserSpeedOn = c.value(.browserSpeedOn, browserSpeedOn)
+        let speed = c.value(.browserSpeed, browserSpeed)
+        browserSpeed = speed.isFinite ? min(max(speed, 0.5), 2) : 0.85
+        browserSpeedPitch = c.value(.browserSpeedPitch, browserSpeedPitch)
         showMenuBarIcon = c.value(.showMenuBarIcon, showMenuBarIcon)
         webPlayersEnabled = c.value(.webPlayersEnabled, webPlayersEnabled)
         webPlayerSites = c.value(.webPlayerSites, webPlayerSites)

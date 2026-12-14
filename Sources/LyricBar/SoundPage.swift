@@ -13,8 +13,9 @@ struct SoundPage: View {
     private var settings: Binding<AudioEffectSettings> { $store.prefs.audioEffects }
 
     var body: some View {
-        SettingsPage(tr("Sound"), tr("An equalizer, 8D and reverb for everything your Mac plays, Spotify and browsers included.")) {
+        SettingsPage(tr("Sound"), tr("Equalizer, 8D, reverb and more for everything your Mac plays, Spotify and browsers included.")) {
             SoundStatusStrip(on: store.prefs.audioEffects.isOn)
+            QuickLooks(settings: settings)
 
             SoundCard(
                 symbol: "slider.vertical.3",
@@ -89,11 +90,58 @@ struct SoundPage: View {
                 }
             }
 
+            SoundCard(
+                symbol: "recordingtape",
+                title: tr("Lo-fi"),
+                detail: tr("Warm, narrow and a little unsteady, like an old tape."),
+                isOn: settings.lofiOn
+            ) {
+                LabeledSlider(title: tr("Amount"), text: String(format: "%.0f%%", store.prefs.audioEffects.lofiAmount * 100)) {
+                    LBSlider(value: settings.lofiAmount, range: 0...1, step: 0.05)
+                }
+            }
+
+            SoundCard(
+                symbol: "speaker.wave.1",
+                title: tr("Muffled"),
+                detail: tr("As if the music is playing in the next room."),
+                isOn: settings.muffleOn
+            ) {
+                LabeledSlider(title: tr("How shut the door is"), text: String(format: "%.0f%%", store.prefs.audioEffects.muffleAmount * 100)) {
+                    LBSlider(value: settings.muffleAmount, range: 0...1, step: 0.05)
+                }
+            }
+
+            SoundCard(
+                symbol: "mic.slash",
+                title: tr("Vocal remover"),
+                detail: tr("Takes the singer out of the middle so you can sing along. It works best when the voice is in the centre of the mix."),
+                isOn: settings.vocalCutOn
+            ) {
+                LabeledSlider(title: tr("Amount"), text: String(format: "%.0f%%", store.prefs.audioEffects.vocalCutAmount * 100)) {
+                    LBSlider(value: settings.vocalCutAmount, range: 0...1, step: 0.05)
+                }
+            }
+
+            SoundCard(
+                symbol: "arrow.left.and.right",
+                title: tr("Wider sound"),
+                detail: tr("A wider stereo picture, with the bass kept in the middle."),
+                isOn: settings.wideOn
+            ) {
+                LabeledSlider(title: tr("Amount"), text: String(format: "%.0f%%", store.prefs.audioEffects.wideAmount * 100)) {
+                    LBSlider(value: settings.wideAmount, range: 0...1, step: 0.05)
+                }
+            }
+
+            VideoSpeedCard(store: store)
+
             CollapsibleSection(
                 tr("How it works"),
                 footnote: tr("Nothing is recorded or sent anywhere. If no sound reaches LyricBar, or anything fails, the effects switch themselves off and the sound goes back to the apps. Quitting LyricBar gives it back too.")
             ) {
-                Row(tr("Listens, changes, plays"), detail: tr("macOS asks for System Audio Recording the first time. LyricBar then listens to the other apps' sound, runs it through the equalizer and 8D, and plays it in their place, a few milliseconds later. A limiter that looks ahead keeps loud music from clipping.")) { EmptyView() }
+                Row(tr("Listens, changes, plays"), detail: tr("macOS asks for System Audio Recording the first time. LyricBar then listens to the other apps' sound, runs it through the effects, and plays it in their place, a few milliseconds later. A limiter that looks ahead keeps loud music from clipping.")) { EmptyView() }
+                Row(tr("Sound, not speed"), detail: tr("These change how music sounds, not how fast it plays. A live sound can't be slowed down: it would fall further behind every second. Spotify and Apple Music have no speed control LyricBar can use, so Video speed works for YouTube and YouTube Music in a browser.")) { EmptyView() }
             }
         }
     }
@@ -107,6 +155,135 @@ struct SoundPage: View {
     }
 }
 
+// MARK: - Quick looks
+
+private extension SoundLook {
+    var title: String {
+        switch self {
+        case .dreamy: return tr("Dreamy")
+        case .club: return tr("Next room")
+        case .lofi: return tr("Lo-fi")
+        case .karaoke: return tr("Karaoke")
+        case .concert: return tr("Concert hall")
+        case .eightD: return tr("8D")
+        }
+    }
+
+    var detail: String {
+        switch self {
+        case .dreamy: return tr("Plenty of reverb and a softer top: the sound of slowed and reverb songs, at normal speed.")
+        case .club: return tr("Bass up and everything else muffled, as if the party is in the next room.")
+        case .lofi: return tr("Warm, narrow and a little wobbly, like an old tape in a small room.")
+        case .karaoke: return tr("Takes the singer out of the middle so you can sing along.")
+        case .concert: return tr("A big hall around you, and wide.")
+        case .eightD: return tr("The sound circles slowly around your head. Best with headphones.")
+        }
+    }
+}
+
+/// One tap sets several effects at once, for the sounds people ask for by name.
+private struct QuickLooks: View {
+    @Binding var settings: AudioEffectSettings
+
+    var body: some View {
+        let active = SoundLook.matching(settings)
+        VStack(alignment: .leading, spacing: 12) {
+            Text(tr("Quick looks"))
+                .font(.system(size: 14, weight: .medium))
+                .foregroundStyle(UI.textPrimary)
+            WrapLayout(spacing: 7) {
+                ChipButton(title: tr("Off"), selected: !settings.isOn) {
+                    withAnimation(.lbOut(0.28)) { settings.switchAllOff() }
+                }
+                ForEach(SoundLook.allCases, id: \.self) { look in
+                    ChipButton(title: look.title, selected: active == look) {
+                        withAnimation(.lbOut(0.28)) { settings = look.settings }
+                    }
+                }
+            }
+            Text(active?.detail ?? tr("One tap sets several effects at once. Every control below can still be changed after."))
+                .font(.system(size: 11.5))
+                .foregroundStyle(UI.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(UI.surface))
+        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(UI.edge, lineWidth: 1))
+    }
+}
+
+// MARK: - Video speed
+
+/// Plays YouTube and YouTube Music in the browser slower or faster, through the tab LyricBar already
+/// reads. The lyrics follow, because they follow the video's own time.
+private struct VideoSpeedCard: View {
+    @ObservedObject var store: PreferencesStore
+
+    private struct Choice: Identifiable {
+        var id: Double { speed }
+        let title: String
+        let speed: Double
+    }
+
+    private var choices: [Choice] {
+        [
+            Choice(title: tr("Slower"), speed: 0.75),
+            Choice(title: tr("Slowed"), speed: 0.85),
+            Choice(title: tr("Normal"), speed: 1),
+            Choice(title: tr("Sped up"), speed: 1.2),
+            Choice(title: tr("Faster"), speed: 1.4),
+        ]
+    }
+
+    var body: some View {
+        SoundCard(
+            symbol: "speedometer",
+            title: tr("Video speed"),
+            detail: tr("Slow a YouTube or YouTube Music video down, or speed it up. The lyrics keep up."),
+            isOn: $store.prefs.browserSpeedOn
+        ) {
+            VStack(alignment: .leading, spacing: 14) {
+                WrapLayout(spacing: 7) {
+                    ForEach(choices) { choice in
+                        ChipButton(title: choice.title, selected: abs(store.prefs.browserSpeed - choice.speed) < 0.011) {
+                            withAnimation(.lbOut(0.28)) { store.prefs.browserSpeed = choice.speed }
+                        }
+                    }
+                }
+                LabeledSlider(title: tr("Speed"), text: String(format: "%.2f\u{00D7}", store.prefs.browserSpeed)) {
+                    LBSlider(value: $store.prefs.browserSpeed, range: 0.5...2, step: 0.05)
+                }
+                HStack(spacing: 12) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(tr("Pitch follows speed"))
+                            .font(.system(size: 12.5))
+                            .foregroundStyle(UI.textPrimary)
+                        Text(tr("On: slower also sounds lower, like a record played slowly. Off: voices keep their pitch."))
+                            .font(.system(size: 11.5))
+                            .foregroundStyle(UI.textSecondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    Spacer(minLength: 12)
+                    Toggle(tr("Pitch follows speed"), isOn: $store.prefs.browserSpeedPitch)
+                        .toggleStyle(LBSwitchStyle())
+                        .labelsHidden()
+                }
+                if !(store.prefs.youTubeEnabled && store.prefs.appEnabled) {
+                    Text(tr("Turn on Follow music in the browser on the Music page first: LyricBar changes the speed through the browser tab it is already watching."))
+                        .font(.system(size: 11.5))
+                        .foregroundStyle(UI.warn)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                Text(tr("Works for YouTube and YouTube Music in Chrome, Brave, Edge, Vivaldi, Arc and Safari. Spotify and Apple Music can't be sped up or slowed down by LyricBar."))
+                    .font(.system(size: 11.5))
+                    .foregroundStyle(UI.textTertiary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+    }
+}
+
 // MARK: - Status
 
 /// Whether the effects are working, and what to do when they are not.
@@ -115,7 +292,7 @@ private struct SoundStatusStrip: View {
     @ObservedObject private var effects = SoundEffects.shared
 
     private var text: String {
-        if !on { return tr("Switch the equalizer, 8D or reverb on and the sound of your Mac changes.") }
+        if !on { return tr("Pick a quick look or switch an effect on and the sound of your Mac changes.") }
         switch effects.status {
         case .off: return tr("Starting…")
         case .running(let count): return String(format: tr("Working on the sound of %d apps."), count)

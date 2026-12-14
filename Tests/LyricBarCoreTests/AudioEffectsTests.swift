@@ -471,4 +471,144 @@ final class AudioEffectsTests: XCTestCase {
             XCTAssertTrue(data.allSatisfy { $0.isFinite && abs($0) < 1 }, "\(sr)")
         }
     }
+
+    // MARK: Lo-fi, muffled, vocal remover, widener, looks
+
+    /// The same tone in both channels, or in opposite directions (all of it "side", none "middle").
+    private func tone(_ frequency: Double, opposite: Bool) -> [Float] {
+        var data = stereoSine(frequency, seconds: 1.0)
+        if opposite { for i in stride(from: 1, to: data.count, by: 2) { data[i] = -data[i] } }
+        return data
+    }
+
+    private func change(_ settings: AudioEffectSettings, _ input: [Float]) -> Double {
+        let processor = AudioEffectsProcessor(sampleRate: rate)
+        processor.configure(settings)
+        return decibels(rms(run(processor, input)) / rms(input))
+    }
+
+    func testTheVocalRemoverTakesTheMiddleOutAboveTheBassAndKeepsTheSides() {
+        var s = AudioEffectSettings()
+        s.vocalCutOn = true
+        s.vocalCutAmount = 1
+        XCTAssertLessThan(change(s, tone(1_000, opposite: false)), -20, "a centred 1 kHz voice is mostly gone")
+        XCTAssertLessThan(change(s, tone(3_000, opposite: false)), -30)
+        XCTAssertGreaterThan(change(s, tone(80, opposite: false)), -3, "the bass in the middle stays")
+        XCTAssertGreaterThan(change(s, tone(1_000, opposite: true)), -1, "what is only at the sides stays")
+        s.vocalCutAmount = 0.5
+        let half = change(s, tone(1_000, opposite: false))
+        XCTAssertLessThan(half, -3)
+        XCTAssertGreaterThan(half, -12, "half of it takes out less")
+    }
+
+    func testMuffledKeepsTheLowsAndDarkensTheHighs() {
+        var s = AudioEffectSettings()
+        s.muffleOn = true
+        s.muffleAmount = 0.6
+        XCTAssertGreaterThan(change(s, tone(200, opposite: false)), -2)
+        XCTAssertLessThan(change(s, tone(4_000, opposite: false)), -25)
+        s.muffleAmount = 1
+        XCTAssertLessThan(change(s, tone(1_000, opposite: false)), -25, "a closed door")
+        s.muffleAmount = 0
+        XCTAssertGreaterThan(change(s, tone(4_000, opposite: false)), -25, "the softest setting still lets the highs through")
+    }
+
+    func testLofiLimitsTheBandAndStaysAudible() {
+        var s = AudioEffectSettings()
+        s.lofiOn = true
+        s.lofiAmount = 0.6
+        let mid = change(s, tone(1_000, opposite: false))
+        XCTAssertGreaterThan(mid, -3, "\(mid) dB at 1 kHz")
+        XCTAssertLessThan(mid, 5)
+        XCTAssertLessThan(change(s, tone(12_000, opposite: false)), mid - 8, "the top is rolled off")
+        XCTAssertLessThan(change(s, tone(40, opposite: false)), mid - 3, "and so is the very bottom")
+    }
+
+    func testTheWidenerRaisesTheSidesAndLeavesTheMiddleAlone() {
+        var s = AudioEffectSettings()
+        s.wideOn = true
+        s.wideAmount = 0.5
+        XCTAssertEqual(change(s, tone(1_000, opposite: false)), 0, accuracy: 0.3)
+        XCTAssertGreaterThan(change(s, tone(1_000, opposite: true)), 3)
+        XCTAssertEqual(change(s, tone(60, opposite: true)), 0, accuracy: 1.5, "the bass is left centred")
+    }
+
+    func testSwitchingTheCharacterEffectsOnDuringMusicDoesNotClick() {
+        for pick in 0..<4 {
+            let p = AudioEffectsProcessor(sampleRate: rate)
+            var base = AudioEffectSettings()
+            base.equalizerOn = true
+            p.configure(base)
+            let input = stereoSine(300, seconds: 1.0, amplitude: 0.3)
+            var first = Array(input[0..<(input.count / 2)])
+            var second = Array(input[(input.count / 2)...])
+            first = run(p, first)
+            var on = base
+            switch pick {
+            case 0: on.lofiOn = true; on.lofiAmount = 1
+            case 1: on.muffleOn = true; on.muffleAmount = 1
+            case 2: on.vocalCutOn = true
+            default: on.wideOn = true; on.wideAmount = 1
+            }
+            p.configure(on)
+            second = run(p, second)
+            let all = first + second
+            var biggest: Float = 0
+            var i = 2
+            while i < all.count - 2 {
+                biggest = max(biggest, abs(all[i] - all[i - 2]))
+                i += 2
+            }
+            XCTAssertLessThan(biggest, 0.05, "effect \(pick) clicked: \(biggest)")
+        }
+    }
+
+    func testSwitchingTheCharacterEffectsOffGivesTheSoundBackUntouched() {
+        var on = AudioEffectSettings()
+        on.lofiOn = true
+        on.muffleOn = true
+        on.vocalCutOn = true
+        on.wideOn = true
+        let p = AudioEffectsProcessor(sampleRate: rate)
+        p.configure(on)
+        _ = run(p, stereoSine(500, seconds: 0.5))
+        var off = on
+        off.lofiOn = false; off.muffleOn = false; off.vocalCutOn = false; off.wideOn = false
+        p.configure(off)
+        _ = run(p, stereoSine(500, seconds: 0.5))   // the fades finish
+        let input = stereoSine(700, seconds: 0.5)
+        let out = run(p, input)
+        // Nothing is on any more: the sound passes as it came, with no memory of the effects.
+        XCTAssertEqual(out, input)
+    }
+
+    func testTheLooksAreDistinctRecognisedAndOnlyWhileUntouched() throws {
+        XCTAssertEqual(SoundLook.allCases.count, 6)
+        for look in SoundLook.allCases {
+            XCTAssertTrue(look.settings.isActive, "\(look) changes the sound")
+            XCTAssertEqual(SoundLook.matching(look.settings), look)
+            XCTAssertEqual(look.settings, look.settings.clamped())
+            var moved = look.settings
+            moved.eightDSeconds = 13
+            XCTAssertNil(SoundLook.matching(moved), "\(look) is not marked once a setting moves")
+            let again = try JSONDecoder().decode(AudioEffectSettings.self, from: JSONEncoder().encode(look.settings))
+            XCTAssertEqual(again, look.settings)
+        }
+        XCTAssertEqual(Set(SoundLook.allCases.map { $0.settings.isOn }), [true])
+        XCTAssertNil(SoundLook.matching(AudioEffectSettings()))
+        // Settings saved before these effects existed still load, with the new ones off.
+        let old = try JSONDecoder().decode(AudioEffectSettings.self, from: Data(#"{"equalizerOn":true,"eightDOn":true}"#.utf8))
+        XCTAssertFalse(old.lofiOn || old.muffleOn || old.vocalCutOn || old.wideOn)
+        XCTAssertTrue(old.equalizerOn && old.eightDOn)
+        var wild = AudioEffectSettings()
+        wild.lofiAmount = .nan
+        wild.muffleAmount = 7
+        wild.vocalCutAmount = -2
+        wild.wideAmount = .infinity
+        let c = wild.clamped()
+        XCTAssertEqual(c.lofiAmount, 0.6)
+        XCTAssertEqual(c.muffleAmount, 1)
+        XCTAssertEqual(c.vocalCutAmount, 0)
+        XCTAssertEqual(c.wideAmount, 0.5)
+    }
 }

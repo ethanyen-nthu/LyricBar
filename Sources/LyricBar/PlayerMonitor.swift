@@ -12,12 +12,13 @@ struct PlaybackSnapshot: Equatable {
     var isPlaying: Bool
     var position: TimeInterval      // seconds, as of `sampledAt`
     var sampledAt: TimeInterval     // ProcessInfo.systemUptime when sampled
+    /// How fast it plays, 1 for normal. Only a video in a browser can be anything else.
+    var rate: Double = 1
 
     /// Where playback is now, extrapolated from the last sample.
     func position(at uptime: TimeInterval) -> TimeInterval {
         guard isPlaying else { return position }
-        let p = position + max(0, uptime - sampledAt)
-        return duration > 0 ? min(p, duration) : p
+        return PlaybackClock.advance(position: position, elapsed: uptime - sampledAt, rate: rate, duration: duration)
     }
 }
 

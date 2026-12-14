@@ -60,6 +60,8 @@ struct BrowserVideoState: Decodable, Sendable {
     var dur: Double?
     var n: Double?
     var paused: Bool?
+    /// How fast the video plays now, 1 for normal.
+    var r: Double?
     var ad: Bool?
     /// Whether the page's player could be asked about the video (false: only the page itself was read).
     var api: Bool?
@@ -235,7 +237,8 @@ enum BrowserVideoScript {
     var ttl=d.title||String(document.title||'').replace(/^[(][0-9]+[)] /,'').replace(/ - YouTube( Music)?$/,'');
     var au=d.author||'';
     if(!au){try{var ae=document.querySelector('ytd-watch-metadata #owner ytd-channel-name a, #owner #channel-name a');if(ae)au=String(ae.textContent||'').trim();}catch(e){}}
-    var o={ok:true,api:api,music:location.hostname==='music.youtube.com',id:id,title:ttl,author:au,t:v.currentTime,dur:v.duration,n:Date.now(),paused:!!(v.paused||v.ended),ad:!!(p&&p.classList&&p.classList.contains('ad-showing'))};
+    try{(function(){var w=LBSPEED;if(w!==1){if(Math.abs(v.playbackRate-w)>0.001){v.playbackRate=w;}var pp=!LBPITCH;if(v.preservesPitch!==pp){v.preservesPitch=pp;}v.__lb=1;}else if(v.__lb===1){v.playbackRate=1;v.preservesPitch=true;v.__lb=0;}})();}catch(e){}
+    var o={ok:true,api:api,music:location.hostname==='music.youtube.com',id:id,title:ttl,author:au,t:v.currentTime,dur:v.duration,r:v.playbackRate,n:Date.now(),paused:!!(v.paused||v.ended),ad:!!(p&&p.classList&&p.classList.contains('ad-showing'))};
     if(o.music){
     var te=document.querySelector('ytmusic-player-bar .title');
     var be=document.querySelector('ytmusic-player-bar .byline');
@@ -368,10 +371,17 @@ enum BrowserVideoScript {
     /// back, once, so YouTube loads them (a pinned comment often lists the songs). The Settings switch.
     static var readComments = true
 
+    /// How fast videos are made to play (1: left alone), and whether the pitch follows the speed
+    /// (a record slowed down) or stays where it is. The Sound page sets them.
+    static var speed = 1.0
+    static var speedFollowsPitch = true
+
     static func readerJS(fetch: CaptionFetchRequest?) -> String {
         let want = fetch.map { "{id:'\(safe($0.id))',lc:'\(safe($0.language))',k:'\(safe($0.kind))'}" } ?? "null"
         return reader
             .replacingOccurrences(of: "LBCOMMENTS", with: readComments ? "true" : "false")
+            .replacingOccurrences(of: "LBSPEED", with: String(format: "%.3f", locale: Locale(identifier: "en_US_POSIX"), speed.isFinite ? min(max(speed, 0.25), 2) : 1))
+            .replacingOccurrences(of: "LBPITCH", with: speedFollowsPitch ? "true" : "false")
             .replacingOccurrences(of: "WANT", with: want)
             .split(separator: "\n")
             .map { $0.trimmingCharacters(in: .whitespaces) }
@@ -840,7 +850,8 @@ final class BrowserVideoMonitor: ObservableObject {
             artworkURL: URL(string: "https://i.ytimg.com/vi/\(id)/mqdefault.jpg"),
             isPlaying: s.paused != true,
             position: position,
-            sampledAt: reading.sampledAt
+            sampledAt: reading.sampledAt,
+            rate: Self.pageRate(s.r)
         )
     }
 
@@ -952,7 +963,8 @@ final class BrowserVideoMonitor: ObservableObject {
             artworkURL: URL(string: "https://i.ytimg.com/vi/\(id)/mqdefault.jpg"),
             isPlaying: s.paused != true,
             position: local,
-            sampledAt: reading.sampledAt
+            sampledAt: reading.sampledAt,
+            rate: Self.pageRate(s.r)
         )
         return true
     }
@@ -1138,6 +1150,12 @@ final class BrowserVideoMonitor: ObservableObject {
 
     func captionOutcome(for id: String) -> CaptionOutcome {
         outcomes[id] ?? .unavailable("captions were not looked at for this video")
+    }
+
+    /// The speed a page reports, or normal speed when it says something that makes no sense.
+    private static func pageRate(_ value: Double?) -> Double {
+        guard let value, value.isFinite, value >= 0.1, value <= 4 else { return 1 }
+        return value
     }
 
     // MARK: Seeking

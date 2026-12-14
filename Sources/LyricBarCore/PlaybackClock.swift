@@ -24,6 +24,15 @@ public enum PlaybackClock {
     }
 
     /// "1:23" for a count of whole seconds, "1:02:09" from an hour on.
+    /// Where a song is `elapsed` seconds after it was at `position`, playing at `rate` times normal
+    /// speed (a video slowed to 0.8 moves 0.8 seconds of song per second). Never past the end, and
+    /// never backwards; a rate that makes no sense counts as normal speed.
+    public static func advance(position: Double, elapsed: Double, rate: Double, duration: Double) -> Double {
+        let speed = rate.isFinite && rate >= 0.1 && rate <= 4 ? rate : 1
+        let moved = position + max(0, elapsed.isFinite ? elapsed : 0) * speed
+        return duration > 0 ? min(moved, duration) : moved
+    }
+
     public static func text(wholeSeconds: Int) -> String {
         let whole = max(0, wholeSeconds)
         if whole >= 3600 { return String(format: "%d:%02d:%02d", whole / 3600, (whole / 60) % 60, whole % 60) }

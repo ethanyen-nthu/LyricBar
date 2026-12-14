@@ -24,12 +24,29 @@ public struct AudioEffectSettings: Equatable, Codable, Sendable {
     public var reverbAmount = 0.35
     /// How long it rings: 0 is a small room, 1 is a long hall (about three seconds).
     public var reverbSize = 0.5
+    /// An old tape: band-limited, warm and a little unsteady.
+    public var lofiOn = false
+    /// How much of it, 0 to 1.
+    public var lofiAmount = 0.6
+    /// As if heard through a wall.
+    public var muffleOn = false
+    /// 0 is a soft roll-off of the highs; 1 is a closed door.
+    public var muffleAmount = 0.6
+    /// Takes the singer out of the middle of the picture, for singing along.
+    public var vocalCutOn = false
+    /// How much of the middle is taken out, 0 to 1.
+    public var vocalCutAmount = 1.0
+    /// A wider stereo picture.
+    public var wideOn = false
+    /// How much wider, 0 to 1.
+    public var wideAmount = 0.5
 
     public init() {}
 
     private enum CodingKeys: String, CodingKey {
         case equalizerOn, gains, eightDOn, eightDSeconds, eightDDepth, eightDRoom
         case reverbOn, reverbAmount, reverbSize
+        case lofiOn, lofiAmount, muffleOn, muffleAmount, vocalCutOn, vocalCutAmount, wideOn, wideAmount
     }
 
     public init(from decoder: Decoder) throws {
@@ -43,6 +60,14 @@ public struct AudioEffectSettings: Equatable, Codable, Sendable {
         reverbOn = try c.decodeIfPresent(Bool.self, forKey: .reverbOn) ?? false
         reverbAmount = try c.decodeIfPresent(Double.self, forKey: .reverbAmount) ?? 0.35
         reverbSize = try c.decodeIfPresent(Double.self, forKey: .reverbSize) ?? 0.5
+        lofiOn = try c.decodeIfPresent(Bool.self, forKey: .lofiOn) ?? false
+        lofiAmount = try c.decodeIfPresent(Double.self, forKey: .lofiAmount) ?? 0.6
+        muffleOn = try c.decodeIfPresent(Bool.self, forKey: .muffleOn) ?? false
+        muffleAmount = try c.decodeIfPresent(Double.self, forKey: .muffleAmount) ?? 0.6
+        vocalCutOn = try c.decodeIfPresent(Bool.self, forKey: .vocalCutOn) ?? false
+        vocalCutAmount = try c.decodeIfPresent(Double.self, forKey: .vocalCutAmount) ?? 1
+        wideOn = try c.decodeIfPresent(Bool.self, forKey: .wideOn) ?? false
+        wideAmount = try c.decodeIfPresent(Double.self, forKey: .wideAmount) ?? 0.5
         self = clamped()
     }
 
@@ -61,18 +86,35 @@ public struct AudioEffectSettings: Equatable, Codable, Sendable {
         out.eightDRoom = clean(eightDRoom, 0...1, 0.3)
         out.reverbAmount = clean(reverbAmount, 0...1, 0.35)
         out.reverbSize = clean(reverbSize, 0...1, 0.5)
+        out.lofiAmount = clean(lofiAmount, 0...1, 0.6)
+        out.muffleAmount = clean(muffleAmount, 0...1, 0.6)
+        out.vocalCutAmount = clean(vocalCutAmount, 0...1, 1)
+        out.wideAmount = clean(wideAmount, 0...1, 0.5)
         return out
+    }
+
+    /// Switches every effect off, keeping the equalizer curve and every slider where it was.
+    public mutating func switchAllOff() {
+        equalizerOn = false
+        eightDOn = false
+        reverbOn = false
+        lofiOn = false
+        muffleOn = false
+        vocalCutOn = false
+        wideOn = false
     }
 
     /// Whether anything would change the sound. When not, the sound is left completely alone.
     public var isActive: Bool {
         (equalizerOn && gains.contains { abs($0) >= 0.05 }) || eightDOn || (reverbOn && reverbAmount > 0)
+            || (lofiOn && lofiAmount > 0) || (muffleOn && muffleAmount > 0)
+            || (vocalCutOn && vocalCutAmount > 0) || (wideOn && wideAmount > 0)
     }
 
     /// Whether either effect is switched on, even if it does not change the sound yet. The sound
     /// stays routed through LyricBar while this is true, so moving a slider away from flat never
     /// has to rebuild the audio path (which is what made the sound glitch).
-    public var isOn: Bool { equalizerOn || eightDOn || reverbOn }
+    public var isOn: Bool { equalizerOn || eightDOn || reverbOn || lofiOn || muffleOn || vocalCutOn || wideOn }
 
     /// How much the whole sound is turned down so that boosts do not make loud music clip, in
     /// decibels (zero or less). Music keeps most of its energy in the low and middle bands, so the
@@ -211,6 +253,8 @@ public final class AudioEffectsProcessor {
 
     // Reverb on its own
     private var hall: Reverb
+    /// Lo-fi, muffled, the vocal remover and the widener.
+    private let character: CharacterEffects
     /// How much of the hall is mixed in, 0 to 1, moving towards 0 or 1 when it is switched.
     private var hallMix = 0.0
     /// The reverb's wet sound is about a fifth to two fifths as loud as the dry one at its most
@@ -262,8 +306,10 @@ public final class AudioEffectsProcessor {
         self.sampleRate = rate
         reverb = Reverb(sampleRate: rate)
         hall = Reverb(sampleRate: rate)
+        let easing = 1 - exp(-(Double(block) / rate) / 0.008)
+        character = CharacterEffects(sampleRate: rate, ease: easing)
         chunk = block
-        ease = 1 - exp(-(Double(block) / rate) / 0.008)
+        ease = easing
         coef = coefMemory
         state = stateMemory
         gainNow = nowMemory
@@ -355,6 +401,7 @@ public final class AudioEffectsProcessor {
                 pending = nil
                 settings = next.settings
                 hall.tune(size: next.settings.reverbSize)
+                character.apply(next.settings)
                 for band in 0..<Self.bands { gainGoal[band] = next.gains[band] }
                 preampGoalDB = next.preampDB
             }
@@ -364,7 +411,8 @@ public final class AudioEffectsProcessor {
         while done < frames {
             let count = min(chunk, frames - done)
             stepControls()
-            let running = settings.isOn || anyUsed || eightMix > 0 || hallMix > 0 || preampNowDB != 0
+            character.step(chunk: count)
+            let running = settings.isOn || anyUsed || eightMix > 0 || hallMix > 0 || preampNowDB != 0 || character.isRunning
             if running {
                 if !wasRunning { clearLimiter() }
                 render(data + done * channels, frames: count, channels: channels)
@@ -447,6 +495,7 @@ public final class AudioEffectsProcessor {
         let preamp = preampGain
         let ceiling = Self.ceiling
         let hallGain = settings.reverbAmount * hallMix * Self.hallScale
+        let characterOn = character.isRunning
 
         for frame in 0..<frames {
             let at = frame * channels
@@ -471,6 +520,8 @@ public final class AudioEffectsProcessor {
                     r = c[3] * r + c[4] * v1 + c[5] * v2
                 }
             }
+
+            if characterOn { character.process(&l, &r) }
 
             if eight {
                 let side = (l - r) * 0.5

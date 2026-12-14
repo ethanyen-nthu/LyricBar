@@ -149,6 +149,14 @@ final class LyricsController: ObservableObject {
             .sink { BrowserVideoScript.readComments = $0 }
             .store(in: &cancellables)
         store.$prefs
+            .map { SpeedSetting(rate: $0.browserSpeedOn ? $0.browserSpeed : 1, pitch: $0.browserSpeedPitch) }
+            .removeDuplicates()
+            .sink {
+                BrowserVideoScript.speed = $0.rate
+                BrowserVideoScript.speedFollowsPitch = $0.pitch
+            }
+            .store(in: &cancellables)
+        store.$prefs
             .map { ($0.youTubeEnabled && $0.appEnabled, $0.youTubeCaptions, $0.youTubeAlign, $0.webPlayersEnabled, $0.webPlayerSites, $0.youTubeSongsOnly) }
             .removeDuplicates { $0 == $1 }
             .sink { [weak self] on, captions, aligning, web, sites, songsOnly in
@@ -1309,4 +1317,10 @@ final class LyricsController: ObservableObject {
             artworkURL: nil, isPlaying: true, position: 0, sampledAt: uptime
         )
     }
+}
+
+/// How fast browser videos are meant to play, as the page reader is told.
+private struct SpeedSetting: Equatable {
+    var rate: Double
+    var pitch: Bool
 }
