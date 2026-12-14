@@ -40,8 +40,17 @@ struct CurrentSongPage: View {
         SettingsPage(tr("Current song"), tr("What is playing, where its lyrics came from, and every line of them.")) {
             if let snap = controller.snapshot {
                 SongHero(controller: controller, snap: snap)
+                if controller.resyncPicking {
+                    ResyncBanner(controller: controller)
+                }
                 LyricsFlow(controller: controller)
                 HStack(spacing: 10) {
+                    Button(controller.resyncPicking ? tr("Cancel resync") : tr("Resync")) {
+                        if controller.resyncPicking { controller.cancelResync() } else { controller.beginResync() }
+                    }
+                    .buttonStyle(PillButtonStyle())
+                    .disabled(!controller.canResync && !controller.resyncPicking)
+                    .help(tr("Lines the lyrics up with what you hear: click the line that is being sung."))
                     Button(tr("Reload lyrics")) { controller.reloadLyrics() }
                         .buttonStyle(PillButtonStyle())
                     Button(tr("Find another version…"), action: findAnother)
@@ -80,6 +89,36 @@ struct CurrentSongPage: View {
         // The cover is only fetched when something shows it; this page does.
         .onAppear { controller.setSongPageWantsArtwork(true) }
         .onDisappear { controller.setSongPageWantsArtwork(false) }
+    }
+}
+
+/// Says what the next click on a line will do, while "Resync" is waiting for it.
+private struct ResyncBanner: View {
+    @ObservedObject var controller: LyricsController
+
+    var body: some View {
+        HStack(spacing: 10) {
+            Image(systemName: "scope")
+                .font(.system(size: 14, weight: .semibold))
+                .accentForeground()
+            VStack(alignment: .leading, spacing: 2) {
+                Text(tr("Click the line you hear right now"))
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(UI.textPrimary)
+                Text(tr("Click it just as it starts. LyricBar moves this song's timing to match, and you can fine-tune it with the buttons in the menu bar panel."))
+                    .font(.system(size: 11.5))
+                    .foregroundStyle(UI.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer(minLength: 8)
+            Button(tr("Cancel")) { controller.cancelResync() }
+                .buttonStyle(PillButtonStyle())
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 11)
+        .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(UI.surface))
+        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(UI.accent.opacity(0.5), lineWidth: 1))
+        .transition(.opacity)
     }
 }
 
@@ -336,18 +375,14 @@ private struct LyricsFlow: View {
                         ForEach(Array(lines.enumerated()), id: \.element.id) { index, line in
                             let distance = controller.currentIndex.map { abs($0 - index) } ?? 3
                             let current = distance == 0
-                            Text(line.text.isEmpty ? "\u{266A}" : line.text)
-                                .font(.system(size: 25, weight: .semibold))
-                                .tracking(-0.3)
-                                .lineSpacing(2)
-                                .foregroundStyle(UI.textPrimary)
-                                .opacity(current ? 1 : max(0.22, 0.5 - Double(distance - 1) * 0.1))
-                                .scaleEffect(current ? 1 : 0.93, anchor: .leading)
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                                .fixedSize(horizontal: false, vertical: true)
-                                .animation(.lbOut(0.35), value: current)
+                            FlowLine(
+                                text: line.text.isEmpty ? "\u{266A}" : line.text,
+                                current: current,
+                                distance: distance,
+                                canJump: controller.canResync,
+                                resyncing: controller.resyncPicking
+                            ) { controller.seekToLine(index) }
                                 .id(index)
-                                .accessibilityElement(children: .combine)
                         }
                         Color.clear.frame(height: 190)
                     }
@@ -376,5 +411,42 @@ private struct LyricsFlow: View {
                 }
             }
         }
+    }
+}
+
+/// One lyric line of the Current song page. A click jumps the song there (or, after "Resync",
+/// says this is the line being sung), whichever player the song is in.
+private struct FlowLine: View {
+    let text: String
+    let current: Bool
+    let distance: Int
+    let canJump: Bool
+    let resyncing: Bool
+    let action: () -> Void
+    @State private var hovering = false
+
+    var body: some View {
+        Button(action: action) {
+            Text(text)
+                .font(.system(size: 25, weight: .semibold))
+                .tracking(-0.3)
+                .lineSpacing(2)
+                .foregroundStyle(UI.textPrimary)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .fixedSize(horizontal: false, vertical: true)
+                .opacity(current || (hovering && canJump) ? 1 : max(0.22, 0.5 - Double(distance - 1) * 0.1))
+                .scaleEffect(current || (hovering && canJump) ? 1 : 0.93, anchor: .leading)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(!canJump)
+        .onHover { hovering = $0 }
+        .animation(.lbOut(0.25), value: current)
+        .animation(.lbOut(0.15), value: hovering)
+        .help(canJump ? (resyncing ? tr("This is the line being sung") : tr("Jump the song to this line")) : "")
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(text)
+        .accessibilityHint(canJump ? (resyncing ? tr("Lines the lyrics up with the song") : tr("Jumps the song to this line")) : "")
+        .accessibilityAddTraits(canJump ? .isButton : [])
     }
 }

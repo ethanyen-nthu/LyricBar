@@ -795,5 +795,16 @@ enum JapaneseStrings {
         ("Cathedral", "大聖堂"),
         ("Amount", "量"),
         ("How long it rings", "響きの長さ"),
+        ("Resync needs lyrics with timing", "同期には、タイミング付きの歌詞が必要です"),
+        ("Lyrics lined up (%+.1f s)", "歌詞を合わせました（%+.1f 秒）"),
+        ("Cancel resync", "同期をやめる"),
+        ("Resync", "同期し直す"),
+        ("Lines the lyrics up with what you hear: click the line that is being sung.", "聞こえている歌に歌詞を合わせます。今歌われている行をクリックしてください。"),
+        ("Click the line you hear right now", "今聞こえている行をクリック"),
+        ("Click it just as it starts. LyricBar moves this song's timing to match, and you can fine-tune it with the buttons in the menu bar panel.", "その行が始まった瞬間にクリックしてください。LyricBar がこの曲のタイミングを合わせます。メニューバーのパネルのボタンで微調整もできます。"),
+        ("This is the line being sung", "今歌われている行です"),
+        ("Jump the song to this line", "この行にジャンプ"),
+        ("Lines the lyrics up with the song", "歌詞を曲に合わせます"),
+        ("Jumps the song to this line", "曲をこの行へジャンプします"),
     ]
 }

@@ -795,5 +795,16 @@ enum TraditionalChineseStrings {
         ("Cathedral", "大教堂"),
         ("Amount", "份量"),
         ("How long it rings", "餘響長度"),
+        ("Resync needs lyrics with timing", "重新對時需要有時間軸的歌詞"),
+        ("Lyrics lined up (%+.1f s)", "歌詞已對齊（%+.1f 秒）"),
+        ("Cancel resync", "取消重新對時"),
+        ("Resync", "重新對時"),
+        ("Lines the lyrics up with what you hear: click the line that is being sung.", "讓歌詞對上你聽到的：點一下正在唱的那一行。"),
+        ("Click the line you hear right now", "點一下你現在聽到的那一行"),
+        ("Click it just as it starts. LyricBar moves this song's timing to match, and you can fine-tune it with the buttons in the menu bar panel.", "在那一行剛開始唱時點下去。LyricBar 會調整這首歌的時間來對上，之後可以用選單列面板裡的按鈕微調。"),
+        ("This is the line being sung", "這是正在唱的那一行"),
+        ("Jump the song to this line", "跳到這一行"),
+        ("Lines the lyrics up with the song", "讓歌詞對上歌曲"),
+        ("Jumps the song to this line", "把歌曲跳到這一行"),
     ]
 }

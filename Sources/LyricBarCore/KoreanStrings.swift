@@ -795,5 +795,16 @@ enum KoreanStrings {
         ("Cathedral", "대성당"),
         ("Amount", "양"),
         ("How long it rings", "울림 길이"),
+        ("Resync needs lyrics with timing", "다시 맞추려면 타이밍이 있는 가사가 필요해요"),
+        ("Lyrics lined up (%+.1f s)", "가사를 맞췄어요 (%+.1f초)"),
+        ("Cancel resync", "다시 맞추기 취소"),
+        ("Resync", "다시 맞추기"),
+        ("Lines the lyrics up with what you hear: click the line that is being sung.", "들리는 노래에 가사를 맞춰요. 지금 부르는 줄을 클릭하세요."),
+        ("Click the line you hear right now", "지금 들리는 줄을 클릭하세요"),
+        ("Click it just as it starts. LyricBar moves this song's timing to match, and you can fine-tune it with the buttons in the menu bar panel.", "그 줄이 시작되는 순간에 클릭하세요. LyricBar가 이 곡의 타이밍을 맞추고, 메뉴 막대 패널의 버튼으로 미세 조정할 수 있어요."),
+        ("This is the line being sung", "지금 부르는 줄이에요"),
+        ("Jump the song to this line", "이 줄로 이동"),
+        ("Lines the lyrics up with the song", "가사를 곡에 맞춰요"),
+        ("Jumps the song to this line", "곡을 이 줄로 이동해요"),
     ]
 }

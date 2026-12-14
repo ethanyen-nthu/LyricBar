@@ -366,9 +366,13 @@ private struct PanelSync: View {
     var body: some View {
         let usable = controller.snapshot != nil && !controller.demoMode
         HStack(spacing: 6) {
-            Text(tr("Lyrics timing"))
-                .font(.system(size: 12))
-                .foregroundStyle(.secondary)
+            Button(controller.resyncPicking ? tr("Cancel resync") : tr("Resync")) {
+                if controller.resyncPicking { controller.cancelResync() } else { controller.beginResync() }
+            }
+            .buttonStyle(.plain)
+            .font(.system(size: 12, weight: .medium))
+            .accentForeground()
+            .help(tr("Lines the lyrics up with what you hear: click the line that is being sung."))
             Spacer(minLength: 6)
             if controller.currentTrackOffset != 0 {
                 Button(tr("Reset")) { controller.resetTrackOffset() }
@@ -386,6 +390,8 @@ private struct PanelSync: View {
         }
         .disabled(!usable)
         .opacity(usable ? 1 : 0.45)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(tr("Lyrics timing"))
     }
 
     private func step(_ label: String, help: String, action: @escaping () -> Void) -> some View {

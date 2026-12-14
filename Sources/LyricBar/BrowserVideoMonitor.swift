@@ -638,6 +638,12 @@ final class BrowserVideoMonitor: ObservableObject {
 
     @objc private func tickFired() { tick() }
 
+    /// Looks at the tab now, without waiting for the next tick.
+    func refreshNow() {
+        nextScanAt = 0
+        tick()
+    }
+
     private func reset() {
         if snapshot != nil { snapshot = nil }
         candidate = nil

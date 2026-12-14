@@ -39,6 +39,8 @@ final class LyricsController: ObservableObject {
     @Published private(set) var translationState: LyricTranslationState = .off
     @Published private(set) var demoMode = false
     @Published private(set) var toast: String?
+    /// True after "Resync" until a line is clicked: that line is the one being sung right now.
+    @Published private(set) var resyncPicking = false
     @Published private(set) var access: PlayerAccess = .unknown
     @Published private(set) var playerRunning = false
     /// The music app being followed.
@@ -281,6 +283,11 @@ final class LyricsController: ObservableObject {
     /// timing: unsynced ones are spread evenly, so a line says nothing about where it is sung.
     func seekToLine(_ index: Int) {
         guard !demoMode, status == .synced, lines.indices.contains(index), let snap = snapshot else { return }
+        // After "Resync", the next click on a line says "this is what I hear", not "go there".
+        if resyncPicking {
+            alignLine(index)
+            return
+        }
         let target = max(0, lines[index].time + effectiveOffset(for: snap.trackID) + 0.02)
         if snap.trackID.hasPrefix("youtube:") || snap.trackID.hasPrefix("ytchapter:") || snap.trackID.hasPrefix("web:") { browser.seek(to: target) } else { monitor.seek(to: target) }
     }
@@ -1082,6 +1089,67 @@ final class LyricsController: ObservableObject {
             store.prefs.trackOffsets[id] = updated
         }
         showToast(String(format: tr("Lyrics offset %+.1f s"), updated))
+    }
+
+    // MARK: Resync
+
+    /// How long a person takes to hear a line start and click it. The lines are lined up that much
+    /// earlier than the click, so a click made right as a line starts lands on the start.
+    static let resyncReaction = 0.25
+
+    private var resyncTask: Task<Void, Never>?
+
+    /// True when there are lyrics with real timing to line up.
+    var canResync: Bool { !demoMode && status == .synced && snapshot != nil }
+
+    /// Starts listening for the click that says which line is being sung. It stops by itself.
+    func beginResync() {
+        guard canResync else {
+            showToast(tr("Resync needs lyrics with timing"))
+            return
+        }
+        // The player's own clock is read again first, so the lining up starts from where it really is.
+        rereadClock()
+        resyncPicking = true
+        resyncTask?.cancel()
+        resyncTask = Task { [weak self] in
+            try? await Task.sleep(nanoseconds: 30_000_000_000)
+            guard !Task.isCancelled else { return }
+            self?.resyncPicking = false
+        }
+    }
+
+    func cancelResync() {
+        resyncTask?.cancel()
+        resyncPicking = false
+    }
+
+    /// Asks the player what time it is now, without waiting for the next look.
+    func rereadClock() {
+        if followsBrowserVideo { browser.refreshNow() } else { monitor.refreshNow() }
+    }
+
+    /// The song is at its line `index` right now: shifts this song's timing so the lyrics say so.
+    func alignLine(_ index: Int) {
+        defer { cancelResync() }
+        guard canResync, lines.indices.contains(index), let snap = snapshot else { return }
+        let now = ProcessInfo.processInfo.systemUptime
+        // Lines show when (player time - total shift) reaches their time, so the shift that puts
+        // this line at the player's time now is their difference.
+        let updated = LyricSync.shiftToLineUp(
+            lineTime: lines[index].time,
+            playerTime: snap.position(at: now),
+            reaction: Self.resyncReaction,
+            trackShift: store.prefs.trackOffsets[snap.trackID] ?? 0,
+            totalShift: effectiveOffset(for: snap.trackID)
+        )
+        if let updated {
+            store.prefs.trackOffsets[snap.trackID] = updated
+        } else {
+            store.prefs.trackOffsets.removeValue(forKey: snap.trackID)
+        }
+        EventLog.shared.note(String(format: "resync: line %d lined up with the player, this song's shift is now %+.2f s", index + 1, updated ?? 0))
+        showToast(String(format: tr("Lyrics lined up (%+.1f s)"), updated ?? 0))
     }
 
     /// For the self-test: a cover to draw without looking one up.

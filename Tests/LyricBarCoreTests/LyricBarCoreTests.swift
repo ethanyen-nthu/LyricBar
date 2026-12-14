@@ -1872,4 +1872,20 @@ final class FullScreenProgressTests: XCTestCase {
         XCTAssertNil(LineProgress.currentBreak(index: 0, in: l, at: 12.2))
         XCTAssertEqual(LineProgress.currentBreak(index: 0, in: l, at: 20)?.start ?? 0, 12.6, accuracy: 0.001)
     }
+
+    func testResyncShiftPutsTheClickedLineAtThePlayersTimeAndRemovesNoShiftNeeded() {
+        // Nothing applied yet: the line is at 30 s, the player is at 32 s, the click came 0.25 s late.
+        let first = LyricSync.shiftToLineUp(lineTime: 30, playerTime: 32, reaction: 0.25, trackShift: 0, totalShift: 0)
+        XCTAssertEqual(first ?? -99, 1.75, accuracy: 0.001)
+        // With that shift applied, the same click asks for no change.
+        let again = LyricSync.shiftToLineUp(lineTime: 30, playerTime: 32, reaction: 0.25, trackShift: 1.75, totalShift: 1.75)
+        XCTAssertEqual(again ?? -99, 1.75, accuracy: 0.001)
+        // The lead and the global shift are counted in the total but not stored in the song's own.
+        let withLead = LyricSync.shiftToLineUp(lineTime: 30, playerTime: 30.25, reaction: 0.25, trackShift: 0, totalShift: -0.3)
+        XCTAssertEqual(withLead ?? -99, 0.3, accuracy: 0.001)
+        // A line already on time needs no shift at all.
+        XCTAssertNil(LyricSync.shiftToLineUp(lineTime: 30, playerTime: 30.25, reaction: 0.25, trackShift: 0, totalShift: 0))
+        // Garbage in leaves the song's own shift alone.
+        XCTAssertEqual(LyricSync.shiftToLineUp(lineTime: .nan, playerTime: 5, reaction: 0.25, trackShift: 0.5, totalShift: 0.5) ?? -99, 0.5, accuracy: 0.001)
+    }
 }

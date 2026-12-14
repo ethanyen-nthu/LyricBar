@@ -149,6 +149,17 @@ public enum LyricSync {
         global + track - lead
     }
 
+    /// The new per-song shift that lines a lyric line up with the player's time `playerTime`
+    /// (less `reaction`, the time a person takes to click it). `trackShift` is the song's shift
+    /// now and `totalShift` is everything that is applied now (global, song and lead together).
+    /// Rounded to 0.05 s; nil when the song needs no shift at all.
+    public static func shiftToLineUp(lineTime: Double, playerTime: Double, reaction: Double, trackShift: Double, totalShift: Double) -> Double? {
+        guard lineTime.isFinite, playerTime.isFinite, trackShift.isFinite, totalShift.isFinite else { return trackShift }
+        let wanted = playerTime - reaction - lineTime
+        let updated = ((trackShift + (wanted - totalShift)) * 20).rounded() / 20
+        return abs(updated) < 0.05 ? nil : updated
+    }
+
     /// How long line `index` should stay up before it counts as stuck: its own length by the
     /// lyrics' timing plus some slack. Nil for the last line, which has no end to go by.
     public static func stuckAfter(index: Int, in lines: [LyricLine], slack: TimeInterval = 10) -> TimeInterval? {
