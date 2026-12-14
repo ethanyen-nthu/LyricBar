@@ -217,6 +217,9 @@ public enum YouTubeTitle {
             && (titleKey.contains(artist) || (!channelKey.isEmpty && (channelKey.contains(artist) || artist.contains(channelKey))))
         let tooShortToTrust = han ? name.count < 3 : name.count < 6
         if !artistKnown, tooShortToTrust { return nil }
+        // A copy whose lines run well past its own stated length is not timed against that recording (its
+        // length is wrong, or the lines come from another version), so nothing it says about timing holds.
+        if let synced = record.syncedLyrics, let last = LRC.parse(synced).last?.time, last > length + 15 { return nil }
         let difference = abs(length - duration)
         // A live performance or a cover is not the studio recording, and a television clip is
         // often cut short, so its length can be far from the record's. The studio words are

@@ -363,6 +363,16 @@ final class YouTubeVideoLookupTests: XCTestCase {
         XCTAssertTrue(YouTubeTitle.wordRuns(in: "周杰倫 晴天 現場 版 完整").isEmpty, "Chinese is not cut at spaces")
     }
 
+    func testACopyWhoseLinesRunPastItsOwnLengthIsNotTrusted() {
+        let video = YouTubeTitle.VideoText(title: "The Weeknd Blinding Lights Official Video", channel: "The Weeknd")
+        func copy(_ length: Double) -> LRCLIBRecord {
+            LRCLIBRecord(id: 5, trackName: "Blinding Lights", artistName: "The Weeknd", albumName: nil, duration: length, plainLyrics: nil,
+                         syncedLyrics: "[00:13.00]one\n[03:15.00]two")
+        }
+        XCTAssertNotNil(YouTubeTitle.score(copy(200), for: video, duration: 200), "lines that end inside the song's length are fine")
+        XCTAssertNil(YouTubeTitle.score(copy(110), for: video, duration: 110), "a copy said to be 110 s long whose lines run to 195 s is not trusted")
+    }
+
     func testARecordWhoseNameStandsInTheTitleAndWhoseLengthAgreesFits() {
         let record = timedRecord(1, "租購", "薛之謙", 250)
         XCTAssertNotNil(YouTubeTitle.score(record, for: programme, duration: 252))
