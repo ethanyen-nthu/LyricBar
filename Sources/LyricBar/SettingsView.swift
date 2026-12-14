@@ -249,7 +249,7 @@ private struct MusicPage: View {
 
             SettingsSection(
                 tr("Music in the browser"),
-                footnote: tr("Set up once per browser: turn on “Allow JavaScript from Apple Events” (Chrome, Brave and Edge: View, Developer. Vivaldi: Tools, Developer. Safari: Develop, Developer Settings). macOS also asks once whether LyricBar may control the browser. LyricBar reads only what is playing from the page (the title, the artist, the cover and the playing time), and only on YouTube and the music sites listed here; the song's name is sent for the lyrics lookup, as usual.")
+                footnote: tr("Set up once per browser: turn on “Allow JavaScript from Apple Events” (Chrome, Brave and Edge: View, Developer. Vivaldi: Tools, Developer. Safari: Settings, Advanced, tick Show features for web developers, then Settings, Developer). macOS also asks once whether LyricBar may control the browser. LyricBar reads only what is playing from the page (the title, the artist, the cover and the playing time), and only on YouTube and the music sites listed here; the song's name is sent for the lyrics lookup, as usual.")
             ) {
                 ToggleRow(
                     title: tr("Follow music in the browser"),
@@ -428,7 +428,7 @@ private struct BrowserStatusRow: View {
                     UI.warn)
         case .needsJavaScript(let browserName):
             return (String(format: tr("Needs a setting in %@"), browserName),
-                    tr("Turn on “Allow JavaScript from Apple Events”: in Chrome, Brave and Edge under View, Developer; in Vivaldi under Tools, Developer; in Safari under Develop, Developer Settings."),
+                    tr("Turn on “Allow JavaScript from Apple Events”: in Chrome, Brave and Edge under View, Developer; in Vivaldi under Tools, Developer; in Safari first tick Show features for web developers under Settings, Advanced, then use Settings, Developer."),
                     UI.warn)
         case .failed(let browserName, let message):
             return (String(format: tr("Can't read %@"), browserName), message, UI.warn)

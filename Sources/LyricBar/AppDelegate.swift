@@ -141,8 +141,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
             .store(in: &cancellables)
 
-        // The Dock icon is optional: LyricBar starts as a menu bar app and only becomes a
-        // regular app, with a Dock icon, if the person asks.
+        // The Dock icon is on by default (a regular app, easy to find, in ⌘Tab) and can be switched
+        // off in Settings, which makes LyricBar a menu bar app only.
         store.$prefs
             .map(\.showInDock)
             .removeDuplicates()
@@ -813,7 +813,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let p = store.prefs
         let policy = NSApp.activationPolicy() == .regular ? "regular (Dock icon)" : "accessory (no Dock icon)"
         out.append(menuBar?.iconReport() ?? "Menu bar icon: not set up")
-        out.append("App type: \(policy); Dock icon setting: \(p.showInDock ? "on" : "off"); Dock icon stepped aside for a full-screen Space: \(spaceGuard?.dockIconSuspended == true ? "yes" : "no")")
+        out.append("App type: \(policy); Dock icon setting: \(p.showInDock ? "on" : "off")\(p.dockDefaultApplied ? "" : " (new default not yet applied)"); Dock icon stepped aside for a full-screen Space: \(spaceGuard?.dockIconSuspended == true ? "yes" : "no")")
         out.append("Lock screen lyrics in the middle: \(lockLyrics?.report() ?? "not set up")")
         out.append("Lock screen: full-screen lyrics \(p.fullScreenOnLockScreen ? "on" : "off"), lyrics in the middle \(p.lockScreenMiddle ? "on" : "off"); window layer above the lock screen: \(LockScreenSpace.shared.status); locked now: \(screenLocked ? "yes" : "no"), session says: \(Self.sessionIsLocked() ? "locked" : "unlocked"); last change: \(lockSeenBy)")
         out.append("Full-screen check: \(spaceGuard?.lastCheck ?? "not running")")

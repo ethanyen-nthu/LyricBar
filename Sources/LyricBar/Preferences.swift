@@ -354,7 +354,11 @@ struct Preferences: Codable, Equatable {
     var checkForUpdates = true
     /// Install a new version without asking, once nothing is playing. Off unless chosen.
     var autoInstallUpdates = true
-    var showInDock = false
+    /// On by default, so the app shows in the Dock and the app switcher (⌘Tab) and is easy to find.
+    var showInDock = true
+    /// Whether the Dock icon's new default has been applied to this install. Settings saved before it
+    /// existed lack it, and get the icon switched on once; after that the choice is theirs.
+    var dockDefaultApplied = true
     var language: UILanguage = .system
     /// The current line as text beside the menu bar icon. Off unless chosen: on a Mac with a
     /// notch a wider icon can end up hidden behind it.
@@ -627,7 +631,12 @@ extension Preferences {
         topBarBackgroundColor = c.value(.topBarBackgroundColor, topBarBackgroundColor)
         topBarTextColor = c.value(.topBarTextColor, topBarTextColor)
         topBarNextColor = c.value(.topBarNextColor, topBarNextColor)
-        showInDock = c.value(.showInDock, showInDock)
+        if c.value(.dockDefaultApplied, false) {
+            showInDock = c.value(.showInDock, showInDock)
+        } else {
+            showInDock = true
+        }
+        dockDefaultApplied = true
         language = c.value(.language, language)
         menuBarLyric = c.value(.menuBarLyric, menuBarLyric)
         menuBarPanel = c.value(.menuBarPanel, menuBarPanel)

@@ -7,7 +7,7 @@
 - **Four places to read them.** A floating window, the top bar next to the notch, a full-screen view with four looks, and the lock screen (experimental). Drag every part of the full screen and the lock screen where you want it.
 - **Equalizer, 8D audio, reverb, quick looks and sound bars.** A ten-band equalizer you shape by dragging a curve, 8D audio that circles the sound around your head, reverb, Lo-fi, Muffled, a Vocal remover and a Wider sound, one-tap looks (Dreamy, Next room, Lo-fi, Karaoke, Concert hall, 8D), and bars that dance to the music. They work on everything your Mac plays, with nothing to install. A **Video speed** control slows down or speeds up YouTube and YouTube Music in a browser, and the lyrics keep up.
 - **Private.** It asks the Spotify or Music app on your Mac what is playing and looks the lyrics up by song name. No account, no tracking.
-- **Easy to install.** Signed and notarized by Apple, installs with Homebrew, updates itself.
+- **Easy to install.** Download it and drag it to Applications. Signed and notarized by Apple, and it updates itself.
 
 Parts that are beta or experimental say so in this README, and the [honest status](#honest-status) lists what has and hasn't been tried on a real Mac.
 
@@ -18,18 +18,12 @@ Parts that are beta or experimental say so in this README, and the [honest statu
 ![macOS 13 or later](https://img.shields.io/badge/macOS-13%2B-e3bf7a)
 
 <p align="center">
-  <a href="https://github.com/ethanyen-nthu/LyricBar/releases/latest"><b>Download LyricBar for Mac</b></a><br>
+  <a href="https://ethanyen-nthu.github.io/LyricBar/"><b>Download LyricBar for Mac</b></a><br>
+  Free. Open the download and drag LyricBar to Applications.<br>
   Made by <a href="https://github.com/ethanyen-nthu">Ethanyen-nthu</a>
 </p>
 
-**Install with Homebrew:**
-
-```sh
-brew tap ethanyen-nthu/lyricbar https://github.com/ethanyen-nthu/LyricBar
-brew install --cask lyricbar
-```
-
-More ways to install are [below](#install).
+Prefer Terminal or Homebrew? See [other ways to install](#other-ways-to-install).
 
 <p align="center">
   <img src="docs/demo.gif" alt="LyricBar's four full-screen looks in turn: colour glow, big type, cover stage and abstract art, with the current line lighting up word by word" width="640"><br>
@@ -154,7 +148,7 @@ Click the icon and this drops down: back, play or pause and next, a bar to jump 
 - **Arrange the full screen by dragging**: **Settings → Full screen → Arrange…** outlines the lyrics, cover, song, times, clock and sound bars on the real full-screen view; drag each where you want it (the lyrics to the left, the cover on the far right) and resize the cover. Layouts are kept as fractions of the screen, so they carry over to another display. The lock-screen block can be arranged the same way from its position preview (**Arrange the parts**), and the floating window can put its album art on either side.
 - **Sound bars**: an optional row of bars on the full screen. **Just animate** needs nothing. **Follow the music** listens to the sound your Mac is playing through a Core Audio tap (macOS 14.2 or later) and draws bars from it; macOS asks for System Audio Recording the first time. The sound is only measured to draw the bars: it is not recorded, saved or sent anywhere, and this tap is a plain copy that never mutes or changes it. If nothing is heard while a song plays, Settings says so and points to the right pane in System Settings.
 - **Other music sites in the browser (beta)**: the same **Music in the browser** option also follows Amazon Music, TIDAL, Deezer, SoundCloud, KKBOX, LINE MUSIC, NetEase Cloud Music, QQ Music, Pandora, Bandcamp, Qobuz, Napster, Anghami, JioSaavn, Audiomack, Yandex Music, and Apple Music and Spotify on the web, when a tab of one is open and playing. These sites tell the browser what is playing (a "media session": the title, the artist, the album and the cover), and the page's own player says where it is in the song; LyricBar reads just that, and only on these sites (you can add more addresses next to **More sites**), then looks the lyrics up by name and length like for any other song. The page script has been run against a mock page; no one has tried any of these sites on a real Mac yet, and a site that does not fill in its media session cannot be followed. The desktop apps for Amazon Music, TIDAL and Deezer cannot be read at all (they offer nothing for LyricBar to ask), only their websites.
-- **YouTube and YouTube Music in the browser (beta)**: off by default, in **Settings → Music → Music in the browser**. When Spotify and Apple Music aren't playing, LyricBar follows the YouTube or YouTube Music tab that is playing in Chrome, Brave, Edge, Vivaldi, Arc or Safari. If a person wrote captions for the video (YouTube's automatic ones are never used) and they are marked with ♪ or the video is in YouTube's Music category, the sung lines become the timed lyrics, so live and fan videos line up (spoken intros and sound notes are left out, and a talk's captions are never shown as a song); otherwise the song is looked up by its name, with the same strict check on its length. A video that starts with an intro or is cut differently would show the lyrics too early, so when the lyrics are timed LyricBar also reads the video's automatic captions, only to learn when each line is actually sung, and moves all the lines by the shift that most lines agree on (at least 1.5 s; a time you set yourself is left alone; **Line the lyrics up with the video** turns it off). It needs **Allow JavaScript from Apple Events** switched on in the browser (Chrome, Brave and Edge: **View → Developer**; Vivaldi: **Tools → Developer**; Safari: **Develop → Developer Settings**) and macOS's one-time OK for LyricBar to control the browser. It is new: the page script has been run on a real YouTube video and on a real YouTube Music page in a browser (the song was identified, an ad was noticed, the captions came back timed), and the rest against a mock page. The link from LyricBar into a real Chrome has been seen working on one Mac, other browsers have not been tried, and a title can be guessed wrong. A title that holds more than the song and the artist (a programme name, a description, a channel) is read several ways and checked against the lyrics database: a lyrics record is only used when its own track name appears in the video's title and its length matches. **Copy Diagnostics** (`⌘I`) says what it saw.
+- **YouTube and YouTube Music in the browser (beta)**: off by default, in **Settings → Music → Music in the browser**. When Spotify and Apple Music aren't playing, LyricBar follows the YouTube or YouTube Music tab that is playing in Chrome, Brave, Edge, Vivaldi, Arc or Safari. If a person wrote captions for the video (YouTube's automatic ones are never used) and they are marked with ♪ or the video is in YouTube's Music category, the sung lines become the timed lyrics, so live and fan videos line up (spoken intros and sound notes are left out, and a talk's captions are never shown as a song); otherwise the song is looked up by its name, with the same strict check on its length. A video that starts with an intro or is cut differently would show the lyrics too early, so when the lyrics are timed LyricBar also reads the video's automatic captions, only to learn when each line is actually sung, and moves all the lines by the shift that most lines agree on (at least 1.5 s; a time you set yourself is left alone; **Line the lyrics up with the video** turns it off). It needs **Allow JavaScript from Apple Events** switched on in the browser (Chrome, Brave and Edge: **View → Developer**; Vivaldi: **Tools → Developer**; Safari: tick **Show features for web developers** in **Settings → Advanced**, then **Settings → Developer**) and macOS's one-time OK for LyricBar to control the browser. It is new: the page script has been run on a real YouTube video and on a real YouTube Music page in a browser (the song was identified, an ad was noticed, the captions came back timed), and the rest against a mock page. The link from LyricBar into a real Chrome has been seen working on one Mac, other browsers have not been tried, and a title can be guessed wrong. A title that holds more than the song and the artist (a programme name, a description, a channel) is read several ways and checked against the lyrics database: a lyrics record is only used when its own track name appears in the video's title and its length matches. **Copy Diagnostics** (`⌘I`) says what it saw.
 - **Click a line to jump there** (optional, off by default): click any lyric in the floating window and the song jumps to it. Turn it on in **Settings → Floating window → Behavior**. It needs timed lyrics.
 - **Time the lyrics yourself**: for a song whose lyrics have no timing, or the wrong one, play it and press Space as each line starts (**Fix the Lyrics → Time the Lyrics Yourself…**). Delete takes back a tap. The result is saved on your Mac for that song.
 - **Hide in some apps**: pick apps such as Zoom, Keynote or a game, and the lyrics stay out of sight while one of them is in front (**Settings → General → Hide in these apps**).
@@ -196,29 +190,25 @@ What a Mac-based test run checks on every change: the unit tests, a self-test th
 
 ## Install
 
-### Option 1: Terminal (no warning)
+### Download the .dmg
 
-Open the **Terminal** app (press `⌘ Space`, type "Terminal", press Return), paste this and press Return:
+1. Download the latest `LyricBar-x.y.z.dmg` from the [download page](https://ethanyen-nthu.github.io/LyricBar/) (or from [Releases](https://github.com/ethanyen-nthu/LyricBar/releases/latest)).
+2. Open it and drag **LyricBar** into **Applications**.
+3. Open LyricBar. It is signed with a Developer ID and notarized by Apple, so macOS can check it. At most you get the usual "downloaded from the internet" question: click **Open**.
+
+Versions 0.5.6 and earlier were not notarized and show a "could not verify" warning. If you have one, click **Done**, open **System Settings → Privacy & Security**, scroll to the bottom and click **Open Anyway** next to LyricBar. Updates from inside the app never show the warning.
+
+### Other ways to install
+
+**Terminal.** Open the **Terminal** app (press `⌘ Space`, type "Terminal", press Return), paste this and press Return:
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/ethanyen-nthu/LyricBar/main/scripts/install.sh | bash
 ```
 
-It looks up the latest release on GitHub, downloads it, puts **LyricBar** in **Applications** (or in your own `~/Applications` folder if your account can't write to the main one) and opens it. It stops with a clear message if the Mac is older than macOS 13. Files downloaded this way are not flagged by macOS, so the "could not verify" warning never appears. You can [read the script](scripts/install.sh) before you run it; it is short and changes nothing else. Run it again any time to reinstall.
+It looks up the latest release on GitHub, downloads it, puts **LyricBar** in **Applications** (or in your own `~/Applications` folder if your account can't write to the main one) and opens it. It stops with a clear message if the Mac is older than macOS 13. You can [read the script](scripts/install.sh) first.
 
-### Option 2: Download the .dmg
-
-1. Download `LyricBar-x.y.z.dmg` from [Releases](https://github.com/ethanyen-nthu/LyricBar/releases/latest).
-2. Drag **LyricBar** into **Applications**.
-3. Open it. Since 0.5.7 LyricBar is signed with a Developer ID and notarized by Apple, so macOS can check it and there is no "could not verify" warning. At most you get the usual "downloaded from the internet" question: click **Open**.
-
-   Older versions (0.5.6 and earlier) are not notarized and show that warning. If you have one, fix it once, either way:
-   - **In Terminal:** paste `xattr -dr com.apple.quarantine /Applications/LyricBar.app` and press Return, then open LyricBar.
-   - **In Settings:** click **Done**, open **System Settings → Privacy & Security**, scroll to the bottom, click **Open Anyway** next to LyricBar and enter your password.
-
-   Updates from inside the app never show the warning.
-
-### Option 3: Homebrew
+**Homebrew.**
 
 ```sh
 brew tap ethanyen-nthu/lyricbar https://github.com/ethanyen-nthu/LyricBar
