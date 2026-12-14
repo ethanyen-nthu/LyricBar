@@ -1921,4 +1921,23 @@ final class FullScreenProgressTests: XCTestCase {
         XCTAssertEqual(LyricSync.stretched(lines, by: .nan), lines)
         XCTAssertEqual(LyricSync.stretched(lines, by: 5), lines)
     }
+
+    func testIntroGuessNoticesAVideoThatOutlastsItsLyrics() {
+        // E85 by Don Toliver: the lyrics are timed for the 2:33 album track and end with an empty
+        // line at 152.26 s; the official video is 178 s long.
+        let ending = [LyricLine(id: 0, time: 0.03, text: "(I love, I lo-)"), LyricLine(id: 1, time: 152.26, text: "")]
+        XCTAssertEqual(LyricSync.introGuess(lines: ending, duration: 178), 25)
+        // A last line that is sung is given four seconds before the gap counts.
+        let sung = [LyricLine(id: 0, time: 10, text: "a"), LyricLine(id: 1, time: 150, text: "last words")]
+        XCTAssertEqual(LyricSync.introGuess(lines: sung, duration: 178), 23)
+        // An ordinary outro is not an intro.
+        XCTAssertNil(LyricSync.introGuess(lines: ending, duration: 165))
+        XCTAssertNil(LyricSync.introGuess(lines: sung, duration: 165))
+        // A video five minutes longer is another recording altogether.
+        XCTAssertNil(LyricSync.introGuess(lines: ending, duration: 152 + 300))
+        // Nothing to go by.
+        XCTAssertNil(LyricSync.introGuess(lines: [], duration: 178))
+        XCTAssertNil(LyricSync.introGuess(lines: ending, duration: 0))
+        XCTAssertNil(LyricSync.introGuess(lines: ending, duration: .nan))
+    }
 }

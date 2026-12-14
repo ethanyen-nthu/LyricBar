@@ -851,5 +851,12 @@ enum TraditionalChineseStrings {
         ("Those two lines don't fit one steady drift, so only this one was lined up", "這兩行對不上同一個穩定的偏移，所以只對齊了這一行"),
         ("Now click the line you hear right now, further into the song", "現在請點選歌曲更後段正在唱的那一行"),
         ("Two clicks, early and late, tell LyricBar how much the lyrics drift, and it stretches this song's timing to match.", "前後各點一次，LyricBar 就能算出歌詞偏移了多少，並拉伸這首歌的時間軸來對齊。"),
+        ("This video may start with an intro", "這支影片可能有片頭"),
+        ("The lyrics end %ld s before this video does. If it begins with an intro, they show that much too early.", "歌詞比這支影片早 %ld 秒結束。如果影片開頭有片頭，歌詞就會提早那麼久出現。"),
+        ("Start %ld s later", "晚 %ld 秒開始"),
+        ("Not now", "暫時不要"),
+        ("Intro? Lyrics may be %ld s early.", "有片頭嗎？歌詞可能提早 %ld 秒。"),
+        ("Shift later", "往後移"),
+        ("Lyrics now start %ld s into the video. Fine-tune with Resync.", "歌詞現在從影片的第 %ld 秒開始。可用「重新對時」微調。"),
     ]
 }

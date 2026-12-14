@@ -851,5 +851,12 @@ enum KoreanStrings {
         ("Those two lines don't fit one steady drift, so only this one was lined up", "이 두 줄은 일정한 어긋남으로 설명되지 않아 이 줄만 맞췄어요"),
         ("Now click the line you hear right now, further into the song", "곡의 더 뒤쪽에서 지금 들리는 줄을 클릭하세요"),
         ("Two clicks, early and late, tell LyricBar how much the lyrics drift, and it stretches this song's timing to match.", "앞부분과 뒷부분에서 한 번씩 클릭하면 가사가 얼마나 어긋나는지 알아내 이 곡의 타이밍을 늘려 맞춥니다."),
+        ("This video may start with an intro", "이 영상은 인트로로 시작할 수 있어요"),
+        ("The lyrics end %ld s before this video does. If it begins with an intro, they show that much too early.", "가사가 이 영상보다 %ld초 먼저 끝나요. 영상이 인트로로 시작한다면 가사가 그만큼 일찍 나옵니다."),
+        ("Start %ld s later", "%ld초 늦게 시작"),
+        ("Not now", "나중에"),
+        ("Intro? Lyrics may be %ld s early.", "인트로가 있나요? 가사가 %ld초 빠를 수 있어요."),
+        ("Shift later", "늦추기"),
+        ("Lyrics now start %ld s into the video. Fine-tune with Resync.", "가사가 이제 영상의 %ld초부터 시작해요. 「다시 맞추기」로 미세 조정하세요."),
     ]
 }

@@ -43,6 +43,9 @@ struct CurrentSongPage: View {
                     SongHero(controller: controller, snap: snap)
                     TimingNote(controller: controller)
                 }
+                if let seconds = controller.introSuggestion, !controller.resyncPicking {
+                    IntroBanner(controller: controller, seconds: seconds)
+                }
                 if controller.resyncPicking {
                     ResyncBanner(controller: controller)
                 }
@@ -95,6 +98,39 @@ struct CurrentSongPage: View {
 }
 
 /// Says what the next click on a line will do, while "Resync" is waiting for it.
+/// A video that runs well past its lyrics: a note and a one-tap shift, never applied by itself.
+private struct IntroBanner: View {
+    @ObservedObject var controller: LyricsController
+    let seconds: Int
+
+    var body: some View {
+        HStack(spacing: 12) {
+            Image(systemName: "clock")
+                .font(.system(size: 14, weight: .semibold))
+                .accentForeground()
+            VStack(alignment: .leading, spacing: 2) {
+                Text(tr("This video may start with an intro"))
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(UI.textPrimary)
+                Text(String(format: tr("The lyrics end %ld s before this video does. If it begins with an intro, they show that much too early."), seconds))
+                    .font(.system(size: 11.5))
+                    .foregroundStyle(UI.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer(minLength: 8)
+            Button(String(format: tr("Start %ld s later"), seconds)) { controller.applyIntroSuggestion() }
+                .buttonStyle(PillButtonStyle(kind: .primary))
+            Button(tr("Not now")) { controller.dismissIntroSuggestion() }
+                .buttonStyle(PillButtonStyle())
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 11)
+        .background(RoundedRectangle(cornerRadius: UI.radius, style: .continuous).fill(UI.surface))
+        .overlay(RoundedRectangle(cornerRadius: UI.radius, style: .continuous).strokeBorder(UI.accent.opacity(0.5), lineWidth: 1))
+        .transition(.opacity)
+    }
+}
+
 private struct ResyncBanner: View {
     @ObservedObject var controller: LyricsController
 

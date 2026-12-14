@@ -210,6 +210,22 @@ public enum LyricSync {
         }
     }
 
+    /// A music video often starts with an intro or a skit the song does not have, and lyrics timed
+    /// against the song then come early by that much. Nothing here hears the video, so this only
+    /// notices the sign: the lyrics end a long time before the video does. Returns the shift, in
+    /// whole seconds, that would put them right if the extra time is at the start, or nil when the
+    /// lyrics fit the video (or the video is too far off to be the same song).
+    /// - A closing empty line is the end of the singing; otherwise the last line is given a few
+    ///   seconds to be sung.
+    public static func introGuess(lines: [LyricLine], duration: Double, minimum: Double = 18, maximum: Double = 120) -> Int? {
+        guard duration.isFinite, duration > 0, let last = lines.last, last.time.isFinite else { return nil }
+        let end = last.time + (last.text.trimmingCharacters(in: .whitespaces).isEmpty ? 0 : 4)
+        let gap = duration - end
+        guard gap >= minimum, gap <= maximum else { return nil }
+        // A few tenths of a second of silence belong to the end of any song.
+        return Int((gap - 0.7).rounded())
+    }
+
     /// How long line `index` should stay up before it counts as stuck: its own length by the
     /// lyrics' timing plus some slack. Nil for the last line, which has no end to go by.
     public static func stuckAfter(index: Int, in lines: [LyricLine], slack: TimeInterval = 10) -> TimeInterval? {

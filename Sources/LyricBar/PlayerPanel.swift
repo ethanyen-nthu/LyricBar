@@ -58,6 +58,25 @@ struct PlayerPanelView: View {
             PanelLyrics(controller: controller, store: store)
             Divider().opacity(0.6)
 
+            if let seconds = controller.introSuggestion {
+                HStack(spacing: 8) {
+                    Text(String(format: tr("Intro? Lyrics may be %ld s early."), seconds))
+                        .font(.system(size: 11.5))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                    Spacer(minLength: 6)
+                    Button(tr("Shift later")) { controller.applyIntroSuggestion() }
+                        .buttonStyle(.plain)
+                        .font(.system(size: 12, weight: .medium))
+                        .accentForeground()
+                    Button(tr("Not now")) { controller.dismissIntroSuggestion() }
+                        .buttonStyle(.plain)
+                        .font(.system(size: 12))
+                        .foregroundStyle(.secondary)
+                }
+                .padding(.horizontal, 16)
+                .padding(.top, 9)
+            }
             PanelSync(controller: controller, store: store)
                 .padding(.horizontal, 16)
                 .padding(.vertical, 9)

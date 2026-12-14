@@ -851,5 +851,12 @@ enum JapaneseStrings {
         ("Those two lines don't fit one steady drift, so only this one was lined up", "この2行は一定のずれでは説明できないため、この1行だけを合わせました"),
         ("Now click the line you hear right now, further into the song", "曲のもっと先で、今聞こえている行をクリックしてください"),
         ("Two clicks, early and late, tell LyricBar how much the lyrics drift, and it stretches this song's timing to match.", "前半と後半で1回ずつクリックすると、歌詞がどれだけずれているかが分かり、この曲のタイミングを伸縮して合わせます。"),
+        ("This video may start with an intro", "この動画は導入から始まっているかもしれません"),
+        ("The lyrics end %ld s before this video does. If it begins with an intro, they show that much too early.", "歌詞はこの動画より %ld 秒早く終わります。動画が導入から始まる場合、歌詞はその分だけ早く表示されます。"),
+        ("Start %ld s later", "%ld 秒遅らせる"),
+        ("Not now", "今はしない"),
+        ("Intro? Lyrics may be %ld s early.", "導入あり？歌詞が %ld 秒早いかもしれません。"),
+        ("Shift later", "遅らせる"),
+        ("Lyrics now start %ld s into the video. Fine-tune with Resync.", "歌詞は動画の %ld 秒目から始まります。「同期し直す」で微調整できます。"),
     ]
 }

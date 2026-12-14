@@ -505,6 +505,9 @@ final class LyricsController: ObservableObject {
         }
         if let id = snapshot?.trackID, id.hasPrefix("youtube:") {
             out.append("Lyrics alignment with the video: \(store.prefs.youTubeAlign ? (alignNotes[id] ?? "not checked yet") : "off in Settings")")
+            if let seconds = introSuggestion {
+                out.append("Video intro: the lyrics end \(seconds) s before the video does, so LyricBar suggests starting them \(seconds) s later (not applied unless you press it)")
+            }
         }
         if !lookupTrace.isEmpty {
             out.append("Lyrics lookup for this song:")
@@ -1216,6 +1219,38 @@ final class LyricsController: ObservableObject {
         } else {
             showToast(String(format: tr("Lyrics lined up (%+.1f s). Still drifting later? Resync again further in."), updated ?? 0), seconds: 4)
         }
+    }
+
+    // MARK: Music video intros
+
+    private var introDismissed: Set<String> = []
+
+    /// Seconds the lyrics may be early because the video starts with something the song does not
+    /// have (an intro, a skit): the lyrics end that long before the video does. Only a suggestion,
+    /// and only for a video nothing has lined up: no shift of the person's own, and the captions
+    /// did not already say the lyrics fit.
+    var introSuggestion: Int? {
+        guard !demoMode, status == .synced, let snap = snapshot, snap.trackID.hasPrefix("youtube:"),
+              !introDismissed.contains(snap.trackID),
+              (store.prefs.trackOffsets[snap.trackID] ?? 0) == 0,
+              autoOffsets[snap.trackID] == nil,
+              !(alignNotes[snap.trackID]?.hasPrefix("already lined up") ?? false) else { return nil }
+        return LyricSync.introGuess(lines: lines, duration: snap.duration)
+    }
+
+    /// Starts the lyrics later by what `introSuggestion` found.
+    func applyIntroSuggestion() {
+        guard let seconds = introSuggestion, let id = snapshot?.trackID else { return }
+        store.prefs.trackOffsets[id] = Double(seconds)
+        resyncAnchor = nil
+        EventLog.shared.note("video intro: lyrics moved \(seconds) s later, because they end \(seconds) s before the video does")
+        showToast(String(format: tr("Lyrics now start %ld s into the video. Fine-tune with Resync."), seconds), seconds: 4)
+    }
+
+    func dismissIntroSuggestion() {
+        guard let id = snapshot?.trackID else { return }
+        introDismissed.insert(id)
+        objectWillChange.send()
     }
 
     /// For the self-test: a cover to draw without looking one up.
