@@ -115,6 +115,9 @@ footer nav { display: flex; flex-wrap: wrap; gap: 8px 24px; }
 .guide .note { color: var(--muted); }
 .guide hr { border: 0; border-top: 1px solid var(--line); margin: clamp(36px, 5vw, 56px) 0 0; }
 .menu-item { display: inline-block; padding: 1px 8px; border: 1px solid var(--line); border-radius: 4px; background: var(--bg-raised); font-size: 0.94em; }
+.guide figure { margin: 22px 0 8px; }
+.guide figure img { display: block; width: min(100%, 576px); height: auto; border-radius: 8px; outline: 1px solid rgba(255, 255, 255, 0.1); outline-offset: -1px; }
+.guide figcaption { margin-top: 10px; font-size: 15px; color: var(--muted); }
 </style>
 </head>
 <body>
@@ -138,6 +141,11 @@ footer nav { display: flex; flex-wrap: wrap; gap: 8px 24px; }
 
     <h2>Step 2: turn on one switch in the browser</h2>
     <p>It is called <span class="path">Allow JavaScript from Apple Events</span>. It lives inside the browser, so macOS can't ask for it. You switch it on once per browser.</p>
+
+    <figure>
+      <img src="site/setup-row.webp" width="576" height="154" alt="LyricBar's Settings page for music in the browser: the status says it needs a setting in Google Chrome, and a Set up Google Chrome row gives the steps with Check again and Open Google Chrome buttons.">
+      <figcaption>When a browser needs the switch, LyricBar shows these steps in Settings, Music. This picture is rendered from the app's own views, not a screen recording.</figcaption>
+    </figure>
 
     <h3>Chrome and Brave</h3>
     <ol>
