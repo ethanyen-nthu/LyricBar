@@ -660,7 +660,7 @@ final class SelfTestRunner {
             var row = page.name + ": "
             guard let snap = controller.snapshot, snap.trackID == "youtube:" + page.id else {
                 row += "the app did not take the page as a song"
-                if page.required { problems.append(page.name + ": not taken as a song") }
+                if page.required || page.needsLyrics { problems.append(page.name + ": not taken as a song") }
                 table.append(row)
                 continue
             }
@@ -687,7 +687,7 @@ final class SelfTestRunner {
                 }
             } else {
                 row += "; no lyrics (\(controller.statusText))"
-                if page.required { problems.append(page.name + ": no lyrics") }
+                if page.required || page.needsLyrics { problems.append(page.name + ": no lyrics") }
             }
             if page.required { required += 1 }
             table.append(row)

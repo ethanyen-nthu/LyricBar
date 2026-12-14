@@ -1345,10 +1345,12 @@ struct ModeCard: View {
 
 // MARK: - Music app
 
-/// Two big choices, each with the app's own icon and what it is doing right now, so it is
-/// clear which one LyricBar is following.
+/// Big choices, each with its icon and what it is doing right now, so it is clear what LyricBar
+/// is following: Spotify or Apple Music (one at a time), and the browser, which is on or off
+/// alongside them (whatever plays, wins).
 struct MusicAppPicker: View {
     @Binding var selection: MusicApp
+    @Binding var browserOn: Bool
     /// Nil where there is no live connection to report (the welcome guide).
     var controller: LyricsController?
 
@@ -1362,6 +1364,11 @@ struct MusicAppPicker: View {
                 ) {
                     selection = app
                 }
+            }
+            if let controller {
+                LiveBrowserCard(on: $browserOn, browser: controller.browser)
+            } else {
+                BrowserSourceCard(on: $browserOn, status: browserOn ? (.off, tr("On")) : (.off, tr("Off")))
             }
         }
     }
@@ -1377,6 +1384,84 @@ struct MusicAppPicker: View {
             return (.showing, tr("Connected"))
         }
         return running ? (.off, tr("Open")) : (.off, tr("Not open"))
+    }
+}
+
+/// The browser card with what the browser monitor reports, so it updates as the state changes.
+private struct LiveBrowserCard: View {
+    @Binding var on: Bool
+    @ObservedObject var browser: BrowserVideoMonitor
+
+    private var status: (ModeState, String) {
+        guard on else { return (.off, tr("Off")) }
+        switch browser.status {
+        case .watching: return (.showing, tr("Following"))
+        case .needsAutomation, .needsJavaScript, .failed: return (.waiting, tr("Needs setup"))
+        case .off, .musicPlaying, .noBrowser, .noVideoTab, .notASong: return (.off, tr("On"))
+        }
+    }
+
+    var body: some View {
+        BrowserSourceCard(on: $on, status: status)
+    }
+}
+
+/// YouTube, YouTube Music and music websites in Chrome, Safari and the other browsers. It is a
+/// switch, not a choice between apps: with it on, whatever plays, the app or the browser, is shown.
+private struct BrowserSourceCard: View {
+    @Binding var on: Bool
+    let status: (ModeState, String)
+
+    private var dot: Color {
+        switch status.0 {
+        case .showing: return UI.ok
+        case .waiting: return UI.accent
+        case .off: return UI.textTertiary
+        }
+    }
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: UI.radius, style: .continuous)
+        Button { on.toggle() } label: {
+            VStack(alignment: .leading, spacing: 10) {
+                HStack(alignment: .top) {
+                    Image(systemName: "globe")
+                        .font(.system(size: 26, weight: .regular))
+                        .foregroundStyle(on ? UI.accent : UI.textSecondary)
+                        .frame(width: 34, height: 34)
+                    Spacer(minLength: 4)
+                    Image(systemName: on ? "checkmark.square.fill" : "square")
+                        .font(.system(size: 17))
+                        .foregroundStyle(on ? UI.accent : UI.textTertiary)
+                }
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(tr("Browser"))
+                        .font(.system(size: 13.5, weight: .medium))
+                        .foregroundStyle(UI.textPrimary)
+                        .lineLimit(1)
+                    HStack(spacing: 6) {
+                        Circle().fill(dot).frame(width: 7, height: 7)
+                        Text(status.1)
+                            .font(.system(size: 11.5))
+                            .foregroundStyle(UI.textSecondary)
+                            .lineLimit(1)
+                    }
+                }
+            }
+            .padding(12)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(shape.fill(UI.surface))
+            .background(shape.fill(UI.accent.opacity(on ? 0.06 : 0)))
+            .overlay(shape.strokeBorder(on ? AnyShapeStyle(UI.accent.opacity(0.5)) : AnyShapeStyle(UI.edge), lineWidth: 1))
+            .contentShape(shape)
+        }
+        .buttonStyle(.plain)
+        .help(tr("YouTube, YouTube Music and music websites in Chrome, Safari, Brave, Edge, Vivaldi or Arc"))
+        .animation(.lbOut(0.2), value: on)
+        .accessibilityLabel(tr("Browser"))
+        .accessibilityValue(status.1)
+        .accessibilityAddTraits(.isButton)
+        .accessibilityAddTraits(on ? .isSelected : AccessibilityTraits())
     }
 }
 
@@ -1402,32 +1487,36 @@ private struct MusicAppCard: View {
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: UI.radius, style: .continuous)
         Button(action: choose) {
-            HStack(spacing: 12) {
-                Group {
-                    if let icon {
-                        Image(nsImage: icon).resizable().interpolation(.high)
-                    } else {
-                        Image(systemName: "music.note")
-                            .font(.system(size: 20, weight: .medium))
-                            .foregroundStyle(UI.textTertiary)
+            VStack(alignment: .leading, spacing: 10) {
+                HStack(alignment: .top) {
+                    Group {
+                        if let icon {
+                            Image(nsImage: icon).resizable().interpolation(.high)
+                        } else {
+                            Image(systemName: "music.note")
+                                .font(.system(size: 20, weight: .medium))
+                                .foregroundStyle(UI.textTertiary)
+                        }
                     }
+                    .frame(width: 34, height: 34)
+                    Spacer(minLength: 4)
+                    Image(systemName: selected ? "checkmark.circle.fill" : "circle")
+                        .font(.system(size: 17))
+                        .foregroundStyle(selected ? UI.accent : UI.textTertiary)
                 }
-                .frame(width: 38, height: 38)
                 VStack(alignment: .leading, spacing: 3) {
                     Text(app.displayName)
                         .font(.system(size: 13.5, weight: .medium))
                         .foregroundStyle(UI.textPrimary)
+                        .lineLimit(1)
                     HStack(spacing: 6) {
                         Circle().fill(dot).frame(width: 7, height: 7)
                         Text(status.1)
                             .font(.system(size: 11.5))
                             .foregroundStyle(UI.textSecondary)
+                            .lineLimit(1)
                     }
                 }
-                Spacer(minLength: 4)
-                Image(systemName: selected ? "checkmark.circle.fill" : "circle")
-                    .font(.system(size: 17))
-                    .foregroundStyle(selected ? UI.accent : UI.textTertiary)
             }
             .padding(12)
             .frame(maxWidth: .infinity, alignment: .leading)

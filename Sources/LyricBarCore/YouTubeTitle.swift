@@ -167,11 +167,34 @@ public enum YouTubeTitle {
                 }
             }
             flush()
-            texts += inside + outside
+            texts += inside + wordRuns(in: first) + outside
         }
         texts += parts.dropFirst().prefix(2)
         var seen = Set<String>()
         return texts.filter { $0.count >= 2 && $0.count <= 60 && seen.insert($0.lowercased()).inserted }.prefix(6).map { $0 }
+    }
+
+    /// Two- and three-word runs of a title written with spaces and no separator, such as "Blinding Lights"
+    /// and "Weeknd Blinding Lights" out of "The Weeknd Blinding Lights Live On The 2020 MTV VMAs". A search
+    /// for a run finds the song, which a search for one word of it does not; `score` then checks the song's
+    /// name really stands in the title. A run does not start or end with a small word ("the", "live").
+    /// Nothing for titles in a script that is not cut at spaces, or with fewer than four words.
+    static func wordRuns(in piece: String) -> [String] {
+        guard !piece.unicodeScalars.contains(where: { $0.value >= 0x2E80 }) else { return [] }
+        let words = piece.split(separator: " ").map(String.init)
+        guard words.count >= 4 else { return [] }
+        let small: Set<String> = ["the", "a", "an", "on", "at", "in", "of", "and", "by", "with", "for", "to", "from", "vs", "feat", "ft", "live",
+                                  "official", "video", "audio", "lyrics", "lyric", "performance", "performs", "performing", "version", "full"]
+        func plain(_ word: String) -> Bool { word.count >= 2 && !small.contains(word.lowercased()) }
+        var runs: [String] = []
+        for size in [2, 3] where words.count >= size {
+            for start in 0...(words.count - size) {
+                let run = words[start..<(start + size)]
+                guard let head = run.first, let tail = run.last, plain(head), plain(tail) else { continue }
+                runs.append(run.joined(separator: " "))
+            }
+        }
+        return Array(runs.prefix(5))
     }
 
     /// How well a lyric record fits the video, lower being better, or nil when it is not the

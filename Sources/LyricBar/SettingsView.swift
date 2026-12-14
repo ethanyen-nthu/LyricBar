@@ -235,11 +235,18 @@ private struct MusicPage: View {
             }
 
             SettingsSection(
-                tr("Music app"),
-                footnote: tr("LyricBar follows one app at a time. macOS asks for your OK once per app."),
+                tr("Where you listen"),
+                footnote: tr("Pick Spotify or Apple Music. Turn on Browser to follow YouTube, YouTube Music and music websites too; whatever is playing is shown. macOS asks for your OK once per app."),
                 card: false
             ) {
-                MusicAppPicker(selection: $store.prefs.musicApp, controller: controller)
+                MusicAppPicker(selection: $store.prefs.musicApp, browserOn: $store.prefs.youTubeEnabled, controller: controller)
+            }
+
+            if store.prefs.youTubeEnabled {
+                SettingsSection(tr("Your browser")) {
+                    BrowserStatusRow(browser: browser)
+                    BrowserSetupRow(browser: browser)
+                }
             }
 
             SettingsSection(tr("Switching")) {
@@ -252,7 +259,7 @@ private struct MusicPage: View {
 
             SettingsSection(
                 tr("Music in the browser"),
-                footnote: tr("Each browser needs one setting turned on, once. The steps show here when you play something in it. macOS also asks once whether LyricBar may control the browser. LyricBar reads only what is playing from the page (the title, the artist, the cover and the playing time), and only on YouTube and the music sites listed here; the song's name is sent for the lyrics lookup, as usual.")
+                footnote: tr("Each browser needs one setting turned on, once. The steps show above when you play something in it. macOS also asks once whether LyricBar may control the browser. LyricBar reads only what is playing from the page (the title, the artist, the cover and the playing time), and only on YouTube and the music sites listed here; the song's name is sent for the lyrics lookup, as usual.")
             ) {
                 ToggleRow(
                     title: tr("Follow music in the browser"),
@@ -293,8 +300,6 @@ private struct MusicPage: View {
                         detail: tr("When a long video lists its songs only in a pinned comment, LyricBar scrolls the page down to the comments and back, once for that video, so YouTube loads them. Turn this off if you would rather the page never moves."),
                         isOn: $store.prefs.youTubeReadComments
                     )
-                    BrowserStatusRow(browser: browser)
-                    BrowserSetupRow(browser: browser)
                 }
             }
 

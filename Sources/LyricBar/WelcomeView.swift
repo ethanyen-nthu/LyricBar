@@ -31,11 +31,17 @@ struct WelcomeView: View {
             VStack(alignment: .leading, spacing: 15) {
                 WelcomeStep(
                     number: 1,
-                    title: tr("Pick your music app, then play a song"),
-                    detail: tr("Use the desktop app. The Spotify web player isn't supported.")
+                    title: tr("Pick where you listen, then play a song"),
+                    detail: tr("Use the desktop app, or turn on Browser for YouTube, YouTube Music and music websites in Chrome, Safari and more.")
                 )
-                MusicAppPicker(selection: $store.prefs.musicApp, controller: nil)
+                MusicAppPicker(selection: $store.prefs.musicApp, browserOn: $store.prefs.youTubeEnabled, controller: nil)
                     .padding(.leading, 38)
+                if store.prefs.youTubeEnabled {
+                    Text(tr("One more step for the browser: open Settings, then Music, and follow the steps there."))
+                        .font(.system(size: 12))
+                        .foregroundStyle(UI.textSecondary)
+                        .padding(.leading, 38)
+                }
                 WelcomeStep(
                     number: 2,
                     title: tr("Click OK when macOS asks"),

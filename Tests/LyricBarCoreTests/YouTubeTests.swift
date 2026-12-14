@@ -129,7 +129,7 @@ final class YouTubeTitleTests: XCTestCase {
         let guess = YouTubeTitle.fromMusicBar(title: title, byline: "Raising Bass • 27 views • 1 like")
         XCTAssertEqual(guess?.artist, "Raising Bass")
         let texts = YouTubeTitle.searchTexts(.init(title: title, channel: "Raising Bass"))
-        XCTAssertTrue(texts.contains { $0.localizedCaseInsensitiveContains("Blinding") }, "the song's words are among those searched for: \(texts)")
+        XCTAssertTrue(texts.contains("Blinding Lights"), "the song's name is searched for as a whole, not only word by word: \(texts)")
         XCTAssertTrue(YouTubeTitle.isPerformance(title), "a live clip is recognised as a performance")
     }
 }
@@ -352,6 +352,15 @@ final class YouTubeVideoLookupTests: XCTestCase {
         XCTAssertTrue(texts.contains("薛之谦"))
         XCTAssertTrue(texts.contains("音乐缘计划"))
         XCTAssertFalse(texts.contains("iQIYI奇艺音悦台"), "the channel is not a song")
+    }
+
+    func testWordRunsAreOnlyMadeFromTitlesWrittenWithSpaces() {
+        let latin = YouTubeTitle.searchTexts(.init(title: "Dua Lipa Levitating from Future Nostalgia", channel: "Some Channel"))
+        XCTAssertTrue(latin.contains("Dua Lipa"), "\(latin)")
+        XCTAssertFalse(latin.contains("from Future"), "a run does not start with a small word: \(latin)")
+        let short = YouTubeTitle.searchTexts(.init(title: "Adele Hello live", channel: "Some Channel"))
+        XCTAssertFalse(short.contains("Adele Hello"), "three words are searched one by one: \(short)")
+        XCTAssertTrue(YouTubeTitle.wordRuns(in: "周杰倫 晴天 現場 版 完整").isEmpty, "Chinese is not cut at spaces")
     }
 
     func testARecordWhoseNameStandsInTheTitleAndWhoseLengthAgreesFits() {
