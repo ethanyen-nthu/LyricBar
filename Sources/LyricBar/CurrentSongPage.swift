@@ -39,7 +39,10 @@ struct CurrentSongPage: View {
     var body: some View {
         SettingsPage(tr("Current song"), tr("What is playing, where its lyrics came from, and every line of them.")) {
             if let snap = controller.snapshot {
-                SongHero(controller: controller, snap: snap)
+                VStack(alignment: .leading, spacing: 12) {
+                    SongHero(controller: controller, snap: snap)
+                    TimingNote(controller: controller)
+                }
                 if controller.resyncPicking {
                     ResyncBanner(controller: controller)
                 }
@@ -153,24 +156,23 @@ private struct SongHero: View {
     @ObservedObject var controller: LyricsController
     let snap: PlaybackSnapshot
 
+    /// The song, set plainly: a square cover, the title in a serif, and the facts under it, between two rules.
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: UI.radius + 2, style: .continuous)
-        HStack(alignment: .center, spacing: 24) {
+        HStack(alignment: .top, spacing: 22) {
             cover
-                .frame(width: 156, height: 156)
-                .clipShape(RoundedRectangle(cornerRadius: UI.radius + 2, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: UI.radius + 2, style: .continuous).strokeBorder(Color.white.opacity(0.14), lineWidth: 1))
-                .shadow(color: .black.opacity(0.38), radius: 22, y: 12)
+                .frame(width: 128, height: 128)
+                .clipShape(RoundedRectangle(cornerRadius: 2, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: 2, style: .continuous).strokeBorder(UI.ink.opacity(0.16), lineWidth: 1))
             VStack(alignment: .leading, spacing: 4) {
                 Text(snap.title)
-                    .font(.system(size: 27, weight: .semibold))
-                    .tracking(-0.5)
+                    .font(UI.title(26))
+                    .tracking(-0.3)
                     .foregroundStyle(UI.textPrimary)
                     .lineLimit(2)
                     .fixedSize(horizontal: false, vertical: true)
                 if !snap.artist.isEmpty {
                     Text(snap.artist)
-                        .font(.system(size: 15.5, weight: .medium))
+                        .font(.system(size: 14.5, weight: .medium))
                         .foregroundStyle(UI.textSecondary)
                         .lineLimit(1)
                 }
@@ -186,37 +188,12 @@ private struct SongHero: View {
                     .padding(.top, 8)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            .frame(height: 156)
+            .frame(minHeight: 128)
         }
-        .padding(22)
-        .background { wash.clipShape(shape) }
-        .overlay(shape.strokeBorder(UI.edge, lineWidth: 1))
+        .padding(.vertical, 20)
+        .overlay(alignment: .top) { UI.rule.frame(height: 1) }
+        .overlay(alignment: .bottom) { UI.line.frame(height: 1) }
         .accessibilityElement(children: .combine)
-    }
-
-    /// The cover, blurred and washed out behind the card, so the card takes the song's colours.
-    /// It is drawn over a clear rectangle the size of the card, so the big blurred picture can never
-    /// make the background larger than the card (a picture that fills its space reports the size it
-    /// fills, which is bigger than the card).
-    @ViewBuilder private var wash: some View {
-        Color.clear.overlay {
-            ZStack {
-                UI.surface
-                if let image = controller.artwork {
-                    Image(nsImage: image)
-                        .resizable()
-                        .aspectRatio(contentMode: .fill)
-                        .scaleEffect(1.6)
-                        .blur(radius: 46)
-                        .saturation(1.25)
-                        .opacity(0.5)
-                } else {
-                    LinearGradient(colors: [UI.accent.opacity(0.20), UI.accent.opacity(0.02)], startPoint: .topLeading, endPoint: .bottomTrailing)
-                }
-                // Keeps the text readable whatever the cover is, on a light window or a dark one.
-                UI.windowSolid.opacity(0.46)
-            }
-        }
     }
 
     @ViewBuilder private var cover: some View {
@@ -244,11 +221,11 @@ private struct SongProgress: View {
             VStack(spacing: 6) {
                 GeometryReader { geo in
                     ZStack(alignment: .leading) {
-                        Capsule().fill(UI.ink.opacity(0.14))
-                        Capsule().fill(UI.accent).frame(width: max(4, geo.size.width * fraction))
+                        Rectangle().fill(UI.ink.opacity(0.18))
+                        Rectangle().fill(UI.accent).frame(width: max(2, geo.size.width * fraction))
                     }
                 }
-                .frame(height: 4)
+                .frame(height: 2)
                 HStack(spacing: 6) {
                     Image(systemName: snap.isPlaying ? "play.fill" : "pause.fill")
                         .font(.system(size: 8.5))
@@ -271,32 +248,13 @@ private struct OriginChips: View {
 
     var body: some View {
         let origin = controller.lyricsOrigin
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 8) {
-                chip(symbol: "text.quote", text: origin.source.isEmpty ? controller.statusText : origin.source)
-                if origin.timing != .none {
-                    chip(symbol: "waveform", text: timingText(origin.timing))
-                    chip(symbol: "list.number", text: String(format: tr("%ld lines"), origin.lineCount))
-                }
-                Spacer(minLength: 0)
-            }
-            if origin.timing == .lines || origin.timing == .words {
-                Text(timingNote)
-                    .font(.system(size: 11.5))
-                    .foregroundStyle(UI.textTertiary)
-                    .fixedSize(horizontal: false, vertical: true)
+        WrapLayout(spacing: 6) {
+            chip(symbol: "text.quote", text: origin.source.isEmpty ? controller.statusText : origin.source)
+            if origin.timing != .none {
+                chip(symbol: "waveform", text: timingText(origin.timing))
+                chip(symbol: "list.number", text: String(format: tr("%ld lines"), origin.lineCount))
             }
         }
-    }
-
-    /// What the timing chip does not say: it is the source's timing for its own copy of the song.
-    private var timingNote: String {
-        var note = tr("Timing comes from the lyrics source, so it can differ from your copy of the song. Out of sync? Resync once to fix a shift, twice (early and late in the song) to fix drift.")
-        if let theirs = controller.currentRecord?.duration, let ours = controller.snapshot?.duration,
-           theirs > 0, ours > 0, abs(theirs - ours) >= 1.5 {
-            note = String(format: tr("These lyrics were timed for a %@ copy; yours is %@."), PlaybackClock.text(theirs), PlaybackClock.text(ours)) + " " + note
-        }
-        return note
     }
 
     private func timingText(_ timing: LyricsOrigin.Timing) -> String {
@@ -318,10 +276,34 @@ private struct OriginChips: View {
         }
         .font(.system(size: 11.5, weight: .medium))
         .foregroundStyle(UI.textPrimary)
-        .padding(.horizontal, 10)
-        .padding(.vertical, 5)
-        .background(Capsule(style: .continuous).fill(UI.ink.opacity(0.09)))
-        .overlay(Capsule(style: .continuous).strokeBorder(UI.ink.opacity(0.10), lineWidth: 1))
+        .padding(.horizontal, 9)
+        .padding(.vertical, 4)
+        .overlay(RoundedRectangle(cornerRadius: UI.radius, style: .continuous).strokeBorder(UI.ink.opacity(0.22), lineWidth: 1))
+    }
+}
+
+/// What the timing chip does not say: it is the source's timing for its own copy of the song.
+private struct TimingNote: View {
+    @ObservedObject var controller: LyricsController
+
+    var body: some View {
+        let timing = controller.lyricsOrigin.timing
+        if timing == .lines || timing == .words {
+            Text(note)
+                .font(.system(size: 11.5))
+                .foregroundStyle(UI.textTertiary)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
+    private var note: String {
+        var note = tr("Timing comes from the lyrics source, so it can differ from your copy of the song. Out of sync? Resync once to fix a shift, twice (early and late in the song) to fix drift.")
+        if let theirs = controller.currentRecord?.duration, let ours = controller.snapshot?.duration,
+           theirs > 0, ours > 0, abs(theirs - ours) >= 1.5 {
+            note = String(format: tr("These lyrics were timed for a %@ copy; yours is %@."), PlaybackClock.text(theirs), PlaybackClock.text(ours)) + " " + note
+        }
+        return note
     }
 }
 

@@ -13,7 +13,7 @@ struct WelcomeView: View {
             BrandMark(size: 64)
 
             Text(tr("Welcome to LyricBar"))
-                .font(.system(size: 26, weight: .semibold))
+                .font(UI.title(30))
                 .tracking(-0.4)
                 .foregroundStyle(UI.textPrimary)
                 .padding(.top, 14)

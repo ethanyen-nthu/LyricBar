@@ -1727,7 +1727,7 @@ private struct AboutPage: View {
             Spacer(minLength: 0)
             BrandMark(size: 104)
             Text("LyricBar")
-                .font(.system(size: 28, weight: .semibold))
+                .font(UI.title(32))
                 .tracking(-0.4)
                 .foregroundStyle(UI.textPrimary)
                 .padding(.top, 18)

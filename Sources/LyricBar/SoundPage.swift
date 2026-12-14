@@ -17,6 +17,9 @@ struct SoundPage: View {
             SoundStatusStrip(on: store.prefs.audioEffects.isOn)
             QuickLooks(settings: settings)
 
+            VStack(alignment: .leading, spacing: 10) {
+                TableLabel(tr("Effects"))
+                VStack(spacing: 0) {
             SoundCard(
                 symbol: "slider.vertical.3",
                 title: tr("Equalizer"),
@@ -135,6 +138,9 @@ struct SoundPage: View {
             }
 
             VideoSpeedCard(store: store)
+                }
+                .overlay(alignment: .top) { UI.rule.frame(height: 1) }
+            }
 
             CollapsibleSection(
                 tr("How it works"),
@@ -188,9 +194,7 @@ private struct QuickLooks: View {
     var body: some View {
         let active = SoundLook.matching(settings)
         VStack(alignment: .leading, spacing: 12) {
-            Text(tr("Quick looks"))
-                .font(.system(size: 14, weight: .medium))
-                .foregroundStyle(UI.textPrimary)
+            TableLabel(tr("Quick looks"))
             WrapLayout(spacing: 7) {
                 ChipButton(title: tr("Off"), selected: !settings.isOn) {
                     withAnimation(.lbOut(0.28)) { settings.switchAllOff() }
@@ -206,10 +210,7 @@ private struct QuickLooks: View {
                 .foregroundStyle(UI.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)
         }
-        .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: UI.radius, style: .continuous).fill(UI.surface))
-        .overlay(RoundedRectangle(cornerRadius: UI.radius, style: .continuous).strokeBorder(UI.edge, lineWidth: 0.5))
     }
 }
 
@@ -321,10 +322,9 @@ private struct SoundStatusStrip: View {
 
     var body: some View {
         HStack(spacing: 11) {
-            Circle()
+            Rectangle()
                 .fill(tone)
                 .frame(width: 8, height: 8)
-                .shadow(color: tone.opacity(on ? 0.6 : 0), radius: 4)
                 .accessibilityHidden(true)
             Text(text)
                 .font(.system(size: 12))
@@ -338,11 +338,10 @@ private struct SoundStatusStrip: View {
                 .buttonStyle(PillButtonStyle())
             }
         }
-        .padding(.horizontal, 16)
         .padding(.vertical, 12)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: UI.radius, style: .continuous).fill(UI.surface))
-        .overlay(RoundedRectangle(cornerRadius: UI.radius, style: .continuous).strokeBorder(UI.edge, lineWidth: 0.5))
+        .overlay(alignment: .top) { UI.rule.frame(height: 1) }
+        .overlay(alignment: .bottom) { UI.line.frame(height: 1) }
         .animation(.lbOut(0.2), value: on)
     }
 }
@@ -366,18 +365,16 @@ private struct SoundCard<Content: View>: View {
     }
 
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: UI.radius + 2, style: .continuous)
         VStack(spacing: 0) {
             HStack(spacing: 14) {
                 Image(systemName: symbol)
-                    .font(.system(size: 15, weight: .regular))
-                    .frame(width: 34, height: 34)
-                    .foregroundStyle(isOn ? UI.accentInk : UI.textSecondary)
-                    .background(RoundedRectangle(cornerRadius: UI.radius, style: .continuous).fill(isOn ? UI.accent : UI.ink.opacity(0.08)))
+                    .font(.system(size: 14, weight: .regular))
+                    .frame(width: 20)
+                    .foregroundStyle(isOn ? UI.accent : UI.textTertiary)
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(title)
-                        .font(.system(size: 14, weight: .medium))
+                        .font(.system(size: 13.5, weight: .medium))
                         .foregroundStyle(UI.textPrimary)
                     Text(detail)
                         .font(.system(size: 11.5))
@@ -389,19 +386,17 @@ private struct SoundCard<Content: View>: View {
                     .toggleStyle(LBSwitchStyle())
                     .labelsHidden()
             }
-            .padding(.horizontal, 16)
-            .padding(.vertical, 14)
+            .padding(.vertical, 13)
             if isOn {
-                UI.line.frame(height: 1)
                 content
-                    .padding(16)
+                    .padding(.leading, 34)
+                    .padding(.top, 2)
+                    .padding(.bottom, 18)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .transition(.opacity)
             }
         }
-        .background(shape.fill(UI.surface))
-        .clipShape(shape)
-        .overlay(shape.strokeBorder(UI.edge, lineWidth: 1))
+        .overlay(alignment: .bottom) { UI.line.frame(height: 1) }
         .animation(.lbOut(0.25), value: isOn)
     }
 }
@@ -487,9 +482,9 @@ private struct ChipButton: View {
                 .foregroundStyle(selected ? UI.accentInk : UI.textPrimary)
                 .padding(.horizontal, 12)
                 .padding(.vertical, 5)
-                .background(Capsule(style: .continuous).fill(selected ? UI.accent : UI.ink.opacity(hovering ? 0.12 : 0.07)))
-                .overlay(Capsule(style: .continuous).strokeBorder(selected ? Color.clear : UI.ink.opacity(0.10), lineWidth: 1))
-                .contentShape(Capsule())
+                .background(RoundedRectangle(cornerRadius: UI.radius, style: .continuous).fill(selected ? UI.accent : UI.ink.opacity(hovering ? 0.07 : 0)))
+                .overlay(RoundedRectangle(cornerRadius: UI.radius, style: .continuous).strokeBorder(selected ? Color.clear : UI.ink.opacity(hovering ? 0.42 : 0.26), lineWidth: 1))
+                .contentShape(RoundedRectangle(cornerRadius: UI.radius, style: .continuous))
         }
         .buttonStyle(.plain)
         .onHover { hovering = $0 }
@@ -533,7 +528,7 @@ private enum ReverbPreset: CaseIterable {
 }
 
 /// Lays its children out in rows, starting a new row when one is full.
-private struct WrapLayout: Layout {
+struct WrapLayout: Layout {
     var spacing: CGFloat = 8
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
