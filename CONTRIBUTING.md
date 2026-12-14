@@ -17,7 +17,7 @@ Write English in code through `tr("...")`. Add the Traditional Chinese (Taiwan) 
 
 ## Adding a lyrics source
 
-Implement `FallbackLyricsSource` (see `NetEase.swift`) and keep it opt-in: anything that sends a song's name to another service must be off by default and say so in Settings and the README.
+Implement `FallbackLyricsSource` (see `NetEase.swift`) and keep it switchable: anything that sends a song's name to another service must say so in the welcome window, in Settings and in the README, and must have its own off switch.
 
 ## Releases
 

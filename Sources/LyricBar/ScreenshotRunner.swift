@@ -37,7 +37,7 @@ final class ScreenshotRunner {
         LyricTheme.noir.apply(to: &store.prefs)
 
         // The welcome window.
-        let welcome = AuxWindow(title: "Welcome to LyricBar", size: CGSize(width: 560, height: 700)) {
+        let welcome = AuxWindow(title: "Welcome to LyricBar", size: CGSize(width: 560, height: 810)) {
             WelcomeView(store: store, openSettings: {}, close: {})
         }
         welcome.show()
@@ -203,7 +203,7 @@ final class ScreenshotRunner {
             }
             window.close()
             if language == .traditionalChinese {
-                let welcome = AuxWindow(title: tr("Welcome to LyricBar"), size: CGSize(width: 560, height: 700)) {
+                let welcome = AuxWindow(title: tr("Welcome to LyricBar"), size: CGSize(width: 560, height: 810)) {
                     WelcomeView(store: store, openSettings: {}, close: {})
                 }
                 welcome.show()
@@ -264,7 +264,7 @@ final class ScreenshotRunner {
             }
             window.close()
             if variant.name == "light" {
-                let welcome = AuxWindow(title: "Welcome to LyricBar", size: CGSize(width: 560, height: 700)) {
+                let welcome = AuxWindow(title: "Welcome to LyricBar", size: CGSize(width: 560, height: 810)) {
                     WelcomeView(store: store, openSettings: {}, close: {})
                 }
                 welcome.show()

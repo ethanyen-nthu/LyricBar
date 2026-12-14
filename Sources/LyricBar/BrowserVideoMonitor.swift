@@ -7,6 +7,9 @@ import LyricBarCore
 
 // MARK: - Browsers
 
+/// The permission prompt blocks for as long as it is on screen, so it gets its own queue.
+private let browserPermissionQueue = DispatchQueue(label: "app.lyricbar.browser-permission", qos: .userInitiated)
+
 /// The browsers LyricBar can read a YouTube tab from. All but Safari answer the same
 /// AppleScript commands as Chrome.
 enum VideoBrowser: String, CaseIterable, Sendable {
@@ -35,6 +38,41 @@ enum VideoBrowser: String, CaseIterable, Sendable {
     }
 
     var isSafari: Bool { self == .safari }
+
+    /// The browser a status line names, by the name it shows.
+    static func named(_ name: String) -> VideoBrowser? { allCases.first { $0.displayName == name } }
+
+    /// Where the "Allow JavaScript from Apple Events" switch sits in the menu bar. Safari has
+    /// its own two steps, so it has no path here. Edge and Arc are listed under both menus because
+    /// the places that describe them disagree.
+    var developerMenuPath: String {
+        switch self {
+        case .chrome, .brave: return tr("View, Developer")
+        case .vivaldi: return tr("Tools, Developer")
+        case .edge, .arc: return tr("View or Tools, Developer")
+        case .safari: return ""
+        }
+    }
+
+    /// Brings the browser forward, opening it first when it is not running.
+    func open() {
+        guard let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID) else { return }
+        NSWorkspace.shared.openApplication(at: url, configuration: NSWorkspace.OpenConfiguration())
+    }
+
+    /// Asks macOS whether LyricBar may control this browser. The first time, that shows the
+    /// permission prompt and waits for the answer. noErr means allowed, -1743 means it was refused
+    /// earlier (the prompt never comes back; the person has to use System Settings), and -600
+    /// means the browser is not running.
+    func askAutomation() async -> OSStatus {
+        let id = bundleID
+        return await withCheckedContinuation { (continuation: CheckedContinuation<OSStatus, Never>) in
+            browserPermissionQueue.async {
+                let target = NSAppleEventDescriptor(bundleIdentifier: id)
+                continuation.resume(returning: AEDeterminePermissionToAutomateTarget(target.aeDesc, typeWildCard, typeWildCard, true))
+            }
+        }
+    }
 
     /// Never launches the browser: a script addressed to an app that is not running opens it.
     var isRunning: Bool { !NSRunningApplication.runningApplications(withBundleIdentifier: bundleID).isEmpty }

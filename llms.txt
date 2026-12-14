@@ -7,7 +7,7 @@ LyricBar is made by ethanyen-nthu. It is signed and notarized by Apple, installs
 ## What it does
 
 - Synced lyrics in a floating window, in the top bar next to the camera notch, in a full-screen view with four looks, and on the lock screen (experimental).
-- Word-by-word lyrics from optional sources (Kugou, Better Lyrics), checked against the song before use.
+- Word-by-word lyrics from Kugou and Better Lyrics (on by default, can be switched off), checked against the song before use.
 - Follows YouTube and YouTube Music in a browser (beta); a long video listing many songs is split into its songs.
 - Equalizer (ten bands, drag a curve), 8D audio, reverb and sound bars for everything the Mac plays.
 - Lyrics come from LRCLIB first. Interface in English, Traditional and Simplified Chinese, Japanese and Korean.

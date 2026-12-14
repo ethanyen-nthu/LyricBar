@@ -541,15 +541,16 @@ struct Preferences: Codable, Equatable {
     var translationInOverlay = true
     var fallbackUnsynced = true
     var showNoteForGaps = true
-    /// Also look on NetEase Cloud Music when LRCLIB has nothing. Off by default, because it
-    /// sends the song's name and artist to a second service.
-    var useNetEase = false
-    /// Also use Kugou's lyrics: it times every word, and it has songs LRCLIB lacks. Off by
-    /// default for the same reason as NetEase: it sends the song's name to another service.
-    var useKugou = false
-    /// Also ask Better Lyrics for Apple Music's word-by-word lyrics. Off by default, like Kugou: it
-    /// sends the song's name, artist, album and length to api.betterlyrics.org.
-    var useBetterLyrics = false
+    /// Also look on NetEase Cloud Music when LRCLIB has nothing. On for a new install, because it
+    /// finds songs LRCLIB lacks; it sends the song's name and artist to a second service, and the
+    /// welcome window and Settings say so.
+    var useNetEase = true
+    /// Also use Kugou's lyrics: it times every word, and it has songs LRCLIB lacks. On for a new
+    /// install, with the same note as NetEase: it sends the song's name to another service.
+    var useKugou = true
+    /// Also ask Better Lyrics for Apple Music's word-by-word lyrics. On for a new install, like
+    /// Kugou: it sends the song's name, artist, album and length to api.betterlyrics.org.
+    var useBetterLyrics = true
     /// A folder of the person's own lyrics files, used before anything online. Empty for none.
     var lyricsFolder = ""
     /// Also write the timed lyrics LyricBar finds into that folder as "Artist - Title.lrc".
@@ -600,9 +601,10 @@ extension Preferences {
         webPlayersEnabled = c.value(.webPlayersEnabled, webPlayersEnabled)
         webPlayerSites = c.value(.webPlayerSites, webPlayerSites)
         topBarFollowsActiveDisplay = c.value(.topBarFollowsActiveDisplay, topBarFollowsActiveDisplay)
-        useNetEase = c.value(.useNetEase, useNetEase)
-        useKugou = c.value(.useKugou, useKugou)
-        useBetterLyrics = c.value(.useBetterLyrics, useBetterLyrics)
+        // Settings saved before these were on by default keep what they had: off.
+        useNetEase = c.value(.useNetEase, false)
+        useKugou = c.value(.useKugou, false)
+        useBetterLyrics = c.value(.useBetterLyrics, false)
         lyricsFolder = c.value(.lyricsFolder, lyricsFolder)
         saveLyricsToFolder = c.value(.saveLyricsToFolder, saveLyricsToFolder)
         hideWhenPaused = c.value(.hideWhenPaused, hideWhenPaused)

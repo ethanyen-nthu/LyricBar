@@ -369,7 +369,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// The first-run guide: where LyricBar lives and what to do next.
     func showWelcome() {
         if welcomeWindow == nil {
-            let window = AuxWindow(title: tr("Welcome to LyricBar"), size: CGSize(width: 560, height: 770)) { [weak self] in
+            let window = AuxWindow(title: tr("Welcome to LyricBar"), size: CGSize(width: 560, height: 810)) { [weak self] in
                 if let self {
                     WelcomeView(
                         store: self.store,

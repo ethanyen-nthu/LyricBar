@@ -57,6 +57,13 @@ struct WelcomeView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.top, 18)
 
+            Text(tr("To find lyrics, LyricBar sends each song's title and artist to LRCLIB, Kugou, NetEase and Better Lyrics. Turn any of them off in Settings, Lyrics."))
+                .font(.system(size: 11.5))
+                .foregroundStyle(UI.textTertiary)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.top, 10)
+
             SettingsCard {
                 ToggleRow(
                     title: tr("Show LyricBar in the Dock"),

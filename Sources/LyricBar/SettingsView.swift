@@ -252,7 +252,7 @@ private struct MusicPage: View {
 
             SettingsSection(
                 tr("Music in the browser"),
-                footnote: tr("Set up once per browser: turn on “Allow JavaScript from Apple Events” (Chrome, Brave and Edge: View, Developer. Vivaldi: Tools, Developer. Safari: Settings, Advanced, tick Show features for web developers, then Settings, Developer). macOS also asks once whether LyricBar may control the browser. LyricBar reads only what is playing from the page (the title, the artist, the cover and the playing time), and only on YouTube and the music sites listed here; the song's name is sent for the lyrics lookup, as usual.")
+                footnote: tr("Each browser needs one setting turned on, once. The steps show here when you play something in it. macOS also asks once whether LyricBar may control the browser. LyricBar reads only what is playing from the page (the title, the artist, the cover and the playing time), and only on YouTube and the music sites listed here; the song's name is sent for the lyrics lookup, as usual.")
             ) {
                 ToggleRow(
                     title: tr("Follow music in the browser"),
@@ -294,6 +294,7 @@ private struct MusicPage: View {
                         isOn: $store.prefs.youTubeReadComments
                     )
                     BrowserStatusRow(browser: browser)
+                    BrowserSetupRow(browser: browser)
                 }
             }
 
@@ -431,7 +432,7 @@ private struct BrowserStatusRow: View {
                     UI.warn)
         case .needsJavaScript(let browserName):
             return (String(format: tr("Needs a setting in %@"), browserName),
-                    tr("Turn on “Allow JavaScript from Apple Events”: in Chrome, Brave and Edge under View, Developer; in Vivaldi under Tools, Developer; in Safari first tick Show features for web developers under Settings, Advanced, then use Settings, Developer."),
+                    tr("Turn on one setting in the browser. The steps are just below."),
                     UI.warn)
         case .failed(let browserName, let message):
             return (String(format: tr("Can't read %@"), browserName), message, UI.warn)
@@ -447,6 +448,74 @@ private struct BrowserStatusRow: View {
                     .font(.system(size: 12))
                     .foregroundStyle(UI.textSecondary)
             }
+        }
+    }
+}
+
+/// What to do when the browser can't be read yet: the macOS OK, or the one switch inside the
+/// browser. The status above turns green by itself once it works.
+private struct BrowserSetupRow: View {
+    @ObservedObject var browser: BrowserVideoMonitor
+    @State private var asking = false
+
+    var body: some View {
+        switch browser.status {
+        case .needsAutomation(let name):
+            if let target = VideoBrowser.named(name) {
+                Row(String(format: tr("LyricBar needs your OK to read %@"), name),
+                    detail: tr("macOS will ask once. Click OK on the prompt that appears.")) {
+                    Button(tr("Allow Access")) { allow(target) }
+                        .buttonStyle(PillButtonStyle(kind: .primary))
+                        .disabled(asking)
+                }
+            }
+        case .needsJavaScript(let name):
+            if let target = VideoBrowser.named(name) {
+                Row(String(format: tr("Set up %@"), name), detail: steps(for: target).joined(separator: "\n")) {
+                    HStack(spacing: 8) {
+                        Button(tr("Check again")) { browser.refreshNow() }
+                            .buttonStyle(PillButtonStyle())
+                        Button(String(format: tr("Open %@"), name)) { target.open() }
+                            .buttonStyle(PillButtonStyle(kind: .primary))
+                    }
+                }
+            }
+        default:
+            EmptyView()
+        }
+    }
+
+    private func steps(for target: VideoBrowser) -> [String] {
+        let last = tr("The status above turns green by itself once it works.")
+        if target.isSafari {
+            return [
+                tr("In Safari's menu bar choose Safari, Settings, Advanced and tick “Show features for web developers”."),
+                tr("Then open Settings, Developer and tick “Allow JavaScript from Apple Events”."),
+                last,
+            ]
+        }
+        return [
+            String(format: tr("In %@'s menu bar choose %@, then “Allow JavaScript from Apple Events”."), target.displayName, target.developerMenuPath),
+            last,
+        ]
+    }
+
+    /// Shows the macOS prompt when it has not been answered. After a refusal macOS never asks
+    /// again, so the person is taken to the Automation list instead.
+    private func allow(_ target: VideoBrowser) {
+        asking = true
+        Task { @MainActor in
+            var result = await target.askAutomation()
+            if result == -600 {
+                target.open()
+                try? await Task.sleep(nanoseconds: 2_000_000_000)
+                result = await target.askAutomation()
+            }
+            if result != noErr, let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Automation") {
+                NSWorkspace.shared.open(url)
+            }
+            browser.refreshNow()
+            asking = false
         }
     }
 }
