@@ -11,6 +11,13 @@ public struct LevelMeter: Sendable {
         public var inputPeakDB: Double
         public var outputPeakDB: Double
 
+        public init(inputDB: Double, outputDB: Double, inputPeakDB: Double, outputPeakDB: Double) {
+            self.inputDB = inputDB
+            self.outputDB = outputDB
+            self.inputPeakDB = inputPeakDB
+            self.outputPeakDB = outputPeakDB
+        }
+
         /// How much louder (positive) or quieter (negative) the effects make the music on average.
         public var change: Double { outputDB - inputDB }
     }
