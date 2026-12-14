@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// Copyright (C) 2026 Ethanyen-nthu
+
 import Foundation
 
 /// The languages LyricBar's own interface can be shown in. English text in the

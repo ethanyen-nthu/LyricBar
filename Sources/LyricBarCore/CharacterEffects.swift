@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// Copyright (C) 2026 Ethanyen-nthu
+
 import Foundation
 
 /// Four effects that change what the music sounds like rather than how loud each pitch is: lo-fi

@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// Copyright (C) 2026 Ethanyen-nthu
+
 import SwiftUI
 
 /// The app icon, drawn in code from the very same geometry as `Resources/AppIcon.svg` (which

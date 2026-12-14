@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// Copyright (C) 2026 Ethanyen-nthu
+
 import Foundation
 
 /// A caption word, or a short phrase, and when it was said, in seconds into the video.

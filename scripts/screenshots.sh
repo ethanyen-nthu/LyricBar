@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: GPL-3.0-only
+# Copyright (C) 2026 Ethanyen-nthu
 # Launches the built app in screenshot mode and renders every settings page and
 # overlay theme to PNGs. macOS only; run after scripts/build-app.sh.
 # Usage: scripts/screenshots.sh [output-folder]

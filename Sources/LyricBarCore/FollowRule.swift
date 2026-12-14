@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// Copyright (C) 2026 Ethanyen-nthu
+
 import Foundation
 
 /// When LyricBar should move over to the other music app on its own.

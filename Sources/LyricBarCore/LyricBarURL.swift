@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// Copyright (C) 2026 Ethanyen-nthu
+
 import Foundation
 
 /// The `lyricbar://` links that other tools (Shortcuts, Stream Deck, Raycast, a script with

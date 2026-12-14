@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// Copyright (C) 2026 Ethanyen-nthu
+
 import AppKit
 
 /// A short list of what LyricBar noticed lately: Spotify announcing a song, a lyrics lookup

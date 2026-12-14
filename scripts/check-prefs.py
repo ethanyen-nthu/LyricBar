@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-3.0-only
+# Copyright (C) 2026 Ethanyen-nthu
 """Finds a setting that nothing reads. Every stored setting in Preferences.swift must be used by
 code outside Preferences.swift and outside the places that only show it as a control."""
 import re, sys, pathlib

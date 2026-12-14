@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// Copyright (C) 2026 Ethanyen-nthu
+
 import SwiftUI
 
 /// Rounded bars that rise from a baseline, low notes on the left.

@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// Copyright (C) 2026 Ethanyen-nthu
+
 import Foundation
 
 /// One thing the lyrics show in turn: a sung line, or a ♪ for a stretch of music with no words.

@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-3.0-only
+# Copyright (C) 2026 Ethanyen-nthu
 """Checks that every interface string wrapped in tr("...") has a Traditional Chinese
 translation, and that no translation is left over after its English text was removed. The
 Japanese and Korean tables must then cover exactly the same strings, with the same

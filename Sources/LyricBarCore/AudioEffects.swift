@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// Copyright (C) 2026 Ethanyen-nthu
+
 import Foundation
 
 /// What the sound effects are set to: a ten-band equalizer and "8D" (the sound circling your head).

@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-3.0-only
+# Copyright (C) 2026 Ethanyen-nthu
 """Joins the numbered frames the screenshot runner writes (frame-0000.png ...) into one
 looping GIF, and an animated WebP that is smaller and smoother.
 

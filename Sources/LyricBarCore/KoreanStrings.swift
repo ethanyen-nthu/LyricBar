@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// Copyright (C) 2026 Ethanyen-nthu
+
 // Korean interface text, keyed by the English text in the source.
 // One entry per line, as ("English", "한국어"), so scripts/check-strings.py can read it.
 // Machine-written first draft: corrections from native speakers are welcome.

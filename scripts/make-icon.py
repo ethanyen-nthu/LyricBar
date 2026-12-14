@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-3.0-only
+# Copyright (C) 2026 Ethanyen-nthu
 """Draws LyricBar's app icon (Resources/AppIcon.svg) and renders AppIcon.png from it.
 
 The mark is an "L": the stem is the play position, the foot is the line being sung, lit in gold

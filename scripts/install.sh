@@ -1,4 +1,6 @@
 #!/bin/bash
+# SPDX-License-Identifier: GPL-3.0-only
+# Copyright (C) 2026 Ethanyen-nthu
 # Installs the latest LyricBar into Applications and opens it.
 #
 #   curl -fsSL https://raw.githubusercontent.com/ethanyen-nthu/LyricBar/main/scripts/install.sh | bash

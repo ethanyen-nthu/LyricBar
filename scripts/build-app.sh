@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: GPL-3.0-only
+# Copyright (C) 2026 Ethanyen-nthu
 # Builds a universal LyricBar.app into ./build (macOS only).
 # Usage: scripts/build-app.sh [version]
 set -euo pipefail

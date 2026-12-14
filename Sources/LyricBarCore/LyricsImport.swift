@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// Copyright (C) 2026 Ethanyen-nthu
+
 import Foundation
 
 /// Lyrics a person brings themselves, from a `.lrc` (timed) or `.txt` (plain) file.

@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// Copyright (C) 2026 Ethanyen-nthu
+
 import Foundation
 
 /// Apple Music's own equalizer, driven from LyricBar. Music exposes ten bands (32 Hz to

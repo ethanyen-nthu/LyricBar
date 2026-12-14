@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: GPL-3.0-only
+# Copyright (C) 2026 Ethanyen-nthu
 # Sends build/LyricBar.app to Apple's notary service and staples the approval to it, so it
 # opens without a warning, even offline. The app must already be signed with a Developer ID
 # certificate (scripts/build-app.sh with SIGN_IDENTITY set). macOS only.

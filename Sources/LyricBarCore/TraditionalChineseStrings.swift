@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// Copyright (C) 2026 Ethanyen-nthu
+
 // Traditional Chinese (Taiwan) interface text, keyed by the English text in the source.
 // Simplified Chinese is derived from this table; see Translator.toSimplified.
 // One entry per line, as ("English", "中文"), so scripts/check-strings.py can read it.

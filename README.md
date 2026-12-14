@@ -300,7 +300,7 @@ The settings screenshots are the real settings window (rendered from the code of
 
 **Can I put an equalizer or 8D audio on Spotify, YouTube and everything else on my Mac?** Yes: **Settings → Sound**. LyricBar listens to the other apps' sound through a Core Audio tap, runs it through the equalizer and 8D, and plays it in their place. It needs macOS 14.2 or later and asks for System Audio Recording once. Nothing is recorded or sent anywhere, and if anything goes wrong it switches itself off and gives the sound back.
 
-**Why is it GPL-3.0?** So that it stays free for everyone: you can use it, read it, change it and share it, and anyone who shares a changed version has to share their changes too. Versions up to 0.7.29 were released under the MIT license and stay available under it.
+**Why is it GPL-3.0?** So that it stays free for everyone: you can use it, read it, change it and share it, and anyone who shares a changed version has to share their changes too. Versions up to 0.7.29 were first released under the MIT license. Since 14 December 2026 every one of them is also licensed under the GPL-3.0, so the whole project, old and new, can be used under it. A copy someone already has under the MIT terms keeps those terms, because a license once given can't be taken back.
 
 **Is LyricBar free?** Yes. It is licensed under the GNU GPL v3, with no ads, no account and no paid tier.
 
@@ -395,4 +395,4 @@ Found a bug or have an idea? [Open an issue](https://github.com/ethanyen-nthu/Ly
 
 Lyrics belong to their rights holders. LyricBar only displays what LRCLIB serves and stores nothing beyond a local cache. LyricBar is not affiliated with Spotify or Apple.
 
-Made by [Ethanyen-nthu](https://github.com/ethanyen-nthu). Licensed under the [GNU General Public License v3.0](LICENSE): free to use, study, change and share, and changed versions you share must stay open under the same license. Versions up to 0.7.29 were released under the MIT license.
+Made by [Ethanyen-nthu](https://github.com/ethanyen-nthu). Licensed under the [GNU General Public License v3.0](LICENSE): free to use, study, change and share, and changed versions you share must stay open under the same license. Every version, including 0.7.29 and earlier (first released under the MIT license), is also licensed under the GPL-3.0 from 14 December 2026.

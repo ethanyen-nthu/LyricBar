@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// Copyright (C) 2026 Ethanyen-nthu
+
 import Foundation
 
 /// TTML, the timed-text format Apple Music's word-by-word lyrics come in: every line is a `<p>`

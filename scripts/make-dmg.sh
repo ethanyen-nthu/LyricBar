@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: GPL-3.0-only
+# Copyright (C) 2026 Ethanyen-nthu
 # Packages build/LyricBar.app into a .dmg and a .zip (macOS only).
 # Usage: scripts/make-dmg.sh [version]
 set -euo pipefail

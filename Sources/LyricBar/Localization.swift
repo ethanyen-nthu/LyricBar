@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// Copyright (C) 2026 Ethanyen-nthu
+
 import LyricBarCore
 
 /// The interface text for the language in use. English is the key: with English,
