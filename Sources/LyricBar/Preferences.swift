@@ -521,6 +521,9 @@ struct Preferences: Codable, Equatable {
     /// fade-in and Spotify's own reporting add a little more.
     var lyricLead = 0.3
     var trackOffsets: [String: Double] = [:]
+    /// Per song, how much its lyrics are stretched to stop them drifting: player seconds per lyric
+    /// second, set by lining up one line early and one late in the song.
+    var trackScales: [String: Double] = [:]
     var linesBefore = 1
     var linesAfter = 1
     var showRomanization = false
@@ -715,6 +718,7 @@ extension Preferences {
         globalOffset = c.value(.globalOffset, globalOffset)
         lyricLead = c.value(.lyricLead, lyricLead)
         trackOffsets = c.value(.trackOffsets, trackOffsets)
+        trackScales = c.value(.trackScales, trackScales)
         linesBefore = c.value(.linesBefore, linesBefore)
         linesAfter = c.value(.linesAfter, linesAfter)
         showRomanization = c.value(.showRomanization, showRomanization)

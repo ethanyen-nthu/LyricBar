@@ -1888,4 +1888,37 @@ final class FullScreenProgressTests: XCTestCase {
         // Garbage in leaves the song's own shift alone.
         XCTAssertEqual(LyricSync.shiftToLineUp(lineTime: .nan, playerTime: 5, reaction: 0.25, trackShift: 0.5, totalShift: 0.5) ?? -99, 0.5, accuracy: 0.001)
     }
+
+    func testTwoClicksFindTheShiftAndTheStretchOfALyricCopyThatDrifts() {
+        // The lyrics run 1 % slower than the song: a line at 30 s is sung at 32.3 s, one at 200 s at 204 s
+        // (a total shift of 2 s, of which 0.3 s is the lead and the global shift). Both clicks came 0.25 s late.
+        let fit = LyricSync.fit(first: (line: 30, player: 32.55), second: (line: 200, player: 204.25), reaction: 0.25, others: 0.3)
+        XCTAssertEqual(fit?.stretch ?? 0, 1.01, accuracy: 0.0001)
+        XCTAssertEqual(fit?.track ?? -99, 1.7, accuracy: 0.001)
+        // Two clicks that agree about a plain shift leave the stretch at exactly 1.
+        let plain = LyricSync.fit(first: (line: 30, player: 32.25), second: (line: 200, player: 202.25), reaction: 0.25, others: 0)
+        XCTAssertEqual(plain?.stretch, 1)
+        XCTAssertEqual(plain?.track ?? -99, 2, accuracy: 0.001)
+        // Clicks too close together, backwards, or asking for a wild stretch are not drift.
+        XCTAssertNil(LyricSync.fit(first: (line: 30, player: 32), second: (line: 36, player: 38), reaction: 0.25, others: 0))
+        XCTAssertNil(LyricSync.fit(first: (line: 30, player: 100), second: (line: 200, player: 50), reaction: 0.25, others: 0))
+        XCTAssertNil(LyricSync.fit(first: (line: 30, player: 32), second: (line: 200, player: 300), reaction: 0.25, others: 0))
+        XCTAssertNil(LyricSync.fit(first: (line: .nan, player: 32), second: (line: 200, player: 202), reaction: 0.25, others: 0))
+    }
+
+    func testStretchingLinesScalesLinesAndWordsAndLeavesNoStretchAlone() {
+        let lines = [
+            LyricLine(id: 0, time: 10, text: "a", words: [LyricWord(time: 10, text: "a1"), LyricWord(time: 11, text: "a2")]),
+            LyricLine(id: 1, time: 100, text: "b"),
+        ]
+        let scaled = LyricSync.stretched(lines, by: 1.02)
+        XCTAssertEqual(scaled[0].time, 10.2, accuracy: 0.0001)
+        XCTAssertEqual(scaled[0].words[1].time, 11.22, accuracy: 0.0001)
+        XCTAssertEqual(scaled[1].time, 102, accuracy: 0.0001)
+        XCTAssertEqual(scaled.map(\.id), [0, 1])
+        XCTAssertEqual(scaled[1].text, "b")
+        XCTAssertEqual(LyricSync.stretched(lines, by: 1), lines)
+        XCTAssertEqual(LyricSync.stretched(lines, by: .nan), lines)
+        XCTAssertEqual(LyricSync.stretched(lines, by: 5), lines)
+    }
 }

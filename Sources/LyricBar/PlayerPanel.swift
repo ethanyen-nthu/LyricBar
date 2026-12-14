@@ -374,7 +374,7 @@ private struct PanelSync: View {
             .accentForeground()
             .help(tr("Lines the lyrics up with what you hear: click the line that is being sung."))
             Spacer(minLength: 6)
-            if controller.currentTrackOffset != 0 {
+            if controller.currentTrackOffset != 0 || controller.currentTrackStretch != 1 {
                 Button(tr("Reset")) { controller.resetTrackOffset() }
                     .buttonStyle(.plain)
                     .font(.system(size: 12))

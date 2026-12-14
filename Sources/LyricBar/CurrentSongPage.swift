@@ -102,10 +102,12 @@ private struct ResyncBanner: View {
                 .font(.system(size: 14, weight: .semibold))
                 .accentForeground()
             VStack(alignment: .leading, spacing: 2) {
-                Text(tr("Click the line you hear right now"))
+                Text(controller.resyncIsSecondClick ? tr("Now click the line you hear right now, further into the song") : tr("Click the line you hear right now"))
                     .font(.system(size: 13, weight: .semibold))
                     .foregroundStyle(UI.textPrimary)
-                Text(tr("Click it just as it starts. LyricBar moves this song's timing to match, and you can fine-tune it with the buttons in the menu bar panel."))
+                Text(controller.resyncIsSecondClick
+                     ? tr("Two clicks, early and late, tell LyricBar how much the lyrics drift, and it stretches this song's timing to match.")
+                     : tr("Click it just as it starts. LyricBar moves this song's timing to match, and you can fine-tune it with the buttons in the menu bar panel."))
                     .font(.system(size: 11.5))
                     .foregroundStyle(UI.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -270,20 +272,38 @@ private struct OriginChips: View {
 
     var body: some View {
         let origin = controller.lyricsOrigin
-        HStack(spacing: 8) {
-            chip(symbol: "text.quote", text: origin.source.isEmpty ? controller.statusText : origin.source)
-            if origin.timing != .none {
-                chip(symbol: "waveform", text: timingText(origin.timing))
-                chip(symbol: "list.number", text: String(format: tr("%ld lines"), origin.lineCount))
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 8) {
+                chip(symbol: "text.quote", text: origin.source.isEmpty ? controller.statusText : origin.source)
+                if origin.timing != .none {
+                    chip(symbol: "waveform", text: timingText(origin.timing))
+                    chip(symbol: "list.number", text: String(format: tr("%ld lines"), origin.lineCount))
+                }
+                Spacer(minLength: 0)
             }
-            Spacer(minLength: 0)
+            if origin.timing == .lines || origin.timing == .words {
+                Text(timingNote)
+                    .font(.system(size: 11.5))
+                    .foregroundStyle(UI.textTertiary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
         }
+    }
+
+    /// What the timing chip does not say: it is the source's timing for its own copy of the song.
+    private var timingNote: String {
+        var note = tr("Timing comes from the lyrics source, so it can differ from your copy of the song. Out of sync? Resync once to fix a shift, twice (early and late in the song) to fix drift.")
+        if let theirs = controller.currentRecord?.duration, let ours = controller.snapshot?.duration,
+           theirs > 0, ours > 0, abs(theirs - ours) >= 1.5 {
+            note = String(format: tr("These lyrics were timed for a %@ copy; yours is %@."), PlaybackClock.text(theirs), PlaybackClock.text(ours)) + " " + note
+        }
+        return note
     }
 
     private func timingText(_ timing: LyricsOrigin.Timing) -> String {
         switch timing {
-        case .words: return tr("Word by word")
-        case .lines: return tr("Line by line")
+        case .words: return tr("Timed per word")
+        case .lines: return tr("Timed per line")
         case .approximate: return tr("Approximate timing")
         case .none: return ""
         }

@@ -11,7 +11,7 @@ extension LyricsController {
         guard !demoMode, status == .synced, let record = currentRecord, let trackID = snapshot?.trackID else { return nil }
         let shift = store.prefs.trackOffsets[trackID] ?? 0
         guard let payload = LRCLIBPublish.payload(record: record, lines: lines, shift: shift) else { return nil }
-        let key = "\(record.id)|\(shift)"
+        let key = "\(record.id)|\(shift)|\(store.prefs.trackScales[trackID] ?? 1)"
         if Self.sharedTimings().contains(key) { return nil }
         return (payload, shift, key)
     }

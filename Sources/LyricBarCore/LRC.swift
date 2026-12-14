@@ -160,6 +160,56 @@ public enum LyricSync {
         return abs(updated) < 0.05 ? nil : updated
     }
 
+    /// What two "this line is being sung now" clicks, early and late in a song, say about its timing.
+    public struct Fit: Equatable, Sendable {
+        /// The song's own shift (what the nudge buttons change), in seconds.
+        public var track: Double
+        /// Player seconds per lyric second: above 1 when the lyrics run too fast for the song.
+        public var stretch: Double
+    }
+
+    /// Works out the shift and the stretch that put both lines at the time the player was at when
+    /// each was clicked (less `reaction`). A lyric copy timed for another cut of the song is
+    /// usually right at one end and a few seconds off at the other; one shift cannot fix that.
+    /// - Parameter others: the part of the total shift that does not come from this song (the
+    ///   global shift, the lead and the video alignment).
+    /// Nil when the clicks are too close together to say anything, or when they ask for more
+    /// than 8 % stretch: that is two mis-clicks, not drift.
+    public static func fit(
+        first: (line: Double, player: Double),
+        second: (line: Double, player: Double),
+        reaction: Double,
+        others: Double
+    ) -> Fit? {
+        let values = [first.line, first.player, second.line, second.player, reaction, others]
+        guard values.allSatisfy(\.isFinite) else { return nil }
+        let lineSpan = second.line - first.line
+        let playerSpan = second.player - first.player
+        guard abs(lineSpan) >= 10, abs(playerSpan) >= 10, lineSpan * playerSpan > 0 else { return nil }
+        var stretch = playerSpan / lineSpan
+        guard stretch >= 0.92, stretch <= 1.08 else { return nil }
+        if abs(stretch - 1) < 0.0005 { stretch = 1 }
+        stretch = (stretch * 10_000).rounded() / 10_000
+        // The total shift that puts the first line on its click, minus what is not this song's.
+        let total = (first.player - reaction) - first.line * stretch
+        let track = ((total - others) * 20).rounded() / 20
+        return Fit(track: track, stretch: stretch)
+    }
+
+    /// The lines with every time (and every word's time) scaled by `stretch`. A stretch of 1, or
+    /// one that makes no sense, returns the lines as they are.
+    public static func stretched(_ lines: [LyricLine], by stretch: Double) -> [LyricLine] {
+        guard stretch.isFinite, stretch > 0.5, stretch < 2, abs(stretch - 1) >= 0.0005 else { return lines }
+        return lines.map { line in
+            LyricLine(
+                id: line.id,
+                time: line.time * stretch,
+                text: line.text,
+                words: line.words.map { LyricWord(time: $0.time * stretch, text: $0.text) }
+            )
+        }
+    }
+
     /// How long line `index` should stay up before it counts as stuck: its own length by the
     /// lyrics' timing plus some slack. Nil for the last line, which has no end to go by.
     public static func stuckAfter(index: Int, in lines: [LyricLine], slack: TimeInterval = 10) -> TimeInterval? {

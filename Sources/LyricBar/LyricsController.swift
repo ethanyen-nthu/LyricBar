@@ -25,6 +25,8 @@ final class LyricsController: ObservableObject {
     @Published private(set) var lines: [LyricLine] = [] {
         didSet { itemsKey = nil }
     }
+    /// The lines as the lyrics source timed them, before this song's own stretch (if any).
+    private var rawLines: [LyricLine] = []
     @Published private(set) var currentIndex: Int?
     /// The lines in the order they are shown, with a ♪ where the music plays on its own, and the
     /// one being shown now. The top bar and the lock screen follow these, so the ♪ is the "next
@@ -495,6 +497,9 @@ final class LyricsController: ObservableObject {
             let now = ProcessInfo.processInfo.systemUptime
             let offset = effectiveOffset(for: snap.trackID)
             let position = snap.position(at: now) - offset
+            if let stretch = store.prefs.trackScales[snap.trackID] {
+                out.append(String(format: "Lyric stretch: this song's lyrics are stretched by %.4f (set by two resync clicks)", stretch))
+            }
             out.append(String(format: "Lyric clock: player at %.1f s, lines run %+.2f s ahead of it (the lead plus your offsets), so they follow %.1f s; showing line %@ of %ld",
                               snap.position(at: now), -offset, position, currentIndex.map { String($0 + 1) } ?? "none", lines.count))
         }
@@ -835,7 +840,10 @@ final class LyricsController: ObservableObject {
                 lines = []
                 status = .instrumental
             } else {
-                lines = lyrics.lines
+                rawLines = lyrics.lines
+                lines = lyrics.kind == .synced
+                    ? LyricSync.stretched(lyrics.lines, by: store.prefs.trackScales[trackID] ?? 1)
+                    : lyrics.lines
                 status = lyrics.kind == .synced ? .synced : .estimated
             }
         } else {
@@ -1087,6 +1095,12 @@ final class LyricsController: ObservableObject {
         return store.prefs.trackOffsets[id] ?? 0
     }
 
+    /// This song's own stretch (1 when it has none).
+    var currentTrackStretch: Double {
+        guard let id = snapshot?.trackID else { return 1 }
+        return store.prefs.trackScales[id] ?? 1
+    }
+
     /// Shift this song's lyrics earlier (negative) or later (positive).
     func nudgeOffset(by delta: Double) {
         guard let id = snapshot?.trackID, !demoMode else { return }
@@ -1137,27 +1151,71 @@ final class LyricsController: ObservableObject {
         if followsBrowserVideo { browser.refreshNow() } else { monitor.refreshNow() }
     }
 
+    /// The first click of a resync, kept until the second one (or fifteen minutes, or another song).
+    private var resyncAnchor: (trackID: String, rawTime: Double, player: Double, at: Double)?
+
+    /// True when the next click is the second of a pair: the song already has a first click to compare with.
+    var resyncIsSecondClick: Bool {
+        guard let anchor = resyncAnchor, let snap = snapshot else { return false }
+        return anchor.trackID == snap.trackID && ProcessInfo.processInfo.systemUptime - anchor.at < 900
+    }
+
     /// The song is at its line `index` right now: shifts this song's timing so the lyrics say so.
+    /// A second click further into the same song also stretches the timing, which is what a
+    /// lyrics copy made for another cut of the song needs: right at one end and off at the other.
     func alignLine(_ index: Int) {
         defer { cancelResync() }
         guard canResync, lines.indices.contains(index), let snap = snapshot else { return }
         let now = ProcessInfo.processInfo.systemUptime
+        let player = snap.position(at: now)
+        let rawTime = rawLines.indices.contains(index) ? rawLines[index].time : lines[index].time
+        let trackShift = store.prefs.trackOffsets[snap.trackID] ?? 0
+        let totalShift = effectiveOffset(for: snap.trackID)
+        var disagreed = false
+
+        if resyncIsSecondClick, let anchor = resyncAnchor {
+            let fit = LyricSync.fit(
+                first: (line: anchor.rawTime, player: anchor.player),
+                second: (line: rawTime, player: player),
+                reaction: Self.resyncReaction,
+                others: totalShift - trackShift
+            )
+            if let fit {
+                if abs(fit.track) < 0.05 { store.prefs.trackOffsets.removeValue(forKey: snap.trackID) } else { store.prefs.trackOffsets[snap.trackID] = fit.track }
+                if fit.stretch == 1 { store.prefs.trackScales.removeValue(forKey: snap.trackID) } else { store.prefs.trackScales[snap.trackID] = fit.stretch }
+                restretchLines()
+                resyncAnchor = nil
+                let length = snap.duration > 0 ? snap.duration : (rawLines.last?.time ?? 0)
+                let drift = (fit.stretch - 1) * length
+                EventLog.shared.note(String(format: "resync: two lines lined up, this song's shift is %+.2f s and its stretch %.4f (%+.1f s by the end)", fit.track, fit.stretch, drift))
+                showToast(String(format: tr("Lyrics stretched to fit (%+.1f s by the end)"), drift), seconds: 3)
+                return
+            }
+            // Far enough apart to tell, but the two clicks do not agree about one steady drift.
+            disagreed = abs(rawTime - anchor.rawTime) >= 10 && abs(player - anchor.player) >= 10
+        }
+
         // Lines show when (player time - total shift) reaches their time, so the shift that puts
         // this line at the player's time now is their difference.
         let updated = LyricSync.shiftToLineUp(
             lineTime: lines[index].time,
-            playerTime: snap.position(at: now),
+            playerTime: player,
             reaction: Self.resyncReaction,
-            trackShift: store.prefs.trackOffsets[snap.trackID] ?? 0,
-            totalShift: effectiveOffset(for: snap.trackID)
+            trackShift: trackShift,
+            totalShift: totalShift
         )
         if let updated {
             store.prefs.trackOffsets[snap.trackID] = updated
         } else {
             store.prefs.trackOffsets.removeValue(forKey: snap.trackID)
         }
+        resyncAnchor = (snap.trackID, rawTime, player, now)
         EventLog.shared.note(String(format: "resync: line %d lined up with the player, this song's shift is now %+.2f s", index + 1, updated ?? 0))
-        showToast(String(format: tr("Lyrics lined up (%+.1f s)"), updated ?? 0))
+        if disagreed {
+            showToast(tr("Those two lines don't fit one steady drift, so only this one was lined up"), seconds: 4)
+        } else {
+            showToast(String(format: tr("Lyrics lined up (%+.1f s). Still drifting later? Resync again further in."), updated ?? 0), seconds: 4)
+        }
     }
 
     /// For the self-test: a cover to draw without looking one up.
@@ -1174,10 +1232,21 @@ final class LyricsController: ObservableObject {
     func resetTrackOffset() {
         guard let id = snapshot?.trackID else { return }
         store.prefs.trackOffsets.removeValue(forKey: id)
+        if store.prefs.trackScales.removeValue(forKey: id) != nil { restretchLines() }
+        resyncAnchor = nil
         showToast(tr("Lyrics offset reset"))
     }
 
-    private func showToast(_ message: String) {
+    /// Puts the lines back from the lyrics source's own timing with this song's stretch on them.
+    private func restretchLines() {
+        guard status == .synced, !rawLines.isEmpty, let id = snapshot?.trackID else { return }
+        lines = LyricSync.stretched(rawLines, by: store.prefs.trackScales[id] ?? 1)
+        currentIndex = nil
+        clearItems()
+        tick()
+    }
+
+    private func showToast(_ message: String, seconds: Double = 1.5) {
         toast = message
         // Toasts come and go in a second or two. Say them out loud when VoiceOver is on.
         NSAccessibility.post(
@@ -1190,7 +1259,7 @@ final class LyricsController: ObservableObject {
         )
         toastTask?.cancel()
         toastTask = Task { [weak self] in
-            try? await Task.sleep(nanoseconds: 1_500_000_000)
+            try? await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000))
             guard !Task.isCancelled else { return }
             self?.toast = nil
         }
