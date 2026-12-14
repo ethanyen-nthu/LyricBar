@@ -52,13 +52,16 @@ build_tahoe_icon() {
   for attempt in 1 2 3 4 5 6 7 8; do
     for target in 26.0 13.0; do
       rm -rf "$out"; mkdir -p "$out"
-      if DEVELOPER_DIR="$dev" xcrun actool Resources/AppIcon.icon --compile "$out" \
+      # On some build machines actool finishes its work and then exits with an error status (the
+      # log is only dyld noise), so what counts is what it made: an Assets.car that holds icon images.
+      DEVELOPER_DIR="$dev" xcrun actool Resources/AppIcon.icon --compile "$out" \
            --output-format human-readable-text --notices --warnings --errors \
            --output-partial-info-plist "$out/partial.plist" \
            --app-icon AppIcon --include-all-app-icons --enable-on-demand-resources NO \
            --development-region en --target-device mac \
-           --minimum-deployment-target "$target" --platform macosx >"$out/actool.log" 2>&1 &&
-         [ -s "$out/Assets.car" ]; then
+           --minimum-deployment-target "$target" --platform macosx >"$out/actool.log" 2>&1 || true
+      if [ -s "$out/Assets.car" ] &&
+         [ "$(xcrun assetutil --info "$out/Assets.car" 2>/dev/null | grep -c '"AssetType" : "Icon Image"')" -ge 5 ]; then
         cp "$out/Assets.car" "$APP/Contents/Resources/Assets.car"
         /usr/libexec/PlistBuddy -c "Add :CFBundleIconName string AppIcon" "$APP/Contents/Info.plist" 2>/dev/null ||
           /usr/libexec/PlistBuddy -c "Set :CFBundleIconName AppIcon" "$APP/Contents/Info.plist"
