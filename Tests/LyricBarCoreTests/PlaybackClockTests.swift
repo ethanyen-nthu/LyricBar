@@ -80,4 +80,19 @@ final class PlaybackClockTests: XCTestCase {
         XCTAssertEqual(PlaybackClock.readout(position: 400, duration: 287).left, "-0:00")
         XCTAssertEqual(PlaybackClock.counts(position: .nan, duration: 200).played, 0)
     }
+
+    func testASlowedVideoMovesLessSongPerSecondAndNonsenseRatesCountAsNormal() {
+        XCTAssertEqual(PlaybackClock.advance(position: 10, elapsed: 4, rate: 1, duration: 200), 14, accuracy: 1e-9)
+        XCTAssertEqual(PlaybackClock.advance(position: 10, elapsed: 4, rate: 0.75, duration: 200), 13, accuracy: 1e-9)
+        XCTAssertEqual(PlaybackClock.advance(position: 10, elapsed: 4, rate: 1.5, duration: 200), 16, accuracy: 1e-9)
+        // Never past the end, never backwards.
+        XCTAssertEqual(PlaybackClock.advance(position: 198, elapsed: 10, rate: 1, duration: 200), 200, accuracy: 1e-9)
+        XCTAssertEqual(PlaybackClock.advance(position: 10, elapsed: -3, rate: 1, duration: 200), 10, accuracy: 1e-9)
+        // A rate that makes no sense is normal speed.
+        XCTAssertEqual(PlaybackClock.advance(position: 10, elapsed: 4, rate: 0, duration: 200), 14, accuracy: 1e-9)
+        XCTAssertEqual(PlaybackClock.advance(position: 10, elapsed: 4, rate: .nan, duration: 200), 14, accuracy: 1e-9)
+        XCTAssertEqual(PlaybackClock.advance(position: 10, elapsed: 4, rate: 40, duration: 200), 14, accuracy: 1e-9)
+        // An unknown length leaves it open-ended.
+        XCTAssertEqual(PlaybackClock.advance(position: 10, elapsed: 4, rate: 1, duration: 0), 14, accuracy: 1e-9)
+    }
 }
