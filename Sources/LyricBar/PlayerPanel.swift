@@ -81,8 +81,8 @@ private struct PanelHeader: View {
         HStack(spacing: 12) {
             cover
                 .frame(width: 56, height: 56)
-                .clipShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: 9, style: .continuous).strokeBorder(Color.primary.opacity(0.1), lineWidth: 1))
+                .clipShape(RoundedRectangle(cornerRadius: UI.radius, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: UI.radius, style: .continuous).strokeBorder(Color.primary.opacity(0.1), lineWidth: 1))
             VStack(alignment: .leading, spacing: 3) {
                 Text(headline.title)
                     .font(.system(size: 15, weight: .semibold))
@@ -145,7 +145,7 @@ private struct PanelNotices: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.horizontal, 10)
                 .padding(.vertical, 7)
-                .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Color.accentColor.opacity(0.16)))
+                .background(RoundedRectangle(cornerRadius: UI.radius, style: .continuous).fill(Color.accentColor.opacity(0.16)))
                 .contentShape(Rectangle())
         }
         .buttonStyle(PressScaleStyle())
@@ -346,7 +346,7 @@ private struct PanelLine: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, 8)
             .padding(.vertical, 5)
-            .background(RoundedRectangle(cornerRadius: 7, style: .continuous).fill(Color.primary.opacity(hovering && canSeek ? 0.07 : 0)))
+            .background(RoundedRectangle(cornerRadius: UI.radius, style: .continuous).fill(Color.primary.opacity(hovering && canSeek ? 0.07 : 0)))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -400,7 +400,7 @@ private struct PanelSync: View {
                 .font(.system(size: 12, weight: .medium))
                 .monospacedDigit()
                 .frame(width: 44, height: 24)
-                .background(RoundedRectangle(cornerRadius: 7, style: .continuous).fill(Color.primary.opacity(0.09)))
+                .background(RoundedRectangle(cornerRadius: UI.radius, style: .continuous).fill(Color.primary.opacity(0.09)))
                 .contentShape(Rectangle())
         }
         .buttonStyle(PressScaleStyle())
@@ -459,7 +459,7 @@ private struct PanelFooter: View {
                 .font(.system(size: 14))
                 .foregroundStyle(isOn ? UI.accentInk : Color.primary)
                 .frame(width: 32, height: 30)
-                .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(isOn ? UI.accent : Color.primary.opacity(0.08)))
+                .background(RoundedRectangle(cornerRadius: UI.radius, style: .continuous).fill(isOn ? UI.accent : Color.primary.opacity(0.08)))
                 .contentShape(Rectangle())
         }
         .buttonStyle(PressScaleStyle())
