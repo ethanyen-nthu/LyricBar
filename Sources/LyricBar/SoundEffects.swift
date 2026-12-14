@@ -23,6 +23,12 @@ final class SoundEffects: ObservableObject {
     }
 
     @Published private(set) var status: Status = .off
+    /// How loud the music is going in and coming out, over the last few seconds (nil when nothing
+    /// is playing or the effects are off), and how much the volume match is giving back.
+    @Published private(set) var level: LevelMeter.Reading?
+    @Published private(set) var givingBack = 0.0
+    private var recentLevels: [LevelMeter.Reading] = []
+    private var quietPolls = 0
 
     private var store: PreferencesStore?
     private var engine: AnyObject?
@@ -102,7 +108,37 @@ final class SoundEffects: ObservableObject {
         }
     }
 
+    /// Adds what the engine heard in the last second to the few before it.
+    @available(macOS 14.2, *)
+    private func noteLevel(_ taken: (reading: LevelMeter.Reading?, giving: Double)) {
+        givingBack = taken.giving
+        if let reading = taken.reading {
+            quietPolls = 0
+            recentLevels.append(reading)
+            if recentLevels.count > 4 { recentLevels.removeFirst(recentLevels.count - 4) }
+            let n = Double(recentLevels.count)
+            let merged = LevelMeter.Reading(
+                inputDB: recentLevels.map(\.inputDB).reduce(0, +) / n,
+                outputDB: recentLevels.map(\.outputDB).reduce(0, +) / n,
+                inputPeakDB: recentLevels.map(\.inputPeakDB).max() ?? 0,
+                outputPeakDB: recentLevels.map(\.outputPeakDB).max() ?? 0
+            )
+            if level != merged { level = merged }
+        } else {
+            quietPolls += 1
+            if quietPolls >= 6 { clearLevel() }
+        }
+    }
+
+    private func clearLevel() {
+        recentLevels = []
+        quietPolls = 0
+        if level != nil { level = nil }
+        if givingBack != 0 { givingBack = 0 }
+    }
+
     private func shutDown() {
+        clearLevel()
         watchdog?.cancel()
         watchdog = nil
         recheck?.cancel()
@@ -120,6 +156,7 @@ final class SoundEffects: ObservableObject {
 
     /// Gives the sound back and says why.
     private func giveUp(_ new: Status, _ why: String) {
+        clearLevel()
         watchdog?.cancel()
         watchdog = nil
         if #available(macOS 14.2, *) { (engine as? AudioEffectsEngine)?.stop() }
@@ -149,6 +186,7 @@ final class SoundEffects: ObservableObject {
                 try? await Task.sleep(nanoseconds: 1_000_000_000)
                 guard !Task.isCancelled else { return }
                 let counts = running.counts
+                self.noteLevel(running.takeLevel())
                 if self.playing {
                     if playingSince == nil {
                         playingSince = Date()

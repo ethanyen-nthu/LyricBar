@@ -40,6 +40,8 @@ final class AudioEffectsEngine {
     private let statsLock = NSLock()
     private var callbacks: Int64 = 0
     private var audible: Int64 = 0
+    private var meter = LevelMeter()
+    private var matchSeen = 0.0
 
     private var tapID = AudioObjectID(kAudioObjectUnknown)
     private var aggregateID = AudioObjectID(kAudioObjectUnknown)
@@ -52,6 +54,15 @@ final class AudioEffectsEngine {
     private let scratch: UnsafeMutablePointer<Float>
 
     /// Heard from the audio thread: how many times it ran, and how many samples were louder than silence.
+    /// How loud the music was going in and coming out since this was last asked (nil when too little
+    /// was heard to say), and how many decibels the volume match was giving back.
+    func takeLevel() -> (reading: LevelMeter.Reading?, giving: Double) {
+        statsLock.lock(); defer { statsLock.unlock() }
+        let reading = meter.reading(minimumSamples: 9_600)
+        meter.reset()
+        return (reading, matchSeen)
+    }
+
     var counts: (callbacks: Int64, audible: Int64) {
         statsLock.lock(); defer { statsLock.unlock() }
         return (callbacks, audible)
@@ -126,7 +137,7 @@ final class AudioEffectsEngine {
                 self?.render(inData, outData)
             }
             guard status == noErr, procID != nil else { throw Failure.step("setting up the render callback", status) }
-            statsLock.lock(); callbacks = 0; audible = 0; statsLock.unlock()
+            statsLock.lock(); callbacks = 0; audible = 0; meter.reset(); matchSeen = 0; statsLock.unlock()
             status = AudioDeviceStart(aggregateID, procID)
             guard status == noErr else { throw Failure.step("starting", status) }
         } catch {
@@ -198,9 +209,9 @@ final class AudioEffectsEngine {
         }
         guard frames > 0 else { return }
 
-        var peak: Float = 0
-        for i in 0..<(frames * 2) { peak = max(peak, abs(scratch[i])) }
+        let before = LevelMeter.measure(scratch, count: frames * 2)
         processor.process(scratch, frames: frames, channels: 2)
+        let after = LevelMeter.measure(scratch, count: frames * 2)
 
         if let at = outs.indices.first(where: { outs[$0].mNumberChannels >= 2 && outs[$0].mData != nil }) {
             let buffer = outs[at]
@@ -227,7 +238,9 @@ final class AudioEffectsEngine {
 
         statsLock.lock()
         callbacks += 1
-        if peak > 0.0005 { audible += Int64(frames) }
+        if before.peak > 0.0005 { audible += Int64(frames) }
+        meter.add(input: before, output: after, samples: frames * 2)
+        matchSeen = processor.matchDB
         statsLock.unlock()
     }
 

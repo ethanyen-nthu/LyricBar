@@ -40,6 +40,9 @@ public struct AudioEffectSettings: Equatable, Codable, Sendable {
     public var wideOn = false
     /// How much wider, 0 to 1.
     public var wideAmount = 0.5
+    /// Gives back the loudness the effects take away (by up to 6 decibels, and never past what the
+    /// music's own peaks allow), so switching an effect on does not just make everything quieter.
+    public var keepVolume = true
 
     public init() {}
 
@@ -47,6 +50,7 @@ public struct AudioEffectSettings: Equatable, Codable, Sendable {
         case equalizerOn, gains, eightDOn, eightDSeconds, eightDDepth, eightDRoom
         case reverbOn, reverbAmount, reverbSize
         case lofiOn, lofiAmount, muffleOn, muffleAmount, vocalCutOn, vocalCutAmount, wideOn, wideAmount
+        case keepVolume
     }
 
     public init(from decoder: Decoder) throws {
@@ -68,6 +72,7 @@ public struct AudioEffectSettings: Equatable, Codable, Sendable {
         vocalCutAmount = try c.decodeIfPresent(Double.self, forKey: .vocalCutAmount) ?? 1
         wideOn = try c.decodeIfPresent(Bool.self, forKey: .wideOn) ?? false
         wideAmount = try c.decodeIfPresent(Double.self, forKey: .wideAmount) ?? 0.5
+        keepVolume = try c.decodeIfPresent(Bool.self, forKey: .keepVolume) ?? true
         self = clamped()
     }
 
@@ -115,6 +120,12 @@ public struct AudioEffectSettings: Equatable, Codable, Sendable {
     /// stays routed through LyricBar while this is true, so moving a slider away from flat never
     /// has to rebuild the audio path (which is what made the sound glitch).
     public var isOn: Bool { equalizerOn || eightDOn || reverbOn || lofiOn || muffleOn || vocalCutOn || wideOn }
+
+    /// Which effects are switched on, so a change of them (not of a slider) starts the volume match afresh.
+    var onSignature: [Bool] {
+        [equalizerOn && gains.contains { abs($0) >= 0.05 }, eightDOn, reverbOn && reverbAmount > 0,
+         lofiOn && lofiAmount > 0, muffleOn && muffleAmount > 0, vocalCutOn && vocalCutAmount > 0, wideOn && wideAmount > 0]
+    }
 
     /// How much the whole sound is turned down so that boosts do not make loud music clip, in
     /// decibels (zero or less). Music keeps most of its energy in the low and middle bands, so the
@@ -239,6 +250,24 @@ public final class AudioEffectsProcessor {
     /// How much of the 8D sound is mixed in, 0 to 1, moving towards 0 or 1 when it is switched.
     private var eightMix = 0.0
 
+    // The volume match: how loud the sound is going in and (before the match) coming out, averaged
+    // over a few seconds, and the gain that gives back what the effects took away.
+    private var signature: [Bool] = []
+    private var inPower = 0.0
+    private var wetPower = 0.0
+    private var wetPeak = 0.0
+    private var heardFrames = 0
+    private var matchNowDB = 0.0
+    private var matchGoalDB = 0.0
+    private var matchGain = 1.0
+    private var matchDrop = 0.0
+    private var matchRise = 0.0
+    private static let matchMaxDB = 6.0
+    private static let matchWarmSeconds = 2.0
+    private static let matchAverageSeconds = 3.0
+    /// How many decibels the volume match is giving back now (zero or more).
+    public var matchDB: Double { matchNowDB }
+
     /// Frames between one small step of the controls and the next, and how far each step goes.
     private let chunk: Int
     private let ease: Double
@@ -310,6 +339,8 @@ public final class AudioEffectsProcessor {
         character = CharacterEffects(sampleRate: rate, ease: easing)
         chunk = block
         ease = easing
+        matchRise = 1 - exp(-(Double(block) / rate) / 1.0)
+        matchDrop = 1 - exp(-(Double(block) / rate) / 0.15)
         coef = coefMemory
         state = stateMemory
         gainNow = nowMemory
@@ -399,6 +430,10 @@ public final class AudioEffectsProcessor {
         if lock.try() {
             if let next = pending {
                 pending = nil
+                if next.settings.onSignature != signature {
+                    signature = next.settings.onSignature
+                    restartMatch()
+                }
                 settings = next.settings
                 hall.tune(size: next.settings.reverbSize)
                 character.apply(next.settings)
@@ -412,7 +447,7 @@ public final class AudioEffectsProcessor {
             let count = min(chunk, frames - done)
             stepControls()
             character.step(chunk: count)
-            let running = settings.isOn || anyUsed || eightMix > 0 || hallMix > 0 || preampNowDB != 0 || character.isRunning
+            let running = settings.isOn || anyUsed || eightMix > 0 || hallMix > 0 || preampNowDB != 0 || character.isRunning || matchNowDB != 0
             if running {
                 if !wasRunning { clearLimiter() }
                 render(data + done * channels, frames: count, channels: channels)
@@ -426,6 +461,56 @@ public final class AudioEffectsProcessor {
         limSum = sum
     }
 
+    /// Starts the volume match from nothing: the give-back falls away at once and is learnt again,
+    /// so what was learnt for one set of effects is never applied to another.
+    private func restartMatch() {
+        inPower = 0
+        wetPower = 0
+        wetPeak = 0
+        heardFrames = 0
+        matchGoalDB = 0
+    }
+
+    /// Moves the give-back a little towards its goal: up slowly, down quickly.
+    private func stepMatch() {
+        let goal = (settings.keepVolume && heardFrames >= Int(Self.matchWarmSeconds * sampleRate)) ? matchGoalDB : 0
+        if matchNowDB != goal {
+            let gap = goal - matchNowDB
+            let ease = gap > 0 ? matchRise : matchDrop
+            matchNowDB = abs(gap) < 0.01 ? goal : matchNowDB + gap * ease
+            matchGain = pow(10, matchNowDB / 20)
+        }
+    }
+
+    /// Takes what one chunk of sound contributed to the averages, and works out the new goal.
+    private func learn(frames: Int, inSquares: Double, wetSquares: Double, peak: Double) {
+        guard frames > 0 else { return }
+        let n = Double(frames * 2)
+        let inNow = inSquares / n
+        // Silence between songs says nothing about the effects: the goal stays where it was.
+        guard inNow > 1e-7 else { return }
+        let step = Double(frames) / sampleRate
+        let keep = exp(-step / Self.matchAverageSeconds)
+        if heardFrames == 0 {
+            inPower = inNow
+            wetPower = wetSquares / n
+        } else {
+            inPower = inPower * keep + inNow * (1 - keep)
+            wetPower = wetPower * keep + (wetSquares / n) * (1 - keep)
+        }
+        // The loudest the sound has lately been, falling away over the same few seconds.
+        wetPeak = max(peak, wetPeak * exp(-step / Self.matchAverageSeconds))
+        heardFrames += frames
+        guard wetPower > inPower * 1e-4, wetPeak > 1e-6 else {
+            matchGoalDB = 0
+            return
+        }
+        let lost = 10 * log10(inPower / wetPower)
+        // What can be given back without the peaks reaching the ceiling.
+        let room = 20 * log10(0.97 / wetPeak)
+        matchGoalDB = max(0, min(lost, room, Self.matchMaxDB))
+    }
+
     /// Forgets whatever the limiter held, so old sound is not played when the effects come on.
     private func clearLimiter() {
         for i in 0..<(limN * 2) { limDelay[i] = 0 }
@@ -437,6 +522,7 @@ public final class AudioEffectsProcessor {
 
     /// Moves every control a little towards where it is meant to be.
     private func stepControls() {
+        stepMatch()
         var changed = false
         for band in 0..<Self.bands {
             let goal = gainGoal[band]
@@ -496,11 +582,18 @@ public final class AudioEffectsProcessor {
         let ceiling = Self.ceiling
         let hallGain = settings.reverbAmount * hallMix * Self.hallScale
         let characterOn = character.isRunning
+        let match = matchGain
+        var inSquares = 0.0
+        var wetSquares = 0.0
+        var wetPeakNow = 0.0
 
         for frame in 0..<frames {
             let at = frame * channels
-            var l = Double(data[at]) * preamp
-            var r = Double(data[at + 1]) * preamp
+            let dryL = Double(data[at])
+            let dryR = Double(data[at + 1])
+            inSquares += dryL * dryL + dryR * dryR
+            var l = dryL * preamp
+            var r = dryR * preamp
 
             if anyUsed {
                 for band in 0..<bandCount where used[band] {
@@ -566,6 +659,11 @@ public final class AudioEffectsProcessor {
                 r += Double(wet.right) * hallGain
             }
 
+            wetSquares += l * l + r * r
+            wetPeakNow = max(wetPeakNow, abs(l), abs(r))
+            l *= match
+            r *= match
+
             // The limiter looks ahead by about a millisecond: it works out how much each frame
             // needs to come down, holds the lowest need over the window, lets go slowly, and
             // spreads each change over the window, so the sound is turned down before a peak
@@ -598,6 +696,7 @@ public final class AudioEffectsProcessor {
             data[at] = Float(Self.limit(outL))
             data[at + 1] = Float(Self.limit(outR))
         }
+        learn(frames: frames, inSquares: inSquares, wetSquares: wetSquares, peak: wetPeakNow)
     }
 
     /// The sample `delay` samples ago, between two when it falls between.

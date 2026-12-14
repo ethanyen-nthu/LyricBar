@@ -146,6 +146,7 @@ final class AudioEffectsTests: XCTestCase {
         s.eightDOn = true
         s.eightDSeconds = 8
         s.eightDRoom = 0
+        s.keepVolume = false   // this measures the effect itself, not the give-back
         let processor = AudioEffectsProcessor(sampleRate: rate)
         processor.configure(s)
         let input = stereoSine(300, seconds: 8, amplitude: 0.3)
@@ -168,6 +169,7 @@ final class AudioEffectsTests: XCTestCase {
         s.eightDOn = true
         s.eightDRoom = 0
         s.eightDSeconds = 8
+        s.keepVolume = false
         let processor = AudioEffectsProcessor(sampleRate: rate)
         processor.configure(s)
         let input = stereoSine(9_000, seconds: 8, amplitude: 0.3)
@@ -610,5 +612,146 @@ final class AudioEffectsTests: XCTestCase {
         XCTAssertEqual(c.muffleAmount, 1)
         XCTAssertEqual(c.vocalCutAmount, 0)
         XCTAssertEqual(c.wideAmount, 0.5)
+    }
+
+    func testLevelMeterReportsHowMuchQuieterTheOutputIs() {
+        var meter = LevelMeter()
+        XCTAssertNil(meter.reading())
+        // A steady 0.5 in, half that out: 6 dB quieter, peaks the same distance apart.
+        let input = [Float](repeating: 0.5, count: 4_800)
+        let output = [Float](repeating: 0.25, count: 4_800)
+        let a = input.withUnsafeBufferPointer { LevelMeter.measure($0.baseAddress!, count: $0.count) }
+        let b = output.withUnsafeBufferPointer { LevelMeter.measure($0.baseAddress!, count: $0.count) }
+        meter.add(input: a, output: b, samples: input.count)
+        let reading = meter.reading()
+        XCTAssertEqual(reading?.change ?? 0, -6.02, accuracy: 0.01)
+        XCTAssertEqual(reading?.inputDB ?? 0, -6.02, accuracy: 0.01)
+        XCTAssertEqual(reading?.outputPeakDB ?? 0, -12.04, accuracy: 0.01)
+        meter.reset()
+        XCTAssertNil(meter.reading())
+        // Silence says nothing.
+        let quiet = [Float](repeating: 0, count: 100)
+        let q = quiet.withUnsafeBufferPointer { LevelMeter.measure($0.baseAddress!, count: $0.count) }
+        meter.add(input: q, output: q, samples: 100)
+        XCTAssertNil(meter.reading())
+    }
+
+    // MARK: The volume match
+
+    /// A steady, music-like noise (equal energy in every octave) at a chosen loudness, the same in both ears.
+    private func pinkNoise(seconds: Double, rms target: Double = 0.1) -> [Float] {
+        let frames = Int(seconds * rate)
+        var seed: UInt64 = 12_345
+        var b0 = 0.0, b1 = 0.0, b2 = 0.0
+        var mono = [Double](repeating: 0, count: frames)
+        for i in 0..<frames {
+            seed = seed &* 6_364_136_223_846_793_005 &+ 1_442_695_040_888_963_407
+            let white = Double((seed >> 33) & 0xFF_FFFF) / Double(0xFF_FFFF) * 2 - 1
+            b0 = 0.99765 * b0 + white * 0.0990460
+            b1 = 0.96300 * b1 + white * 0.2965164
+            b2 = 0.57000 * b2 + white * 1.0526913
+            mono[i] = b0 + b1 + b2 + white * 0.1848
+        }
+        let level = (mono.reduce(0) { $0 + $1 * $1 } / Double(frames)).squareRoot()
+        var out = [Float](repeating: 0, count: frames * 2)
+        for i in 0..<frames {
+            let v = Float(mono[i] / level * target)
+            out[i * 2] = v
+            out[i * 2 + 1] = v
+        }
+        return out
+    }
+
+    private func change(overall input: [Float], _ output: [Float], from: Double, to: Double) -> Double {
+        decibels(rms(output, from: from, to: to) / rms(input, from: from, to: to))
+    }
+
+    func testTheVolumeMatchGivesBackWhatMuffledTakesAway() {
+        let input = pinkNoise(seconds: 14)
+        func result(keep: Bool) -> (change: Double, given: Double) {
+            var s = AudioEffectSettings()
+            s.muffleOn = true
+            s.muffleAmount = 0.8
+            s.keepVolume = keep
+            let p = AudioEffectsProcessor(sampleRate: rate)
+            p.configure(s)
+            let out = run(p, input)
+            return (change(overall: input, out, from: 10, to: 14), p.matchDB)
+        }
+        let off = result(keep: false)
+        let on = result(keep: true)
+        XCTAssertLessThan(off.change, -1.5, "the muffled sound is quieter: \(off.change) dB")
+        XCTAssertEqual(off.given, 0, accuracy: 1e-9)
+        XCTAssertGreaterThan(on.given, 1.0, "something is given back: \(on.given) dB")
+        XCTAssertLessThanOrEqual(on.given, 6.0001)
+        XCTAssertEqual(on.change, 0, accuracy: 1.0, "and the loudness is about what it was: \(on.change) dB")
+    }
+
+    func testTheVolumeMatchIsOffUntilTheEffectsHaveBeenHeardForAWhile() {
+        var s = AudioEffectSettings()
+        s.muffleOn = true
+        s.muffleAmount = 0.8
+        let p = AudioEffectsProcessor(sampleRate: rate)
+        p.configure(s)
+        _ = run(p, pinkNoise(seconds: 1.5))
+        XCTAssertEqual(p.matchDB, 0, accuracy: 1e-9, "nothing is given back in the first moments")
+    }
+
+    func testTheVolumeMatchNeverAddsToWhatEffectsMadeLouder() {
+        var s = AudioEffectSettings()
+        s.reverbOn = true
+        s.reverbAmount = 0.6
+        let p = AudioEffectsProcessor(sampleRate: rate)
+        p.configure(s)
+        _ = run(p, pinkNoise(seconds: 8))
+        XCTAssertEqual(p.matchDB, 0, accuracy: 1e-9, "reverb adds sound, so there is nothing to give back")
+    }
+
+    func testTheVolumeMatchNeverPushesLoudMusicPastFullScale() {
+        var s = AudioEffectSettings()
+        s.muffleOn = true
+        s.muffleAmount = 0.8
+        let p = AudioEffectsProcessor(sampleRate: rate)
+        p.configure(s)
+        let out = run(p, pinkNoise(seconds: 12, rms: 0.2))
+        XCTAssertTrue(out.allSatisfy { $0.isFinite && abs($0) <= 1.0 })
+        XCTAssertLessThanOrEqual(p.matchDB, 6.0001)
+        // The quiet counterpart is given back more than the loud one, which has less room.
+        let q = AudioEffectsProcessor(sampleRate: rate)
+        q.configure(s)
+        _ = run(q, pinkNoise(seconds: 12, rms: 0.05))
+        XCTAssertGreaterThanOrEqual(q.matchDB, p.matchDB - 0.05)
+    }
+
+    func testTheVolumeMatchFallsAwayWhenTheEffectsAreSwitchedOff() {
+        var on = AudioEffectSettings()
+        on.muffleOn = true
+        on.muffleAmount = 0.8
+        let p = AudioEffectsProcessor(sampleRate: rate)
+        p.configure(on)
+        _ = run(p, pinkNoise(seconds: 10))
+        XCTAssertGreaterThan(p.matchDB, 0.5)
+        var off = on
+        off.muffleOn = false
+        p.configure(off)
+        _ = run(p, pinkNoise(seconds: 4))
+        XCTAssertEqual(p.matchDB, 0, accuracy: 1e-9)
+        // And the sound passes untouched again.
+        let input = stereoSine(700, seconds: 0.5)
+        XCTAssertEqual(run(p, input), input)
+    }
+
+    func testTheVolumeMatchIsASettingThatSurvivesStorageAndLooks() throws {
+        XCTAssertTrue(AudioEffectSettings().keepVolume)
+        let empty = try JSONDecoder().decode(AudioEffectSettings.self, from: Data("{}".utf8))
+        XCTAssertTrue(empty.keepVolume, "older settings keep the volume steady")
+        var s = AudioEffectSettings()
+        s.keepVolume = false
+        let again = try JSONDecoder().decode(AudioEffectSettings.self, from: JSONEncoder().encode(s))
+        XCTAssertFalse(again.keepVolume)
+        // A look is still recognised when the person has turned the match off.
+        var karaoke = SoundLook.karaoke.settings
+        karaoke.keepVolume = false
+        XCTAssertEqual(SoundLook.matching(karaoke), .karaoke)
     }
 }

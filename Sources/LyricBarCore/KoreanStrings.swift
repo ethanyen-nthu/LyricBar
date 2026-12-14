@@ -858,5 +858,11 @@ enum KoreanStrings {
         ("Intro? Lyrics may be %ld s early.", "인트로가 있나요? 가사가 %ld초 빠를 수 있어요."),
         ("Shift later", "늦추기"),
         ("Lyrics now start %ld s into the video. Fine-tune with Resync.", "가사가 이제 영상의 %ld초부터 시작해요. 「다시 맞추기」로 미세 조정하세요."),
+        ("Keep the volume steady", "음량을 일정하게 유지"),
+        ("Gives back the loudness the effects take away, up to 6 dB and never past what the music's peaks allow. Turn it off to hear exactly what the effects do.", "효과가 줄인 음량을 최대 6 dB까지 되돌려 줍니다. 음악의 피크가 허용하는 범위를 넘지 않습니다. 끄면 효과 자체의 소리를 그대로 들을 수 있습니다."),
+        ("Giving back %.1f dB right now.", "지금 %.1f dB 되돌리는 중입니다."),
+        ("Nothing to give back right now.", "지금은 되돌릴 음량이 없습니다."),
+        ("%+.1f dB against the original", "원음 대비 %+.1f dB"),
+        ("How much louder or quieter your music is with the effects on, measured over the last few seconds.", "효과를 켰을 때 음악이 원래보다 얼마나 커지거나 작아졌는지, 최근 몇 초 동안 측정한 값입니다."),
     ]
 }

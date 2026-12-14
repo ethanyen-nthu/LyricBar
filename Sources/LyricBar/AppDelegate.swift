@@ -826,6 +826,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if let topBar { out += topBar.diagnosticLines() }
         let effects = SoundEffects.shared.status
         out.append("Sound effects: equalizer \(p.audioEffects.equalizerOn ? "on" : "off"), 8D \(p.audioEffects.eightDOn ? "on" : "off"), reverb \(p.audioEffects.reverbOn ? "on" : "off"), lo-fi \(p.audioEffects.lofiOn ? "on" : "off"), muffled \(p.audioEffects.muffleOn ? "on" : "off"), vocal remover \(p.audioEffects.vocalCutOn ? "on" : "off"), wider \(p.audioEffects.wideOn ? "on" : "off"), video speed \(p.browserSpeedOn ? String(format: "%.2fx", p.browserSpeed) : "off"), status \(effects); sound bars: \(p.soundBars.rawValue), \(SoundBars.shared.status)")
+        if p.audioEffects.isOn {
+            if let level = SoundEffects.shared.level {
+                out.append(String(format: "Sound level: music %.1f dB, with effects %.1f dB (%+.1f dB); loudest peaks %.1f to %.1f dB; keep volume steady %@, giving back %.1f dB",
+                                  level.inputDB, level.outputDB, level.change, level.inputPeakDB, level.outputPeakDB,
+                                  p.audioEffects.keepVolume ? "on" : "off", SoundEffects.shared.givingBack))
+            } else {
+                out.append("Sound level: not measured (nothing was playing in the last few seconds); keep volume steady \(p.audioEffects.keepVolume ? "on" : "off")")
+            }
+        }
         let updateLog = UpdateOutcome.logTail(lines: 6)
         out.append(updateLog.isEmpty ? "Last update log: none" : "Last update log:\n" + updateLog.split(separator: "\n").map { "  " + $0 }.joined(separator: "\n"))
         out.append("Timing: lead \(String(format: "%.2f", p.lyricLead)) s, offset for all songs \(String(format: "%+.1f", p.globalOffset)) s")

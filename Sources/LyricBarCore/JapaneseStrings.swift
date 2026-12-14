@@ -858,5 +858,11 @@ enum JapaneseStrings {
         ("Intro? Lyrics may be %ld s early.", "導入あり？歌詞が %ld 秒早いかもしれません。"),
         ("Shift later", "遅らせる"),
         ("Lyrics now start %ld s into the video. Fine-tune with Resync.", "歌詞は動画の %ld 秒目から始まります。「同期し直す」で微調整できます。"),
+        ("Keep the volume steady", "音量を一定に保つ"),
+        ("Gives back the loudness the effects take away, up to 6 dB and never past what the music's peaks allow. Turn it off to hear exactly what the effects do.", "エフェクトが減らした音量を最大 6 dB まで戻します。曲のピークが許す範囲を超えることはありません。オフにすると、エフェクトそのものの音が聞こえます。"),
+        ("Giving back %.1f dB right now.", "現在 %.1f dB を戻しています。"),
+        ("Nothing to give back right now.", "今は戻す音量はありません。"),
+        ("%+.1f dB against the original", "元の音より %+.1f dB"),
+        ("How much louder or quieter your music is with the effects on, measured over the last few seconds.", "エフェクトをオンにしたとき、曲が元よりどれだけ大きく、または小さくなっているかを、直近の数秒で測った値です。"),
     ]
 }

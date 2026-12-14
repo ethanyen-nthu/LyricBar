@@ -46,7 +46,10 @@ public enum SoundLook: String, CaseIterable, Sendable {
     }
 
     public func matches(_ other: AudioEffectSettings) -> Bool {
-        other.clamped() == settings
+        // Whether the volume is kept steady is the person's own choice, not part of a look.
+        var other = other.clamped()
+        other.keepVolume = settings.keepVolume
+        return other == settings
     }
 
     /// The look the settings are exactly at, if any.

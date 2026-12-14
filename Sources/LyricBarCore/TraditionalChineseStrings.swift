@@ -858,5 +858,11 @@ enum TraditionalChineseStrings {
         ("Intro? Lyrics may be %ld s early.", "有片頭嗎？歌詞可能提早 %ld 秒。"),
         ("Shift later", "往後移"),
         ("Lyrics now start %ld s into the video. Fine-tune with Resync.", "歌詞現在從影片的第 %ld 秒開始。可用「重新對時」微調。"),
+        ("Keep the volume steady", "保持音量穩定"),
+        ("Gives back the loudness the effects take away, up to 6 dB and never past what the music's peaks allow. Turn it off to hear exactly what the effects do.", "把效果拿走的音量補回來，最多 6 dB，而且不會超過音樂峰值所允許的範圍。關閉後就能聽到效果本身原本的樣子。"),
+        ("Giving back %.1f dB right now.", "目前補回 %.1f dB。"),
+        ("Nothing to give back right now.", "目前沒有需要補回的音量。"),
+        ("%+.1f dB against the original", "與原音相比 %+.1f dB"),
+        ("How much louder or quieter your music is with the effects on, measured over the last few seconds.", "開啟效果後，音樂比原本大聲或小聲多少，以最近幾秒的實際聲音量測。"),
     ]
 }

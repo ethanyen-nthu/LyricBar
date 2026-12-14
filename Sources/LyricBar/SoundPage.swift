@@ -137,6 +137,15 @@ struct SoundPage: View {
                 }
             }
 
+            SoundCard(
+                symbol: "speaker.wave.2",
+                title: tr("Keep the volume steady"),
+                detail: tr("Gives back the loudness the effects take away, up to 6 dB and never past what the music's peaks allow. Turn it off to hear exactly what the effects do."),
+                isOn: settings.keepVolume
+            ) {
+                GivingBackNote()
+            }
+
             VideoSpeedCard(store: store)
                 }
                 .overlay(alignment: .top) { UI.rule.frame(height: 1) }
@@ -201,7 +210,11 @@ private struct QuickLooks: View {
                 }
                 ForEach(SoundLook.allCases, id: \.self) { look in
                     ChipButton(title: look.title, selected: active == look) {
-                        withAnimation(.lbOut(0.28)) { settings = look.settings }
+                        withAnimation(.lbOut(0.28)) {
+                            var next = look.settings
+                            next.keepVolume = settings.keepVolume
+                            settings = next
+                        }
                     }
                 }
             }
@@ -331,6 +344,12 @@ private struct SoundStatusStrip: View {
                 .foregroundStyle(isProblem ? UI.warn : UI.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 0)
+            if on, case .running = effects.status, let level = effects.level {
+                Text(String(format: tr("%+.1f dB against the original"), level.change))
+                    .font(.system(size: 11.5).monospacedDigit())
+                    .foregroundStyle(UI.textSecondary)
+                    .help(tr("How much louder or quieter your music is with the effects on, measured over the last few seconds."))
+            }
             if on, effects.status == .heardNothing {
                 Button(tr("Open Settings")) {
                     if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_AudioCapture") { NSWorkspace.shared.open(url) }
@@ -343,6 +362,19 @@ private struct SoundStatusStrip: View {
         .overlay(alignment: .top) { UI.rule.frame(height: 1) }
         .overlay(alignment: .bottom) { UI.line.frame(height: 1) }
         .animation(.lbOut(0.2), value: on)
+    }
+}
+
+/// What the volume match is doing right now.
+private struct GivingBackNote: View {
+    @ObservedObject private var effects = SoundEffects.shared
+
+    var body: some View {
+        Text(effects.givingBack > 0.05
+             ? String(format: tr("Giving back %.1f dB right now."), effects.givingBack)
+             : tr("Nothing to give back right now."))
+            .font(.system(size: 11.5).monospacedDigit())
+            .foregroundStyle(UI.textTertiary)
     }
 }
 
