@@ -122,3 +122,46 @@ try:
 except ImportError:
     print("numpy or Pillow is missing: the icon was drawn without its dither")
 print("wrote", out)
+
+# The icon for macOS 26 and later, in Icon Composer's format (Resources/AppIcon.icon). From macOS 26
+# the system draws the plate, its edge light and the shadow itself, and puts any icon that does not
+# bring this format inside a grey plate of its own. So this one is only the plate's colour and the
+# "L" as a layer, on the full 1024 square, at the size it has on the plate (824 wide) scaled up to it.
+import json
+SCALE = 1024 / 824
+layer = f"""<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+<defs>
+  <linearGradient id="sung" x1="340" y1="{TOP}" x2="520" y2="{BOTTOM}" gradientUnits="userSpaceOnUse">
+    <stop offset="0" stop-color="#fcf3dd"/>
+    <stop offset="0.55" stop-color="#efd49a"/>
+    <stop offset="1" stop-color="#d9ab4b"/>
+  </linearGradient>
+  <linearGradient id="unsung" x1="0" y1="{TOP}" x2="0" y2="{BOTTOM}" gradientUnits="userSpaceOnUse">
+    <stop offset="0" stop-color="#77777b"/>
+    <stop offset="1" stop-color="#5f5f63"/>
+  </linearGradient>
+  <clipPath id="sungpart"><rect x="0" y="0" width="{SPLIT}" height="1024"/></clipPath>
+  <clipPath id="unsungpart"><rect x="{SPLIT}" y="0" width="{1024 - SPLIT}" height="1024"/></clipPath>
+</defs>
+<g transform="translate(512 512) scale({SCALE:.7f}) translate(-512 -512)">
+  <path d="{l_path()}" fill="url(#sung)" clip-path="url(#sungpart)"/>
+  <path d="{l_path()}" fill="url(#unsung)" clip-path="url(#unsungpart)"/>
+</g>
+</svg>
+"""
+icon_dir = ROOT / "Resources" / "AppIcon.icon"
+(icon_dir / "Assets").mkdir(parents=True, exist_ok=True)
+layer_svg = ROOT / "build-icon-layer.svg"
+layer_svg.write_text(layer)
+subprocess.run(["rsvg-convert", "-w", "1024", "-h", "1024", str(layer_svg), "-o", str(icon_dir / "Assets" / "L.png")], check=True)
+layer_svg.unlink()
+(icon_dir / "icon.json").write_text(json.dumps({
+    "fill": {"solid": "srgb:0.11373,0.11373,0.11373,1.00000"},
+    "groups": [{
+        "layers": [{"image-name": "L.png", "name": "L", "glass": False}],
+        "shadow": {"kind": "neutral", "opacity": 0.5},
+        "translucency": {"enabled": False, "value": 0.5},
+    }],
+    "supported-platforms": {"squares": "shared"},
+}, indent=2) + "\n")
+print("wrote", icon_dir)

@@ -155,27 +155,29 @@ enum UI {
         }
     }
 
-    // The settings windows sit on real glass (see `AuxWindow`), so the window, sidebar and
-    // card colors are translucent tints: the blurred desktop shows through the sidebar and
-    // faintly through the page. Dark tints lean warm; light ones lean to paper.
-    static let windowSolidNS = adaptive(dark: (0.059, 0.055, 0.052, 1), light: (0.941, 0.937, 0.929, 1))
+    // The settings windows follow System Settings: a translucent sidebar on the system's sidebar
+    // material, and a calm, nearly solid page beside it. Greys are neutral; cards are one step
+    // lighter than the page (white on light); lines are single hairlines.
+    static let windowSolidNS = adaptive(dark: (0.118, 0.118, 0.125, 1), light: (0.957, 0.957, 0.965, 1))
     /// The same window color without any see-through, for panels that have no glass behind them.
     static let windowSolid = Color(nsColor: windowSolidNS)
-    static let window = Color(nsColor: adaptive(dark: (0.055, 0.052, 0.050, 0.52), light: (0.965, 0.962, 0.955, 0.50)))
-    static let sidebar = Color(nsColor: adaptive(dark: (0.040, 0.038, 0.036, 0.18), light: (0.925, 0.922, 0.915, 0.22)))
-    static let surface = Color(nsColor: adaptive(dark: (1, 0.97, 0.93, 0.075), light: (1, 1, 1, 0.58)))
-    static let surfaceHover = Color(nsColor: adaptive(dark: (1, 0.97, 0.93, 0.125), light: (1, 1, 1, 0.88)))
+    static let window = Color(nsColor: adaptive(dark: (0.118, 0.118, 0.125, 0.94), light: (0.957, 0.957, 0.965, 0.95)))
+    static let sidebar = Color(nsColor: adaptive(dark: (0, 0, 0, 0.10), light: (1, 1, 1, 0.0)))
+    static let surface = Color(nsColor: adaptive(dark: (1, 1, 1, 0.065), light: (1, 1, 1, 1)))
+    static let surfaceHover = Color(nsColor: adaptive(dark: (1, 1, 1, 0.105), light: (0.940, 0.940, 0.950, 1)))
     /// A hairline between rows and panes.
-    static let line = Color(nsColor: adaptive(dark: (1, 1, 1, 0.075), light: (0, 0, 0, 0.08)))
+    static let line = Color(nsColor: adaptive(dark: (1, 1, 1, 0.085), light: (0, 0, 0, 0.09)))
 
-    /// Light across the top of a window, so the glass reads as a surface that catches light.
+    /// Light across the top of a window. Kept for the few places that still want it; the windows
+    /// themselves no longer have a sheen.
     static let sheen = Color(nsColor: adaptive(dark: (1, 1, 1, 0.07), light: (1, 1, 1, 0.45)))
 
-    /// The edge of a glass surface: lit along the top, quiet at the bottom.
+    /// The edge of a surface: one hairline all the way round (a gradient of one color, so every
+    /// `strokeBorder(UI.edge)` keeps working).
     static let edge = LinearGradient(
         colors: [
-            Color(nsColor: adaptive(dark: (1, 1, 1, 0.17), light: (1, 1, 1, 0.95))),
-            Color(nsColor: adaptive(dark: (1, 1, 1, 0.05), light: (0, 0, 0, 0.08))),
+            Color(nsColor: adaptive(dark: (1, 1, 1, 0.095), light: (0, 0, 0, 0.085))),
+            Color(nsColor: adaptive(dark: (1, 1, 1, 0.095), light: (0, 0, 0, 0.085))),
         ],
         startPoint: .top,
         endPoint: .bottom
@@ -185,9 +187,12 @@ enum UI {
     /// are always "a little of the opposite of the window".
     static let ink = Color(nsColor: adaptive(dark: (1, 1, 1, 1), light: (0, 0, 0, 1)))
 
-    static let textPrimary = Color(nsColor: adaptive(dark: (0.95, 0.93, 0.90, 1), light: (0.11, 0.105, 0.10, 1)))
-    static let textSecondary = Color(nsColor: adaptive(dark: (0.95, 0.93, 0.90, 0.52), light: (0.11, 0.105, 0.10, 0.66)))
-    static let textTertiary = Color(nsColor: adaptive(dark: (0.95, 0.93, 0.90, 0.34), light: (0.11, 0.105, 0.10, 0.46)))
+    /// The thumb of a segmented control: raised and light on a dark window, white on a light one.
+    static let segmentThumb = Color(nsColor: adaptive(dark: (1, 1, 1, 0.20), light: (1, 1, 1, 1)))
+
+    static let textPrimary = Color(nsColor: adaptive(dark: (0.95, 0.95, 0.96, 1), light: (0.07, 0.07, 0.08, 1)))
+    static let textSecondary = Color(nsColor: adaptive(dark: (0.95, 0.95, 0.96, 0.58), light: (0.07, 0.07, 0.08, 0.62)))
+    static let textTertiary = Color(nsColor: adaptive(dark: (0.95, 0.95, 0.96, 0.36), light: (0.07, 0.07, 0.08, 0.42)))
 
     static let ok = Color(nsColor: adaptive(dark: (0.45, 0.78, 0.58, 1), light: (0.14, 0.53, 0.30, 1)))
     static let warn = Color(nsColor: adaptive(dark: (0.93, 0.55, 0.40, 1), light: (0.78, 0.33, 0.16, 1)))

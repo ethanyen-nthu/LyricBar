@@ -23,7 +23,7 @@ struct SettingsView: View {
     var body: some View {
         HStack(spacing: 0) {
             SettingsSidebar(router: router, controller: controller, store: store)
-            Rectangle().fill(UI.line).frame(width: 1)
+            Rectangle().fill(UI.line).frame(width: 0.5)
             // A short cross-fade, so changing page reads as one movement instead of a jump.
             ZStack {
                 page
@@ -36,12 +36,6 @@ struct SettingsView: View {
             .animation(.lbOut(0.2), value: router.tab)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        // Light catching the top of the glass.
-        .overlay(alignment: .top) {
-            LinearGradient(colors: [UI.sheen, .clear], startPoint: .top, endPoint: .bottom)
-                .frame(height: 140)
-                .allowsHitTesting(false)
-        }
         .appTheme(store.prefs)
         .ignoresSafeArea()
         // Everything reads its text through tr(), so a new language needs a fresh view tree.

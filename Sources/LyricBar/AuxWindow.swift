@@ -59,10 +59,10 @@ final class AuxWindow: NSObject, NSWindowDelegate {
                 base = WallpaperStandIn()
             } else {
                 let glass = NSVisualEffectView()
-                // A stronger material than the default window background, and kept blurred
-                // when the window isn't in front: a window that goes flat the moment it loses
-                // focus doesn't read as glass at all.
-                glass.material = .hudWindow
+                // The system's sidebar material, as in System Settings, kept blurred when the
+                // window isn't in front: a sidebar that goes flat the moment it loses focus
+                // doesn't read as glass at all.
+                glass.material = .sidebar
                 glass.blendingMode = .behindWindow
                 glass.state = .active
                 base = glass

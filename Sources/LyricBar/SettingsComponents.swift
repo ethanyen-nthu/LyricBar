@@ -124,7 +124,7 @@ private struct PillButtonBody: View {
         let hot = hovering && isEnabled
         switch kind {
         case .primary: return UI.accent
-        case .secondary: return UI.ink.opacity(pressed ? 0.15 : (hot ? 0.11 : 0.07))
+        case .secondary: return UI.ink.opacity(pressed ? 0.14 : (hot ? 0.10 : 0.065))
         }
     }
 
@@ -136,25 +136,18 @@ private struct PillButtonBody: View {
     }
 
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: 8, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: 7, style: .continuous)
         configuration.label
-            .font(.system(size: 12.5, weight: .medium))
+            .font(.system(size: 13, weight: kind == .primary ? .medium : .regular))
             .foregroundStyle(kind == .primary ? UI.accentInk : UI.textPrimary)
             .padding(.horizontal, 13)
-            .padding(.vertical, 6)
+            .padding(.vertical, 5)
             .background(shape.fill(fill))
             .overlay(shape.fill(tint))
             .overlay {
-                if kind == .primary {
-                    // A little light from above, so the one filled button reads as a surface.
-                    shape.fill(LinearGradient(colors: [Color.white.opacity(0.20), Color.white.opacity(0)], startPoint: .top, endPoint: .bottom))
-                }
-            }
-            .overlay {
-                if kind == .primary {
-                    shape.strokeBorder(Color.black.opacity(0.16), lineWidth: 0.5)
-                } else {
-                    shape.strokeBorder(hovering && isEnabled ? AnyShapeStyle(UI.ink.opacity(0.16)) : AnyShapeStyle(UI.edge), lineWidth: 1)
+                // One hairline, as on the system's bordered buttons; the filled one needs none.
+                if kind == .secondary {
+                    shape.strokeBorder(UI.ink.opacity(hovering && isEnabled ? 0.16 : 0.10), lineWidth: 0.5)
                 }
             }
             .contentShape(shape)
@@ -185,7 +178,7 @@ struct SettingsPage<Content: View>: View {
                 VStack(alignment: .leading, spacing: 5) {
                     Text(title)
                         .font(.system(size: 26, weight: .semibold))
-                        .tracking(-0.4)
+                        .tracking(-0.3)
                         .foregroundStyle(UI.textPrimary)
                     Text(subtitle)
                         .font(.system(size: 13))
@@ -319,11 +312,11 @@ struct SettingsCard<Content: View>: View {
     }
 
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: 12, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: 10, style: .continuous)
         VStack(spacing: 0) { content }
             .padding(.bottom, -1)
             .clipShape(shape)
-            .overlay(shape.strokeBorder(UI.edge, lineWidth: 1))
+            .overlay(shape.strokeBorder(UI.edge, lineWidth: 0.5))
     }
 }
 
@@ -358,7 +351,7 @@ struct Row<Trailing: View>: View {
         .padding(.vertical, 11)
         .frame(maxWidth: .infinity, minHeight: 46, alignment: .leading)
         .background(UI.surface)
-        .overlay(alignment: .bottom) { UI.line.frame(height: 1) }
+        .overlay(alignment: .bottom) { UI.line.frame(height: 0.5).padding(.leading, 16) }
     }
 }
 
@@ -546,27 +539,27 @@ private struct PopoverPicker<T: Hashable>: View {
 
     var body: some View {
         let current = options.first { $0.value == selection }?.title ?? ""
-        let shape = RoundedRectangle(cornerRadius: 8, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: 7, style: .continuous)
         Button {
             open.toggle()
         } label: {
             HStack(spacing: 8) {
                 Text(current)
-                    .font(.system(size: 12.5))
+                    .font(.system(size: 13))
                     .foregroundStyle(UI.textPrimary)
                     .lineLimit(1)
                 Spacer(minLength: 4)
-                Image(systemName: "chevron.down")
+                // The system's pop-up button: a pair of chevrons, not a single arrow.
+                Image(systemName: "chevron.up.chevron.down")
                     .font(.system(size: 9, weight: .semibold))
-                    .foregroundStyle(UI.textTertiary)
-                    .rotationEffect(.degrees(open ? 180 : 0))
+                    .foregroundStyle(UI.textSecondary)
                     .accessibilityHidden(true)
             }
-            .padding(.horizontal, 11)
-            .padding(.vertical, 6)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 5)
             .frame(width: width)
-            .background(shape.fill(UI.ink.opacity(hovering || open ? 0.11 : 0.07)))
-            .overlay(shape.strokeBorder(UI.ink.opacity(hovering || open ? 0.15 : 0.09), lineWidth: 1))
+            .background(shape.fill(UI.ink.opacity(hovering || open ? 0.10 : 0.065)))
+            .overlay(shape.strokeBorder(UI.ink.opacity(hovering || open ? 0.16 : 0.10), lineWidth: 0.5))
             .contentShape(shape)
         }
         .buttonStyle(.plain)
@@ -645,19 +638,21 @@ struct SegmentedPicker<T: Hashable>: View {
                     selection = options[i].value
                 } label: {
                     Text(options[i].title)
-                        .font(.system(size: 12, weight: on ? .medium : .regular))
+                        .font(.system(size: 12.5, weight: on ? .medium : .regular))
                         .foregroundStyle(on ? UI.textPrimary : UI.textSecondary)
                         .lineLimit(1)
                         .fixedSize(horizontal: true, vertical: false)
                         .padding(.horizontal, 12)
-                        .padding(.vertical, 5)
+                        .padding(.vertical, 4)
                         .background {
                             if on {
-                                RoundedRectangle(cornerRadius: 6, style: .continuous)
-                                    .fill(UI.ink.opacity(0.15))
+                                RoundedRectangle(cornerRadius: 5.5, style: .continuous)
+                                    .fill(UI.segmentThumb)
+                                    .overlay(RoundedRectangle(cornerRadius: 5.5, style: .continuous).strokeBorder(UI.ink.opacity(0.06), lineWidth: 0.5))
+                                    .shadow(color: .black.opacity(0.16), radius: 1.5, y: 0.5)
                                     .matchedGeometryEffect(id: "highlight", in: highlight)
                             } else if hovered == i {
-                                RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                RoundedRectangle(cornerRadius: 5.5, style: .continuous)
                                     .fill(UI.ink.opacity(0.05))
                             }
                         }
@@ -671,8 +666,7 @@ struct SegmentedPicker<T: Hashable>: View {
             }
         }
         .padding(2)
-        .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(UI.ink.opacity(0.06)))
-        .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(UI.edge, lineWidth: 1))
+        .background(RoundedRectangle(cornerRadius: 7, style: .continuous).fill(UI.ink.opacity(0.075)))
         .animation(.lbOut(0.2), value: selection)
         .animation(.lbOut(0.12), value: hovered)
     }
@@ -994,6 +988,26 @@ final class SettingsRouter: ObservableObject {
     @Published var tab: SettingsTab = .general
 }
 
+private extension SettingsTab {
+    /// The colour of the page's badge in the sidebar, from the system's palette.
+    var badge: Color {
+        switch self {
+        case .general: return Color(red: 0.56, green: 0.56, blue: 0.58)
+        case .currentSong: return Color(red: 1.00, green: 0.31, blue: 0.45)
+        case .music: return Color(red: 1.00, green: 0.27, blue: 0.23)
+        case .sound: return Color(red: 0.69, green: 0.32, blue: 0.87)
+        case .floating: return Color(red: 0.04, green: 0.52, blue: 1.00)
+        case .topBar: return Color(red: 0.20, green: 0.68, blue: 0.90)
+        case .lockScreen: return Color(red: 0.35, green: 0.35, blue: 0.37)
+        case .fullScreen: return Color(red: 0.35, green: 0.34, blue: 0.84)
+        case .lyrics: return Color(red: 1.00, green: 0.62, blue: 0.04)
+        case .hotkeys: return Color(red: 0.19, green: 0.78, blue: 0.35)
+        case .app: return Color(red: 0.56, green: 0.56, blue: 0.58)
+        case .about: return Color(red: 0.56, green: 0.56, blue: 0.58)
+        }
+    }
+}
+
 private struct SidebarRow: View {
     let tab: SettingsTab
     let selected: Bool
@@ -1003,28 +1017,30 @@ private struct SidebarRow: View {
 
     var body: some View {
         Button(action: action) {
-            HStack(spacing: 10) {
-                Image(systemName: tab.symbol)
-                    .font(.system(size: 13, weight: .regular))
-                    .frame(width: 18)
-                    .accentForeground(selected, otherwise: UI.textSecondary)
-                    .accessibilityHidden(true)
+            HStack(spacing: 9) {
+                ZStack {
+                    RoundedRectangle(cornerRadius: 5.5, style: .continuous).fill(tab.badge)
+                    Image(systemName: tab.symbol)
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(Color.white)
+                }
+                .frame(width: 22, height: 22)
+                .accessibilityHidden(true)
                 Text(tab.title)
-                    .font(.system(size: 13, weight: selected ? .medium : .regular))
-                    .foregroundStyle(selected ? UI.textPrimary : UI.textSecondary)
+                    .font(.system(size: 13))
+                    .foregroundStyle(UI.textPrimary)
                 Spacer(minLength: 0)
             }
-            .padding(.horizontal, 10)
-            .padding(.vertical, 7)
+            .padding(.horizontal, 8)
+            .padding(.vertical, 4)
             .background {
                 if selected {
-                    RoundedRectangle(cornerRadius: 8, style: .continuous)
-                        .fill(UI.ink.opacity(0.09))
-                        .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(UI.edge, lineWidth: 1))
+                    RoundedRectangle(cornerRadius: 7, style: .continuous)
+                        .fill(UI.ink.opacity(0.10))
                         .matchedGeometryEffect(id: "sidebar-highlight", in: highlight)
                 } else if hovering {
-                    RoundedRectangle(cornerRadius: 8, style: .continuous)
-                        .fill(UI.ink.opacity(0.04))
+                    RoundedRectangle(cornerRadius: 7, style: .continuous)
+                        .fill(UI.ink.opacity(0.05))
                 }
             }
             .contentShape(Rectangle())

@@ -48,8 +48,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(.accessory)
         // The Dock shows whichever icon macOS cached for the app, which after an update can be the
-        // old one. Set the one in the app, so it is always the current icon.
-        if Self.screenshotFolder() == nil, Self.selfTestReport() == nil, let icon = NSImage(named: "AppIcon") {
+        // old one. Set the one in the app, so it is always the current icon. Not when the app has the
+        // macOS 26 icon (Assets.car): the system draws that one itself, and this flat copy would
+        // make the Dock's icon differ from Finder's.
+        let hasSystemIcon = Bundle.main.url(forResource: "Assets", withExtension: "car") != nil
+        if !hasSystemIcon, Self.screenshotFolder() == nil, Self.selfTestReport() == nil, let icon = NSImage(named: "AppIcon") {
             NSApp.applicationIconImage = icon
         }
 

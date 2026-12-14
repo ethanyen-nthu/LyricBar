@@ -29,6 +29,47 @@ done
 iconutil -c icns "$ICONSET" -o "$APP/Contents/Resources/AppIcon.icns"
 rm -rf "$ICONSET"
 
+# The icon for macOS 26 and later: Resources/AppIcon.icon -> Assets.car. From macOS 26 an app
+# without it has its icon put inside a grey plate by the system, and then it no longer looks like
+# the logo in the app. Compiling it needs Xcode 26's actool; with an older Xcode, or if actool
+# refuses it for any reason, this is skipped and the app keeps the .icns above, which is what
+# macOS 25 and earlier show anyway. Nothing here may stop the build.
+build_tahoe_icon() {
+  [ -d Resources/AppIcon.icon ] || return 1
+  local dev="" candidate
+  for candidate in $(ls -d /Applications/Xcode_26*.app /Applications/Xcode.app 2>/dev/null | sort -r); do
+    if DEVELOPER_DIR="$candidate/Contents/Developer" xcrun --find actool >/dev/null 2>&1 &&
+       [ "$(DEVELOPER_DIR="$candidate/Contents/Developer" xcodebuild -version 2>/dev/null | sed -n '1s/[^0-9]*\([0-9]*\).*/\1/p')" -ge 26 ] 2>/dev/null; then
+      dev="$candidate/Contents/Developer"
+      break
+    fi
+  done
+  [ -n "$dev" ] || { echo "icon: no Xcode 26 here, keeping the .icns only"; return 1; }
+  local out="build/icon-out" target
+  for target in 13.0 26.0; do
+    rm -rf "$out"; mkdir -p "$out"
+    if DEVELOPER_DIR="$dev" xcrun actool Resources/AppIcon.icon --compile "$out" \
+         --output-format human-readable-text --notices --warnings --errors \
+         --output-partial-info-plist "$out/partial.plist" \
+         --app-icon AppIcon --include-all-app-icons --enable-on-demand-resources NO \
+         --development-region en --target-device mac \
+         --minimum-deployment-target "$target" --platform macosx >"$out/actool.log" 2>&1 &&
+       [ -s "$out/Assets.car" ]; then
+      cp "$out/Assets.car" "$APP/Contents/Resources/Assets.car"
+      /usr/libexec/PlistBuddy -c "Add :CFBundleIconName string AppIcon" "$APP/Contents/Info.plist" 2>/dev/null ||
+        /usr/libexec/PlistBuddy -c "Set :CFBundleIconName AppIcon" "$APP/Contents/Info.plist"
+      echo "icon: macOS 26 icon compiled (deployment target $target)"
+      xcrun assetutil --info "$APP/Contents/Resources/Assets.car" 2>/dev/null | grep -E '"(Name|AssetType|Icon)' | sort | uniq -c | head -12 || true
+      return 0
+    fi
+    echo "icon: actool did not accept the icon at target $target:"
+    sed -n '1,12p' "$out/actool.log" || true
+  done
+  return 1
+}
+build_tahoe_icon || echo "icon: the macOS 26 icon was not built; the .icns is used"
+rm -rf build/icon-out
+
 # Signing. Without SIGN_IDENTITY this is an ad-hoc signature: enough for the app to run and
 # to receive the Automation permission prompt, but not notarized, so macOS warns on first
 # launch. With SIGN_IDENTITY set to a "Developer ID Application: ..." certificate, the app is
