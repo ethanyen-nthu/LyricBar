@@ -57,7 +57,7 @@ private func wordTimed() -> String {
     }.joined(separator: "\n")
 }
 
-private func record(_ lrc: String, id: Int, duration: Double) -> LRCLIBRecord {
+private func makeRecord(_ lrc: String, id: Int, duration: Double) -> LRCLIBRecord {
     LRCLIBRecord(id: id, trackName: "Night Song", artistName: "Band", albumName: "Al", duration: duration,
                  instrumental: false, plainLyrics: nil, syncedLyrics: lrc)
 }
@@ -65,8 +65,8 @@ private func record(_ lrc: String, id: Int, duration: Double) -> LRCLIBRecord {
 final class WordRetimingTests: XCTestCase {
     func testAnIntroMovesEveryWordByTheSameDistance() throws {
         // The video's lines stand at 42.0 s, 48.0 s…; the studio's word-timed copy has them 0.1 s later.
-        let base = record(lineTimed(distance: { _ in 22 }), id: 7, duration: 262)
-        let studio = record(wordTimed(), id: -5, duration: 200)
+        let base = makeRecord(lineTimed(distance: { _ in 22 }), id: 7, duration: 262)
+        let studio = makeRecord(wordTimed(), id: -5, duration: 200)
         let moved = try XCTUnwrap(WordRetiming.retimed(base, with: studio))
         let lines = LRC.parse(try XCTUnwrap(moved.syncedLyrics))
         XCTAssertEqual(lines.count, studioLines.count)
@@ -87,8 +87,8 @@ final class WordRetimingTests: XCTestCase {
 
     func testACutInTheMiddleGivesEachPartItsOwnDistance() throws {
         // Lines 0–13 are 22 s later in the video; a stretch is added, and lines 14 on are 24.6 s later.
-        let base = record(lineTimed(distance: { $0 < 14 ? 22 : 24.6 }), id: 7, duration: 270)
-        let moved = try XCTUnwrap(WordRetiming.retimed(base, with: record(wordTimed(), id: -5, duration: 200)))
+        let base = makeRecord(lineTimed(distance: { $0 < 14 ? 22 : 24.6 }), id: 7, duration: 270)
+        let moved = try XCTUnwrap(WordRetiming.retimed(base, with: makeRecord(wordTimed(), id: -5, duration: 200)))
         let lines = LRC.parse(try XCTUnwrap(moved.syncedLyrics))
         XCTAssertEqual(lines[3].time, 20 + 18 + 22, accuracy: 0.011)
         XCTAssertEqual(lines[13].time, 20 + 78 + 22, accuracy: 0.011)
@@ -98,8 +98,8 @@ final class WordRetimingTests: XCTestCase {
 
     func testALineSungAgainIsPlacedByTheLinesAroundIt() throws {
         // "hold the line…" is sung three times; the copy before the cut and the copy after it get different distances.
-        let base = record(lineTimed(distance: { $0 < 16 ? 10 : 12.5 }), id: 7, duration: 230)
-        let moved = try XCTUnwrap(WordRetiming.retimed(base, with: record(wordTimed(), id: -5, duration: 200)))
+        let base = makeRecord(lineTimed(distance: { $0 < 16 ? 10 : 12.5 }), id: 7, duration: 230)
+        let moved = try XCTUnwrap(WordRetiming.retimed(base, with: makeRecord(wordTimed(), id: -5, duration: 200)))
         let lines = LRC.parse(try XCTUnwrap(moved.syncedLyrics))
         XCTAssertEqual(lines[8].time, 20 + 48 + 10, accuracy: 0.011)
         XCTAssertEqual(lines[16].time, 20 + 96 + 12.5, accuracy: 0.011)
@@ -107,8 +107,8 @@ final class WordRetimingTests: XCTestCase {
     }
 
     func testAFewMissingLinesDoNotStopIt() throws {
-        let base = record(lineTimed(distance: { _ in 22 }, drop: [2, 9, 17]), id: 7, duration: 262)
-        let moved = try XCTUnwrap(WordRetiming.retimed(base, with: record(wordTimed(), id: -5, duration: 200)))
+        let base = makeRecord(lineTimed(distance: { _ in 22 }, drop: [2, 9, 17]), id: 7, duration: 262)
+        let moved = try XCTUnwrap(WordRetiming.retimed(base, with: makeRecord(wordTimed(), id: -5, duration: 200)))
         let lines = LRC.parse(try XCTUnwrap(moved.syncedLyrics))
         // A line the base lacks still moves with the lines around it.
         XCTAssertEqual(lines[9].time, 20 + 54 + 22, accuracy: 0.011)
@@ -117,55 +117,55 @@ final class WordRetimingTests: XCTestCase {
     func testTimesThatAreOffByAFractionStillAgree() throws {
         // Two people timing the same video differ by a few tenths; the middle of them is used.
         let wobble: [Double] = [0.2, -0.3, 0.1, 0.4, -0.2, 0.0, 0.3, -0.4, 0.1, -0.1, 0.25, -0.25]
-        let base = record(lineTimed(distance: { 22 + wobble[$0 % wobble.count] }), id: 7, duration: 262)
-        let moved = try XCTUnwrap(WordRetiming.retimed(base, with: record(wordTimed(), id: -5, duration: 200)))
+        let base = makeRecord(lineTimed(distance: { 22 + wobble[$0 % wobble.count] }), id: 7, duration: 262)
+        let moved = try XCTUnwrap(WordRetiming.retimed(base, with: makeRecord(wordTimed(), id: -5, duration: 200)))
         let lines = LRC.parse(try XCTUnwrap(moved.syncedLyrics))
         XCTAssertEqual(lines[0].time, 42.0, accuracy: 0.15)
     }
 
     func testLyricsThatAreNotTheSameAreNotMoved() {
         let other = (0..<20).map { "[\(stamp(20 + 6 * Double($0) + 22))]totally different words number \($0 * 7 + 1) here" }.joined(separator: "\n")
-        XCTAssertNil(WordRetiming.retimed(record(other, id: 7, duration: 262), with: record(wordTimed(), id: -5, duration: 200)))
+        XCTAssertNil(WordRetiming.retimed(makeRecord(other, id: 7, duration: 262), with: makeRecord(wordTimed(), id: -5, duration: 200)))
     }
 
     func testLinesThatAreNotAtASteadyDistanceAreNotMoved() {
         // A live version or a remix: the same words, but each line lands somewhere else.
         let scatter: [Double] = [3, -4, 9, -2, 14, 1, -8, 6, 11, -5, 2, 17, -9, 4, 8, -3, 12, 0, 7, -6, 15, 5, -1, 10]
-        let base = record(lineTimed(distance: { 22 + scatter[$0] }), id: 7, duration: 262)
-        XCTAssertNil(WordRetiming.retimed(base, with: record(wordTimed(), id: -5, duration: 200)))
+        let base = makeRecord(lineTimed(distance: { 22 + scatter[$0] }), id: 7, duration: 262)
+        XCTAssertNil(WordRetiming.retimed(base, with: makeRecord(wordTimed(), id: -5, duration: 200)))
     }
 
     func testACopyThatCoversOnlyAPartOfTheSongIsNotMoved() {
         // Only the first six lines are in the base (a short clip); too little to say where the rest goes.
         let part = lineTimed(distance: { _ in 22 }).components(separatedBy: "\n").prefix(6).joined(separator: "\n")
-        XCTAssertNil(WordRetiming.retimed(record(part, id: 7, duration: 60), with: record(wordTimed(), id: -5, duration: 200)))
+        XCTAssertNil(WordRetiming.retimed(makeRecord(part, id: 7, duration: 60), with: makeRecord(wordTimed(), id: -5, duration: 200)))
     }
 
     func testACopyWithoutWordTimingIsNotUsed() {
-        XCTAssertNil(WordRetiming.retimed(record(lineTimed(), id: 7, duration: 200), with: record(lineTimed(distance: { _ in 5 }), id: 8, duration: 200)))
+        XCTAssertNil(WordRetiming.retimed(makeRecord(lineTimed(), id: 7, duration: 200), with: makeRecord(lineTimed(distance: { _ in 5 }), id: 8, duration: 200)))
     }
 
     func testAMoveThatWouldStartBeforeTheBeginningIsRefused() {
         // The video has no first six lines (cut), and its rest stands 25 s before the studio's: the studio's
         // first line would have to start before the video does.
-        let base = record(lineTimed(distance: { _ in -25 }, drop: Set(0..<6)), id: 7, duration: 200)
-        XCTAssertNil(WordRetiming.retimed(base, with: record(wordTimed(), id: -5, duration: 220)))
+        let base = makeRecord(lineTimed(distance: { _ in -25 }, drop: Set(0..<6)), id: 7, duration: 200)
+        XCTAssertNil(WordRetiming.retimed(base, with: makeRecord(wordTimed(), id: -5, duration: 220)))
     }
 
     func testAnEarlierVideoIsMovedBackwards() throws {
-        let base = record(lineTimed(distance: { _ in -12 }), id: 7, duration: 190)
-        let moved = try XCTUnwrap(WordRetiming.retimed(base, with: record(wordTimed(), id: -5, duration: 202)))
+        let base = makeRecord(lineTimed(distance: { _ in -12 }), id: 7, duration: 190)
+        let moved = try XCTUnwrap(WordRetiming.retimed(base, with: makeRecord(wordTimed(), id: -5, duration: 202)))
         XCTAssertEqual(LRC.parse(try XCTUnwrap(moved.syncedLyrics))[0].time, 8.0, accuracy: 0.011)
     }
 
     func testTheUpgradeFunctionMovesOnlyWhenAllowed() throws {
-        let base = record(lineTimed(distance: { _ in 22 }), id: 7, duration: 262)
-        let studio = record(wordTimed(), id: -5, duration: 200)
+        let base = makeRecord(lineTimed(distance: { _ in 22 }), id: 7, duration: 262)
+        let studio = makeRecord(wordTimed(), id: -5, duration: 200)
         XCTAssertNil(WordTimingUpgrade.upgraded(base, with: studio))
         XCTAssertNil(WordTimingUpgrade.upgraded(base, with: studio, allowShift: false))
         XCTAssertNotNil(WordTimingUpgrade.upgraded(base, with: studio, allowShift: true))
         // Copies already in step need no move.
-        let inStep = record(lineTimed(), id: 7, duration: 200)
+        let inStep = makeRecord(lineTimed(), id: 7, duration: 200)
         XCTAssertEqual(WordTimingUpgrade.upgraded(inStep, with: studio, allowShift: true)?.id, -5)
     }
 
@@ -179,16 +179,16 @@ final class WordRetimingTests: XCTestCase {
     // MARK: Lengths
 
     func testTheStudioLengthIsTheOneMostCopiesHave() {
-        func timed(_ id: Int, _ d: Double) -> LRCLIBRecord { record(lineTimed(), id: id, duration: d) }
+        func timed(_ id: Int, _ d: Double) -> LRCLIBRecord { makeRecord(lineTimed(), id: id, duration: d) }
         let copies = [timed(1, 262), timed(2, 200), timed(3, 200.4), timed(4, 199.6), timed(5, 254), timed(6, 263)]
         XCTAssertEqual(WordRetiming.studioLengths(in: copies, besides: 262), [200, 254])
     }
 
     func testLengthsOfCopiesWithoutTimingOrFarOffAreLeftOut() {
         let plain = LRCLIBRecord(id: 9, trackName: "x", artistName: "y", albumName: nil, duration: 200, instrumental: false, plainLyrics: "words", syncedLyrics: nil)
-        let hour = record(lineTimed(), id: 10, duration: 3600)
+        let hour = makeRecord(lineTimed(), id: 10, duration: 3600)
         XCTAssertEqual(WordRetiming.studioLengths(in: [plain, hour], besides: 262), [])
-        XCTAssertEqual(WordRetiming.studioLengths(in: [record(lineTimed(), id: 11, duration: 262)], besides: 262), [])
+        XCTAssertEqual(WordRetiming.studioLengths(in: [makeRecord(lineTimed(), id: 11, duration: 262)], besides: 262), [])
     }
 }
 
@@ -214,14 +214,14 @@ final class VideoWordTimingLookupTests: XCTestCase {
 
     private func provider() -> LyricsProvider {
         LyricsProvider(client: VideoCopies(all: [
-            record(lineTimed(distance: { _ in 22 }), id: 1, duration: 262),
-            record(lineTimed(), id: 2, duration: 200),
-            record(lineTimed(distance: { _ in 0.2 }), id: 3, duration: 200.5),
+            makeRecord(lineTimed(distance: { _ in 22 }), id: 1, duration: 262),
+            makeRecord(lineTimed(), id: 2, duration: 200),
+            makeRecord(lineTimed(distance: { _ in 0.2 }), id: 3, duration: 200.5),
         ]))
     }
 
     func testAVideoGetsTheStudioRecordingsWordsMovedOntoIt() async throws {
-        let studio = StudioWordSource(record: record(wordTimed(), id: -5, duration: 200))
+        let studio = StudioWordSource(record: makeRecord(wordTimed(), id: -5, duration: 200))
         let result = try await provider().lookup(video, words: studio, isVideo: true)
         let found = try XCTUnwrap(result.record)
         XCTAssertTrue(WordTimingUpgrade.hasWords(found), result.trace.joined(separator: "\n"))
@@ -231,7 +231,7 @@ final class VideoWordTimingLookupTests: XCTestCase {
     }
 
     func testASongThatIsNotAVideoIsLeftAlone() async throws {
-        let studio = StudioWordSource(record: record(wordTimed(), id: -5, duration: 200))
+        let studio = StudioWordSource(record: makeRecord(wordTimed(), id: -5, duration: 200))
         let result = try await provider().lookup(video, words: studio, isVideo: false)
         XCTAssertEqual(result.record?.id, 1)
         XCTAssertFalse(WordTimingUpgrade.hasWords(try XCTUnwrap(result.record)))
@@ -241,27 +241,27 @@ final class VideoWordTimingLookupTests: XCTestCase {
         // The studio copy is timed another way: its lines do not stand at one distance from the video's.
         let scatter: [Double] = [3, -4, 9, -2, 14, 1, -8, 6, 11, -5, 2, 17, -9, 4, 8, -3, 12, 0, 7, -6, 15, 5, -1, 10]
         let odd = LyricsProvider(client: VideoCopies(all: [
-            record(lineTimed(distance: { 22 + scatter[$0] }), id: 1, duration: 262),
-            record(lineTimed(), id: 2, duration: 200),
+            makeRecord(lineTimed(distance: { 22 + scatter[$0] }), id: 1, duration: 262),
+            makeRecord(lineTimed(), id: 2, duration: 200),
         ]))
-        let studio = StudioWordSource(record: record(wordTimed(), id: -5, duration: 200))
+        let studio = StudioWordSource(record: makeRecord(wordTimed(), id: -5, duration: 200))
         let result = try await odd.lookup(video, words: studio, isVideo: true)
         XCTAssertEqual(result.record?.id, 1)
         XCTAssertTrue(result.trace.contains { $0.contains("does not line up") }, result.trace.joined(separator: "\n"))
     }
 
     func testTheVideosOwnCaptionsCanBeTheBase() async {
-        let captions = record(lineTimed(distance: { _ in 22.3 }), id: 0, duration: 262)
-        let studio = StudioWordSource(record: record(wordTimed(), id: -5, duration: 200))
+        let captions = makeRecord(lineTimed(distance: { _ in 22.3 }), id: 0, duration: 262)
+        let studio = StudioWordSource(record: makeRecord(wordTimed(), id: -5, duration: 200))
         let moved = await provider().shiftedWordCopy(for: captions, query: video, sources: [studio], alsoAsPlaying: true)
         XCTAssertNotNil(moved.record, moved.trace.joined(separator: "\n"))
         XCTAssertEqual(LRC.parse(moved.record?.syncedLyrics ?? "").first?.time ?? 0, 42.3, accuracy: 0.011)
     }
 
     func testWithoutAnyOtherLengthThereIsNothingToAskFor() async {
-        let only = LyricsProvider(client: VideoCopies(all: [record(lineTimed(), id: 1, duration: 262)]))
-        let studio = StudioWordSource(record: record(wordTimed(), id: -5, duration: 200))
-        let moved = await only.shiftedWordCopy(for: record(lineTimed(), id: 0, duration: 262), query: video, sources: [studio])
+        let only = LyricsProvider(client: VideoCopies(all: [makeRecord(lineTimed(), id: 1, duration: 262)]))
+        let studio = StudioWordSource(record: makeRecord(wordTimed(), id: -5, duration: 200))
+        let moved = await only.shiftedWordCopy(for: makeRecord(lineTimed(), id: 0, duration: 262), query: video, sources: [studio])
         XCTAssertNil(moved.record)
     }
 }
