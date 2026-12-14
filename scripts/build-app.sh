@@ -49,7 +49,7 @@ build_tahoe_icon() {
   # actool is not always ready the first time on a fresh build machine, so it is tried a few
   # times, and whatever it says is kept (without the dyld noise) for the build log.
   DEVELOPER_DIR="$dev" xcrun simctl list devices >/dev/null 2>&1 || true
-  for attempt in 1 2 3 4 5 6 7 8; do
+  for attempt in 1 2 3 4 5 6 7 8 9 10 11 12; do
     for target in 26.0 13.0; do
       rm -rf "$out"; mkdir -p "$out"
       # On some build machines actool finishes its work and then exits with an error status (the
@@ -59,7 +59,7 @@ build_tahoe_icon() {
            --output-partial-info-plist "$out/partial.plist" \
            --app-icon AppIcon --include-all-app-icons --enable-on-demand-resources NO \
            --development-region en --target-device mac \
-           --minimum-deployment-target "$target" --platform macosx >"$out/actool.log" 2>&1 || true
+           --minimum-deployment-target "$target" --platform macosx >"$out/actool.log" 2>&1 && local status=0 || local status=$?
       if [ -s "$out/Assets.car" ] &&
          [ "$(xcrun assetutil --info "$out/Assets.car" 2>/dev/null | grep -c '"AssetType" : "Icon Image"')" -ge 5 ]; then
         cp "$out/Assets.car" "$APP/Contents/Resources/Assets.car"
@@ -69,8 +69,9 @@ build_tahoe_icon() {
         xcrun assetutil --info "$APP/Contents/Resources/Assets.car" 2>/dev/null | grep -E '"(Name|AssetType|Icon)' | sort | uniq -c | head -12 || true
         return 0
       fi
-      echo "icon: actool did not accept the icon (attempt $attempt, target $target, log $(wc -l <"$out/actool.log" | tr -d ' ') lines):"
+      echo "icon: actool did not accept the icon (attempt $attempt, target $target, exit $status, log $(wc -l <"$out/actool.log" | tr -d ' ') lines):"
       grep -v '^dyld' "$out/actool.log" | sed -n '1,14p' || true
+      tail -n 2 "$out/actool.log" | cut -c1-200 || true
       ls "$out" 2>/dev/null | tr '\n' ' ' || true
     done
     sleep 5
