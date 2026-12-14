@@ -160,7 +160,6 @@ enum JapaneseStrings {
         ("Startup", "起動"),
         ("Show LyricBar in the Dock", "LyricBar を Dock に表示"),
         ("Check for updates automatically", "アップデートを自動的に確認"),
-        ("Looks at this project's GitHub releases about once a day. Nothing else is sent.", "このプロジェクトの GitHub リリースを1日に1回ほど確認します。ほかには何も送信しません。"),
         ("Language", "言語"),
         ("Same as the system", "システムと同じ"),
         ("macOS will ask once. Click OK on the prompt that appears.", "macOS が一度確認します。表示されたら「OK」をクリックしてください。"),
@@ -250,7 +249,6 @@ enum JapaneseStrings {
         ("Downloading…", "ダウンロード中…"),
         ("Installing. LyricBar will restart.", "インストール中。LyricBar が再起動します。"),
         ("Install updates automatically", "アップデートを自動的にインストール"),
-        ("When a new version is out, LyricBar downloads it, checks it against its published checksum, installs it and restarts, but only while nothing is playing. It needs LyricBar to be somewhere you can write to, like Applications.", "新しいバージョンが出ると、LyricBar がダウンロードし、公開されているチェックサムで確認してからインストールして再起動します。ただし、何も再生していないときだけです。LyricBar が「アプリケーション」など、書き込める場所にある必要があります。"),
         ("It will install when nothing is playing.", "何も再生していないときにインストールします。"),
         ("Try again", "もう一度試す"),
         ("Open download page", "ダウンロードページを開く"),
@@ -841,5 +839,10 @@ enum JapaneseStrings {
         ("On: slower also sounds lower, like a record played slowly. Off: voices keep their pitch.", "オン：遅くすると音も低くなります（レコードをゆっくり回したように）。オフ：声の高さは変わりません。"),
         ("Turn on Follow music in the browser on the Music page first: LyricBar changes the speed through the browser tab it is already watching.", "まず「音楽」ページで「ブラウザの音楽に合わせる」をオンにしてください。LyricBar は見ているブラウザのタブを通して速さを変えます。"),
         ("Works for YouTube and YouTube Music in Chrome, Brave, Edge, Vivaldi, Arc and Safari. Spotify and Apple Music can't be sped up or slowed down by LyricBar.", "Chrome、Brave、Edge、Vivaldi、Arc、Safari の YouTube と YouTube Music で使えます。Spotify と Apple Music の速さは LyricBar では変えられません。"),
+        ("Looks at this project's GitHub releases every few hours. Nothing else is sent.", "数時間おきにこのプロジェクトの GitHub リリースを確認します。ほかには何も送信しません。"),
+        ("When a new version is out, LyricBar downloads it, checks it against its published checksum and its signature, installs it and restarts, as soon as nothing is playing (or after half an hour, if something always is). It needs LyricBar to be somewhere you can write to, like Applications.", "新しいバージョンが出ると、LyricBar がダウンロードし、公開されているチェックサムと署名で確認してからインストールして再起動します。何も再生していなくなり次第行い、常に再生中の場合は 30 分待ってから行います。LyricBar が「アプリケーション」など、書き込める場所にある必要があります。"),
+        ("The new version's signature didn't check out, so it wasn't installed.", "新しいバージョンの署名が確認できなかったため、インストールしませんでした。"),
+        ("LyricBar updated to %@", "LyricBar を %@ に更新しました"),
+        ("LyricBar now installs updates by itself, after checking them. You can turn that off in General.", "LyricBar は、確認したうえで自動的にアップデートをインストールするようになりました。「一般」でオフにできます。"),
     ]
 }

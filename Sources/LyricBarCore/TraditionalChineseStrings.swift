@@ -160,7 +160,6 @@ enum TraditionalChineseStrings {
         ("Startup", "啟動"),
         ("Show LyricBar in the Dock", "在 Dock 顯示 LyricBar"),
         ("Check for updates automatically", "自動檢查更新"),
-        ("Looks at this project's GitHub releases about once a day. Nothing else is sent.", "大約每天查看一次本專案的 GitHub 發行版本，不會傳送其他資料。"),
         ("Language", "語言"),
         ("Same as the system", "跟隨系統"),
         ("macOS will ask once. Click OK on the prompt that appears.", "macOS 只會詢問一次，請在出現的提示上按「好」。"),
@@ -250,7 +249,6 @@ enum TraditionalChineseStrings {
         ("Downloading…", "下載中…"),
         ("Installing. LyricBar will restart.", "安裝中，LyricBar 會重新啟動。"),
         ("Install updates automatically", "自動安裝更新"),
-        ("When a new version is out, LyricBar downloads it, checks it against its published checksum, installs it and restarts, but only while nothing is playing. It needs LyricBar to be somewhere you can write to, like Applications.", "有新版本時，LyricBar 會自動下載、對照公開的校驗碼檢查、安裝並重新啟動，但只會在沒有播放音樂時進行。LyricBar 需要放在你有寫入權限的位置，例如「應用程式」資料夾。"),
         ("It will install when nothing is playing.", "會在沒有播放音樂時安裝。"),
         ("Try again", "再試一次"),
         ("Open download page", "開啟下載頁面"),
@@ -841,5 +839,10 @@ enum TraditionalChineseStrings {
         ("On: slower also sounds lower, like a record played slowly. Off: voices keep their pitch.", "開啟：放慢時聲音也變低，像慢速播放的唱片。關閉：人聲音高不變。"),
         ("Turn on Follow music in the browser on the Music page first: LyricBar changes the speed through the browser tab it is already watching.", "請先到「音樂」頁面開啟「跟隨瀏覽器中的音樂」：LyricBar 是透過它正在監看的瀏覽器分頁來改變速度的。"),
         ("Works for YouTube and YouTube Music in Chrome, Brave, Edge, Vivaldi, Arc and Safari. Spotify and Apple Music can't be sped up or slowed down by LyricBar.", "適用於 Chrome、Brave、Edge、Vivaldi、Arc 和 Safari 中的 YouTube 與 YouTube Music。LyricBar 無法加快或放慢 Spotify 和 Apple Music。"),
+        ("Looks at this project's GitHub releases every few hours. Nothing else is sent.", "每隔幾小時查看一次本專案的 GitHub 發行版本，不會傳送其他任何資料。"),
+        ("When a new version is out, LyricBar downloads it, checks it against its published checksum and its signature, installs it and restarts, as soon as nothing is playing (or after half an hour, if something always is). It needs LyricBar to be somewhere you can write to, like Applications.", "有新版本時，LyricBar 會下載、對照公開的校驗碼與簽章檢查、安裝並重新啟動，一等到沒有播放音樂就進行（如果一直都有在播放，則等半小時後進行）。LyricBar 需要放在你有寫入權限的位置，例如「應用程式」資料夾。"),
+        ("The new version's signature didn't check out, so it wasn't installed.", "新版本的簽章驗證未通過，因此沒有安裝。"),
+        ("LyricBar updated to %@", "LyricBar 已更新至 %@"),
+        ("LyricBar now installs updates by itself, after checking them. You can turn that off in General.", "LyricBar 現在會在檢查後自動安裝更新。你可以在「一般」中關閉。"),
     ]
 }

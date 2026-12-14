@@ -56,6 +56,8 @@ final class SelfTestRunner {
         let started = Date()
         notes.append("macOS \(ProcessInfo.processInfo.operatingSystemVersionString), \(NSScreen.screens.count) screen(s)")
 
+        await check("Updates", "a built app, zipped and unpacked as an update is, passes the signature check the updater runs") { try await self.updateVerification() }
+
         // First, while the app is still as it was at launch: nothing is playing.
         await check("Launch", "with nothing playing the window says what it waits for, then steps aside") { await self.launchWithNothingPlaying() }
 
@@ -656,6 +658,27 @@ final class SelfTestRunner {
     }
 
     // MARK: Plumbing
+
+    /// What an update does to the app it downloads, done to this one: zip it as the release does,
+    /// unpack it as the updater does, and run the signature check on the copy.
+    private func updateVerification() async throws -> Outcome {
+        guard AppReplacer.isRealBundle else { return .skip("not running from a built app") }
+        let work = FileManager.default.temporaryDirectory.appendingPathComponent("LyricBarSelfTestZip-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: work) }
+        try FileManager.default.createDirectory(at: work, withIntermediateDirectories: true)
+        let zip = work.appendingPathComponent("update.zip")
+        let make = Process()
+        make.executableURL = URL(fileURLWithPath: "/usr/bin/ditto")
+        make.arguments = ["-c", "-k", "--keepParent", Bundle.main.bundleURL.path, zip.path]
+        try make.run()
+        make.waitUntilExit()
+        guard make.terminationStatus == 0 else { return .fail("the app could not be zipped") }
+        let unpacked = work.appendingPathComponent("unpacked", isDirectory: true)
+        try await Updater.unzip(zip, to: unpacked)
+        let copy = unpacked.appendingPathComponent(Bundle.main.bundleURL.lastPathComponent)
+        try await Updater.verifySignature(of: copy)
+        return .pass("the unpacked copy's signature is whole and names LyricBar")
+    }
 
     private func check(_ area: String, _ name: String, _ body: () async throws -> Outcome) async {
         let outcome: Outcome

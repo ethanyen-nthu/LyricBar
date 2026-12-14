@@ -126,6 +126,8 @@ final class Updater: ObservableObject {
     private static let latestURL = URL(string: "https://api.github.com/repos/ethanyen-nthu/LyricBar/releases/latest")!
     private static let lastCheckKey = "LyricBar.lastUpdateCheck"
     private static let promptedKey = "LyricBar.lastPromptedVersion"
+    /// The version an update was started from, kept so the new copy can say it updated.
+    static let updatedFromKey = "LyricBar.updatedFromVersion"
 
     private init() {}
 
@@ -145,11 +147,11 @@ final class Updater: ObservableObject {
 
     // MARK: Checking
 
-    /// Looks for an update if it has been a day since the last look.
+    /// Looks for an update if it has been a few hours since the last look.
     func checkIfDue() async {
         guard canUpdate else { return }
         let last = UserDefaults.standard.double(forKey: Self.lastCheckKey)
-        guard Date().timeIntervalSince1970 - last > 24 * 3600 else { return }
+        guard Date().timeIntervalSince1970 - last > 3 * 3600 else { return }
         await check(userInitiated: false)
     }
 
@@ -237,6 +239,12 @@ final class Updater: ObservableObject {
                 throw CocoaError(.fileReadCorruptFile, userInfo: [NSLocalizedDescriptionKey: String(format: tr("The download wasn't the LyricBar %@ app."), "\(version)")])
             }
 
+            // And that its code signature is whole and names this app, so a copy that was changed
+            // after it was built, or a different app in its place, is not installed.
+            try await Self.verifySignature(of: newApp)
+            EventLog.shared.note("update: the new app's signature is intact")
+            UserDefaults.standard.set(currentVersion, forKey: Self.updatedFromKey)
+
             try AppReplacer.replaceAndRelaunch(destination: AppReplacer.installLocation(), with: newApp, cleanup: work)
             NSApp.terminate(nil)
         } catch {
@@ -258,7 +266,32 @@ final class Updater: ObservableObject {
         return Checksum.parseSumFile(text)
     }
 
-    private static func unzip(_ zip: URL, to folder: URL) async throws {
+    /// Refuses an app whose code signature is broken or does not name LyricBar. The same check a
+    /// build runs on itself before it is zipped.
+    static func verifySignature(of app: URL) async throws {
+        let ok: Bool = await Task.detached { () -> Bool in
+            func run(_ arguments: [String]) -> (status: Int32, text: String)? {
+                let process = Process()
+                process.executableURL = URL(fileURLWithPath: "/usr/bin/codesign")
+                process.arguments = arguments
+                let pipe = Pipe()
+                process.standardError = pipe
+                process.standardOutput = pipe
+                do { try process.run() } catch { return nil }
+                let data = pipe.fileHandleForReading.readDataToEndOfFile()
+                process.waitUntilExit()
+                return (process.terminationStatus, String(decoding: data, as: UTF8.self))
+            }
+            guard let verified = run(["--verify", "--deep", "--strict", app.path]), verified.status == 0 else { return false }
+            guard let described = run(["--display", "--verbose=2", app.path]) else { return false }
+            return described.text.contains("Identifier=\(AppReplacer.bundleID)")
+        }.value
+        guard ok else {
+            throw CocoaError(.fileReadCorruptFile, userInfo: [NSLocalizedDescriptionKey: tr("The new version's signature didn't check out, so it wasn't installed.")])
+        }
+    }
+
+    static func unzip(_ zip: URL, to folder: URL) async throws {
         try await Task.detached {
             let process = Process()
             process.executableURL = URL(fileURLWithPath: "/usr/bin/ditto")

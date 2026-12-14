@@ -353,7 +353,7 @@ struct Preferences: Codable, Equatable {
     var showOverFullscreen = true
     var checkForUpdates = true
     /// Install a new version without asking, once nothing is playing. Off unless chosen.
-    var autoInstallUpdates = false
+    var autoInstallUpdates = true
     var showInDock = false
     var language: UILanguage = .system
     /// The current line as text beside the menu bar icon. Off unless chosen: on a Mac with a

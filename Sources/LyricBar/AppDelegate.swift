@@ -191,11 +191,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if store.isFirstRun {
             showWelcome()
         }
+        if Self.screenshotFolder() == nil, Self.selfTestReport() == nil { switchOnAutomaticUpdatesOnce() }
         scheduleUpdateChecks()
         // An update that could not replace the app says so now, instead of the app coming back unchanged.
         Task { @MainActor in
             try? await Task.sleep(nanoseconds: 2_000_000_000)
             if UpdateOutcome.takeFailure() { UpdateOutcome.explainFailure() }
+            // One that did says so too.
+            if let from = UserDefaults.standard.string(forKey: Updater.updatedFromKey) {
+                UserDefaults.standard.removeObject(forKey: Updater.updatedFromKey)
+                if from != Updater.shared.currentVersion {
+                    self.controller.announce(String(format: tr("LyricBar updated to %@"), Updater.shared.currentVersion))
+                }
+            }
         }
     }
 
@@ -699,26 +707,56 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func scheduleUpdateChecks() {
         Task { [weak self] in
             try? await Task.sleep(nanoseconds: 6_000_000_000)
+            // When a new version was first found while a song was playing, and when an automatic
+            // install last failed (so a failure is not retried every few minutes).
+            var pendingSince: Date?
+            var retryAfter = Date.distantPast
             while !Task.isCancelled {
                 guard let self else { return }
                 var waitingForQuiet = false
                 if self.store.prefs.checkForUpdates {
+                    // Checks only if a few hours have passed since the last look.
                     await Updater.shared.checkIfDue()
                     if self.store.prefs.autoInstallUpdates {
-                        if let version = Updater.shared.availableVersion {
-                            if self.isQuietEnoughToRestart {
+                        if let version = Updater.shared.availableVersion, Date() >= retryAfter {
+                            let since = pendingSince ?? Date()
+                            pendingSince = since
+                            // Not in the middle of a song, unless it has been waiting half an hour
+                            // because something is always playing: the restart takes a couple of
+                            // seconds and the music itself carries on.
+                            let waitedLong = Date().timeIntervalSince(since) > 30 * 60 && !self.layoutEditor.isEditing
+                            if self.isQuietEnoughToRestart || waitedLong {
                                 EventLog.shared.note("update: installing \(version) automatically")
                                 await Updater.shared.installUpdate()
+                                // Still here: it did not install.
+                                pendingSince = nil
+                                retryAfter = Date().addingTimeInterval(24 * 3600)
                             } else {
                                 waitingForQuiet = true
                             }
+                        } else if Updater.shared.availableVersion == nil {
+                            pendingSince = nil
                         }
                     } else if Updater.shared.shouldPromptForAvailableVersion() {
                         self.promptForUpdate()
                     }
                 }
-                try? await Task.sleep(nanoseconds: (waitingForQuiet ? 120 : 6 * 3600) * 1_000_000_000)
+                try? await Task.sleep(nanoseconds: (waitingForQuiet ? 120 : 600) * 1_000_000_000)
             }
+        }
+    }
+
+    /// Automatic installs used to be off unless switched on, so most copies never updated by
+    /// themselves. Once, a copy that checks for updates but had it off is switched to on, and says so.
+    private func switchOnAutomaticUpdatesOnce() {
+        let key = "LyricBar.automaticUpdatesDefaultedOn"
+        guard !UserDefaults.standard.bool(forKey: key) else { return }
+        UserDefaults.standard.set(true, forKey: key)
+        guard !store.isFirstRun, store.prefs.checkForUpdates, !store.prefs.autoInstallUpdates else { return }
+        store.prefs.autoInstallUpdates = true
+        Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 3_000_000_000)
+            self.controller.announce(tr("LyricBar now installs updates by itself, after checking them. You can turn that off in General."))
         }
     }
 

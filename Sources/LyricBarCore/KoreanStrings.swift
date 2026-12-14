@@ -160,7 +160,6 @@ enum KoreanStrings {
         ("Startup", "시작"),
         ("Show LyricBar in the Dock", "Dock에 LyricBar 표시"),
         ("Check for updates automatically", "업데이트 자동 확인"),
-        ("Looks at this project's GitHub releases about once a day. Nothing else is sent.", "하루에 한 번쯤 이 프로젝트의 GitHub 릴리스를 확인합니다. 그 외에는 아무것도 전송하지 않습니다."),
         ("Language", "언어"),
         ("Same as the system", "시스템과 동일"),
         ("macOS will ask once. Click OK on the prompt that appears.", "macOS에서 한 번 묻습니다. 나타나는 알림에서 '확인'을 클릭하세요."),
@@ -250,7 +249,6 @@ enum KoreanStrings {
         ("Downloading…", "다운로드 중…"),
         ("Installing. LyricBar will restart.", "설치 중입니다. LyricBar가 다시 시작됩니다."),
         ("Install updates automatically", "업데이트 자동 설치"),
-        ("When a new version is out, LyricBar downloads it, checks it against its published checksum, installs it and restarts, but only while nothing is playing. It needs LyricBar to be somewhere you can write to, like Applications.", "새 버전이 나오면 LyricBar가 다운로드하고, 공개된 체크섬으로 확인한 뒤 설치하고 다시 시작합니다. 단, 아무것도 재생하지 않을 때만 합니다. LyricBar가 응용 프로그램 폴더처럼 쓰기 가능한 위치에 있어야 합니다."),
         ("It will install when nothing is playing.", "재생 중인 곡이 없을 때 설치합니다."),
         ("Try again", "다시 시도"),
         ("Open download page", "다운로드 페이지 열기"),
@@ -841,5 +839,10 @@ enum KoreanStrings {
         ("On: slower also sounds lower, like a record played slowly. Off: voices keep their pitch.", "켜면 느려질 때 소리도 낮아져요. 레코드를 천천히 돌린 것처럼요. 끄면 목소리 높이가 그대로예요."),
         ("Turn on Follow music in the browser on the Music page first: LyricBar changes the speed through the browser tab it is already watching.", "먼저 음악 페이지에서 '브라우저의 음악 따라가기'를 켜세요. LyricBar는 이미 보고 있는 브라우저 탭을 통해 속도를 바꿔요."),
         ("Works for YouTube and YouTube Music in Chrome, Brave, Edge, Vivaldi, Arc and Safari. Spotify and Apple Music can't be sped up or slowed down by LyricBar.", "Chrome, Brave, Edge, Vivaldi, Arc, Safari의 YouTube와 YouTube Music에서 작동해요. Spotify와 Apple Music의 속도는 LyricBar로 바꿀 수 없어요."),
+        ("Looks at this project's GitHub releases every few hours. Nothing else is sent.", "몇 시간마다 이 프로젝트의 GitHub 릴리스를 확인해요. 그 외에는 아무것도 전송하지 않아요."),
+        ("When a new version is out, LyricBar downloads it, checks it against its published checksum and its signature, installs it and restarts, as soon as nothing is playing (or after half an hour, if something always is). It needs LyricBar to be somewhere you can write to, like Applications.", "새 버전이 나오면 LyricBar가 다운로드하고, 공개된 체크섬과 서명으로 확인한 뒤 설치하고 다시 시작해요. 재생 중인 소리가 없어지는 대로 하고, 항상 재생 중이라면 30분 뒤에 해요. LyricBar가 응용 프로그램 폴더처럼 쓰기 가능한 위치에 있어야 해요."),
+        ("The new version's signature didn't check out, so it wasn't installed.", "새 버전의 서명이 확인되지 않아 설치하지 않았어요."),
+        ("LyricBar updated to %@", "LyricBar가 %@ 버전으로 업데이트됐어요"),
+        ("LyricBar now installs updates by itself, after checking them. You can turn that off in General.", "LyricBar가 이제 확인 후 업데이트를 자동으로 설치해요. 일반에서 끌 수 있어요."),
     ]
 }

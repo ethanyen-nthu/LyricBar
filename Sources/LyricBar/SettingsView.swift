@@ -338,12 +338,12 @@ private struct AppPage: View {
                 )
                 ToggleRow(
                     title: tr("Check for updates automatically"),
-                    detail: tr("Looks at this project's GitHub releases about once a day. Nothing else is sent."),
+                    detail: tr("Looks at this project's GitHub releases every few hours. Nothing else is sent."),
                     isOn: $store.prefs.checkForUpdates
                 )
                 ToggleRow(
                     title: tr("Install updates automatically"),
-                    detail: tr("When a new version is out, LyricBar downloads it, checks it against its published checksum, installs it and restarts, but only while nothing is playing. It needs LyricBar to be somewhere you can write to, like Applications."),
+                    detail: tr("When a new version is out, LyricBar downloads it, checks it against its published checksum and its signature, installs it and restarts, as soon as nothing is playing (or after half an hour, if something always is). It needs LyricBar to be somewhere you can write to, like Applications."),
                     isOn: Binding(
                         get: { store.prefs.autoInstallUpdates && store.prefs.checkForUpdates },
                         set: { on in
