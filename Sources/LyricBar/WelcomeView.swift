@@ -133,8 +133,8 @@ private struct MenuBarMock: View {
                 LyricBarGlyph()
                     .padding(.horizontal, 7)
                     .padding(.vertical, 4)
-                    .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(UI.accent.opacity(0.18)))
-                    .overlay(RoundedRectangle(cornerRadius: 6, style: .continuous).strokeBorder(UI.accent.opacity(0.7), lineWidth: 1))
+                    .background(RoundedRectangle(cornerRadius: UI.radius, style: .continuous).fill(UI.accent.opacity(0.18)))
+                    .overlay(RoundedRectangle(cornerRadius: UI.radius, style: .continuous).strokeBorder(UI.accent.opacity(0.7), lineWidth: 1))
                 Text("9:41")
                     .font(.system(size: 11.5, weight: .medium))
             }
@@ -142,8 +142,8 @@ private struct MenuBarMock: View {
             .foregroundStyle(UI.textSecondary)
             .padding(.horizontal, 14)
             .frame(height: 34)
-            .background(RoundedRectangle(cornerRadius: 9, style: .continuous).fill(UI.ink.opacity(0.05)))
-            .overlay(RoundedRectangle(cornerRadius: 9, style: .continuous).strokeBorder(UI.ink.opacity(0.07), lineWidth: 1))
+            .background(RoundedRectangle(cornerRadius: UI.radius, style: .continuous).fill(UI.ink.opacity(0.05)))
+            .overlay(RoundedRectangle(cornerRadius: UI.radius, style: .continuous).strokeBorder(UI.ink.opacity(0.07), lineWidth: 1))
 
             HStack(spacing: 6) {
                 Spacer(minLength: 0)

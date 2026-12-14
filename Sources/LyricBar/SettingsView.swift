@@ -23,7 +23,6 @@ struct SettingsView: View {
     var body: some View {
         HStack(spacing: 0) {
             SettingsSidebar(router: router, controller: controller, store: store)
-            Rectangle().fill(UI.line).frame(width: 0.5)
             // A short cross-fade, so changing page reads as one movement instead of a jump.
             ZStack {
                 page
@@ -88,10 +87,9 @@ private struct SoundBarsStatusRow: View {
                 .buttonStyle(PillButtonStyle())
             }
         }
-        .padding(.horizontal, 16)
         .padding(.vertical, 10)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(UI.surface)
+        .background(UI.row)
         .overlay(alignment: .bottom) { UI.line.frame(height: 1) }
     }
 }
@@ -387,7 +385,7 @@ private struct SiteListField: View {
     @FocusState private var focused: Bool
 
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: 8, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: UI.radius, style: .continuous)
         TextField("music.example.com", text: $text)
             .textFieldStyle(.plain)
             .font(.system(size: 12.5))
@@ -493,8 +491,8 @@ private struct AccessBanner: View {
             .buttonStyle(PillButtonStyle(kind: .primary))
         }
         .padding(16)
-        .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(UI.warn.opacity(0.10)))
-        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(UI.warn.opacity(0.35), lineWidth: 1))
+        .background(RoundedRectangle(cornerRadius: UI.radius, style: .continuous).fill(UI.warn.opacity(0.10)))
+        .overlay(RoundedRectangle(cornerRadius: UI.radius, style: .continuous).strokeBorder(UI.warn.opacity(0.35), lineWidth: 1))
     }
 }
 
@@ -914,8 +912,8 @@ private struct TopBarPreview: View {
             preview(step: step)
         }
         .frame(height: 112)
-        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(UI.ink.opacity(0.07), lineWidth: 1))
+        .clipShape(RoundedRectangle(cornerRadius: UI.radius + 2, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: UI.radius + 2, style: .continuous).strokeBorder(UI.ink.opacity(0.07), lineWidth: 1))
     }
 
     /// A line that fills up and starts over, so the word-by-word options can be seen working.
@@ -950,7 +948,7 @@ private struct TopBarPreview: View {
                     .frame(width: width, height: height)
                 if notch {
                     // Drawn taller and moved up, so only the bottom corners show.
-                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    RoundedRectangle(cornerRadius: UI.radius, style: .continuous)
                         .fill(Color.black)
                         .frame(width: notchWidth - 14, height: min(height, 30) + 12)
                         .offset(y: -12)
@@ -992,9 +990,9 @@ private struct FloatingPosition: View {
                     }
                     Spacer(minLength: 0)
                 }
-                .padding(16)
+                .padding(.vertical, 14)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .background(UI.surface)
+                .background(UI.row)
                 .overlay(alignment: .bottom) { UI.line.frame(height: 1) }
 
                 SliderRow(title: tr("Distance from edge"), value: $store.prefs.margin, range: 0...300, step: 5, suffix: " px")
@@ -1076,8 +1074,8 @@ private struct FullScreenPage: View {
             SettingsSection(tr("Preview"), footnote: tr("Drawn with your choices below."), card: false) {
                 GeometryReader { geo in
                     FullScreenStage(scene: previewScene, size: CGSize(width: geo.size.width, height: geo.size.width * 0.5625))
-                        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-                        .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(UI.ink.opacity(0.14), lineWidth: 1))
+                        .clipShape(RoundedRectangle(cornerRadius: UI.radius, style: .continuous))
+                        .overlay(RoundedRectangle(cornerRadius: UI.radius, style: .continuous).strokeBorder(UI.ink.opacity(0.14), lineWidth: 1))
                         .accessibilityHidden(true)
                 }
                 .aspectRatio(16.0 / 9.0, contentMode: .fit)
@@ -1437,9 +1435,9 @@ private struct FullScreenStyleCard: View {
         Button(action: action) {
             VStack(alignment: .leading, spacing: 7) {
                 FullScreenStage(scene: .demo(style: style), size: size)
-                    .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                    .clipShape(RoundedRectangle(cornerRadius: UI.radius, style: .continuous))
                     .overlay(
-                        RoundedRectangle(cornerRadius: 8, style: .continuous)
+                        RoundedRectangle(cornerRadius: UI.radius, style: .continuous)
                             .strokeBorder(selected ? UI.accent : UI.ink.opacity(hovering ? 0.3 : 0.14), lineWidth: selected ? 2 : 1)
                     )
                     .accessibilityHidden(true)

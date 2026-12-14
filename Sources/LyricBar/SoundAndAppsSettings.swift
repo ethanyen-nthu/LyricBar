@@ -29,10 +29,9 @@ struct SoundSettings: View {
                             bandColumn(index)
                         }
                     }
-                    .padding(.horizontal, 16)
                     .padding(.vertical, 12)
                     .frame(maxWidth: .infinity)
-                    .background(UI.surface)
+                    .background(UI.row)
                 }
             }
         }

@@ -61,8 +61,8 @@ struct LyricSearchView: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(results.isEmpty ? UI.surface : UI.line)
-            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(UI.ink.opacity(0.06), lineWidth: 1))
+            .clipShape(RoundedRectangle(cornerRadius: UI.radius, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: UI.radius, style: .continuous).strokeBorder(UI.ink.opacity(0.06), lineWidth: 1))
             .padding(.top, 14)
         }
         .padding(.horizontal, 28)
@@ -83,7 +83,7 @@ struct LyricSearchView: View {
     }
 
     private func field(_ placeholder: String, text: Binding<String>) -> some View {
-        let shape = RoundedRectangle(cornerRadius: 8, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: UI.radius, style: .continuous)
         let focused = focusedField == placeholder
         return TextField(placeholder, text: text)
             .textFieldStyle(.plain)

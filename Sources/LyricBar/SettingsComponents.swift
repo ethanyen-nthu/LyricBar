@@ -124,7 +124,7 @@ private struct PillButtonBody: View {
         let hot = hovering && isEnabled
         switch kind {
         case .primary: return UI.accent
-        case .secondary: return UI.ink.opacity(pressed ? 0.14 : (hot ? 0.10 : 0.065))
+        case .secondary: return UI.ink.opacity(pressed ? 0.12 : (hot ? 0.07 : 0))
         }
     }
 
@@ -135,19 +135,19 @@ private struct PillButtonBody: View {
         return hovering && isEnabled ? UI.ink.opacity(0.18) : .clear
     }
 
+    /// Square-cornered, with a firm outline and no fill until the pointer is over it.
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: 7, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: UI.radius, style: .continuous)
         configuration.label
-            .font(.system(size: 13, weight: kind == .primary ? .medium : .regular))
+            .font(.system(size: 12.5, weight: .medium))
             .foregroundStyle(kind == .primary ? UI.accentInk : UI.textPrimary)
-            .padding(.horizontal, 13)
+            .padding(.horizontal, 12)
             .padding(.vertical, 5)
             .background(shape.fill(fill))
             .overlay(shape.fill(tint))
             .overlay {
-                // One hairline, as on the system's bordered buttons; the filled one needs none.
                 if kind == .secondary {
-                    shape.strokeBorder(UI.ink.opacity(hovering && isEnabled ? 0.16 : 0.10), lineWidth: 0.5)
+                    shape.strokeBorder(UI.ink.opacity(hovering && isEnabled ? 0.42 : 0.26), lineWidth: 1)
                 }
             }
             .contentShape(shape)
@@ -172,26 +172,44 @@ struct SettingsPage<Content: View>: View {
         self.content = content()
     }
 
+    /// A serif title over one plain sentence, then tables. The column is capped so rows never
+    /// stretch into long lines on a wide window.
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 28) {
-                VStack(alignment: .leading, spacing: 5) {
+            VStack(alignment: .leading, spacing: 34) {
+                VStack(alignment: .leading, spacing: 6) {
                     Text(title)
-                        .font(.system(size: 26, weight: .semibold))
-                        .tracking(-0.3)
+                        .font(UI.title(30))
+                        .tracking(-0.4)
                         .foregroundStyle(UI.textPrimary)
+                        .accessibilityAddTraits(.isHeader)
                     Text(subtitle)
                         .font(.system(size: 13))
                         .foregroundStyle(UI.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
                 content
             }
-            .padding(.horizontal, 34)
-            .padding(.top, 46)
-            .padding(.bottom, 36)
+            .frame(maxWidth: 720, alignment: .leading)
+            .padding(.horizontal, 44)
+            .padding(.top, 50)
+            .padding(.bottom, 44)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .scrollIndicators(.hidden)
+    }
+}
+
+/// The small heading above a table: sentence case, in the body face, a step quieter than the rows.
+struct TableLabel: View {
+    let text: String
+    init(_ text: String) { self.text = text }
+
+    var body: some View {
+        Text(text)
+            .font(.system(size: 12, weight: .semibold))
+            .foregroundStyle(UI.textSecondary)
+            .accessibilityAddTraits(.isHeader)
     }
 }
 
@@ -209,11 +227,8 @@ struct SettingsSection<Content: View>: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 9) {
-            Text(title)
-                .font(.system(size: 12.5, weight: .medium))
-                .foregroundStyle(UI.textSecondary)
-                .padding(.leading, 4)
+        VStack(alignment: .leading, spacing: 10) {
+            TableLabel(title)
             if card {
                 SettingsCard { content }
             } else {
@@ -224,7 +239,6 @@ struct SettingsSection<Content: View>: View {
                     .font(.system(size: 11.5))
                     .foregroundStyle(UI.textTertiary)
                     .fixedSize(horizontal: false, vertical: true)
-                    .padding(.horizontal, 4)
             }
         }
     }
@@ -260,16 +274,15 @@ struct CollapsibleSection<Content: View>: View {
                 // Open: the group's own title, which closes it again, then the rows.
                 Button(action: toggle) {
                     HStack(spacing: 6) {
-                        Image(systemName: "chevron.down")
+                        Image(systemName: "minus")
                             .font(.system(size: 9.5, weight: .bold))
                             .foregroundStyle(UI.textTertiary)
                             .frame(width: 10)
                         Text(title)
-                            .font(.system(size: 12.5, weight: .medium))
+                            .font(.system(size: 12, weight: .semibold))
                             .foregroundStyle(UI.textSecondary)
                         Spacer(minLength: 0)
                     }
-                    .padding(.leading, 4)
                     .padding(.vertical, 3)
                     .contentShape(Rectangle())
                 }
@@ -281,15 +294,14 @@ struct CollapsibleSection<Content: View>: View {
                         .font(.system(size: 11.5))
                         .foregroundStyle(UI.textTertiary)
                         .fixedSize(horizontal: false, vertical: true)
-                        .padding(.horizontal, 4)
                 }
             } else {
                 // Closed: one quiet row to tap.
                 Button(action: toggle) {
                     SettingsCard {
                         Row(title) {
-                            Image(systemName: "chevron.right")
-                                .font(.system(size: 11, weight: .semibold))
+                            Image(systemName: "plus")
+                                .font(.system(size: 10.5, weight: .semibold))
                                 .foregroundStyle(UI.textTertiary)
                         }
                     }
@@ -301,9 +313,7 @@ struct CollapsibleSection<Content: View>: View {
     }
 }
 
-/// Rows are translucent and each draws a hairline along its bottom edge. The card pulls its
-/// own bottom in by that 1pt, so the last row's hairline is clipped away and the card's lit
-/// edge is the only line there.
+/// A table: a heavier rule opens it and each row closes with a hairline. No box, no fill.
 struct SettingsCard<Content: View>: View {
     let content: Content
 
@@ -312,11 +322,8 @@ struct SettingsCard<Content: View>: View {
     }
 
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: 10, style: .continuous)
         VStack(spacing: 0) { content }
-            .padding(.bottom, -1)
-            .clipShape(shape)
-            .overlay(shape.strokeBorder(UI.edge, lineWidth: 0.5))
+            .overlay(alignment: .top) { UI.rule.frame(height: 1) }
     }
 }
 
@@ -332,7 +339,7 @@ struct Row<Trailing: View>: View {
     }
 
     var body: some View {
-        HStack(alignment: .center, spacing: 16) {
+        HStack(alignment: .center, spacing: 18) {
             VStack(alignment: .leading, spacing: 2) {
                 Text(title)
                     .font(.system(size: 13))
@@ -347,11 +354,10 @@ struct Row<Trailing: View>: View {
             Spacer(minLength: 12)
             trailing
         }
-        .padding(.horizontal, 16)
         .padding(.vertical, 11)
         .frame(maxWidth: .infinity, minHeight: 46, alignment: .leading)
-        .background(UI.surface)
-        .overlay(alignment: .bottom) { UI.line.frame(height: 0.5).padding(.leading, 16) }
+        .background(UI.row)
+        .overlay(alignment: .bottom) { UI.line.frame(height: 1) }
     }
 }
 
@@ -422,8 +428,8 @@ struct StepperRow: View {
                         value = min(range.upperBound, value + step)
                     }
                 }
-                .background(RoundedRectangle(cornerRadius: 7, style: .continuous).fill(UI.ink.opacity(0.07)))
-                .overlay(RoundedRectangle(cornerRadius: 7, style: .continuous).strokeBorder(UI.edge, lineWidth: 1))
+                .background(RoundedRectangle(cornerRadius: UI.radius, style: .continuous).fill(UI.ink.opacity(0.07)))
+                .overlay(RoundedRectangle(cornerRadius: UI.radius, style: .continuous).strokeBorder(UI.edge, lineWidth: 1))
             }
             // VoiceOver gets one control it can adjust, not a number and two bare buttons.
             .accessibilityRepresentation {
@@ -482,9 +488,9 @@ struct ColorRow: View {
                 // The system color well is bright white, so draw our own swatch and lay
                 // the real picker over it, nearly transparent, to keep the panel.
                 ZStack {
-                    RoundedRectangle(cornerRadius: 7, style: .continuous).fill(UI.ink.opacity(0.10))
-                    RoundedRectangle(cornerRadius: 7, style: .continuous).fill(selection.wrappedValue)
-                    RoundedRectangle(cornerRadius: 7, style: .continuous).strokeBorder(UI.ink.opacity(hovering ? 0.42 : 0.22), lineWidth: 1)
+                    RoundedRectangle(cornerRadius: UI.radius, style: .continuous).fill(UI.ink.opacity(0.10))
+                    RoundedRectangle(cornerRadius: UI.radius, style: .continuous).fill(selection.wrappedValue)
+                    RoundedRectangle(cornerRadius: UI.radius, style: .continuous).strokeBorder(UI.ink.opacity(hovering ? 0.42 : 0.22), lineWidth: 1)
                     ColorPicker(title, selection: selection, supportsOpacity: opacity)
                         .labelsHidden()
                         .opacity(0.02)
@@ -539,27 +545,26 @@ private struct PopoverPicker<T: Hashable>: View {
 
     var body: some View {
         let current = options.first { $0.value == selection }?.title ?? ""
-        let shape = RoundedRectangle(cornerRadius: 7, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: UI.radius, style: .continuous)
         Button {
             open.toggle()
         } label: {
             HStack(spacing: 8) {
                 Text(current)
-                    .font(.system(size: 13))
+                    .font(.system(size: 12.5))
                     .foregroundStyle(UI.textPrimary)
                     .lineLimit(1)
                 Spacer(minLength: 4)
-                // The system's pop-up button: a pair of chevrons, not a single arrow.
-                Image(systemName: "chevron.up.chevron.down")
-                    .font(.system(size: 9, weight: .semibold))
+                Image(systemName: "chevron.down")
+                    .font(.system(size: 8.5, weight: .bold))
                     .foregroundStyle(UI.textSecondary)
                     .accessibilityHidden(true)
             }
             .padding(.horizontal, 10)
             .padding(.vertical, 5)
             .frame(width: width)
-            .background(shape.fill(UI.ink.opacity(hovering || open ? 0.10 : 0.065)))
-            .overlay(shape.strokeBorder(UI.ink.opacity(hovering || open ? 0.16 : 0.10), lineWidth: 0.5))
+            .background(shape.fill(UI.ink.opacity(hovering || open ? 0.07 : 0)))
+            .overlay(shape.strokeBorder(UI.ink.opacity(hovering || open ? 0.42 : 0.26), lineWidth: 1))
             .contentShape(shape)
         }
         .buttonStyle(.plain)
@@ -614,7 +619,7 @@ private struct PickerRow: View {
             }
             .padding(.horizontal, 8)
             .frame(height: 29)
-            .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(UI.ink.opacity(hovering ? 0.09 : 0)))
+            .background(RoundedRectangle(cornerRadius: UI.radius, style: .continuous).fill(UI.ink.opacity(hovering ? 0.09 : 0)))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -624,6 +629,7 @@ private struct PickerRow: View {
     }
 }
 
+/// A few short choices side by side: plain text, the chosen one underlined in the accent.
 struct SegmentedPicker<T: Hashable>: View {
     @Binding var selection: T
     let options: [(value: T, title: String)]
@@ -631,29 +637,24 @@ struct SegmentedPicker<T: Hashable>: View {
     @State private var hovered: Int?
 
     var body: some View {
-        HStack(spacing: 2) {
+        HStack(spacing: 4) {
             ForEach(options.indices, id: \.self) { i in
                 let on = options[i].value == selection
                 Button {
                     selection = options[i].value
                 } label: {
                     Text(options[i].title)
-                        .font(.system(size: 12.5, weight: on ? .medium : .regular))
-                        .foregroundStyle(on ? UI.textPrimary : UI.textSecondary)
+                        .font(.system(size: 12.5, weight: on ? .semibold : .regular))
+                        .foregroundStyle(on || hovered == i ? UI.textPrimary : UI.textSecondary)
                         .lineLimit(1)
                         .fixedSize(horizontal: true, vertical: false)
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 4)
-                        .background {
+                        .padding(.horizontal, 9)
+                        .padding(.vertical, 5)
+                        .overlay(alignment: .bottom) {
                             if on {
-                                RoundedRectangle(cornerRadius: 5.5, style: .continuous)
-                                    .fill(UI.segmentThumb)
-                                    .overlay(RoundedRectangle(cornerRadius: 5.5, style: .continuous).strokeBorder(UI.ink.opacity(0.06), lineWidth: 0.5))
-                                    .shadow(color: .black.opacity(0.16), radius: 1.5, y: 0.5)
-                                    .matchedGeometryEffect(id: "highlight", in: highlight)
-                            } else if hovered == i {
-                                RoundedRectangle(cornerRadius: 5.5, style: .continuous)
-                                    .fill(UI.ink.opacity(0.05))
+                                UI.accent
+                                    .frame(height: 2)
+                                    .matchedGeometryEffect(id: "underline", in: highlight)
                             }
                         }
                         .contentShape(Rectangle())
@@ -665,8 +666,6 @@ struct SegmentedPicker<T: Hashable>: View {
                 }
             }
         }
-        .padding(2)
-        .background(RoundedRectangle(cornerRadius: 7, style: .continuous).fill(UI.ink.opacity(0.075)))
         .animation(.lbOut(0.2), value: selection)
         .animation(.lbOut(0.12), value: hovered)
     }
@@ -678,7 +677,7 @@ struct Keycap: View {
     @State private var hovering = false
 
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: 7, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: UI.radius, style: .continuous)
         Text(text)
             .font(.system(size: 12.5, weight: .medium))
             .accentForeground(active, otherwise: UI.textPrimary)
@@ -817,8 +816,8 @@ struct PreviewStage: View {
             }
         }
         .frame(height: 214)
-        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(UI.edge, lineWidth: 1))
+        .clipShape(RoundedRectangle(cornerRadius: UI.radius + 2, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: UI.radius + 2, style: .continuous).strokeBorder(UI.edge, lineWidth: 1))
     }
 }
 
@@ -836,10 +835,10 @@ struct ThemeTile: View {
                     PreviewBackdrop()
                     ZStack {
                         if look.showBackground {
-                            RoundedRectangle(cornerRadius: 9, style: .continuous)
+                            RoundedRectangle(cornerRadius: UI.radius, style: .continuous)
                                 .fill(look.backgroundColor.color.opacity(max(look.backgroundOpacity, 0.55)))
                             if look.showBorder {
-                                RoundedRectangle(cornerRadius: 9, style: .continuous)
+                                RoundedRectangle(cornerRadius: UI.radius, style: .continuous)
                                     .strokeBorder(look.borderColor.color, lineWidth: 1)
                             }
                         }
@@ -851,16 +850,16 @@ struct ThemeTile: View {
                     .padding(9)
                 }
                 .frame(height: 64)
-                .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                .clipShape(RoundedRectangle(cornerRadius: UI.radius, style: .continuous))
 
                 Text(tr(theme.name))
                     .font(.system(size: 12, weight: selected ? .semibold : .regular))
                     .foregroundStyle(selected ? UI.textPrimary : UI.textSecondary)
             }
             .padding(6)
-            .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(selected ? UI.ink.opacity(0.05) : (hovering ? UI.ink.opacity(0.03) : .clear)))
+            .background(RoundedRectangle(cornerRadius: UI.radius + 2, style: .continuous).fill(selected ? UI.ink.opacity(0.05) : (hovering ? UI.ink.opacity(0.03) : .clear)))
             .overlay(
-                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                RoundedRectangle(cornerRadius: UI.radius + 2, style: .continuous)
                     .strokeBorder(selected ? UI.accent.opacity(0.8) : UI.ink.opacity(hovering ? 0.13 : 0.06), lineWidth: selected ? 1.5 : 1)
             )
             .contentShape(Rectangle())
@@ -888,7 +887,7 @@ struct ScreenPicker: View {
             let inset = h * 0.06
             let x = inset + CGFloat(anchor.column) * (w - pillW - inset * 2) / 2
             let y = barH + inset + CGFloat(anchor.row) * (h - barH - pillH - inset * 2) / 2
-            let shape = RoundedRectangle(cornerRadius: 10, style: .continuous)
+            let shape = RoundedRectangle(cornerRadius: UI.radius, style: .continuous)
 
             ZStack(alignment: .topLeading) {
                 PreviewBackdrop()
@@ -903,7 +902,7 @@ struct ScreenPicker: View {
                 }
 
                 if anchor != .custom {
-                    RoundedRectangle(cornerRadius: 6, style: .continuous)
+                    RoundedRectangle(cornerRadius: UI.radius, style: .continuous)
                         .fill(UI.accent)
                         .frame(width: pillW, height: pillH)
                         .overlay(
@@ -988,26 +987,6 @@ final class SettingsRouter: ObservableObject {
     @Published var tab: SettingsTab = .general
 }
 
-private extension SettingsTab {
-    /// The colour of the page's badge in the sidebar, from the system's palette.
-    var badge: Color {
-        switch self {
-        case .general: return Color(red: 0.56, green: 0.56, blue: 0.58)
-        case .currentSong: return Color(red: 1.00, green: 0.31, blue: 0.45)
-        case .music: return Color(red: 1.00, green: 0.27, blue: 0.23)
-        case .sound: return Color(red: 0.69, green: 0.32, blue: 0.87)
-        case .floating: return Color(red: 0.04, green: 0.52, blue: 1.00)
-        case .topBar: return Color(red: 0.20, green: 0.68, blue: 0.90)
-        case .lockScreen: return Color(red: 0.35, green: 0.35, blue: 0.37)
-        case .fullScreen: return Color(red: 0.35, green: 0.34, blue: 0.84)
-        case .lyrics: return Color(red: 1.00, green: 0.62, blue: 0.04)
-        case .hotkeys: return Color(red: 0.19, green: 0.78, blue: 0.35)
-        case .app: return Color(red: 0.56, green: 0.56, blue: 0.58)
-        case .about: return Color(red: 0.56, green: 0.56, blue: 0.58)
-        }
-    }
-}
-
 private struct SidebarRow: View {
     let tab: SettingsTab
     let selected: Bool
@@ -1015,32 +994,23 @@ private struct SidebarRow: View {
     let action: () -> Void
     @State private var hovering = false
 
+    /// Text only: the chosen page is set in the primary colour with a bar of accent on the rail's edge.
     var body: some View {
         Button(action: action) {
-            HStack(spacing: 9) {
-                ZStack {
-                    RoundedRectangle(cornerRadius: 5.5, style: .continuous).fill(tab.badge)
-                    Image(systemName: tab.symbol)
-                        .font(.system(size: 12, weight: .medium))
-                        .foregroundStyle(Color.white)
-                }
-                .frame(width: 22, height: 22)
-                .accessibilityHidden(true)
+            HStack(spacing: 0) {
                 Text(tab.title)
-                    .font(.system(size: 13))
-                    .foregroundStyle(UI.textPrimary)
+                    .font(.system(size: 13, weight: selected ? .semibold : .regular))
+                    .foregroundStyle(selected || hovering ? UI.textPrimary : UI.textSecondary)
                 Spacer(minLength: 0)
             }
-            .padding(.horizontal, 8)
-            .padding(.vertical, 4)
-            .background {
+            .padding(.leading, 22)
+            .padding(.trailing, 10)
+            .padding(.vertical, 6)
+            .background(alignment: .leading) {
                 if selected {
-                    RoundedRectangle(cornerRadius: 7, style: .continuous)
-                        .fill(UI.ink.opacity(0.10))
-                        .matchedGeometryEffect(id: "sidebar-highlight", in: highlight)
-                } else if hovering {
-                    RoundedRectangle(cornerRadius: 7, style: .continuous)
-                        .fill(UI.ink.opacity(0.05))
+                    UI.accent
+                        .frame(width: 2)
+                        .matchedGeometryEffect(id: "rail-bar", in: highlight)
                 }
             }
             .contentShape(Rectangle())
@@ -1061,30 +1031,30 @@ struct SettingsSidebar: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            HStack(spacing: 11) {
-                BrandMark(size: 34)
+            HStack(spacing: 10) {
+                BrandMark(size: 26)
                 Text("LyricBar")
-                    .font(.system(size: 16, weight: .semibold))
-                    .tracking(-0.3)
+                    .font(UI.title(20))
+                    .tracking(-0.2)
                     .foregroundStyle(UI.textPrimary)
             }
-            .padding(.top, 44)
-            .padding(.horizontal, 18)
-            .padding(.bottom, 18)
+            .padding(.top, 46)
+            .padding(.horizontal, 22)
+            .padding(.bottom, 26)
 
             // The pages scroll if the window is ever too short for all of them, so the footer
             // below is never pushed out of the window.
             ScrollView {
-                VStack(spacing: 2) {
+                VStack(spacing: 0) {
                     ForEach(SettingsTab.groups.indices, id: \.self) { index in
                         let group = SettingsTab.groups[index]
                         if let title = group.title {
                             Text(title)
-                                .font(.system(size: 11, weight: .medium))
+                                .font(.system(size: 11, weight: .semibold))
                                 .foregroundStyle(UI.textTertiary)
-                                .padding(.horizontal, 10)
-                                .padding(.top, 12)
-                                .padding(.bottom, 4)
+                                .padding(.leading, 22)
+                                .padding(.top, 22)
+                                .padding(.bottom, 6)
                                 .frame(maxWidth: .infinity, alignment: .leading)
                                 .accessibilityAddTraits(.isHeader)
                         }
@@ -1094,7 +1064,6 @@ struct SettingsSidebar: View {
                     }
                 }
                 .animation(.lbOut(0.22), value: router.tab)
-                .padding(.horizontal, 10)
                 .padding(.bottom, 8)
             }
             .scrollIndicators(.hidden)
@@ -1116,9 +1085,10 @@ struct SettingsSidebar: View {
             .padding(.bottom, 14)
             .layoutPriority(1)
         }
-        .frame(width: 208)
+        .frame(width: 196)
         .frame(maxHeight: .infinity)
         .background(UI.sidebar)
+        .overlay(alignment: .trailing) { UI.line.frame(width: 1) }
     }
 }
 
@@ -1168,8 +1138,8 @@ private struct UpdateBadge: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, 12)
             .padding(.vertical, 10)
-            .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(UI.accent.opacity(0.12)))
-            .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(UI.accent.opacity(0.3), lineWidth: 1))
+            .background(RoundedRectangle(cornerRadius: UI.radius, style: .continuous).fill(UI.accent.opacity(0.12)))
+            .overlay(RoundedRectangle(cornerRadius: UI.radius, style: .continuous).strokeBorder(UI.accent.opacity(0.3), lineWidth: 1))
             .padding(.horizontal, 12)
             .padding(.top, 12)
     }
@@ -1249,9 +1219,9 @@ private struct ConnectionBadge: View {
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 10)
-        .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(UI.ink.opacity(0.045)))
-        .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(UI.ink.opacity(0.06), lineWidth: 1))
-        .contentShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+        .background(RoundedRectangle(cornerRadius: UI.radius, style: .continuous).fill(UI.ink.opacity(0.045)))
+        .overlay(RoundedRectangle(cornerRadius: UI.radius, style: .continuous).strokeBorder(UI.ink.opacity(0.06), lineWidth: 1))
+        .contentShape(RoundedRectangle(cornerRadius: UI.radius, style: .continuous))
         .onTapGesture {
             if controller.lyricsWaitingForADisplay { showGeneral() }
         }
@@ -1271,7 +1241,7 @@ struct ModePictogram: View {
     var active: Bool
 
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: 7, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: UI.radius, style: .continuous)
         let lit = active ? UI.accent : UI.ink.opacity(0.35)
         ZStack(alignment: .top) {
             shape.fill(UI.ink.opacity(0.04))
@@ -1291,7 +1261,7 @@ struct ModePictogram: View {
                         HStack(spacing: 0) {
                             Capsule().fill(lit).frame(width: 15, height: 3).padding(.leading, 7)
                             Spacer(minLength: 0)
-                            RoundedRectangle(cornerRadius: 3, style: .continuous)
+                            RoundedRectangle(cornerRadius: UI.radius, style: .continuous)
                                 .fill(UI.ink.opacity(0.10)).frame(width: 14, height: 9)
                             Spacer(minLength: 0)
                             Capsule().fill(lit.opacity(0.45)).frame(width: 15, height: 3).padding(.trailing, 7)
@@ -1335,7 +1305,7 @@ struct ModeCard: View {
     }
 
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: 12, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: UI.radius, style: .continuous)
         HStack(alignment: .center, spacing: 16) {
             ModePictogram(kind: kind, active: isOn)
             VStack(alignment: .leading, spacing: 4) {
@@ -1427,7 +1397,7 @@ private struct MusicAppCard: View {
     }
 
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: 12, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: UI.radius, style: .continuous)
         Button(action: choose) {
             HStack(spacing: 12) {
                 Group {

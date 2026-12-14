@@ -77,9 +77,8 @@ struct CurrentSongPage: View {
                                     .frame(maxWidth: .infinity, alignment: .leading)
                             }
                         }
-                        .padding(.horizontal, 16)
                         .padding(.vertical, 12)
-                        .background(UI.surface)
+                        .background(UI.row)
                     }
                 }
             } else {
@@ -118,8 +117,8 @@ private struct ResyncBanner: View {
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 11)
-        .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(UI.surface))
-        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(UI.accent.opacity(0.5), lineWidth: 1))
+        .background(RoundedRectangle(cornerRadius: UI.radius, style: .continuous).fill(UI.surface))
+        .overlay(RoundedRectangle(cornerRadius: UI.radius, style: .continuous).strokeBorder(UI.accent.opacity(0.5), lineWidth: 1))
         .transition(.opacity)
     }
 }
@@ -155,12 +154,12 @@ private struct SongHero: View {
     let snap: PlaybackSnapshot
 
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: 20, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: UI.radius + 2, style: .continuous)
         HStack(alignment: .center, spacing: 24) {
             cover
                 .frame(width: 156, height: 156)
-                .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Color.white.opacity(0.14), lineWidth: 1))
+                .clipShape(RoundedRectangle(cornerRadius: UI.radius + 2, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: UI.radius + 2, style: .continuous).strokeBorder(Color.white.opacity(0.14), lineWidth: 1))
                 .shadow(color: .black.opacity(0.38), radius: 22, y: 12)
             VStack(alignment: .leading, spacing: 4) {
                 Text(snap.title)

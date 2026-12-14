@@ -208,8 +208,8 @@ private struct QuickLooks: View {
         }
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(UI.surface))
-        .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(UI.edge, lineWidth: 0.5))
+        .background(RoundedRectangle(cornerRadius: UI.radius, style: .continuous).fill(UI.surface))
+        .overlay(RoundedRectangle(cornerRadius: UI.radius, style: .continuous).strokeBorder(UI.edge, lineWidth: 0.5))
     }
 }
 
@@ -341,8 +341,8 @@ private struct SoundStatusStrip: View {
         .padding(.horizontal, 16)
         .padding(.vertical, 12)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(UI.surface))
-        .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(UI.edge, lineWidth: 0.5))
+        .background(RoundedRectangle(cornerRadius: UI.radius, style: .continuous).fill(UI.surface))
+        .overlay(RoundedRectangle(cornerRadius: UI.radius, style: .continuous).strokeBorder(UI.edge, lineWidth: 0.5))
         .animation(.lbOut(0.2), value: on)
     }
 }
@@ -366,14 +366,14 @@ private struct SoundCard<Content: View>: View {
     }
 
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: 14, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: UI.radius + 2, style: .continuous)
         VStack(spacing: 0) {
             HStack(spacing: 14) {
                 Image(systemName: symbol)
                     .font(.system(size: 15, weight: .regular))
                     .frame(width: 34, height: 34)
                     .foregroundStyle(isOn ? UI.accentInk : UI.textSecondary)
-                    .background(RoundedRectangle(cornerRadius: 9, style: .continuous).fill(isOn ? UI.accent : UI.ink.opacity(0.08)))
+                    .background(RoundedRectangle(cornerRadius: UI.radius, style: .continuous).fill(isOn ? UI.accent : UI.ink.opacity(0.08)))
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(title)
