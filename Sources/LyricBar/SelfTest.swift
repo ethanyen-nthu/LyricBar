@@ -107,6 +107,7 @@ final class SelfTestRunner {
         await check("YouTube", "a video's own captions become the lyrics and the lines follow the clock") { await self.youTubeCaptionsAsLyrics() }
         await check("YouTube", "lyrics are lined up with the video's captions when it starts with an intro") { await self.youTubeAlignment() }
         await check("YouTube", "a video without usable captions is looked up by name, and the report says why") { await self.youTubeLookup() }
+        await check("YouTube", "real YouTube Music pages: the song is read right and its lyrics are timed") { await self.youTubeMusicPages() }
         await check("Music sites", "a song from another music site is looked up by name") { await self.webPlayerLookup() }
 
         finish(took: Date().timeIntervalSince(started))
@@ -639,6 +640,65 @@ final class SelfTestRunner {
             return .fail("the report does not say why the captions were not used. " + lookupSummary())
         }
         return .pass("found by name, with the reason the captions were skipped in the report")
+    }
+
+    /// Pages of YouTube Music saved from a real browser go through the app as the browser would send them.
+    private func youTubeMusicPages() async -> Outcome {
+        var table: [String] = []
+        var problems: [String] = []
+        var found = 0
+        var withWords = 0
+        var required = 0
+        for page in YouTubeMusicFixtures.pages {
+            controller.setDemo(false)
+            app.monitor.pollingPausedForTesting = true
+            app.monitor.setSnapshotForTesting(nil)
+            controller.browser.setForTesting(snapshot: nil)
+            await settle(0.6)
+            controller.browser.readForTesting(json: YouTubeMusicFixtures.json(of: page, at: 60))
+            await settle(0.3)
+            var row = page.name + ": "
+            guard let snap = controller.snapshot, snap.trackID == "youtube:" + page.id else {
+                row += "the app did not take the page as a song"
+                if page.required { problems.append(page.name + ": not taken as a song") }
+                table.append(row)
+                continue
+            }
+            row += "read as \"\(snap.title)\" by \"\(snap.artist)\", \(Int(snap.duration)) s"
+            if let want = page.expect, snap.title != want.title || snap.artist != want.artist {
+                row += " (expected \"\(want.title)\" by \"\(want.artist)\")"
+                problems.append(page.name + ": read as " + snap.title + " by " + snap.artist)
+            }
+            let got = await waitForLyrics(25)
+            let report = controller.diagnosticLines()
+            let copy = report.first { $0.hasPrefix("Lyrics copy:") } ?? "no lyrics copy"
+            let span = report.first { $0.hasPrefix("Lyrics span:") } ?? ""
+            if got {
+                found += 1
+                if copy.contains("with the time of every word") { withWords += 1 }
+                row += "; \(controller.lines.count) lines; " + copy.replacingOccurrences(of: "Lyrics copy: ", with: "") + "; " + span.replacingOccurrences(of: "Lyrics span: ", with: "")
+                if let first = controller.lines.first(where: { !Self.looksLikeCredit($0.text) }), first.time > 90 {
+                    row += " (first line late)"
+                    if page.required { problems.append(page.name + ": first line at \(Int(first.time)) s") }
+                }
+                if let last = controller.lines.last, last.time > snap.duration + 5 {
+                    row += " (last line after the end)"
+                    if page.required { problems.append(page.name + ": last line at \(Int(last.time)) s of \(Int(snap.duration))") }
+                }
+            } else {
+                row += "; no lyrics (\(controller.statusText))"
+                if page.required { problems.append(page.name + ": no lyrics") }
+            }
+            if page.required { required += 1 }
+            table.append(row)
+        }
+        controller.browser.setForTesting(snapshot: nil)
+        notes.append("YouTube Music pages:<br>" + table.joined(separator: "<br>"))
+        print(table.joined(separator: "\n"))
+        if found == 0 && !table.contains(where: { $0.contains("read as") }) { return .fail("no page was taken as a song") }
+        if found == 0 { return .skip("no lyrics came back for any page; the lyrics servers may not be reachable from here") }
+        guard problems.isEmpty else { return .fail(problems.joined(separator: "; ") + ". " + table.joined(separator: " // ")) }
+        return .pass("\(found) of \(YouTubeMusicFixtures.pages.count) real pages got lyrics, \(withWords) with the time of every word (\(required) required)")
     }
 
     /// A song from another music site comes through as an ordinary song: found by its name and length.

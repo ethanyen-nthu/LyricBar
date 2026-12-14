@@ -105,6 +105,33 @@ final class YouTubeTitleTests: XCTestCase {
         XCTAssertEqual(video?.artist, "The Weeknd")
         XCTAssertNil(YouTubeTitle.fromMusicBar(title: "", byline: "x"))
     }
+
+    /// The player bar of real YouTube Music pages, saved on 14 December 2026.
+    func testMusicBarOfRealPages() {
+        let pages: [(title: String, byline: String, song: String, artist: String)] = [
+            ("Blinding Lights", "The Weeknd • Blinding Lights • 2019", "Blinding Lights", "The Weeknd"),
+            ("晴天", "周杰倫 • 葉惠美 • 2003", "晴天", "周杰倫"),
+            ("夜に駆ける", "YOASOBI • 夜に駆ける • 2019", "夜に駆ける", "YOASOBI"),
+            ("Dynamite", "BTS • BE • 2020", "Dynamite", "BTS"),
+            ("Physical", "Dua Lipa • Future Nostalgia • 2020", "Physical", "Dua Lipa"),
+            ("Blinding Lights (Official Video)", "The Weeknd • 1B views • 11M likes", "Blinding Lights", "The Weeknd"),
+        ]
+        for page in pages {
+            let guess = YouTubeTitle.fromMusicBar(title: page.title, byline: page.byline)
+            XCTAssertEqual(guess?.title, page.song, page.title)
+            XCTAssertEqual(guess?.artist, page.artist, page.title)
+        }
+    }
+
+    /// A clip whose title has the artist and the song run together and whose byline names the uploader.
+    func testMusicBarOfAClipKeepsTheUploaderAsTheArtistButOffersTheTitleToo() {
+        let title = "The Weeknd   Blinding Lights Live On The 2020 MTV VMAs"
+        let guess = YouTubeTitle.fromMusicBar(title: title, byline: "Raising Bass • 27 views • 1 like")
+        XCTAssertEqual(guess?.artist, "Raising Bass")
+        let texts = YouTubeTitle.searchTexts(.init(title: title, channel: "Raising Bass"))
+        XCTAssertTrue(texts.contains { $0.localizedCaseInsensitiveContains("Blinding") }, "the song's words are among those searched for: \(texts)")
+        XCTAssertTrue(YouTubeTitle.isPerformance(title), "a live clip is recognised as a performance")
+    }
 }
 
 final class YouTubeCaptionTests: XCTestCase {
