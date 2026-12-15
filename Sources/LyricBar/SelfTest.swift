@@ -109,6 +109,7 @@ final class SelfTestRunner {
         await check("YouTube", "a video without usable captions is looked up by name, and the report says why") { await self.youTubeLookup() }
         await check("YouTube", "real YouTube Music pages: the song is read right and its lyrics are timed") { await self.youTubeMusicPages() }
         await check("YouTube", "a video's own captions get the studio recording's word timing moved onto them") { await self.youTubeVideoWordTiming() }
+        await check("YouTube", "a Mandarin song whose only captions are an English translation does not show the translation") { await self.youTubeTranslationIsNotLyrics() }
         await check("Music sites", "a song from another music site is looked up by name") { await self.webPlayerLookup() }
 
         finish(took: Date().timeIntervalSince(started))
@@ -696,6 +697,32 @@ final class SelfTestRunner {
         }
         let words = shown.filter { !$0.words.isEmpty }.count
         return .pass(String(format: "%d of %d lines carry word timing, %.2f s from the captions in the middle, %.2f s at the worst tenth, across a 22 s intro and a 2.5 s stretch", words, shown.count, median, high))
+    }
+
+    /// A real video (Jay Chou's 龍捲風 music video, whose one caption track is a written English
+    /// translation) must not have that translation shown as the lyrics.
+    private func youTubeTranslationIsNotLyrics() async -> Outcome {
+        let id = "RPWDeLqsN0g"
+        let json = #"{"ok":true,"api":true,"music":false,"id":"RPWDeLqsN0g","title":"周杰倫 Jay Chou【龍捲風 Tornado】-Official Music Video","author":"周杰倫 Jay Chou","t":40,"dur":254,"r":1,"n":1797256100000,"paused":false,"ad":false,"cat":"Music","tr":[{"lc":"en","k":""}]}"#
+        controller.setDemo(false)
+        app.monitor.pollingPausedForTesting = true
+        app.monitor.setSnapshotForTesting(nil)
+        controller.browser.setForTesting(snapshot: nil)
+        await settle(0.6)
+        controller.browser.readForTesting(json: json)
+        await settle(0.5)
+        defer { controller.browser.setForTesting(snapshot: nil) }
+        guard let snap = controller.snapshot, snap.trackID == "youtube:" + id else { return .fail("the page was not taken as a song") }
+        guard case .unavailable(let why) = controller.browser.captionOutcome(for: id) else {
+            return .fail("the English translation was asked for as the lyrics (\(controller.browser.captionOutcome(for: id)))")
+        }
+        let got = await waitForLyrics(25)
+        let report = controller.diagnosticLines()
+        if report.contains(where: { $0.contains("used the video's own captions") }) { return .fail("the captions were used as the lyrics") }
+        guard got else { return .pass("the translation was left out (\(why)); no lyrics came back for the song itself just now") }
+        let sung = controller.lines.map(\.text).filter { !$0.isEmpty }
+        if YouTubeCaptions.isLikelyTranslation(sung, songText: "龍捲風") { return .fail("the lyrics shown are not in Chinese: " + (sung.first ?? "")) }
+        return .pass("the translation was left out (\(why)); \(sung.count) lines from the song's own lyrics are shown")
     }
 
     /// Pages of YouTube Music saved from a real browser go through the app as the browser would send them.
