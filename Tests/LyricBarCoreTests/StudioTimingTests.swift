@@ -16,7 +16,7 @@ private func lrc(_ times: [Double]) -> String {
     }.joined(separator: "\n")
 }
 
-private func copy(_ id: Int, name: String = "退後", artist: String = "Jay Chou", length: Double, shift: Double = 0, times: [Double] = studioTimes) -> LRCLIBRecord {
+private func studioCopy(_ id: Int, name: String = "退後", artist: String = "Jay Chou", length: Double, shift: Double = 0, times: [Double] = studioTimes) -> LRCLIBRecord {
     LRCLIBRecord(id: id, trackName: name, artistName: artist, albumName: nil, duration: length, plainLyrics: nil,
                  syncedLyrics: lrc(times.map { $0 + shift }))
 }
@@ -33,35 +33,35 @@ final class StudioTimingTests: XCTestCase {
     // MARK: Which copies can be the song in a video of another length
 
     func testAMusicVideoLongerThanTheRecordingStillFitsAsTheStudioRecording() {
-        let record = copy(1, length: 261)
+        let record = studioCopy(1, length: 261)
         XCTAssertNil(YouTubeTitle.score(record, for: mv, duration: 303), "no copy is timed to a recording this long")
         XCTAssertNotNil(YouTubeTitle.studioFit(record, for: mv, duration: 303))
     }
 
     func testACutVideoStillFitsButAFragmentDoesNot() {
-        XCTAssertNotNil(YouTubeTitle.studioFit(copy(1, length: 320), for: mv, duration: 270), "a cut of the video is the same song")
-        XCTAssertNil(YouTubeTitle.studioFit(copy(1, length: 320), for: mv, duration: 150), "less than half is a clip, not the song")
-        XCTAssertNil(YouTubeTitle.studioFit(copy(1, length: 320), for: mv, duration: 318), "within a few seconds is the ordinary lookup's job")
+        XCTAssertNotNil(YouTubeTitle.studioFit(studioCopy(1, length: 320), for: mv, duration: 270), "a cut of the video is the same song")
+        XCTAssertNil(YouTubeTitle.studioFit(studioCopy(1, length: 320), for: mv, duration: 150), "less than half is a clip, not the song")
+        XCTAssertNil(YouTubeTitle.studioFit(studioCopy(1, length: 320), for: mv, duration: 318), "within a few seconds is the ordinary lookup's job")
     }
 
     func testAnotherArtistsSongOfTheSameNameDoesNotFitAnOrdinaryVideo() {
-        let other = copy(2, artist: "Someone Else", length: 261)
+        let other = studioCopy(2, artist: "Someone Else", length: 261)
         let video = YouTubeTitle.VideoText(title: "Nobody - 退後 (Official Music Video)", channel: "Nobody")
         XCTAssertNil(YouTubeTitle.studioFit(other, for: video, duration: 303))
     }
 
     func testAnAbsurdlyLongerVideoDoesNotFit() {
-        XCTAssertNil(YouTubeTitle.studioFit(copy(1, length: 100), for: mv, duration: 303), "a 200 s difference is not an intro")
+        XCTAssertNil(YouTubeTitle.studioFit(studioCopy(1, length: 100), for: mv, duration: 303), "a 200 s difference is not an intro")
     }
 
     func testALiveClipOfACoverFitsByItsLongNameWhateverItsArtist() {
         let live = YouTubeTitle.VideoText(
             title: "蔡依林 Jolin Tsai X 田馥甄 Hebe《刻在我心底的名字 Your Name Engraved Herein》Official Live Music Video",
             channel: "JOLIN 蔡依林")
-        let original = copy(3, name: "刻在我心底的名字", artist: "盧廣仲", length: 320)
+        let original = studioCopy(3, name: "刻在我心底的名字", artist: "盧廣仲", length: 320)
         XCTAssertNil(YouTubeTitle.score(original, for: live, duration: 312))
         XCTAssertNotNil(YouTubeTitle.studioFit(original, for: live, duration: 312))
-        let shortName = copy(4, name: "退後", artist: "Jay Chou", length: 261)
+        let shortName = studioCopy(4, name: "退後", artist: "Jay Chou", length: 261)
         let liveShort = YouTubeTitle.VideoText(title: "Someone Else 退後 (Live)", channel: "Someone Else")
         XCTAssertNil(YouTubeTitle.studioFit(shortName, for: liveShort, duration: 250), "a two-character name says too little without the artist")
     }
@@ -69,15 +69,15 @@ final class StudioTimingTests: XCTestCase {
     // MARK: Which recording a copy follows
 
     func testCopiesTimedTheSameWayAreOneGroupWhateverTheirLabel() {
-        let chosen = copy(1, length: 303)
-        let others = [copy(2, length: 261), copy(3, length: 262), copy(4, length: 260.5, shift: 0.4), copy(5, length: 261, shift: 8), copy(6, name: "Other", length: 261)]
+        let chosen = studioCopy(1, length: 303)
+        let others = [studioCopy(2, length: 261), studioCopy(3, length: 262), studioCopy(4, length: 260.5, shift: 0.4), studioCopy(5, length: 261, shift: 8), studioCopy(6, name: "Other", length: 261)]
         let group = StudioTiming.cluster(of: chosen, among: others)
         XCTAssertEqual(Set(group.map(\.id)), [1, 2, 3, 4], "a copy 8 s later, or another song, is not timed the same way")
     }
 
     func testACopyLabelledWithTheVideosLengthButTimedToTheStudioRecordingIsFound() throws {
-        let labelled = copy(1, length: 303)
-        let all = [labelled, copy(2, length: 303)] + (0..<5).map { copy(10 + $0, length: 260 + Double($0 % 3)) }
+        let labelled = studioCopy(1, length: 303)
+        let all = [labelled, studioCopy(2, length: 303)] + (0..<5).map { studioCopy(10 + $0, length: 260 + Double($0 % 3)) }
         let estimate = try XCTUnwrap(StudioTiming.estimate(chosen: labelled, among: all, videoLength: 302))
         XCTAssertEqual(estimate.studioLength, 261, accuracy: 1)
         XCTAssertEqual(estimate.extra, 41, accuracy: 1)
@@ -85,18 +85,18 @@ final class StudioTimingTests: XCTestCase {
     }
 
     func testCopiesThatAgreeWithTheVideoLengthSayNothingIsMissing() {
-        let all = (0..<5).map { copy($0, length: 303) }
+        let all = (0..<5).map { studioCopy($0, length: 303) }
         XCTAssertNil(StudioTiming.estimate(chosen: all[0], among: all, videoLength: 302))
     }
 
     func testOneCopyAgainstOneIsNotEnoughToCallTheVideosLabelWrong() {
-        let labelled = copy(1, length: 303)
-        XCTAssertNil(StudioTiming.estimate(chosen: labelled, among: [labelled, copy(2, length: 261)], videoLength: 302))
+        let labelled = studioCopy(1, length: 303)
+        XCTAssertNil(StudioTiming.estimate(chosen: labelled, among: [labelled, studioCopy(2, length: 261)], videoLength: 302))
     }
 
     func testACopyAloneAtTheStudioLengthSaysHowMuchLongerTheVideoIs() throws {
         // A shorter song: its lines end at about 180 s of 207.
-        let alone = copy(1, length: 207, times: studioTimes.map { $0 * 0.75 })
+        let alone = studioCopy(1, length: 207, times: studioTimes.map { $0 * 0.75 })
         let estimate = try XCTUnwrap(StudioTiming.estimate(chosen: alone, among: [alone], videoLength: 257))
         XCTAssertEqual(estimate.extra, 50, accuracy: 0.5)
         XCTAssertEqual(estimate.studioLength, 207, accuracy: 0.5)
@@ -104,18 +104,18 @@ final class StudioTimingTests: XCTestCase {
 
     func testTheExtraMustLeaveRoomForTheLinesToEndInsideTheVideo() {
         // The studio lines end at 240.5 s; moved by 50 s they would run past a 280 s video.
-        let alone = copy(1, length: 230)
+        let alone = studioCopy(1, length: 230)
         XCTAssertNil(StudioTiming.estimate(chosen: alone, among: [alone], videoLength: 280))
     }
 
     func testALeadInOfAFewSecondsIsNotWorthMoving() {
-        let alone = copy(1, length: 261)
+        let alone = studioCopy(1, length: 261)
         XCTAssertNil(StudioTiming.estimate(chosen: alone, among: [alone], videoLength: 267))
     }
 
     func testThePickedCopyIsTheOneMostOthersAgreeWith() throws {
-        let usual = (0..<3).map { copy($0, length: 261 + Double($0)) }
-        let odd = copy(9, length: 262, shift: -9)
+        let usual = (0..<3).map { studioCopy($0, length: 261 + Double($0)) }
+        let odd = studioCopy(9, length: 262, shift: -9)
         let picked = try XCTUnwrap(StudioTiming.pick(among: [odd] + usual, for: mv, duration: 303))
         XCTAssertTrue(usual.map(\.id).contains(picked.id), "picked #\(picked.id)")
     }
@@ -123,7 +123,7 @@ final class StudioTimingTests: XCTestCase {
     // MARK: The lookup for a video
 
     func testAVideoLongerThanEveryCopyGetsTheStudioCopyAndSaysSo() async throws {
-        let source = Copies(all: (0..<3).map { copy($0, length: 260 + Double($0)) })
+        let source = Copies(all: (0..<3).map { studioCopy($0, length: 260 + Double($0)) })
         let result = try await LyricsProvider(client: source).lookupVideo(mv, duration: 303)
         XCTAssertNotNil(result.record)
         XCTAssertTrue(result.studioOnly)
@@ -131,14 +131,14 @@ final class StudioTimingTests: XCTestCase {
     }
 
     func testACopyThatFitsTheLengthIsNotCalledStudioOnly() async throws {
-        let source = Copies(all: [copy(1, length: 302)])
+        let source = Copies(all: [studioCopy(1, length: 302)])
         let result = try await LyricsProvider(client: source).lookupVideo(mv, duration: 303)
         XCTAssertEqual(result.record?.id, 1)
         XCTAssertFalse(result.studioOnly)
     }
 
     func testNothingIsInventedWhenNoCopyIsTheSong() async throws {
-        let source = Copies(all: [copy(1, name: "Another Song", length: 261)])
+        let source = Copies(all: [studioCopy(1, name: "Another Song", length: 261)])
         let result = try await LyricsProvider(client: source).lookupVideo(mv, duration: 303)
         XCTAssertNil(result.record)
         XCTAssertFalse(result.studioOnly)
