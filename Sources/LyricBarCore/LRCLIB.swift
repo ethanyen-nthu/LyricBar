@@ -259,6 +259,9 @@ public struct LookupResult: Sendable {
     public var trace: [String]
     /// Every copy of the song the searches turned up, for offering the other versions.
     public var candidates: [LRCLIBRecord] = []
+    /// True when the copy was taken for the song by its name and artist alone, with no copy anywhere near
+    /// the length of the video: its timing is the studio recording's, not the video's.
+    public var studioOnly: Bool = false
 }
 
 private struct TooManyFailures: Error {}

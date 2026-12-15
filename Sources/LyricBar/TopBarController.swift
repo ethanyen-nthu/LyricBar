@@ -125,6 +125,8 @@ final class TopBarController: NSObject {
     private(set) var inSystemLayer = false
     /// The Mac is locked: the bar stays out of the way of the lock screen.
     private var screenLocked = false
+    /// True while the full-screen lyrics are open: the bar would only say again what they show.
+    var fullScreenShowing: () -> Bool = { false }
     private var pointerAtTop = false
     private var lastWanted = false
     private let layoutModel = TopBarLayout()
@@ -225,9 +227,10 @@ final class TopBarController: NSObject {
         // The floating lyrics step aside while the top bar is the one in use, and stay
         // aside while the pointer is only passing the top edge.
         controller.setTopBarActive(outcome.wanted)
-        let visible = outcome.visible && !screenLocked
+        let fullScreenOpen = fullScreenShowing()
+        let visible = outcome.visible && !screenLocked && !fullScreenOpen
 
-        decision = "lyrics to show: \(hasContent ? "yes" : "no"), menu bar: \(menuText), pointer: \(atTop ? "at the top" : "away"), so \(visible ? "show" : (screenLocked ? "hide (the Mac is locked)" : "hide"))"
+        decision = "lyrics to show: \(hasContent ? "yes" : "no"), menu bar: \(menuText), pointer: \(atTop ? "at the top" : "away"), so \(visible ? "show" : (screenLocked ? "hide (the Mac is locked)" : (fullScreenOpen ? "hide (the full-screen lyrics are open)" : "hide")))"
         if !wasAtTop && !atTop {
             awayDecision = decision
             awayReading = probe.reading

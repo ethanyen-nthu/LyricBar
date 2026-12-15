@@ -48,6 +48,8 @@ struct CurrentSongPage: View {
                 }
                 if let seconds = controller.introSuggestion, !controller.resyncPicking {
                     IntroBanner(controller: controller, seconds: seconds)
+                } else if let guess = controller.approximateTiming, !controller.resyncPicking {
+                    ApproximateTimingBanner(controller: controller, moved: guess.moved)
                 }
                 if controller.resyncPicking {
                     ResyncBanner(controller: controller)
@@ -124,6 +126,41 @@ private struct IntroBanner: View {
             Button(String(format: tr("Start %ld s later"), seconds)) { controller.applyIntroSuggestion() }
                 .buttonStyle(PillButtonStyle(kind: .primary))
             Button(tr("Not now")) { controller.dismissIntroSuggestion() }
+                .buttonStyle(PillButtonStyle())
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 11)
+        .background(RoundedRectangle(cornerRadius: UI.radius, style: .continuous).fill(UI.surface))
+        .overlay(RoundedRectangle(cornerRadius: UI.radius, style: .continuous).strokeBorder(UI.accent.opacity(0.5), lineWidth: 1))
+        .transition(.opacity)
+    }
+}
+
+/// A video whose lyrics are the studio recording's: the timing is a guess, and Resync is the way to fix it.
+private struct ApproximateTimingBanner: View {
+    @ObservedObject var controller: LyricsController
+    let moved: Int
+
+    var body: some View {
+        HStack(spacing: 12) {
+            Image(systemName: "questionmark.circle")
+                .font(.system(size: 14, weight: .semibold))
+                .accentForeground()
+            VStack(alignment: .leading, spacing: 2) {
+                Text(tr("The timing is a guess for this video"))
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(UI.textPrimary)
+                Text(moved > 0
+                     ? String(format: tr("These lyrics are timed to the studio recording. This video is longer, so LyricBar started them %ld s later as a guess. If they are off, tap Resync."), moved)
+                     : tr("These lyrics are timed to the studio recording, and this video may not follow it exactly. If they are off, tap Resync."))
+                    .font(.system(size: 11.5))
+                    .foregroundStyle(UI.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer(minLength: 8)
+            Button(tr("Resync")) { controller.beginResync() }
+                .buttonStyle(PillButtonStyle(kind: .primary))
+            Button(tr("Not now")) { controller.dismissApproximateTiming() }
                 .buttonStyle(PillButtonStyle())
         }
         .padding(.horizontal, 14)

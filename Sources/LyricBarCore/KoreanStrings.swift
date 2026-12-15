@@ -881,5 +881,8 @@ enum KoreanStrings {
         ("Pick where you listen, then play a song", "듣는 곳을 고르고 곡을 재생하세요"),
         ("Use the desktop app, or turn on Browser for YouTube, YouTube Music and music websites in Chrome, Safari and more.", "데스크톱 앱을 사용하거나 '브라우저'를 켜면 Chrome, Safari 등에서 YouTube, YouTube Music, 음악 웹사이트를 쓸 수 있습니다."),
         ("One more step for the browser: open Settings, then Music, and follow the steps there.", "브라우저는 한 단계가 더 필요합니다. 설정의 '음악'을 열고 그곳의 안내를 따르세요."),
+        ("The timing is a guess for this video", "이 영상의 타이밍은 추측입니다"),
+        ("These lyrics are timed to the studio recording. This video is longer, so LyricBar started them %ld s later as a guess. If they are off, tap Resync.", "이 가사는 스튜디오 녹음에 맞춰진 타이밍입니다. 이 영상이 더 길어서 LyricBar가 추측으로 가사를 %ld초 늦췄습니다. 맞지 않으면 '다시 맞추기'를 누르세요."),
+        ("These lyrics are timed to the studio recording, and this video may not follow it exactly. If they are off, tap Resync.", "이 가사는 스튜디오 녹음에 맞춰진 타이밍이며, 이 영상이 완전히 같지 않을 수 있습니다. 맞지 않으면 '다시 맞추기'를 누르세요."),
     ]
 }

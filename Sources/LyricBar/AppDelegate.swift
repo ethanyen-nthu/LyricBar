@@ -85,6 +85,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         controller.start()
         overlay = OverlayWindowController(controller: controller, store: store, editor: layoutEditor)
         topBar = TopBarController(controller: controller, store: store)
+        topBar?.fullScreenShowing = { [weak self] in self?.fullScreen?.isShowing == true }
         fullScreen = FullScreenController(controller: controller, store: store)
         lockLyrics = LockLyricsController(controller: controller, store: store)
         lockPositionEditor = LockPositionEditor(store: store)

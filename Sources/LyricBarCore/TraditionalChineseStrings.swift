@@ -881,5 +881,8 @@ enum TraditionalChineseStrings {
         ("Pick where you listen, then play a song", "選擇你聽歌的地方，然後播放一首歌"),
         ("Use the desktop app, or turn on Browser for YouTube, YouTube Music and music websites in Chrome, Safari and more.", "請使用桌面版 App，或開啟「瀏覽器」，以便在 Chrome、Safari 等瀏覽器中使用 YouTube、YouTube Music 和音樂網站。"),
         ("One more step for the browser: open Settings, then Music, and follow the steps there.", "瀏覽器還需要一個步驟：打開「設定」，進入「音樂」，依照那裡的步驟操作。"),
+        ("The timing is a guess for this video", "這支影片的時間軸只是推測"),
+        ("These lyrics are timed to the studio recording. This video is longer, so LyricBar started them %ld s later as a guess. If they are off, tap Resync.", "這些歌詞對的是錄音室版本的時間。這支影片比較長，所以 LyricBar 先把歌詞延後 %ld 秒當作推測。若對不上，請按「重新對時」。"),
+        ("These lyrics are timed to the studio recording, and this video may not follow it exactly. If they are off, tap Resync.", "這些歌詞對的是錄音室版本的時間，這支影片未必完全照著它走。若對不上，請按「重新對時」。"),
     ]
 }

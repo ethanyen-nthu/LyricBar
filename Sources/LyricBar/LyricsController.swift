@@ -508,6 +508,9 @@ final class LyricsController: ObservableObject {
         }
         if let id = snapshot?.trackID, id.hasPrefix("youtube:") {
             out.append("Lyrics alignment with the video: \(store.prefs.youTubeAlign ? (alignNotes[id] ?? "not checked yet") : "off in Settings")")
+            if let guess = studioGuesses[id] {
+                out.append("Video timing: the lyrics follow the studio recording (\(guess.studioLength > 0 ? "\(Int(guess.studioLength)) s" : "length unknown")); this video is \(snapshot.map { "\(Int($0.duration)) s" } ?? "?"), so the timing is a guess")
+            }
             if let seconds = introSuggestion {
                 out.append("Video intro: the lyrics end \(seconds) s before the video does, so LyricBar suggests starting them \(seconds) s later (not applied unless you press it)")
             }
@@ -747,6 +750,14 @@ final class LyricsController: ObservableObject {
                 return
             }
             if let cached {
+                if isYouTube, let flag = cache.load(key: Self.studioTimedKey(id)) {
+                    // Saved as the studio recording's: the guess about the video is made again.
+                    let studioLength = flag.duration ?? 0
+                    let extra = studioLength >= 60 ? query.duration - studioLength : 0
+                    let estimate = extra >= StudioTiming.minimumExtra
+                        ? StudioTiming.Estimate(studioLength: studioLength.rounded(), extra: extra.rounded(), copies: 0) : nil
+                    self?.setStudioGuess(id, estimate: estimate, studioOnly: true)
+                }
                 self?.apply(record: cached, trackID: id)
                 self?.lookupTrace = ["used the copy saved on this Mac (\(cached.hasSynced ? "timed" : "text only"), \(Int(cached.duration ?? 0)) s); use Reload to look again"]
                 EventLog.shared.note("lyrics: used the copy saved on this Mac")
@@ -756,11 +767,24 @@ final class LyricsController: ObservableObject {
                 // A match the person picked by hand is theirs and is never replaced.
                 let pickedByHand = cache.load(key: Self.handPickedKey(id)) != nil
                 let offInLength = cached.hasSynced && !LyricsProvider.lengthFits(cached, query)
-                let recheckLength = offInLength && !pickedByHand && (cache.age(key: id) ?? 0) > 3600
+                let studioTimed = cache.load(key: Self.studioTimedKey(id)) != nil
+                let recheckLength = offInLength && !pickedByHand && !studioTimed && (cache.age(key: id) ?? 0) > 3600
                 // Copies saved before other copies were compared (0.7.3 and earlier) are looked at
                 // once more, in case the one kept is timed differently from most of the rest.
                 let recheckTiming = cached.hasSynced && cached.id > 0 && !pickedByHand
                     && cache.load(key: Self.timingCheckedKey(id)) == nil
+                if isYouTube, cached.hasSynced, cached.id > 0, !pickedByHand, !studioTimed, query.duration > 0,
+                   cache.load(key: Self.studioCheckedKey(id)) == nil {
+                    // A copy saved before this was looked at: is it timed to a recording shorter than this video?
+                    cache.save(cached, key: Self.studioCheckedKey(id))
+                    let estimate = await provider.studioEstimate(for: cached, query: query)
+                    if !Task.isCancelled, self?.loadedTrackID == id, let estimate {
+                        cache.save(Self.studioFlag(cached, studioLength: estimate.studioLength), key: Self.studioTimedKey(id))
+                        self?.lookupTrace.append("these lyrics are timed to a \(Int(estimate.studioLength)) s recording; this video is \(Int(estimate.extra)) s longer")
+                        EventLog.shared.note("lyrics: the saved copy is timed to the studio recording, \(Int(estimate.extra)) s shorter than the video")
+                        self?.setStudioGuess(id, estimate: estimate, studioOnly: false)
+                    }
+                }
                 if words != nil, cached.hasSynced, cached.id > 0, !pickedByHand, !WordTimingUpgrade.hasWords(cached),
                    cache.load(key: Self.wordsCheckedKey(id, sources: wordSources)) == nil {
                     // A copy saved before word timing was turned on: ask once whether a word-timed copy agrees with it.
@@ -809,8 +833,11 @@ final class LyricsController: ObservableObject {
                         result.trace += ["looked at the video's title again, not only as \"\(query.title)\" by \"\(query.artist)\":"] + again.trace
                         if let found = again.record {
                             result.record = found
+                            result.studioOnly = again.studioOnly
+                            let known = Set(result.candidates.map(\.id))
+                            result.candidates += again.candidates.filter { !known.contains($0.id) }
                             if found.hasSynced, !WordTimingUpgrade.hasWords(found), !wordSources.isEmpty {
-                                let moved = await provider.shiftedWordCopy(for: found, query: query, seen: result.candidates + again.candidates, sources: wordSources, alsoAsPlaying: true)
+                                let moved = await provider.shiftedWordCopy(for: found, query: query, seen: result.candidates, sources: wordSources, alsoAsPlaying: true)
                                 result.trace += moved.trace
                                 if let better = moved.record { result.record = better }
                             }
@@ -834,17 +861,49 @@ final class LyricsController: ObservableObject {
                     let count = LyricsVersions.versions(of: found, among: result.candidates, duration: query.duration).count
                     if count > 1 { result.trace.append("  \(count) different versions of these lyrics exist (for example Mandarin and Cantonese); \"Try Another Version\" in the menu switches") }
                 }
+                // A video is seldom the studio recording: when the copy's timing is that recording's, say how much
+                // longer the video is, whatever length the copy was labelled with.
+                var studio: StudioTiming.Estimate?
+                if isYouTube, let record = result.record, record.hasSynced, query.duration > 0 {
+                    studio = StudioTiming.estimate(chosen: record, among: result.candidates, videoLength: query.duration)
+                    if let studio {
+                        result.trace.append("  these lyrics are timed to a \(Int(studio.studioLength)) s recording (\(studio.copies) copies agree); this video is \(Int(studio.extra)) s longer")
+                    }
+                }
                 self?.lookupTrace = (captionNote.map { [$0] } ?? []) + result.trace
                 if let record = result.record {
                     EventLog.shared.note("lyrics: found online in \(took) (\(record.hasSynced ? "timed" : "text only"))")
                     cache.save(record, key: id)
                     cache.save(record, key: Self.timingCheckedKey(id))
                     cache.removeMiss(key: Self.missKey(id))
+                    if isYouTube {
+                        cache.save(record, key: Self.studioCheckedKey(id))
+                        if studio != nil || result.studioOnly {
+                            cache.save(Self.studioFlag(record, studioLength: studio?.studioLength ?? 0), key: Self.studioTimedKey(id))
+                            let shorter = studio.map { String(format: ", %.0f s shorter than the video", $0.extra) } ?? ""
+                            EventLog.shared.note("lyrics: timed to the studio recording" + shorter + ", a guess for this video")
+                        } else {
+                            cache.remove(key: Self.studioTimedKey(id))
+                        }
+                        self?.setStudioGuess(id, estimate: studio, studioOnly: result.studioOnly)
+                    }
                     if saveToFolder, canSave, record.hasSynced, let folderPath {
                         let folder = URL(fileURLWithPath: folderPath, isDirectory: true)
                         Task.detached { LyricsFolder.save(record, title: query.title, artist: query.artist, in: folder) }
                     }
                     self?.apply(record: record, trackID: id)
+                    // A copy that fits the video's length but leaves a long stretch of the video after its last line may
+                    // be labelled with the video's length and timed to the studio recording: ask the copies of the same
+                    // song, which are few enough to be found by the copy's own name and artist.
+                    if isYouTube, studio == nil, !result.studioOnly, record.hasSynced, query.duration > 0,
+                       LyricSync.introGuess(lines: LRC.parse(record.syncedLyrics ?? ""), duration: query.duration) != nil,
+                       let estimate = await provider.studioEstimate(for: record, query: query),
+                       !Task.isCancelled, self?.loadedTrackID == id {
+                        cache.save(Self.studioFlag(record, studioLength: estimate.studioLength), key: Self.studioTimedKey(id))
+                        self?.lookupTrace.append("these lyrics are timed to a \(Int(estimate.studioLength)) s recording (\(estimate.copies) copies agree); this video is \(Int(estimate.extra)) s longer")
+                        EventLog.shared.note("lyrics: the copy is timed to the studio recording, \(Int(estimate.extra)) s shorter than the video")
+                        self?.setStudioGuess(id, estimate: estimate, studioOnly: false)
+                    }
                 } else if let cached {
                     cache.save(cached, key: id)    // nothing better; check again in a few days
                 } else if await useSongTags() {
@@ -929,6 +988,39 @@ final class LyricsController: ObservableObject {
         autoOffsets[id] = nil
         alignNotes[id] = nil
         alignAttempted.remove(id)
+        studioGuesses[id] = nil
+    }
+
+    /// A video whose lyrics are the studio recording's, timed to a recording that is not this video: how
+    /// long the recording is (0 when not known) and how much longer the video is.
+    private struct StudioGuess {
+        var studioLength: Double
+        var extra: Double
+    }
+    private var studioGuesses: [String: StudioGuess] = [:]
+    private var guessDismissed = Set<String>()
+
+    /// Notes that a video's lyrics follow the studio recording, and moves them by how much longer the video is
+    /// (the extra time is mostly at the start: an intro, a scene), as a guess the person can correct with Resync.
+    /// With the person's own time for the video, or with the option to line lyrics up turned off, nothing is moved.
+    private func setStudioGuess(_ id: String, estimate: StudioTiming.Estimate?, studioOnly: Bool) {
+        guard estimate != nil || studioOnly else {
+            studioGuesses[id] = nil
+            return
+        }
+        let guess = StudioGuess(studioLength: estimate?.studioLength ?? 0, extra: estimate?.extra ?? 0)
+        studioGuesses[id] = guess
+        let videoLength = snapshot?.duration ?? 0
+        if guess.extra >= StudioTiming.minimumExtra, store.prefs.youTubeAlign, (store.prefs.trackOffsets[id] ?? 0) == 0 {
+            autoOffsets[id] = guess.extra
+            alignNotes[id] = "studio timing, moved \(Int(guess.extra)) s later as a guess: the video is \(Int(videoLength)) s, the recording \(Int(guess.studioLength)) s"
+        } else if guess.extra >= StudioTiming.minimumExtra {
+            alignNotes[id] = "studio timing, not moved (\(store.prefs.youTubeAlign ? "you set a time for this video" : "lining up is off")): the video is \(Int(videoLength)) s, the recording \(Int(guess.studioLength)) s"
+        } else {
+            alignNotes[id] = "studio timing, not moved: the video is \(Int(videoLength)) s and may not follow the recording"
+        }
+        objectWillChange.send()
+        tick()
     }
 
     private func startAlignment(for id: String) {
@@ -967,12 +1059,20 @@ final class LyricsController: ObservableObject {
                 let shift = String(format: "%+.1f s", estimate.offset)
                 let agree = "\(estimate.agreeing) of \(estimate.tested) lines agree"
                 if estimate.isWorthApplying {
+                    self.studioGuesses[id] = nil
                     self.autoOffsets[id] = estimate.offset
                     self.alignNotes[id] = "lined up with the video's captions: lines moved \(shift) (\(agree))"
                     EventLog.shared.note("lyrics lined up with the video's captions: \(shift) (\(agree))")
                     self.objectWillChange.send()
                     self.tick()
                 } else {
+                    // The captions say the lyrics already fit, so a guess from the video's length was wrong.
+                    if self.studioGuesses[id] != nil {
+                        self.studioGuesses[id] = nil
+                        self.autoOffsets[id] = nil
+                        self.objectWillChange.send()
+                        self.tick()
+                    }
                     self.alignNotes[id] = "already lined up with the video's captions (\(shift) apart, \(agree))"
                 }
             case .unavailable(let why):
@@ -1032,6 +1132,7 @@ final class LyricsController: ObservableObject {
     func applyManual(record: LRCLIBRecord) {
         guard let id = loadedTrackID else { return }
         forgetAlignment(for: id)
+        cache.remove(key: Self.studioTimedKey(id))
         cache.save(record, key: id)
         cache.save(record, key: Self.handPickedKey(id))
         cache.removeMiss(key: Self.missKey(id))
@@ -1082,6 +1183,17 @@ final class LyricsController: ObservableObject {
 
     private static func handPickedKey(_ trackID: String) -> String { "hand-picked-" + trackID }
 
+    /// Where the note is kept that a video's lyrics are the studio recording's (the copy's length is that recording's).
+    private static func studioTimedKey(_ trackID: String) -> String { "studio-timed-" + trackID }
+    /// Where the note is kept that a video's saved copy was already compared with the song's other copies for this.
+    private static func studioCheckedKey(_ trackID: String) -> String { "studio-checked-" + trackID }
+
+    /// The copy with the studio recording's length written on it, saved as the note that the video is longer.
+    private static func studioFlag(_ record: LRCLIBRecord, studioLength: Double) -> LRCLIBRecord {
+        LRCLIBRecord(id: record.id, trackName: record.trackName, artistName: record.artistName, albumName: record.albumName,
+                     duration: studioLength, instrumental: record.instrumental, plainLyrics: record.plainLyrics, syncedLyrics: record.syncedLyrics)
+    }
+
     /// A short message on the floating lyrics, for actions that have no window of their own.
     func announce(_ message: String) { showToast(message) }
 
@@ -1097,6 +1209,8 @@ final class LyricsController: ObservableObject {
             forgetAlignment(for: id)
             cache.remove(key: id)
             cache.remove(key: Self.handPickedKey(id))
+            cache.remove(key: Self.studioTimedKey(id))
+            cache.remove(key: Self.studioCheckedKey(id))
             cache.removeMiss(key: Self.missKey(id))
         }
         cache.remove(key: snap.trackID)
@@ -1274,7 +1388,26 @@ final class LyricsController: ObservableObject {
               (store.prefs.trackOffsets[snap.trackID] ?? 0) == 0,
               autoOffsets[snap.trackID] == nil,
               !(alignNotes[snap.trackID]?.hasPrefix("already lined up") ?? false) else { return nil }
+        // The recording's length, when it is known, says how much longer the video is; the lyrics' end only guesses.
+        if let guess = studioGuesses[snap.trackID] {
+            return guess.extra >= StudioTiming.minimumExtra ? Int(guess.extra.rounded()) : nil
+        }
         return LyricSync.introGuess(lines: lines, duration: snap.duration)
+    }
+
+    /// For a video whose lyrics are the studio recording's: what the lyrics were moved by, for the note that
+    /// says the timing is a guess. Nil once the person has their own time for the video, or says "Not now".
+    var approximateTiming: (moved: Int, studioLength: Int)? {
+        guard !demoMode, status == .synced, let snap = snapshot, let guess = studioGuesses[snap.trackID],
+              !guessDismissed.contains(snap.trackID), (store.prefs.trackOffsets[snap.trackID] ?? 0) == 0 else { return nil }
+        let moved = store.prefs.youTubeAlign ? Int((autoOffsets[snap.trackID] ?? 0).rounded()) : 0
+        return (moved, Int(guess.studioLength.rounded()))
+    }
+
+    func dismissApproximateTiming() {
+        guard let id = snapshot?.trackID else { return }
+        guessDismissed.insert(id)
+        objectWillChange.send()
     }
 
     /// Starts the lyrics later by what `introSuggestion` found.

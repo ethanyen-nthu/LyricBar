@@ -881,5 +881,8 @@ enum JapaneseStrings {
         ("Pick where you listen, then play a song", "聴く場所を選んで、曲を再生してください"),
         ("Use the desktop app, or turn on Browser for YouTube, YouTube Music and music websites in Chrome, Safari and more.", "デスクトップアプリを使うか、「ブラウザ」をオンにすると、Chrome や Safari などの YouTube、YouTube Music、音楽サイトで使えます。"),
         ("One more step for the browser: open Settings, then Music, and follow the steps there.", "ブラウザにはもう一手順あります。設定の「ミュージック」を開き、そこの手順に従ってください。"),
+        ("The timing is a guess for this video", "この動画のタイミングは推測です"),
+        ("These lyrics are timed to the studio recording. This video is longer, so LyricBar started them %ld s later as a guess. If they are off, tap Resync.", "この歌詞はスタジオ録音に合わせたタイミングです。この動画は長いため、LyricBar は推測で歌詞を %ld 秒遅らせました。ずれている場合は「同期し直す」を押してください。"),
+        ("These lyrics are timed to the studio recording, and this video may not follow it exactly. If they are off, tap Resync.", "この歌詞はスタジオ録音に合わせたタイミングで、この動画が完全に同じとは限りません。ずれている場合は「同期し直す」を押してください。"),
     ]
 }

@@ -64,6 +64,13 @@ extension LyricsProvider {
             if run.failures >= 2 { break }
         }
         if run.trace.isEmpty { run.trace.append("  no other reading of the video's title to try") }
+        // No copy is timed to a recording this long. A music video or a live clip is seldom as long as the
+        // studio recording, so the song is taken by its name and artist, and the copy most others agree on
+        // is used with the studio recording's timing. The caller moves it and says it is a guess.
+        if let studio = StudioTiming.pick(among: run.seen, for: video, duration: duration) {
+            run.trace.append("  no copy is as long as this video (\(Int(duration.rounded())) s); using the studio recording's timing: \(VideoSearch.describe(studio))")
+            return LookupResult(record: studio, failure: nil, trace: run.trace, candidates: run.seen, studioOnly: true)
+        }
         return LookupResult(record: nil, failure: run.firstFailure, trace: run.trace, candidates: run.seen)
     }
 

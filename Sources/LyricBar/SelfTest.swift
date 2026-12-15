@@ -110,6 +110,7 @@ final class SelfTestRunner {
         await check("YouTube", "real YouTube Music pages: the song is read right and its lyrics are timed") { await self.youTubeMusicPages() }
         await check("YouTube", "a video's own captions get the studio recording's word timing moved onto them") { await self.youTubeVideoWordTiming() }
         await check("YouTube", "a Mandarin song whose only captions are an English translation does not show the translation") { await self.youTubeTranslationIsNotLyrics() }
+        await check("YouTube", "a music video longer than the studio recording gets its lyrics, moved by the extra length, with a note that it is a guess") { await self.youTubeVideoLongerThanRecording() }
         await check("Music sites", "a song from another music site is looked up by name") { await self.webPlayerLookup() }
 
         finish(took: Date().timeIntervalSince(started))
@@ -716,13 +717,72 @@ final class SelfTestRunner {
         guard case .unavailable(let why) = controller.browser.captionOutcome(for: id) else {
             return .fail("the English translation was asked for as the lyrics (\(controller.browser.captionOutcome(for: id)))")
         }
-        let got = await waitForLyrics(25)
-        let report = controller.diagnosticLines()
-        if report.contains(where: { $0.contains("used the video's own captions") }) { return .fail("the captions were used as the lyrics") }
+        // The lookup for this song says why its captions were not used when it is done; the event log still holds
+        // what earlier checks did, so only the lookup's own lines count.
+        var report: [String] = []
+        let end = Date().addingTimeInterval(45)
+        while Date() < end {
+            report = controller.diagnosticLines()
+            if report.contains(where: { $0.contains("own captions as the lyrics") }) { return .fail("the captions were used as the lyrics") }
+            if report.contains(where: { $0.contains("the video's own captions were not used") }) { break }
+            await settle(0.3)
+        }
+        guard report.contains(where: { $0.contains("the video's own captions were not used") }) else {
+            return .skip("the lookup for the song did not finish in time. " + lookupSummary())
+        }
+        let got = controller.hasLyrics
         guard got else { return .pass("the translation was left out (\(why)); no lyrics came back for the song itself just now") }
         let sung = controller.lines.map(\.text).filter { !$0.isEmpty }
         if YouTubeCaptions.isLikelyTranslation(sung, songText: "龍捲風") { return .fail("the lyrics shown are not in Chinese: " + (sung.first ?? "")) }
         return .pass("the translation was left out (\(why)); \(sung.count) lines from the song's own lyrics are shown")
+    }
+
+    /// Official music videos run longer than the studio recording (a scene before the song, a longer end), so
+    /// no copy of their lyrics is as long as they are. They must still get the lyrics, moved by the extra length
+    /// as a guess, and the report must say so. Two real videos: JJ Lin's 關鍵詞 (257 s; the copies of the song are
+    /// about 207 s) and Jay Chou's 退後 (302 s; the copies are about 261 s, and a few say 303 s without being
+    /// timed to it).
+    private func youTubeVideoLongerThanRecording() async -> Outcome {
+        let cases: [(id: String, title: String, author: String, seconds: Int, extra: ClosedRange<Double>)] = [
+            ("YFr6p7vB9hc", "林俊傑 JJ Lin – 關鍵詞 The Key (華納 Official 高畫質 HD 官方完整版 MV)", "JJ Lin林俊傑", 257, 35...62),
+            ("0-4mm0e2h44", "周杰倫 Jay Chou【退後 A Step Back】-Official Music Video", "周杰倫 Jay Chou", 302, 30...55),
+        ]
+        var rows: [String] = []
+        for c in cases {
+            let json = #"{"ok":true,"api":true,"music":false,"id":"\#(c.id)","title":"\#(c.title)","author":"\#(c.author)","t":60,"dur":\#(c.seconds),"r":1,"n":1797256100000,"paused":false,"ad":false,"cat":"Music","tr":[]}"#
+            controller.setDemo(false)
+            app.monitor.pollingPausedForTesting = true
+            app.monitor.setSnapshotForTesting(nil)
+            controller.browser.setForTesting(snapshot: nil)
+            await settle(0.6)
+            controller.browser.readForTesting(json: json)
+            await settle(0.5)
+            defer { controller.browser.setForTesting(snapshot: nil) }
+            guard let snap = controller.snapshot, snap.trackID == "youtube:" + c.id else { return .fail("\(c.id): the page was not taken as a song") }
+            // The lookup is done when its own lines are in the report (the event log holds older things).
+            var report: [String] = []
+            let end = Date().addingTimeInterval(60)
+            while Date() < end {
+                report = controller.diagnosticLines()
+                if controller.hasLyrics, report.contains(where: { $0 == "Lyrics lookup for this song:" }) { break }
+                await settle(0.4)
+            }
+            guard controller.hasLyrics else { return .fail("\(c.id): no lyrics were found for the video. " + lookupSummary()) }
+            // The follow-up search for a copy labelled with the video's length comes a moment after the lyrics show.
+            let wait = Date().addingTimeInterval(20)
+            while Date() < wait, !controller.diagnosticLines().contains(where: { $0.hasPrefix("Video timing:") }) { await settle(0.4) }
+            report = controller.diagnosticLines()
+            guard report.contains(where: { $0.hasPrefix("Video timing:") }) else {
+                return .fail("\(c.id): the lyrics came with no note that they follow the studio recording. " + lookupSummary())
+            }
+            let moved = controller.effectiveOffset(for: snap.trackID)
+            guard c.extra.contains(moved) else {
+                return .fail(String(format: "%@: the lyrics were moved %.1f s, expected %.0f to %.0f s. ", c.id, moved, c.extra.lowerBound, c.extra.upperBound) + lookupSummary())
+            }
+            guard controller.approximateTiming != nil else { return .fail("\(c.id): no note on the page that the timing is a guess") }
+            rows.append(String(format: "%@ moved %.0f s", String(c.title.prefix(12)), moved))
+        }
+        return .pass(rows.joined(separator: "; "))
     }
 
     /// Pages of YouTube Music saved from a real browser go through the app as the browser would send them.
@@ -1079,6 +1139,14 @@ final class SelfTestRunner {
         _ = app.simulateLockForTesting(false)
         await settle(1.0)
         let backAfterUnlock = app.testingWindows.topBar?.isVisible == true
+        // While the full-screen lyrics are open the bar has nothing to add, and it comes back when they close.
+        if app.fullScreen?.isShowing == true { app.toggleFullScreen(); await settle(1.0) }
+        app.toggleFullScreen()
+        await settle(1.5)
+        let hiddenInFullScreen = app.fullScreen?.isShowing == true && app.testingWindows.topBar?.isVisible != true
+        app.toggleFullScreen()
+        await settle(1.5)
+        let backAfterFullScreen = app.fullScreen?.isShowing != true && app.testingWindows.topBar?.isVisible == true
         store.prefs.showTopBar = false
         await settle(0.6)
         let gone = app.testingWindows.topBar?.isVisible != true
@@ -1087,7 +1155,9 @@ final class SelfTestRunner {
         if layerReady, !inLayer { return .fail("the system layer is ready (\(LockScreenSpace.shared.status)) but the top bar is not in it (level \(app.testingWindows.topBar?.level.rawValue ?? 0))") }
         guard hiddenWhenLocked else { return .fail("still showing while the Mac is locked") }
         guard backAfterUnlock else { return .fail("did not come back after unlocking") }
-        return .pass("shows with its switch and hides without it; \(inLayer ? "in the system layer" : "ordinary window level (layer: \(LockScreenSpace.shared.status))"), drawn by the system: \(drawn ? "yes" : "no"); steps aside while locked")
+        guard hiddenInFullScreen else { return .fail("still showing while the full-screen lyrics are open") }
+        guard backAfterFullScreen else { return .fail("did not come back after the full-screen lyrics closed") }
+        return .pass("shows with its switch and hides without it; \(inLayer ? "in the system layer" : "ordinary window level (layer: \(LockScreenSpace.shared.status))"), drawn by the system: \(drawn ? "yes" : "no"); steps aside while locked and while the full-screen lyrics are open")
     }
 
     private func wordModes() async -> Outcome {

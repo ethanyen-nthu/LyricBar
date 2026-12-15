@@ -197,13 +197,17 @@ public enum YouTubeTitle {
         return Array(runs.prefix(5))
     }
 
-    /// How well a lyric record fits the video, lower being better, or nil when it is not the
-    /// song in it. The record's own track name has to stand somewhere in the video's title, a
-    /// short name also needs its artist in the title or the channel, and the lengths have to
-    /// agree to within four seconds, because timed lyrics follow one particular recording.
-    /// Only timed lyrics count: untimed text would be shown against the wrong moments.
-    public static func score(_ record: LRCLIBRecord, for video: VideoText, duration: TimeInterval) -> Double? {
-        guard record.hasSynced, duration > 0, let length = record.duration else { return nil }
+    /// What a record has to show before it can be the song in a video, whatever its length: its own
+    /// track name stands in the title, a short name also has its artist in the title or the channel,
+    /// and its lines do not run past its own length. Nil when it is not the song.
+    private struct Identity {
+        var length: Double
+        var nameLength: Int
+        var artistKnown: Bool
+    }
+
+    private static func identity(of record: LRCLIBRecord, in video: VideoText) -> Identity? {
+        guard record.hasSynced, let length = record.duration else { return nil }
         let name = key(record.trackName ?? "")
         let artist = key(record.artistName ?? "")
         let titleKey = key(video.title)
@@ -220,14 +224,43 @@ public enum YouTubeTitle {
         // A copy whose lines run well past its own stated length is not timed against that recording (its
         // length is wrong, or the lines come from another version), so nothing it says about timing holds.
         if let synced = record.syncedLyrics, let last = LRC.parse(synced).last?.time, last > length + 15 { return nil }
-        let difference = abs(length - duration)
+        return Identity(length: length, nameLength: name.count, artistKnown: artistKnown)
+    }
+
+    /// How well a lyric record fits the video, lower being better, or nil when it is not the
+    /// song in it. The record's own track name has to stand somewhere in the video's title, a
+    /// short name also needs its artist in the title or the channel, and the lengths have to
+    /// agree to within four seconds, because timed lyrics follow one particular recording.
+    /// Only timed lyrics count: untimed text would be shown against the wrong moments.
+    public static func score(_ record: LRCLIBRecord, for video: VideoText, duration: TimeInterval) -> Double? {
+        guard duration > 0, let found = identity(of: record, in: video) else { return nil }
+        let difference = abs(found.length - duration)
         // A live performance or a cover is not the studio recording, and a television clip is
         // often cut short, so its length can be far from the record's. The studio words are
         // still the right words; their timing is then lined up with the video's captions.
-        let allowance = isPerformance(video.title) && artistKnown ? 0.65 * max(length, duration) : 4
+        let allowance = isPerformance(video.title) && found.artistKnown ? 0.65 * max(found.length, duration) : 4
         guard difference <= allowance else { return nil }
         // A longer name that fits is more likely to be the song than a word inside it.
-        return difference - Double(min(name.count, 24)) * 0.15 - (artistKnown ? 1.5 : 0)
+        return difference - Double(min(found.nameLength, 24)) * 0.15 - (found.artistKnown ? 1.5 : 0)
+    }
+
+    /// How well a record fits as the song in a video whose length is nowhere near any copy's, lower
+    /// being better, or nil. Used only when `score` accepted nothing. A music video runs longer than the
+    /// recording (an intro, a skit, a longer end), so a record from the same artist that is shorter by
+    /// ten seconds or more can be it. A live clip or a cover is the same words at any length, so only a
+    /// long and distinctive name is enough there. What it gets is the studio recording's words and timing,
+    /// not timing for this video, which the caller must say.
+    public static func studioFit(_ record: LRCLIBRecord, for video: VideoText, duration: TimeInterval) -> Double? {
+        guard duration > 0, let found = identity(of: record, in: video), found.length >= 60 else { return nil }
+        let difference = duration - found.length
+        if isPerformance(video.title) {
+            guard abs(difference) <= 0.65 * max(found.length, duration) else { return nil }
+            let han = ChineseScript.containsHan(record.trackName ?? "")
+            guard found.artistKnown || found.nameLength >= (han ? 4 : 10) else { return nil }
+        } else {
+            guard found.artistKnown, difference > 4, difference <= min(120, 0.5 * found.length) else { return nil }
+        }
+        return abs(difference) - Double(min(found.nameLength, 24)) * 0.15 - (found.artistKnown ? 1.5 : 0)
     }
 
     /// True when the title says the video is a live performance, a cover or a television
