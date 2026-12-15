@@ -38,8 +38,10 @@ final class StudioTimingTests: XCTestCase {
         XCTAssertNotNil(YouTubeTitle.studioFit(record, for: mv, duration: 303))
     }
 
-    func testAnOrdinaryVideoShorterThanTheRecordingDoesNotFit() {
-        XCTAssertNil(YouTubeTitle.studioFit(copy(1, length: 320), for: mv, duration: 303))
+    func testACutVideoStillFitsButAFragmentDoesNot() {
+        XCTAssertNotNil(YouTubeTitle.studioFit(copy(1, length: 320), for: mv, duration: 270), "a cut of the video is the same song")
+        XCTAssertNil(YouTubeTitle.studioFit(copy(1, length: 320), for: mv, duration: 150), "less than half is a clip, not the song")
+        XCTAssertNil(YouTubeTitle.studioFit(copy(1, length: 320), for: mv, duration: 318), "within a few seconds is the ordinary lookup's job")
     }
 
     func testAnotherArtistsSongOfTheSameNameDoesNotFitAnOrdinaryVideo() {

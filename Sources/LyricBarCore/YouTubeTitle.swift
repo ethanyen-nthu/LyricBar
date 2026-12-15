@@ -246,8 +246,8 @@ public enum YouTubeTitle {
 
     /// How well a record fits as the song in a video whose length is nowhere near any copy's, lower
     /// being better, or nil. Used only when `score` accepted nothing. A music video runs longer than the
-    /// recording (an intro, a skit, a longer end), so a record from the same artist that is shorter by
-    /// ten seconds or more can be it. A live clip or a cover is the same words at any length, so only a
+    /// recording (an intro, a skit, a longer end) or is a cut of it, so a record from the same artist that is
+    /// several seconds longer or shorter can be it. A live clip or a cover is the same words at any length, so only a
     /// long and distinctive name is enough there. What it gets is the studio recording's words and timing,
     /// not timing for this video, which the caller must say.
     public static func studioFit(_ record: LRCLIBRecord, for video: VideoText, duration: TimeInterval) -> Double? {
@@ -258,7 +258,11 @@ public enum YouTubeTitle {
             let han = ChineseScript.containsHan(record.trackName ?? "")
             guard found.artistKnown || found.nameLength >= (han ? 4 : 10) else { return nil }
         } else {
-            guard found.artistKnown, difference > 4, difference <= min(120, 0.5 * found.length) else { return nil }
+            // Longer: an intro, a skit, a longer end. Shorter: a cut version of the video. Either way the words
+            // are the song's; only the clock is in doubt.
+            let longer = difference > 4 && difference <= min(120, 0.5 * found.length)
+            let shorter = difference < -4 && -difference <= 0.4 * found.length
+            guard found.artistKnown, longer || shorter else { return nil }
         }
         return abs(difference) - Double(min(found.nameLength, 24)) * 0.15 - (found.artistKnown ? 1.5 : 0)
     }
