@@ -318,17 +318,7 @@ public struct LyricsProvider: Sendable {
         var result = try await lookupRecord(query, extra: extra, words: words, moreWords: moreWords, isVideo: isVideo)
         // An instrumental recording is as long as the song, and the lookup drops "(Instrumental)" when it cleans the
         // title, so the song's sung lyrics would fit it. They are not its lyrics.
-        if SongVersion.isInstrumental(query.title), result.failure == nil {
-            if let found = result.record, !SongVersion.isInstrumental(found) {
-                result.trace.append("  the title says it is instrumental, and #\(found.id) has sung lyrics: not using it")
-                result.record = SongVersion.instrumentalRecord(for: query)
-                result.studioOnly = false
-                result.speed = nil
-            } else if result.record == nil {
-                result.trace.append("  the title says it is instrumental")
-                result.record = SongVersion.instrumentalRecord(for: query)
-            }
-        }
+        if SongVersion.isInstrumental(query.title), result.failure == nil { SongVersion.settle(&result, for: query) }
         return result
     }
 
@@ -350,7 +340,7 @@ public struct LyricsProvider: Sendable {
             if primary.hasSynced, !WordTimingUpgrade.hasWords(primary) {
                 // Each word-timed source in turn; the first whose copy plainly agrees wins.
                 for source in ([words].compactMap { $0 } + moreWords) {
-                    if let other = await source.find(query), let better = WordTimingUpgrade.upgraded(primary, with: other, allowShift: isVideo) {
+                    if let other = await source.find(query), let better = WordTimingUpgrade.upgraded(primary, with: other, allowShift: true) {
                         run.trace.append("\(source.name): a word-timed copy that agrees with these lyrics, using it")
                         primary = better
                         break

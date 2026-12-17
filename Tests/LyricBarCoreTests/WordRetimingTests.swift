@@ -237,6 +237,27 @@ final class VideoWordTimingLookupTests: XCTestCase {
         XCTAssertFalse(WordTimingUpgrade.hasWords(try XCTUnwrap(result.record)))
     }
 
+    func testASongWhoseWordTimedCopyIsCutAnotherWayGetsItsWordsMovedOntoTheLines() async throws {
+        // Not a video: the length is the song's own. The word-timed copy stands three seconds from the line-timed
+        // one, as Kugou's and LRCLIB's copies often do, so it is moved onto the lines instead of being left out.
+        let song = TrackQuery(title: "Night Song", artist: "Band", album: "", duration: 200)
+        let lines = LyricsProvider(client: VideoCopies(all: [makeRecord(lineTimed(distance: { _ in 3 }), id: 1, duration: 200)]))
+        let studio = StudioWordSource(record: makeRecord(wordTimed(), id: -5, duration: 200))
+        let result = try await lines.lookup(song, words: studio, isVideo: false)
+        let found = try XCTUnwrap(result.record)
+        XCTAssertTrue(WordTimingUpgrade.hasWords(found), result.trace.joined(separator: "\n"))
+        XCTAssertEqual(LRC.parse(try XCTUnwrap(found.syncedLyrics))[0].time, 23.0, accuracy: 0.011)
+    }
+
+    func testASongWhoseWordTimedCopyStandsOnTheLinesIsStillUsedAsItIs() async throws {
+        let song = TrackQuery(title: "Night Song", artist: "Band", album: "", duration: 200)
+        let lines = LyricsProvider(client: VideoCopies(all: [makeRecord(lineTimed(distance: { _ in 0.2 }), id: 1, duration: 200)]))
+        let studio = StudioWordSource(record: makeRecord(wordTimed(), id: -5, duration: 200))
+        let result = try await lines.lookup(song, words: studio, isVideo: false)
+        XCTAssertEqual(result.record?.id, -5)
+        XCTAssertEqual(LRC.parse(try XCTUnwrap(result.record?.syncedLyrics))[0].time, 20.1, accuracy: 0.011)
+    }
+
     func testNothingChangesWhenTheStudioCopyDoesNotLineUp() async throws {
         // The studio copy is timed another way: its lines do not stand at one distance from the video's.
         let scatter: [Double] = [3, -4, 9, -2, 14, 1, -8, 6, 11, -5, 2, 17, -9, 4, 8, -3, 12, 0, 7, -6, 15, 5, -1, 10]

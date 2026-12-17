@@ -15,7 +15,7 @@ private func vocalCopy(_ id: Int, title: String = "Song", length: Double = 200) 
 
 private struct VersionStub: LyricsSource {
     let all: [LRCLIBRecord]
-    func get(_ q: TrackQuery) async throws -> LRCLIBRecord? { all.first }
+    func get(_ q: TrackQuery) async throws -> LRCLIBRecord? { all.first { $0.trackName == q.title } }
     func search(title: String?, artist: String?, query: String?) async throws -> [LRCLIBRecord] { all }
 }
 
@@ -77,5 +77,31 @@ final class SongVersionTests: XCTestCase {
         XCTAssertNil(YouTubeTitle.studioFit(record, for: instrumental, duration: 230))
         XCTAssertFalse(YouTubeTitle.isSong(record, in: instrumental))
         XCTAssertNotNil(YouTubeTitle.score(record, for: ordinary, duration: 200))
+    }
+
+    func testAnInstrumentalCopyOfTheSameLengthIsUsedForAnInstrumentalTrack() async throws {
+        let offVocal = vocalCopy(20, title: "Song (Inst.)", length: 202)
+        let copies = (1...5).map { vocalCopy($0) } + [offVocal]
+        // The search turns up the ordinary copies too, and they are closer to the length; the instrumental one wins.
+        let query = TrackQuery(title: "Song (Instrumental)", artist: "Artist", album: "", duration: 200)
+        let result = try await LyricsProvider(client: VersionStub(all: copies)).lookup(query)
+        XCTAssertEqual(result.record?.id, 20)
+    }
+
+    func testAnInstrumentalCopyOfAnotherLengthIsNotUsed() async throws {
+        let offVocal = vocalCopy(20, title: "Song (Inst.)", length: 290)
+        let copies = (1...5).map { vocalCopy($0) } + [offVocal]
+        let query = TrackQuery(title: "Song (Instrumental)", artist: "Artist", album: "", duration: 200)
+        let result = try await LyricsProvider(client: VersionStub(all: copies)).lookup(query)
+        XCTAssertEqual(result.record?.instrumental, true)
+        XCTAssertNotEqual(result.record?.id, 20)
+    }
+
+    func testAnotherSongsInstrumentalIsNotUsed() async throws {
+        let other = vocalCopy(30, title: "Different Song (Instrumental)", length: 200)
+        let copies = (1...5).map { vocalCopy($0) } + [other]
+        let query = TrackQuery(title: "Song - Instrumental", artist: "Artist", album: "", duration: 200)
+        let result = try await LyricsProvider(client: VersionStub(all: copies)).lookup(query)
+        XCTAssertEqual(result.record?.instrumental, true)
     }
 }

@@ -798,7 +798,7 @@ final class LyricsController: ObservableObject {
                     // A copy saved before word timing was turned on: ask once whether a word-timed copy agrees with it.
                     cache.save(cached, key: Self.wordsCheckedKey(id, sources: wordSources))
                     for source in wordSources {
-                        if let other = await source.find(query), let better = WordTimingUpgrade.upgraded(cached, with: other),
+                        if let other = await source.find(query), let better = WordTimingUpgrade.upgraded(cached, with: other, allowShift: true),
                            !Task.isCancelled, self?.loadedTrackID == id {
                             cache.save(better, key: id)
                             self?.lookupTrace.append("\(source.name): a word-timed copy that agrees with these lyrics, using it")
@@ -858,16 +858,10 @@ final class LyricsController: ObservableObject {
                 guard !Task.isCancelled, self?.loadedTrackID == id else { return }
                 // A video titled "(Instrumental)" is the song without its singing, however well its length fits the
                 // song's lyrics. (The title is read again here, since reading it as a song can drop the word.)
-                if isYouTube, result.record.map({ !SongVersion.isInstrumental($0) }) ?? true {
+                if isYouTube {
                     let videoID = String(id.dropFirst("youtube:".count))
                     let said = await MainActor.run { browser.videoText(for: videoID)?.title ?? "" }
-                    if SongVersion.isInstrumental(said) {
-                        result.trace.append("  the video's title says it is instrumental" + (result.record.map { ", and #\($0.id) has sung lyrics: not using it" } ?? ""))
-                        result.record = SongVersion.instrumentalRecord(for: query)
-                        result.failure = nil
-                        result.studioOnly = false
-                        result.speed = nil
-                    }
+                    if SongVersion.isInstrumental(said) { SongVersion.settle(&result, for: query) }
                 }
                 let took = String(format: "%.1f s", ProcessInfo.processInfo.systemUptime - started)
                 if let found = result.record, let wanted = self?.wantedVariety(for: id, query: query) {

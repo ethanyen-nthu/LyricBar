@@ -22,6 +22,43 @@ public enum SongVersion {
         record.instrumental == true || isInstrumental(record.trackName ?? "")
     }
 
+    /// Settles what an instrumental recording shows: a copy of the lyrics that is itself the instrumental or off-vocal
+    /// recording (LRCLIB holds many, timed to the karaoke track) if one is as long as it, else no lyrics and a page
+    /// that says so. The song's sung lyrics are never used for it. Does nothing when `result` already holds such a copy.
+    public static func settle(_ result: inout LookupResult, for query: TrackQuery) {
+        if let found = result.record, isInstrumental(found) { return }
+        let base = baseKey(query.title)
+        let own = result.candidates
+            .filter { copy in
+                guard isInstrumental(copy), copy.hasContent, baseKey(copy.trackName ?? "") == base else { return false }
+                guard query.duration > 0 else { return true }
+                return copy.duration.map { abs($0 - query.duration) <= 4 } ?? false
+            }
+            .min { rank($0, query.duration) < rank($1, query.duration) }
+        if let own {
+            result.trace.append("  the title says it is instrumental: using #\(own.id), which is the instrumental recording")
+            result.record = own
+        } else if let found = result.record {
+            result.trace.append("  the title says it is instrumental, and #\(found.id) has sung lyrics: not using it")
+            result.record = instrumentalRecord(for: query)
+        } else {
+            result.trace.append("  the title says it is instrumental")
+            result.record = instrumentalRecord(for: query)
+        }
+        result.failure = nil
+        result.studioOnly = false
+        result.speed = nil
+    }
+
+    private static func rank(_ copy: LRCLIBRecord, _ length: Double) -> Double {
+        (copy.hasSynced ? 0 : 10) + (copy.duration.map { abs($0 - length) } ?? 5)
+    }
+
+    /// The song's name without brackets, a " - Instrumental" tail or the Chinese script it is written in.
+    private static func baseKey(_ title: String) -> String {
+        ChineseScript.matchKey(title.replacingOccurrences(of: "\\s+-\\s+.*$", with: "", options: .regularExpression))
+    }
+
     /// What is shown for an instrumental recording: no lyrics, and the page says so.
     public static func instrumentalRecord(for query: TrackQuery) -> LRCLIBRecord {
         LRCLIBRecord(id: 0, trackName: query.title, artistName: query.artist, albumName: query.album,
