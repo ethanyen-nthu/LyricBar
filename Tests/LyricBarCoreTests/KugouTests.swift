@@ -274,9 +274,21 @@ final class WordTimingLookupTests: XCTestCase {
 
     func testADisagreeingCopyLeavesLRCLIBsAlone() async throws {
         let provider = LyricsProvider(client: KgStubSource(getResult: .success(sample(lineTimed, id: 7))))
-        let result = try await provider.lookup(query, words: KgStubWords(record: sample(wordTimed(shift: 3), id: -5)))
+        let other = wordTimed(text: ["Totally other words", "Nothing alike here", "Another line again", "Somewhere else", "Far away now", "Not the same"])
+        let result = try await provider.lookup(query, words: KgStubWords(record: sample(other, id: -5)))
         XCTAssertEqual(result.record?.id, 7)
         XCTAssertTrue(result.trace.contains { $0.contains("Stub: no word-timed copy") })
+    }
+
+    func testACopyThreeSecondsAwayHasItsWordsMovedOntoLRCLIBsLines() async throws {
+        // The same lyrics, cut so that every line stands three seconds from LRCLIB's: the words are kept and the
+        // lines follow the copy that was chosen for the length of the song playing.
+        let provider = LyricsProvider(client: KgStubSource(getResult: .success(sample(lineTimed, id: 7))))
+        let result = try await provider.lookup(query, words: KgStubWords(record: sample(wordTimed(shift: 3), id: -5)))
+        let found = try XCTUnwrap(result.record)
+        XCTAssertEqual(found.id, -5)
+        XCTAssertTrue(WordTimingUpgrade.hasWords(found))
+        XCTAssertEqual(LRC.parse(try XCTUnwrap(found.syncedLyrics))[0].time, 10.0, accuracy: 0.011)
     }
 
     func testNothingIsAskedWhenLRCLIBsCopyAlreadyHasWords() async throws {
