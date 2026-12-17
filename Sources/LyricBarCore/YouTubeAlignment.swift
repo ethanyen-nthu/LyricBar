@@ -105,7 +105,9 @@ public enum LyricAlignment {
     public static func estimate(
         lines: [(time: Double, text: String)],
         words: [CaptionWord],
-        range: ClosedRange<Double> = LyricAlignment.range
+        range: ClosedRange<Double> = LyricAlignment.range,
+        minimumAgreeing: Int = 3,
+        minimumShare: Double = 0.15
     ) -> AlignmentEstimate? {
         var heard: [(time: Double, token: String)] = []
         for word in words {
@@ -176,7 +178,7 @@ public enum LyricAlignment {
 
         let supporters = votes.filter { abs($0.offset - Double(centre)) <= 1.5 }
         let agreeing = Set(supporters.map { $0.line }).count
-        guard agreeing >= 3, Double(agreeing) >= 0.15 * Double(tested) else { return nil }
+        guard agreeing >= minimumAgreeing, Double(agreeing) >= minimumShare * Double(tested) else { return nil }
         let sorted = supporters.map { $0.offset }.sorted()
         let median = sorted[sorted.count / 2]
         return AlignmentEstimate(offset: (median * 10).rounded() / 10, agreeing: agreeing, tested: tested)

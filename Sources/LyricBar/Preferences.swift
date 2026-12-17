@@ -336,6 +336,8 @@ struct Preferences: Codable, Equatable {
     var youTubeCaptions = true
     /// Compare the lyrics with the video's captions and move them when the video starts with an intro.
     var youTubeAlign = true
+    /// Off unless chosen. Listen to the music itself (on this Mac, with Apple's speech recognition) for a short while and move the lyrics to when the words are really sung.
+    var listenToAlign = false
     /// Skip a YouTube video that lists no music, has no music hashtags and is not in the Music category (a podcast, a lecture), instead of looking up lyrics for it.
     var youTubeSongsOnly = true
     /// For a long YouTube video that shows no song list, scroll its page down to the comments and back once, so YouTube loads them and a pinned comment that lists the songs can be read.
@@ -591,6 +593,7 @@ extension Preferences {
         youTubeEnabled = c.value(.youTubeEnabled, youTubeEnabled)
         youTubeCaptions = c.value(.youTubeCaptions, youTubeCaptions)
         youTubeAlign = c.value(.youTubeAlign, youTubeAlign)
+        listenToAlign = c.value(.listenToAlign, listenToAlign)
         youTubeSongsOnly = c.value(.youTubeSongsOnly, youTubeSongsOnly)
         youTubeReadComments = c.value(.youTubeReadComments, youTubeReadComments)
         browserSpeedOn = c.value(.browserSpeedOn, browserSpeedOn)

@@ -42,7 +42,9 @@
     <key>NSAppleEventsUsageDescription</key>
     <string>LyricBar reads the current song and playback position from Spotify or Apple Music, whichever you choose, so it can show synced lyrics. If you turn on the YouTube option in Settings, it also reads the title and playing time of a YouTube tab in your browser.</string>
     <key>NSAudioCaptureUsageDescription</key>
-    <string>If you turn on "Follow the music" for the sound bars, LyricBar listens to the sound your Mac is playing, only to draw the bars. It never records or sends it anywhere.</string>
+    <string>If you turn on "Follow the music" for the sound bars, or "Listen to the music to line the lyrics up", LyricBar listens to the sound your Mac is playing, only to draw the bars or to find out when the words are sung. It never records or sends it anywhere.</string>
+    <key>NSSpeechRecognitionUsageDescription</key>
+    <string>If you turn on "Listen to the music to line the lyrics up" in Settings, LyricBar turns the singing it hears into words with Apple's speech recognition on this Mac, only to find out when each line is sung. Nothing is recorded or sent anywhere.</string>
     <key>NSHighResolutionCapable</key>
     <true/>
     <key>NSHumanReadableCopyright</key>

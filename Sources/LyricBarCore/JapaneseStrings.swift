@@ -886,5 +886,7 @@ enum JapaneseStrings {
         ("These lyrics are timed to the studio recording, and this video may not follow it exactly. If they are off, tap Resync.", "この歌詞はスタジオ録音に合わせたタイミングで、この動画が完全に同じとは限りません。ずれている場合は「同期し直す」を押してください。"),
         ("The timing is a guess for this version", "このバージョンのタイミングは推定です"),
         ("This looks sped up or slowed down, so LyricBar stretched the studio recording's lyrics to fit its length. If they are off, tap Resync.", "このバージョンは速度が変えられているようなので、LyricBar はスタジオ録音の歌詞をその長さに合わせて伸縮しました。ずれている場合は「同期し直す」を押してください。"),
+        ("Listen to the music to line the lyrics up", "音楽を聴いて歌詞の位置を合わせる"),
+        ("Off by default. LyricBar listens to a minute or two of the song, turns the singing into words with Apple's speech recognition on this Mac, and moves the lyrics to when those words are really sung. Nothing is recorded, stored or sent anywhere. macOS asks for System Audio Recording and Speech Recognition the first time. It works best on songs with clear vocals in English, Chinese, Japanese or Korean.", "初期設定ではオフです。LyricBar は曲の1〜2分ほどを聴き、この Mac 上の Apple の音声認識で歌声を文字にして、その言葉が実際に歌われる時刻に歌詞を合わせます。録音・保存・送信は一切しません。初回は macOS が「システムオーディオの録音」と「音声認識」の許可を求めます。英語・中国語・日本語・韓国語で、歌声がはっきりした曲に向いています。"),
     ]
 }

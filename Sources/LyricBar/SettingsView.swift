@@ -1568,6 +1568,13 @@ private struct LyricsPage: View {
                     detail: tr("Use this if every song feels early or late."),
                     value: $store.prefs.globalOffset, range: -5...5, step: 0.1, format: "%+.1f", suffix: " s"
                 )
+                if #available(macOS 14.2, *) {
+                    ToggleRow(
+                        title: tr("Listen to the music to line the lyrics up"),
+                        detail: tr("Off by default. LyricBar listens to a minute or two of the song, turns the singing into words with Apple's speech recognition on this Mac, and moves the lyrics to when those words are really sung. Nothing is recorded, stored or sent anywhere. macOS asks for System Audio Recording and Speech Recognition the first time. It works best on songs with clear vocals in English, Chinese, Japanese or Korean."),
+                        isOn: $store.prefs.listenToAlign
+                    )
+                }
                 if controller.currentTrackOffset != 0 {
                     Row(tr("This song")) {
                         HStack(spacing: 12) {

@@ -886,5 +886,7 @@ enum KoreanStrings {
         ("These lyrics are timed to the studio recording, and this video may not follow it exactly. If they are off, tap Resync.", "이 가사는 스튜디오 녹음에 맞춰진 타이밍이며, 이 영상이 완전히 같지 않을 수 있습니다. 맞지 않으면 '다시 맞추기'를 누르세요."),
         ("The timing is a guess for this version", "이 버전의 타이밍은 추정입니다"),
         ("This looks sped up or slowed down, so LyricBar stretched the studio recording's lyrics to fit its length. If they are off, tap Resync.", "이 버전은 속도가 바뀐 것 같아서 LyricBar가 스튜디오 녹음의 가사를 그 길이에 맞춰 늘이거나 줄였습니다. 맞지 않으면 '다시 맞추기'를 누르세요."),
+        ("Listen to the music to line the lyrics up", "음악을 들어 가사 위치 맞추기"),
+        ("Off by default. LyricBar listens to a minute or two of the song, turns the singing into words with Apple's speech recognition on this Mac, and moves the lyrics to when those words are really sung. Nothing is recorded, stored or sent anywhere. macOS asks for System Audio Recording and Speech Recognition the first time. It works best on songs with clear vocals in English, Chinese, Japanese or Korean.", "기본값은 꺼짐입니다. LyricBar가 곡의 1~2분 정도를 듣고, 이 Mac의 Apple 음성 인식으로 노래를 글자로 바꾼 뒤, 그 단어가 실제로 불리는 시점에 가사를 맞춥니다. 아무것도 녹음, 저장, 전송하지 않습니다. 처음에는 macOS가 '시스템 오디오 녹음'과 '음성 인식' 권한을 묻습니다. 영어, 중국어, 일본어, 한국어 곡 중 보컬이 또렷한 곡에서 가장 잘 작동합니다."),
     ]
 }

@@ -1,0 +1,297 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// Copyright (C) 2026 Ethanyen-nthu
+
+import AVFoundation
+import Foundation
+import LyricBarCore
+import Speech
+
+/// Asks for Speech Recognition outside the main actor, because macOS answers on another thread.
+private func requestSpeechAuthorization() async -> SFSpeechRecognizerAuthorizationStatus {
+    await withCheckedContinuation { (continuation: CheckedContinuation<SFSpeechRecognizerAuthorizationStatus, Never>) in
+        SFSpeechRecognizer.requestAuthorization { continuation.resume(returning: $0) }
+    }
+}
+
+/// One stretch of the music being turned into words by the Mac's own speech recognition.
+/// Sound goes in as it is played (`append`, from the audio thread); words come out at the end.
+private final class ListeningWindow: @unchecked Sendable {
+    struct Heard {
+        var segments: [(time: Double, text: String)]
+        var failure: String?
+    }
+
+    private let request = SFSpeechAudioBufferRecognitionRequest()
+    private let format: AVAudioFormat
+    private let lock = NSLock()
+    private var task: SFSpeechRecognitionTask?
+    private var segments: [(time: Double, text: String)] = []
+    private var failure: String?
+    private var done = false
+    private var ended = false
+    private var waiter: CheckedContinuation<Void, Never>?
+    private var frameCount = 0
+    private var loudCount = 0
+
+    init?(recognizer: SFSpeechRecognizer, sampleRate: Double) {
+        guard let format = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: sampleRate, channels: 1, interleaved: false) else {
+            return nil
+        }
+        self.format = format
+        // Nothing leaves the Mac: recognition is done by the model on this machine, or not at all.
+        request.requiresOnDeviceRecognition = true
+        request.shouldReportPartialResults = false
+        task = recognizer.recognitionTask(with: request) { [weak self] result, error in
+            self?.received(result, error)
+        }
+    }
+
+    /// Called on the audio thread with each stretch of the music, as one channel.
+    func append(_ samples: [Float]) {
+        guard !samples.isEmpty,
+              let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(samples.count))
+        else { return }
+        buffer.frameLength = AVAudioFrameCount(samples.count)
+        if let channel = buffer.floatChannelData?[0] {
+            samples.withUnsafeBufferPointer { source in
+                if let base = source.baseAddress { channel.update(from: base, count: samples.count) }
+            }
+        }
+        var loud = 0
+        for value in samples where abs(value) > 0.001 { loud += 1 }
+        if note(frames: samples.count, loud: loud) { request.append(buffer) }
+    }
+
+    private func note(frames: Int, loud: Int) -> Bool {
+        lock.lock(); defer { lock.unlock() }
+        frameCount += frames
+        loudCount += loud
+        return !ended
+    }
+
+    /// How many sound samples arrived, and what share of them were not silence.
+    var counts: (frames: Int, loudShare: Double) {
+        lock.lock(); defer { lock.unlock() }
+        return (frameCount, frameCount > 0 ? Double(loudCount) / Double(frameCount) : 0)
+    }
+
+    private func received(_ result: SFSpeechRecognitionResult?, _ error: Error?) {
+        lock.lock()
+        if let result {
+            segments = result.bestTranscription.segments.map { (time: $0.timestamp, text: $0.substring) }
+        }
+        if let error, segments.isEmpty { failure = error.localizedDescription }
+        lock.unlock()
+        if error != nil || result?.isFinal == true { complete() }
+    }
+
+    private func complete() {
+        lock.lock()
+        done = true
+        let pending = waiter
+        waiter = nil
+        lock.unlock()
+        pending?.resume()
+    }
+
+    private func markEnded() {
+        lock.lock(); defer { lock.unlock() }
+        ended = true
+    }
+
+    private func wait(_ continuation: CheckedContinuation<Void, Never>) {
+        lock.lock()
+        if done {
+            lock.unlock()
+            continuation.resume()
+            return
+        }
+        waiter = continuation
+        lock.unlock()
+        DispatchQueue.global().asyncAfter(deadline: .now() + 20) { [weak self] in self?.complete() }
+    }
+
+    private func result() -> Heard {
+        lock.lock(); defer { lock.unlock() }
+        return Heard(segments: segments, failure: failure)
+    }
+
+    /// Ends the sound and waits for the words (at most 20 seconds).
+    func finish() async -> Heard {
+        markEnded()
+        request.endAudio()
+        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+            wait(continuation)
+        }
+        return result()
+    }
+
+    /// Gives up on this window.
+    func cancel() {
+        markEnded()
+        task?.cancel()
+        complete()
+    }
+}
+
+/// Listens to the music that is playing, for a little while, and works out when the words in it are
+/// really sung, so that lyrics timed against another recording, or a player that reports its position
+/// a little off, can be lined up with what is actually heard.
+///
+/// It takes the sound the Mac is playing (the same system-audio capture the sound bars use, with
+/// the same permission), hands it in windows of 40 seconds to Apple's speech recognition running on
+/// this Mac, and compares the words that come out, and when each one was, with the lyric lines
+/// (`AudioListening`, which is tested). Nothing is recorded, stored or sent anywhere.
+///
+/// Recognition of singing over instruments is unreliable, so a shift is taken only when several
+/// lines agree on it, in the same way for two windows in a row (or very many lines at once).
+@MainActor
+final class AudioListener {
+    static let shared = AudioListener()
+
+    /// Where the song is, as the player says.
+    struct Reading {
+        var position: Double
+        var playing: Bool
+        var rate: Double
+    }
+
+    enum Outcome {
+        /// The words are sung this much later (positive) or earlier than the lyrics say.
+        case move(AlignmentEstimate)
+        /// The lyrics already fit what is heard.
+        case fits(AlignmentEstimate)
+        /// Nothing was learned, and why.
+        case nothing(String)
+    }
+
+    private var busy = false
+
+    /// Listens until it is sure, or has listened to as much as it will. `reading` says where the song
+    /// is now (nil once it is no longer the song asked about); `progress` is told what is going on.
+    func listen(
+        lines: [(time: Double, text: String)],
+        language: String,
+        range: ClosedRange<Double>,
+        reading: @escaping @MainActor () -> Reading?,
+        progress: @escaping @MainActor (String) -> Void
+    ) async -> Outcome {
+        guard !busy else { return .nothing("already listening to another song") }
+        busy = true
+        defer { busy = false }
+        guard #available(macOS 14.2, *) else { return .nothing("needs macOS 14.2 or later") }
+        return await run(lines: lines, language: language, range: range, reading: reading, progress: progress)
+    }
+
+    @available(macOS 14.2, *)
+    private func run(
+        lines: [(time: Double, text: String)],
+        language: String,
+        range: ClosedRange<Double>,
+        reading: @escaping @MainActor () -> Reading?,
+        progress: @escaping @MainActor (String) -> Void
+    ) async -> Outcome {
+        var status = SFSpeechRecognizer.authorizationStatus()
+        if status == .notDetermined { status = await requestSpeechAuthorization() }
+        switch status {
+        case .authorized: break
+        case .denied: return .nothing("Speech Recognition is turned off for LyricBar (System Settings, Privacy & Security, Speech Recognition)")
+        case .restricted: return .nothing("Speech Recognition is restricted on this Mac")
+        default: return .nothing("Speech Recognition was not allowed")
+        }
+        guard let recognizer = SFSpeechRecognizer(locale: Locale(identifier: language)) else {
+            return .nothing("speech recognition does not know the language \(language)")
+        }
+        guard recognizer.isAvailable else { return .nothing("speech recognition is not available right now") }
+        guard recognizer.supportsOnDeviceRecognition else {
+            return .nothing("this Mac has no speech recognition of its own for \(language) (System Settings, Keyboard, Dictation, can add the language)")
+        }
+
+        let tap = SystemAudioTap()
+        do { try tap.start() } catch { return .nothing("could not listen to the sound: \(error)") }
+        defer {
+            tap.setSink(nil)
+            tap.stop()
+        }
+
+        var listened = ListenedWords()
+        var previous: AlignmentEstimate?
+        var failure: String?
+        var good = 0
+        var attempts = 0
+        while good < AudioListening.maximumWindows, attempts < AudioListening.maximumWindows + 3 {
+            attempts += 1
+            guard let first = await playing(reading) else {
+                return .nothing("the song stopped or changed before enough was heard")
+            }
+            guard abs(first.rate - 1) < 0.01 else { return .nothing("it is playing at another speed") }
+            guard let window = ListeningWindow(recognizer: recognizer, sampleRate: tap.sampleRate) else {
+                return .nothing("speech recognition could not be set up")
+            }
+            tap.setSink { [window] samples in window.append(samples) }
+            let began = ProcessInfo.processInfo.systemUptime
+            // Where the song is as the first sound goes in (the recognizer took a moment to set up).
+            let start = reading()?.position ?? first.position
+            var interrupted = false
+            while ProcessInfo.processInfo.systemUptime - began < AudioListening.windowLength {
+                try? await Task.sleep(nanoseconds: 500_000_000)
+                let waited = ProcessInfo.processInfo.systemUptime - began
+                guard !Task.isCancelled, let now = reading(), now.playing, abs(now.rate - 1) < 0.01,
+                      abs((now.position - start) - waited) < 1.5
+                else {
+                    interrupted = true
+                    break
+                }
+            }
+            tap.setSink(nil)
+            if Task.isCancelled {
+                window.cancel()
+                return .nothing("stopped")
+            }
+            if interrupted {
+                // Paused, skipped to another place, or changed: what was heard cannot be placed in the song.
+                window.cancel()
+                progress("listening was interrupted (paused or moved), starting that part again")
+                continue
+            }
+
+            let wall = ProcessInfo.processInfo.systemUptime - began
+            let heard = await window.finish()
+            let counts = window.counts
+            let audio = Double(counts.frames) / tap.sampleRate
+            if counts.loudShare < 0.02 {
+                return .nothing("it heard only silence: allow LyricBar under System Settings, Privacy & Security, Screen & System Audio Recording")
+            }
+            guard abs(audio - wall) < 2.5 else {
+                progress("the sound did not arrive steadily (\(Int(audio)) s of sound in \(Int(wall)) s), starting that part again")
+                continue
+            }
+            if let why = heard.failure, heard.segments.isEmpty { failure = why }
+            good += 1
+            listened.add(start: start, length: min(audio, wall), segments: heard.segments)
+
+            let estimate = AudioListening.estimate(lines: lines, listened: listened, range: range)
+            let said = estimate.map { String(format: "%+.1f s from %d of %d lines", $0.offset, $0.agreeing, $0.tested) } ?? "no lyric lines matched yet"
+            progress("heard \(listened.words.count) words in \(Int(listened.seconds)) s of the song: \(said)")
+            switch AudioListening.verdict(previous: previous, latest: estimate) {
+            case .move(let found): return .move(found)
+            case .fits(let found): return .fits(found)
+            case .needMore: previous = estimate
+            }
+        }
+        if listened.words.isEmpty {
+            return .nothing("speech recognition heard no words in \(Int(listened.seconds)) s of music" + (failure.map { " (\($0))" } ?? ""))
+        }
+        return .nothing("heard \(listened.words.count) words in \(Int(listened.seconds)) s, but too few matched the lyric lines to be sure")
+    }
+
+    /// Waits (up to a minute) for the song to be playing; nil if it changes or never starts.
+    private func playing(_ reading: @MainActor () -> Reading?) async -> Reading? {
+        for _ in 0..<120 {
+            guard !Task.isCancelled, let now = reading() else { return nil }
+            if now.playing { return now }
+            try? await Task.sleep(nanoseconds: 500_000_000)
+        }
+        return nil
+    }
+}

@@ -38,6 +38,15 @@ final class SystemAudioTap {
     private let queue = DispatchQueue(label: "lyricbar.audio-tap", qos: .userInteractive)
     private var deviceListener: AudioObjectPropertyListenerBlock?
     private(set) var isRunning = false
+    /// Where each stretch of sound goes as it arrives, mixed down to one channel. Called on the
+    /// audio thread, so it must be quick and must not touch the main actor.
+    private var sink: (@Sendable ([Float]) -> Void)?
+
+    /// Sends every stretch of sound that arrives from now on to `sink`; nil stops it.
+    func setSink(_ sink: (@Sendable ([Float]) -> Void)?) {
+        lock.lock(); defer { lock.unlock() }
+        self.sink = sink
+    }
 
     /// How many samples so far were louder than silence: zero for a long while with music playing
     /// means macOS is not letting this app hear anything.
@@ -155,7 +164,9 @@ final class SystemAudioTap {
             head = (head + 1) % ring.count
             if abs(value) > 0.0005 { loudFrames += 1 }
         }
+        let forward = sink
         lock.unlock()
+        forward?(mono)
     }
 
     private func readFormat() throws {
