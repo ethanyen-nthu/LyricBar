@@ -294,3 +294,53 @@ final class WordTimingLookupTests: XCTestCase {
         XCTAssertEqual(FallbackChain([first, second]).name, "Stub and Stub")
     }
 }
+
+private final class Asked: @unchecked Sendable {
+    private let lock = NSLock()
+    private var urls: [String] = []
+    func add(_ url: String) { lock.lock(); urls.append(url); lock.unlock() }
+    var all: [String] { lock.lock(); defer { lock.unlock() }; return urls }
+}
+
+final class KugouScriptTests: XCTestCase {
+    func testAChineseTitleIsSearchedForInBothScripts() {
+        let query = TrackQuery(title: "後來", artist: "劉若英", album: "", duration: 259)
+        XCTAssertEqual(KugouSource.keywords(for: query), ["劉若英 - 後來", "刘若英 - 后来"])
+        XCTAssertEqual(KugouSource.keywords(for: TrackQuery(title: "Night Song", artist: "Band", album: "", duration: 259)), ["Band - Night Song"])
+        XCTAssertEqual(KugouSource.keywords(for: TrackQuery(title: "夜曲", artist: "", album: "", duration: 259)), ["夜曲"])
+    }
+
+    func testATraditionalSpellingKugouDoesNotKnowFindsTheSimplifiedOne() async throws {
+        let found = """
+        {"status":200,"candidates":[{"id":"9","accesskey":"K","singer":"刘若英","song":"后来","duration":259000,"score":80}]}
+        """
+        let answer = "{\"status\":200,\"fmt\":\"krc\",\"content\":\"\(fixture)\"}"
+        let asked = Asked()
+        let source = KugouSource(fetch: { request in
+            let url = request.url?.absoluteString.removingPercentEncoding ?? ""
+            asked.add(url)
+            if url.contains("/search") { return Data((url.contains("後來") ? "{\"status\":200,\"candidates\":[]}" : found).utf8) }
+            return Data(answer.utf8)
+        })
+        let record = await source.find(TrackQuery(title: "後來", artist: "劉若英", album: "", duration: 259))
+        let copy = try XCTUnwrap(record)
+        XCTAssertTrue(WordTimingUpgrade.hasWords(copy))
+        XCTAssertEqual(asked.all.filter { $0.contains("/search") }.count, 2)
+    }
+
+    func testTheSimplifiedSearchIsNotMadeWhenTheFirstOneFoundTheSong() async {
+        let found = """
+        {"status":200,"candidates":[{"id":"9","accesskey":"K","singer":"刘若英","song":"后来","duration":259000,"score":80}]}
+        """
+        let answer = "{\"status\":200,\"fmt\":\"krc\",\"content\":\"\(fixture)\"}"
+        let asked = Asked()
+        let source = KugouSource(fetch: { request in
+            let url = request.url?.absoluteString ?? ""
+            asked.add(url)
+            return Data((url.contains("/search") ? found : answer).utf8)
+        })
+        let record = await source.find(TrackQuery(title: "後來", artist: "劉若英", album: "", duration: 259))
+        XCTAssertNotNil(record)
+        XCTAssertEqual(asked.all.filter { $0.contains("/search") }.count, 1)
+    }
+}

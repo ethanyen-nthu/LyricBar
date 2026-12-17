@@ -149,27 +149,37 @@ public struct KugouSource: FallbackLyricsSource {
     public func find(_ query: TrackQuery) async -> LRCLIBRecord? {
         guard query.duration > 0, !query.title.isEmpty else { return nil }
         do {
-            let keyword = [query.artist, query.title].filter { !$0.isEmpty }.joined(separator: " - ")
-            let found = Self.parseSearch(try await fetch(Self.searchRequest(keyword, duration: query.duration)))
-            for candidate in Self.pick(found, for: query).prefix(2) {
-                let data = try await fetch(Self.downloadRequest(id: candidate.id, accessKey: candidate.accessKey))
-                guard let lrc = Self.parseDownload(data, title: query.title, artist: query.artist) else { continue }
-                return LRCLIBRecord(
-                    id: LyricSourceName.kugouBase - (Int(candidate.id) ?? 0),
-                    trackName: candidate.title,
-                    artistName: candidate.artist,
-                    albumName: nil,
-                    // As with NetEase, the length the copy was timed against is not published.
-                    duration: nil,
-                    instrumental: false,
-                    plainLyrics: nil,
-                    syncedLyrics: lrc
-                )
+            for keyword in Self.keywords(for: query) {
+                let found = Self.parseSearch(try await fetch(Self.searchRequest(keyword, duration: query.duration)))
+                for candidate in Self.pick(found, for: query).prefix(2) {
+                    let data = try await fetch(Self.downloadRequest(id: candidate.id, accessKey: candidate.accessKey))
+                    guard let lrc = Self.parseDownload(data, title: query.title, artist: query.artist) else { continue }
+                    return LRCLIBRecord(
+                        id: LyricSourceName.kugouBase - (Int(candidate.id) ?? 0),
+                        trackName: candidate.title,
+                        artistName: candidate.artist,
+                        albumName: nil,
+                        // As with NetEase, the length the copy was timed against is not published.
+                        duration: nil,
+                        instrumental: false,
+                        plainLyrics: nil,
+                        syncedLyrics: lrc
+                    )
+                }
             }
         } catch {
             return nil
         }
         return nil
+    }
+
+    /// What to search for: the artist and the title as they are, and when they are Chinese, as they are written in
+    /// Simplified characters too. Kugou's search finds "周杰伦 - 告白气球" but nothing at all for "周杰倫 - 告白氣球",
+    /// and a Traditional spelling is what Spotify and Apple Music give in Taiwan and Hong Kong.
+    static func keywords(for query: TrackQuery) -> [String] {
+        let keyword = [query.artist, query.title].filter { !$0.isEmpty }.joined(separator: " - ")
+        let simplified = ChineseScript.convert(keyword, .toSimplified)
+        return simplified == keyword ? [keyword] : [keyword, simplified]
     }
 
     // MARK: Requests
