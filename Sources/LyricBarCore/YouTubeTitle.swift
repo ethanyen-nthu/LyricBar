@@ -88,10 +88,15 @@ public enum YouTubeTitle {
     public struct VideoText: Equatable, Sendable {
         public var title: String
         public var channel: String
+        /// The one or two songs YouTube itself lists under the video's description (its music section). That is
+        /// YouTube saying which recording is in the video, whatever the title says. Empty when it lists none, or
+        /// a long list (a compilation, a mix), which says nothing about any one song.
+        public var music: [ShelfSong]
 
-        public init(title: String, channel: String) {
+        public init(title: String, channel: String, music: [ShelfSong] = []) {
             self.title = title
             self.channel = channel
+            self.music = music
         }
     }
 
@@ -105,6 +110,8 @@ public enum YouTubeTitle {
         let channelName = cleanChannel(video.channel)
         let primary = parse(title: video.title, channel: video.channel)
         var list: [Guess] = [primary]
+        // The song YouTube says is in the video comes straight after the usual reading of the title.
+        for song in video.music where !song.title.isEmpty { list.append(Guess(title: song.title, artist: song.artist)) }
         if !primary.artist.isEmpty { list.append(Guess(title: primary.artist, artist: primary.title, splitFromTitle: true)) }
 
         let channelKey = key(channelName)
@@ -208,17 +215,25 @@ public enum YouTubeTitle {
 
     private static func identity(of record: LRCLIBRecord, in video: VideoText) -> Identity? {
         guard record.hasSynced, let length = record.duration else { return nil }
+        // An instrumental video has no sung lyrics, however well the name and the length fit the song's.
+        if SongVersion.isInstrumental(video.title), !SongVersion.isInstrumental(record) { return nil }
         let name = key(record.trackName ?? "")
         let artist = key(record.artistName ?? "")
         let titleKey = key(video.title)
         let channelKey = key(cleanChannel(video.channel))
         let han = ChineseScript.containsHan(record.trackName ?? "")
-        guard name.count >= (han ? 2 : 3), titleKey.contains(name) else { return nil }
+        // YouTube's own listing of the song in the video counts as much as the title does.
+        let listedName = video.music.contains { key($0.title) == name }
+        guard name.count >= (han ? 2 : 3), titleKey.contains(name) || listedName else { return nil }
         // An artist whose name is the track's name again ("=LOVE" by "=LOVE") is found wherever the
         // track's name is, so it says nothing about who sings.
         let artistIsTheName = artist == name || name.contains(artist) || artist.contains(name)
+        let listedArtist = !artist.isEmpty && video.music.contains { song in
+            let singer = key(song.artist)
+            return !singer.isEmpty && (singer.contains(artist) || artist.contains(singer))
+        }
         let artistKnown = !artist.isEmpty && !artistIsTheName
-            && (titleKey.contains(artist) || (!channelKey.isEmpty && (channelKey.contains(artist) || artist.contains(channelKey))))
+            && (titleKey.contains(artist) || listedArtist || (!channelKey.isEmpty && (channelKey.contains(artist) || artist.contains(channelKey))))
         let tooShortToTrust = han ? name.count < 3 : name.count < 6
         if !artistKnown, tooShortToTrust { return nil }
         // A copy whose lines run well past its own stated length is not timed against that recording (its

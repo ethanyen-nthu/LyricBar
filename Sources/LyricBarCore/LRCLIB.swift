@@ -315,6 +315,30 @@ public struct LyricsProvider: Sendable {
         moreWords: [any FallbackLyricsSource] = [],
         isVideo: Bool = false
     ) async throws -> LookupResult {
+        var result = try await lookupRecord(query, extra: extra, words: words, moreWords: moreWords, isVideo: isVideo)
+        // An instrumental recording is as long as the song, and the lookup drops "(Instrumental)" when it cleans the
+        // title, so the song's sung lyrics would fit it. They are not its lyrics.
+        if SongVersion.isInstrumental(query.title), result.failure == nil {
+            if let found = result.record, !SongVersion.isInstrumental(found) {
+                result.trace.append("  the title says it is instrumental, and #\(found.id) has sung lyrics: not using it")
+                result.record = SongVersion.instrumentalRecord(for: query)
+                result.studioOnly = false
+                result.speed = nil
+            } else if result.record == nil {
+                result.trace.append("  the title says it is instrumental")
+                result.record = SongVersion.instrumentalRecord(for: query)
+            }
+        }
+        return result
+    }
+
+    private func lookupRecord(
+        _ query: TrackQuery,
+        extra: (any FallbackLyricsSource)?,
+        words: (any FallbackLyricsSource)?,
+        moreWords: [any FallbackLyricsSource],
+        isVideo: Bool
+    ) async throws -> LookupResult {
         var run = LookupRun(source: client)
         var primary: LRCLIBRecord?
         do {

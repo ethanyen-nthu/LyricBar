@@ -880,7 +880,7 @@ final class BrowserVideoMonitor: ObservableObject {
 
         lastText = (id, s.music == true
             ? YouTubeTitle.VideoText(title: s.mt ?? "", channel: guess.artist)
-            : YouTubeTitle.VideoText(title: s.title ?? "", channel: s.author ?? ""))
+            : YouTubeTitle.VideoText(title: s.title ?? "", channel: s.author ?? "", music: shelf.count <= 2 ? shelf : []))
         lastVideo = "\(id) \"\(guess.title)\" by \"\(guess.artist)\", \(reading.browser.displayName), \(String(format: "%.1f", position)) of \(String(format: "%.0f", duration)) s, \(s.paused == true ? "paused" : "playing")"
         let watching = BrowserVideoStatus.watching(browser: reading.browser.displayName, title: guess.title)
         if status != watching { status = watching }
