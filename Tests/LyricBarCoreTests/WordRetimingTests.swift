@@ -258,8 +258,9 @@ final class VideoWordTimingLookupTests: XCTestCase {
         XCTAssertEqual(LRC.parse(try XCTUnwrap(result.record?.syncedLyrics))[0].time, 20.1, accuracy: 0.011)
     }
 
-    func testNothingChangesWhenTheStudioCopyDoesNotLineUp() async throws {
-        // The studio copy is timed another way: its lines do not stand at one distance from the video's.
+    func testTheStudioCopyIsStillPutOnTheLinesWhenItDoesNotLineUp() async throws {
+        // The studio copy is timed another way: its lines do not stand at one distance from the video's. Its words
+        // are not dropped: each line keeps the video's start and takes the studio's pauses between words.
         let scatter: [Double] = [3, -4, 9, -2, 14, 1, -8, 6, 11, -5, 2, 17, -9, 4, 8, -3, 12, 0, 7, -6, 15, 5, -1, 10]
         let odd = LyricsProvider(client: VideoCopies(all: [
             makeRecord(lineTimed(distance: { 22 + scatter[$0] }), id: 1, duration: 262),
@@ -267,8 +268,11 @@ final class VideoWordTimingLookupTests: XCTestCase {
         ]))
         let studio = StudioWordSource(record: makeRecord(wordTimed(), id: -5, duration: 200))
         let result = try await odd.lookup(video, words: studio, isVideo: true)
-        XCTAssertEqual(result.record?.id, 1)
-        XCTAssertTrue(result.trace.contains { $0.contains("does not line up") }, result.trace.joined(separator: "\n"))
+        let found = try XCTUnwrap(result.record)
+        XCTAssertTrue(WordTimingUpgrade.hasWords(found), result.trace.joined(separator: "\n"))
+        let lines = LRC.parse(try XCTUnwrap(found.syncedLyrics))
+        XCTAssertEqual(lines[0].time, 20 + 22 + scatter[0], accuracy: 0.011)
+        XCTAssertEqual(lines[5].time, 20 + 30 + 22 + scatter[5], accuracy: 0.011)
     }
 
     func testTheVideosOwnCaptionsCanBeTheBase() async {
@@ -286,3 +290,97 @@ final class VideoWordTimingLookupTests: XCTestCase {
         XCTAssertNil(moved.record)
     }
 }
+
+/// Lines that stand at no steady distance from the studio's: each a different number of seconds later.
+private func wobble(_ i: Int) -> Double { [2.0, 3.5, 1.5, 4.0, 2.5, 3.0][i % 6] }
+
+final class LineByLineWordTests: XCTestCase {
+    func testEachLineKeepsItsOwnStartAndTheStudiosPausesBetweenWords() throws {
+        let base = makeRecord(lineTimed(distance: wobble), id: 7, duration: 262)
+        let studio = makeRecord(wordTimed(), id: -5, duration: 200)
+        let record = try XCTUnwrap(WordRetiming.followed(base, with: studio))
+        let lines = LRC.parse(try XCTUnwrap(record.syncedLyrics))
+        XCTAssertEqual(lines.count, studioLines.count)
+        for (i, line) in lines.enumerated() {
+            XCTAssertEqual(line.time, 20 + 6 * Double(i) + wobble(i), accuracy: 0.011, "line \(i) starts where the base says")
+            XCTAssertEqual(line.words.count, studioLines[i].split(separator: " ").count)
+            XCTAssertEqual(line.words[1].time, line.time + 0.45, accuracy: 0.011, "the pause after the first word is the studio's")
+        }
+    }
+
+    func testTheCopyIsNotDroppedWhenTheDistanceIsNotSteady() throws {
+        let base = makeRecord(lineTimed(distance: wobble), id: 7, duration: 262)
+        let studio = makeRecord(wordTimed(), id: -5, duration: 200)
+        let upgraded = try XCTUnwrap(WordTimingUpgrade.upgraded(base, with: studio, allowShift: true))
+        XCTAssertTrue(WordTimingUpgrade.hasWords(upgraded))
+        XCTAssertEqual(upgraded.id, -5)
+    }
+
+    func testAPaceDifferenceStretchesThePauses() throws {
+        // The base runs a quarter slower: lines 7.5 s apart where the studio has them 6 s apart.
+        let base = makeRecord(lineTimed(distance: { 1.5 * Double($0) }), id: 7, duration: 250)
+        let studio = makeRecord(wordTimed(), id: -5, duration: 200)
+        let lines = LRC.parse(try XCTUnwrap(WordRetiming.followed(base, with: studio)?.syncedLyrics))
+        XCTAssertEqual(lines[10].words[1].time, lines[10].time + 0.45 * 1.25, accuracy: 0.02)
+    }
+
+    func testNoWordPassesTheStartOfTheNextLine() throws {
+        // Lines only one second apart: the studio's pauses cannot fit, so the words are held to the line.
+        let base = makeRecord(lineTimed(distance: { -5 * Double($0) }), id: 7, duration: 100)
+        let studio = makeRecord(wordTimed(), id: -5, duration: 200)
+        let lines = LRC.parse(try XCTUnwrap(WordRetiming.followed(base, with: studio)?.syncedLyrics))
+        for (index, line) in lines.enumerated().dropLast() {
+            XCTAssertTrue(line.words.allSatisfy { $0.time <= lines[index + 1].time }, "line \(index)")
+        }
+    }
+
+    func testALineTheStudioSplitsInTwoIsJoined() throws {
+        var rows = wordTimed().components(separatedBy: "\n")
+        rows[0] = "[00:20.10]<00:20.10>amber <00:20.55>lanterns <00:21.00>drift\n[00:21.45]<00:21.45>across <00:21.90>the <00:22.35>river"
+        let base = makeRecord(lineTimed(distance: wobble), id: 7, duration: 262)
+        let studio = makeRecord(rows.joined(separator: "\n"), id: -5, duration: 200)
+        let lines = LRC.parse(try XCTUnwrap(WordRetiming.followed(base, with: studio)?.syncedLyrics))
+        XCTAssertEqual(lines.count, studioLines.count)
+        XCTAssertEqual(lines[0].words.count, 6)
+        XCTAssertEqual(lines[0].text, studioLines[0])
+        XCTAssertEqual(lines[0].words[3].time, lines[0].time + 1.35, accuracy: 0.011)
+    }
+
+    func testALineTheStudioLacksStaysWithoutWords() throws {
+        let base = makeRecord("[00:05.00]ooh\n" + lineTimed(distance: wobble), id: 7, duration: 262)
+        let studio = makeRecord(wordTimed(), id: -5, duration: 200)
+        let lines = LRC.parse(try XCTUnwrap(WordRetiming.followed(base, with: studio)?.syncedLyrics))
+        XCTAssertEqual(lines.count, studioLines.count + 1)
+        XCTAssertEqual(lines[0].text, "ooh")
+        XCTAssertTrue(lines[0].words.isEmpty)
+        XCTAssertEqual(lines[1].words.count, 6)
+    }
+
+    func testAFewSlightlyDifferentWordsStillMatch() throws {
+        var rows = wordTimed().components(separatedBy: "\n")
+        rows[3] = rows[3].replacingOccurrences(of: "forget", with: "forgets")
+        let base = makeRecord(lineTimed(distance: wobble), id: 7, duration: 262)
+        let studio = makeRecord(rows.joined(separator: "\n"), id: -5, duration: 200)
+        let lines = LRC.parse(try XCTUnwrap(WordRetiming.followed(base, with: studio)?.syncedLyrics))
+        XCTAssertEqual(lines[3].words.count, 6)
+    }
+
+    func testOtherLyricsAreLeftAlone() {
+        let other = studioLines.enumerated().map { "[\(stamp(20 + 6 * Double($0.offset)))]" + String($0.element.reversed()) }.joined(separator: "\n")
+        let studio = makeRecord(wordTimed(), id: -5, duration: 200)
+        XCTAssertNil(WordRetiming.followed(makeRecord(other, id: 7, duration: 262), with: studio))
+    }
+
+    func testACopyWithoutWordsIsNothingToPutOnTheLines() {
+        let base = makeRecord(lineTimed(distance: wobble), id: 7, duration: 262)
+        XCTAssertNil(WordRetiming.followed(base, with: makeRecord(lineTimed(), id: -5, duration: 200)))
+    }
+
+    func testHowAlikeTwoLinesAre() {
+        XCTAssertEqual(WordRetiming.similarity("night", "night"), 1)
+        XCTAssertGreaterThan(WordRetiming.similarity("silverclocksforgetthehouragain", "silverclocksforgetsthehouragain"), 0.9)
+        XCTAssertLessThan(WordRetiming.similarity("amberlanternsdrift", "marblestairsdescend"), 0.4)
+        XCTAssertEqual(WordRetiming.similarity("ab", "abc"), 0)
+    }
+}
+

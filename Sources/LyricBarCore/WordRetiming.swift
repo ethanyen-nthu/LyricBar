@@ -215,13 +215,142 @@ public enum WordRetiming {
     }
 }
 
+extension WordRetiming {
+    /// Puts the word timing of `candidate` on the lines of `base` one line at a time, for when the two
+    /// copies do not stand at a steady distance (another recording, another edit, lines timed by hand).
+    ///
+    /// Each line of `base` says where the line starts, and the same line of `candidate` says how its words
+    /// are spread over it: the first word where the line starts, the rest after the same pauses, as the
+    /// recording had them. The pauses are stretched only by how much longer or shorter the whole song runs
+    /// in `base`, and no word goes past where the next line starts. A line that `candidate` does not have
+    /// (or says differently) stays as it was, without word timing, and is lit up at an even pace.
+    ///
+    /// Lines that `candidate` splits in two or three are joined. Needs at least four lines, and half the
+    /// lines of `base`, found in `candidate` in the same order.
+    public static func followed(_ base: LRCLIBRecord, with candidate: LRCLIBRecord) -> LRCLIBRecord? {
+        guard WordTimingUpgrade.hasWords(candidate), let text = candidate.syncedLyrics else { return nil }
+        let rows = text.components(separatedBy: "\n")
+        var timed: [(row: Int, time: Double, key: String)] = []
+        for (index, raw) in rows.enumerated() {
+            guard let time = leadingTime(of: raw) else { continue }
+            let key = ChineseScript.matchKey(stripTags(raw))
+            if !key.isEmpty { timed.append((index, time, key)) }
+        }
+        let lines = LRC.parse(base.syncedLyrics ?? "")
+        let keys = lines.map { ChineseScript.matchKey($0.text) }
+        let sung = lines.indices.filter { !keys[$0].isEmpty }
+        guard sung.count >= 4, timed.count >= 4 else { return nil }
+
+        // In song order, each line of the base with the rows of the candidate that say it.
+        var matches: [Int: (first: Int, count: Int)] = [:]
+        var next = 0
+        for i in sung {
+            var best: (first: Int, count: Int, score: Double)?
+            for j in next..<min(timed.count, next + 12) {
+                var joined = ""
+                for count in 1...3 where j + count <= timed.count {
+                    joined += timed[j + count - 1].key
+                    let score = similarity(keys[i], joined)
+                    if score >= 0.8, best == nil || score > best!.score + 0.001 { best = (j, count, score) }
+                    if joined.count > keys[i].count * 2 { break }
+                }
+            }
+            if let best {
+                matches[i] = (best.first, best.count)
+                next = best.first + best.count
+            }
+        }
+        guard matches.count >= 4, Double(matches.count) >= 0.5 * Double(sung.count) else { return nil }
+
+        // How much longer the base runs than the candidate over the song: the middle of its first quarter
+        // against the middle of its last, so a line a second or two off does not matter. Near 1 means 1.
+        let order = sung.compactMap { i in matches[i].map { (base: lines[i].time, cand: timed[$0.first].time) } }
+        var tempo = 1.0
+        if order.count >= 6 {
+            let quarter = max(2, order.count / 4)
+            let baseSpan = median(order.suffix(quarter).map { $0.base }) - median(order.prefix(quarter).map { $0.base })
+            let candSpan = median(order.suffix(quarter).map { $0.cand }) - median(order.prefix(quarter).map { $0.cand })
+            if candSpan >= 20, baseSpan > 0 { tempo = min(1.4, max(0.7, baseSpan / candSpan)) }
+            if abs(tempo - 1) < 0.05 { tempo = 1 }
+        }
+
+        var out: [String] = []
+        for (i, line) in lines.enumerated() {
+            guard let match = matches[i] else {
+                out.append("[\(stamp(line.time))]" + line.text)
+                continue
+            }
+            var row = rows[timed[match.first].row]
+            for k in 1..<max(1, match.count) {
+                row += " " + rows[timed[match.first + k].row].replacingOccurrences(of: #"^\s*\[[^\]]*\]"#, with: "", options: .regularExpression)
+            }
+            let limit = i + 1 < lines.count ? lines[i + 1].time - 0.05 : .infinity
+            guard let mapped = mapped(row, from: timed[match.first].time, to: line.time, tempo: tempo, limit: limit) else { return nil }
+            out.append(mapped)
+        }
+        return LRCLIBRecord(
+            id: candidate.id,
+            trackName: base.trackName ?? candidate.trackName,
+            artistName: base.artistName ?? candidate.artistName,
+            albumName: base.albumName,
+            duration: base.duration,
+            instrumental: false,
+            plainLyrics: base.plainLyrics,
+            syncedLyrics: out.joined(separator: "\n")
+        )
+    }
+
+    /// How alike two lines are, 0 to 1: 1 for the same letters, and for longer lines the share of two-letter
+    /// pieces they have in common, so "gonna" against "going to" still comes close.
+    static func similarity(_ a: String, _ b: String) -> Double {
+        if a == b { return 1 }
+        let x = Array(a), y = Array(b)
+        guard x.count >= 3, y.count >= 3 else { return 0 }
+        var counts: [String: Int] = [:]
+        for i in 0..<(x.count - 1) { counts[String([x[i], x[i + 1]]), default: 0] += 1 }
+        var common = 0
+        for i in 0..<(y.count - 1) {
+            let piece = String([y[i], y[i + 1]])
+            if let left = counts[piece], left > 0 {
+                counts[piece] = left - 1
+                common += 1
+            }
+        }
+        return 2 * Double(common) / Double((x.count - 1) + (y.count - 1))
+    }
+
+    private static func stamp(_ time: Double) -> String {
+        let hundredths = max(0, Int((time * 100).rounded()))
+        return String(format: "%02d:%05.2f", hundredths / 6000, Double(hundredths % 6000) / 100)
+    }
+
+    /// A row with its line tag at `target` and every word tag the same distance after it as before
+    /// (times `tempo`), none later than `limit`.
+    private static func mapped(_ row: String, from start: Double, to target: Double, tempo: Double, limit: Double) -> String? {
+        let ns = row as NSString
+        var out = row
+        for match in tags.matches(in: row, range: NSRange(location: 0, length: ns.length)).reversed() {
+            guard let minutes = Double(ns.substring(with: match.range(at: 2))),
+                  let seconds = Double(ns.substring(with: match.range(at: 3))) else { return nil }
+            let open = ns.substring(with: match.range(at: 1))
+            let time = open == "[" ? target : max(target, min(target + (minutes * 60 + seconds - start) * tempo, limit))
+            let text = open + stamp(time) + ns.substring(with: match.range(at: 4))
+            guard let range = Range(match.range, in: out) else { return nil }
+            out.replaceSubrange(range, with: text)
+        }
+        return out
+    }
+}
+
 public extension WordTimingUpgrade {
     /// As `upgraded(_:with:)`, and when the two copies are timed against different cuts of the song,
     /// with `candidate` moved onto the timing of `base` (`WordRetiming`). Only where `allowShift`.
     static func upgraded(_ base: LRCLIBRecord, with candidate: LRCLIBRecord, allowShift: Bool) -> LRCLIBRecord? {
         if let same = upgraded(base, with: candidate) { return same }
         guard allowShift else { return nil }
-        return WordRetiming.retimed(base, with: candidate)
+        if let moved = WordRetiming.retimed(base, with: candidate) { return moved }
+        // Not at a steady distance: the words are still the song's, so they go on the lines one by one.
+        return WordRetiming.followed(base, with: candidate)
     }
 }
 
@@ -289,6 +418,10 @@ public extension LyricsProvider {
                 if let moved = WordRetiming.retimed(base, with: other) {
                     trace.append("\(source.name): word-timed lyrics for the \(Int(length)) s recording, lined up with these lyrics; using them")
                     return (moved, trace)
+                }
+                if let followed = WordRetiming.followed(base, with: other) {
+                    trace.append("\(source.name): word-timed lyrics for the \(Int(length)) s recording, put on these lyrics line by line; using them")
+                    return (followed, trace)
                 }
                 trace.append("\(source.name): a copy for the \(Int(length)) s recording, but it does not line up with these lyrics")
             }
