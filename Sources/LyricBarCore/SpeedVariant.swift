@@ -21,10 +21,17 @@ public enum SpeedVariant {
         let lower = title.lowercased()
         let flat = lower.replacingOccurrences(of: "[^a-z0-9\u{3400}-\u{9FFF}.]+", with: " ", options: .regularExpression)
         let padded = " " + flat.trimmingCharacters(in: .whitespaces) + " "
-        let faster = ["sped up", "speed up", "speedup", "spedup", "nightcore", "night core", "加速", "快速版", "快放", "加快"]
-        let slower = ["slowed", "降速", "慢速", "慢放", "放慢", "減速", "减速"]
+        // Chinese words only as a word of their own or as "…版": "加速度" (acceleration) is a song's name, not a speed.
+        let faster = ["sped up", "speed up", "speedup", "spedup", "nightcore", "night core", "加速版", "快速版", "加快版", "快放版",
+                      " 加速 ", " 加快 ", " 快放 "]
+        let slower = ["slowed", " 降速 ", " 慢速 ", " 慢放 ", " 放慢 ", " 減速 ", " 减速 ", "降速版", "慢速版", "慢放版", "減速版", "减速版"]
         var up = faster.contains { padded.contains($0) }
         var down = slower.contains { padded.contains($0) }
+        // A title that is only those words ("Speed Up" the song) names nothing that was sped up.
+        if up || down {
+            let rest = (faster + slower).reduce(padded) { $0.replacingOccurrences(of: $1, with: " ") }
+            if rest.filter({ $0.isLetter || $0.isNumber }).count < 2 { return nil }
+        }
         // "x1.25", "1.25x", "0.8x": a number with a decimal point, so "2x platinum" and "x2" are left alone.
         if let factor = numeric(padded) {
             if factor > 1 { up = true } else if factor < 1 { down = true }

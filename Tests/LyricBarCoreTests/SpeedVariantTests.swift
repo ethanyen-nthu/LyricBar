@@ -30,6 +30,16 @@ private struct Stub: LyricsSource {
 final class SpeedVariantTests: XCTestCase {
     // MARK: What a title says
 
+    func testASongNamedAfterTheWordsIsNotAChangeOfSpeed() {
+        for title in ["Speed Up", "加速度", "加速度 [Single Version]", "SPEED UP", "Slowed", "Accelerate"] {
+            XCTAssertNil(SpeedVariant.claim(in: title), title)
+        }
+        XCTAssertEqual(SpeedVariant.claim(in: "Lucky Daye - Over (Speed Up)"), .faster)
+        XCTAssertEqual(SpeedVariant.claim(in: "歌名 (加速)"), .faster)
+        XCTAssertEqual(SpeedVariant.claim(in: "歌名 加速"), .faster)
+        XCTAssertEqual(SpeedVariant.claim(in: "歌名 (降速版)"), .slower)
+    }
+
     func testTitlesThatSayFaster() {
         for title in ["Song (Sped Up)", "Song - Sped Up Version", "Artist - Song [speed up]", "Song | Nightcore", "Song (sped-up)", "Song (1.25x)", "Song x1.5", "歌名 加速版"] {
             XCTAssertEqual(SpeedVariant.claim(in: title), .faster, title)
