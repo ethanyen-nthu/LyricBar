@@ -227,6 +227,12 @@ public enum YouTubeTitle {
         return Identity(length: length, nameLength: name.count, artistKnown: artistKnown)
     }
 
+    /// Whether a record is the song in a video by its name and artist alone, whatever its length: its track name
+    /// stands in the title and its artist in the title or the channel.
+    public static func isSong(_ record: LRCLIBRecord, in video: VideoText) -> Bool {
+        identity(of: record, in: video)?.artistKnown == true
+    }
+
     /// How well a lyric record fits the video, lower being better, or nil when it is not the
     /// song in it. The record's own track name has to stand somewhere in the video's title, a
     /// short name also needs its artist in the title or the channel, and the lengths have to

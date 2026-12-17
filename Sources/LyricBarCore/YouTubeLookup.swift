@@ -64,6 +64,13 @@ extension LyricsProvider {
             if run.failures >= 2 { break }
         }
         if run.trace.isEmpty { run.trace.append("  no other reading of the video's title to try") }
+        // A sped-up or slowed video is the studio recording at another speed: its lines are multiplied, not moved.
+        if duration > 0, let claim = SpeedVariant.claim(in: video.title),
+           let sped = SpeedVariant.resolve(claim: claim, among: run.seen, videoLength: duration, isSong: { YouTubeTitle.isSong($0, in: video) }) {
+            run.trace.append(sped.note)
+            return LookupResult(record: sped.record, failure: nil, trace: run.trace, candidates: run.seen,
+                                studioOnly: true, speed: SpeedChange(factor: sped.factor, studioLength: sped.studioLength))
+        }
         // No copy is timed to a recording this long. A music video or a live clip is seldom as long as the
         // studio recording, so the song is taken by its name and artist, and the copy most others agree on
         // is used with the studio recording's timing. The caller moves it and says it is a guess.

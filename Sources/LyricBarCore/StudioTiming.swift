@@ -54,6 +54,19 @@ public enum StudioTiming {
         return group
     }
 
+    /// The length most of the copies timed like `chosen` agree on (between equal counts, the shorter one), and how
+    /// many agree: the studio recording's length, whatever length the video's own copies were labelled with.
+    static func studioLength(of chosen: LRCLIBRecord, among records: [LRCLIBRecord]) -> (length: Double, copies: Int)? {
+        let lengths = cluster(of: chosen, among: records).compactMap(\.duration).filter { $0 >= 60 }.sorted()
+        guard !lengths.isEmpty else { return nil }
+        var bands: [[Double]] = []
+        for length in lengths {
+            if let last = bands.last?.last, length - last <= 2 { bands[bands.count - 1].append(length) } else { bands.append([length]) }
+        }
+        guard let band = bands.max(by: { $0.count != $1.count ? $0.count < $1.count : $0[0] > $1[0] }) else { return nil }
+        return (median(band), band.count)
+    }
+
     /// The studio recording behind `chosen`, and how much longer than it a video of `videoLength` is.
     /// Nil when the video is as long as the recording (so nothing to move), or when what the copies say
     /// is not clear enough: when the copy has been labelled with the video's own length, the other

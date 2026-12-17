@@ -884,5 +884,7 @@ enum TraditionalChineseStrings {
         ("The timing is a guess for this video", "這支影片的時間軸只是推測"),
         ("These lyrics are timed to the studio recording. This video is longer, so LyricBar started them %ld s later as a guess. If they are off, tap Resync.", "這些歌詞對的是錄音室版本的時間。這支影片比較長，所以 LyricBar 先把歌詞延後 %ld 秒當作推測。若對不上，請按「重新對時」。"),
         ("These lyrics are timed to the studio recording, and this video may not follow it exactly. If they are off, tap Resync.", "這些歌詞對的是錄音室版本的時間，這支影片未必完全照著它走。若對不上，請按「重新對時」。"),
+        ("The timing is a guess for this version", "這個版本的時間是推測的"),
+        ("This looks sped up or slowed down, so LyricBar stretched the studio recording's lyrics to fit its length. If they are off, tap Resync.", "這個版本看起來被加速或放慢了，所以 LyricBar 把錄音室版本的歌詞拉伸成符合它的長度。若對不上，請按「重新對時」。"),
     ]
 }

@@ -262,6 +262,19 @@ public struct LookupResult: Sendable {
     /// True when the copy was taken for the song by its name and artist alone, with no copy anywhere near
     /// the length of the video: its timing is the studio recording's, not the video's.
     public var studioOnly: Bool = false
+    /// Set when the title says the song was sped up or slowed and no copy is timed to it: the record's times were
+    /// multiplied by `factor` from the studio recording's, which is `studioLength` seconds long.
+    public var speed: SpeedChange?
+}
+
+public struct SpeedChange: Equatable, Sendable {
+    public var factor: Double
+    public var studioLength: Double
+
+    public init(factor: Double, studioLength: Double) {
+        self.factor = factor
+        self.studioLength = studioLength
+    }
 }
 
 private struct TooManyFailures: Error {}
@@ -339,6 +352,13 @@ public struct LyricsProvider: Sendable {
                 return LookupResult(record: found, failure: nil, trace: run.trace, candidates: run.seen)
             }
             run.trace.append("\(extra.name): nothing for this song")
+        }
+        // A sped-up or slowed version: no copy is timed to it, but the studio recording's is, and the speed is the
+        // difference in length.
+        if let sped = await speedVariant(for: query, seen: run.seen) {
+            run.trace.append(sped.note)
+            return LookupResult(record: sped.record, failure: nil, trace: run.trace, candidates: run.seen,
+                                studioOnly: true, speed: SpeedChange(factor: sped.factor, studioLength: sped.studioLength))
         }
         return LookupResult(
             record: run.fallback,

@@ -1772,6 +1772,28 @@ final class LyricsConsensusTests: XCTestCase {
         XCTAssertEqual(LyricsConsensus.pick(preferred: mine, among: others, for: query).record.id, 1)
     }
 
+    func testABigMajorityOutvotesACopyAboutASecondOff() {
+        let mine = record(1, start: 14.5, length: 264)          // one second later than the rest
+        let others = (2...9).map { record($0, start: 15.5, length: 264 + Double($0) * 0.3) }
+        let pick = LyricsConsensus.pick(preferred: mine, among: others, for: query)
+        XCTAssertNotEqual(pick.record.id, 1)
+        XCTAssertTrue(pick.note?.contains("runs") == true)
+    }
+
+    func testASmallMajorityDoesNotMoveACopyAboutASecondOff() {
+        let mine = record(1, start: 14.5, length: 264)
+        let others = (2...5).map { record($0, start: 15.5, length: 264 + Double($0) * 0.3) }
+        let pick = LyricsConsensus.pick(preferred: mine, among: others, for: query)
+        XCTAssertEqual(pick.record.id, 1)
+        XCTAssertTrue(pick.note?.contains("could not be told apart") == true)
+    }
+
+    func testABigMajorityDoesNotMoveACopyLessThanThreeQuartersOfASecondOff() {
+        let mine = record(1, start: 15.0, length: 264)
+        let others = (2...9).map { record($0, start: 15.5, length: 264 + Double($0) * 0.3) }
+        XCTAssertEqual(LyricsConsensus.pick(preferred: mine, among: others, for: query).record.id, 1)
+    }
+
     func testTooFewCopiesToJudge() {
         let odd = record(1, start: 11.5, length: 264)
         let pick = LyricsConsensus.pick(preferred: odd, among: [record(2, start: 15.5, length: 264), record(3, start: 15.5, length: 265)], for: query)

@@ -17,6 +17,11 @@ public enum LyricsConsensus {
     public static let clearlyDifferent: TimeInterval = 1.5
     /// Fewer lines in common than this say nothing about whether two copies agree.
     static let minimumCommonLines = 6
+    /// When a big majority agrees (at least `overwhelmingCopies` of them, and four times as many as those
+    /// outside it), a copy that is only this far from them, or more, gives way: a second is already
+    /// noticeable, and a dozen copies filed under one timing are not a coincidence.
+    public static let overwhelmingSeparation: TimeInterval = 0.8
+    static let overwhelmingCopies = 6
 
     public struct Pick {
         public var record: LRCLIBRecord
@@ -79,10 +84,11 @@ public enum LyricsConsensus {
         if cluster.contains(mine) {
             return Pick(record: preferred, note: "\(compared): #\(preferred.id) is in the majority on timing")
         }
-        guard let off = shift(mine, centre), abs(off) >= clearlyDifferent else {
+        let outside = comparable.count - (cluster.count - 1)
+        let overwhelming = cluster.count >= overwhelmingCopies && cluster.count >= 4 * max(outside, 1)
+        guard let off = shift(mine, centre), abs(off) >= (overwhelming ? overwhelmingSeparation : clearlyDifferent) else {
             return Pick(record: preferred, note: "\(compared): #\(preferred.id) could not be told apart from the rest")
         }
-        let outside = comparable.count - (cluster.count - 1)
         guard cluster.count >= 3, cluster.count > 2 * outside else {
             return Pick(record: preferred, note: "\(compared): no clear majority, keeping #\(preferred.id)")
         }

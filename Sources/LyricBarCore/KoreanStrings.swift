@@ -884,5 +884,7 @@ enum KoreanStrings {
         ("The timing is a guess for this video", "이 영상의 타이밍은 추측입니다"),
         ("These lyrics are timed to the studio recording. This video is longer, so LyricBar started them %ld s later as a guess. If they are off, tap Resync.", "이 가사는 스튜디오 녹음에 맞춰진 타이밍입니다. 이 영상이 더 길어서 LyricBar가 추측으로 가사를 %ld초 늦췄습니다. 맞지 않으면 '다시 맞추기'를 누르세요."),
         ("These lyrics are timed to the studio recording, and this video may not follow it exactly. If they are off, tap Resync.", "이 가사는 스튜디오 녹음에 맞춰진 타이밍이며, 이 영상이 완전히 같지 않을 수 있습니다. 맞지 않으면 '다시 맞추기'를 누르세요."),
+        ("The timing is a guess for this version", "이 버전의 타이밍은 추정입니다"),
+        ("This looks sped up or slowed down, so LyricBar stretched the studio recording's lyrics to fit its length. If they are off, tap Resync.", "이 버전은 속도가 바뀐 것 같아서 LyricBar가 스튜디오 녹음의 가사를 그 길이에 맞춰 늘이거나 줄였습니다. 맞지 않으면 '다시 맞추기'를 누르세요."),
     ]
 }

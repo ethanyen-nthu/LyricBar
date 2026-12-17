@@ -49,7 +49,7 @@ struct CurrentSongPage: View {
                 if let seconds = controller.introSuggestion, !controller.resyncPicking {
                     IntroBanner(controller: controller, seconds: seconds)
                 } else if let guess = controller.approximateTiming, !controller.resyncPicking {
-                    ApproximateTimingBanner(controller: controller, moved: guess.moved)
+                    ApproximateTimingBanner(controller: controller, moved: guess.moved, speed: guess.speed)
                 }
                 if controller.resyncPicking {
                     ResyncBanner(controller: controller)
@@ -140,6 +140,8 @@ private struct IntroBanner: View {
 private struct ApproximateTimingBanner: View {
     @ObservedObject var controller: LyricsController
     let moved: Int
+    /// Not 0 when the lyrics' times were multiplied because the title says the speed was changed.
+    var speed: Double = 0
 
     var body: some View {
         HStack(spacing: 12) {
@@ -147,10 +149,12 @@ private struct ApproximateTimingBanner: View {
                 .font(.system(size: 14, weight: .semibold))
                 .accentForeground()
             VStack(alignment: .leading, spacing: 2) {
-                Text(tr("The timing is a guess for this video"))
+                Text(speed > 0 ? tr("The timing is a guess for this version") : tr("The timing is a guess for this video"))
                     .font(.system(size: 13, weight: .semibold))
                     .foregroundStyle(UI.textPrimary)
-                Text(moved > 0
+                Text(speed > 0
+                     ? tr("This looks sped up or slowed down, so LyricBar stretched the studio recording's lyrics to fit its length. If they are off, tap Resync.")
+                     : moved > 0
                      ? String(format: tr("These lyrics are timed to the studio recording. This video is longer, so LyricBar started them %ld s later as a guess. If they are off, tap Resync."), moved)
                      : tr("These lyrics are timed to the studio recording, and this video may not follow it exactly. If they are off, tap Resync."))
                     .font(.system(size: 11.5))
