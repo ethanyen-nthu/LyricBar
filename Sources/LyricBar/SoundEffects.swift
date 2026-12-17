@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Copyright (C) 2026 Ethanyen-nthu
 
+import AppKit
 import Combine
 import CoreAudio
 import Foundation
@@ -42,6 +43,11 @@ final class SoundEffects: ObservableObject {
     /// The settings that last failed, so the same ones are not tried again and again.
     private var failedFor: AudioEffectSettings?
     private var listeners: [(address: AudioObjectPropertyAddress, block: AudioObjectPropertyListenerBlock)] = []
+    /// A start that failed, or effects taken away because nothing came through, are tried again a few times,
+    /// a little later each time: just after the Mac starts or wakes its sound system is often not ready yet.
+    private var retryTask: Task<Void, Never>?
+    private var attempts = 0
+    private var wakeObserver: NSObjectProtocol?
 
     func attach(store: PreferencesStore, controller: LyricsController) {
         self.store = store
@@ -55,6 +61,12 @@ final class SoundEffects: ObservableObject {
             .removeDuplicates()
             .sink { [weak self] value in DispatchQueue.main.async { self?.playing = value } }
             .store(in: &cancellables)
+        // The sound path made before the Mac slept is not to be trusted after it: make it again.
+        wakeObserver = NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { [weak self] _ in
+            Task { @MainActor in
+                if #available(macOS 14.2, *) { self?.macWoke() }
+            }
+        }
         apply()
     }
 
@@ -87,6 +99,8 @@ final class SoundEffects: ObservableObject {
             return
         }
         if failedFor == settings { return }
+        retryTask?.cancel()
+        attempts = 0
         begin(settings)
     }
 
@@ -108,6 +122,50 @@ final class SoundEffects: ObservableObject {
             failedFor = settings
             status = .unavailable("\(error)")
             EventLog.shared.note("sound effects: could not start: \(error)")
+            scheduleRetry("could not start")
+        }
+    }
+
+    /// Tries again after a wait, up to `limit` times in a row. The count starts over when the effects have
+    /// worked for half a minute, when the person changes them, and when the Mac wakes.
+    private func scheduleRetry(_ why: String, limit: Int = EffectRetryPlan.delays.count) {
+        retryTask?.cancel()
+        guard let delay = EffectRetryPlan.delay(attempt: attempts, limit: limit) else {
+            if attempts > 0 {
+                EventLog.shared.note("sound effects: not trying again by themselves (\(why)); switching an effect off and on does")
+            }
+            return
+        }
+        attempts += 1
+        let attempt = attempts
+        retryTask = Task { [weak self] in
+            try? await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000))
+            guard !Task.isCancelled, let self, #available(macOS 14.2, *),
+                  let settings = self.store?.prefs.audioEffects, settings.isOn,
+                  !((self.engine as? AudioEffectsEngine)?.isRunning ?? false) else { return }
+            EventLog.shared.note("sound effects: trying again (attempt \(attempt), after: \(why))")
+            self.failedFor = nil
+            self.begin(settings)
+        }
+    }
+
+    /// The Mac woke up. Its sound output comes back a moment later, and a tap made before then is deaf,
+    /// so the effects start again from nothing once it has.
+    @available(macOS 14.2, *)
+    private func macWoke() {
+        guard let settings = store?.prefs.audioEffects, settings.isOn else { return }
+        recheck?.cancel()
+        retryTask?.cancel()
+        attempts = 0
+        recheck = Task { [weak self] in
+            try? await Task.sleep(nanoseconds: 3_000_000_000)
+            guard !Task.isCancelled, let self, let settings = self.store?.prefs.audioEffects, settings.isOn else { return }
+            EventLog.shared.note("sound effects: starting again after the Mac woke")
+            (self.engine as? AudioEffectsEngine)?.stop()
+            self.engine = nil
+            self.watchdog?.cancel()
+            self.failedFor = nil
+            self.begin(settings)
         }
     }
 
@@ -142,6 +200,8 @@ final class SoundEffects: ObservableObject {
 
     private func shutDown() {
         clearLevel()
+        retryTask?.cancel()
+        retryTask = nil
         watchdog?.cancel()
         watchdog = nil
         recheck?.cancel()
@@ -158,7 +218,7 @@ final class SoundEffects: ObservableObject {
     }
 
     /// Gives the sound back and says why.
-    private func giveUp(_ new: Status, _ why: String) {
+    private func giveUp(_ new: Status, _ why: String, retries: Int = EffectRetryPlan.delays.count) {
         clearLevel()
         watchdog?.cancel()
         watchdog = nil
@@ -167,6 +227,7 @@ final class SoundEffects: ObservableObject {
         failedFor = store?.prefs.audioEffects
         status = new
         EventLog.shared.note("sound effects: switched off, \(why)")
+        scheduleRetry(why, limit: retries)
     }
 
     // MARK: Watching it work
@@ -185,9 +246,12 @@ final class SoundEffects: ObservableObject {
             }
             var playingSince: Date?
             var audibleThen: Int64 = 0
+            var seconds = 0
             while !Task.isCancelled {
                 try? await Task.sleep(nanoseconds: 1_000_000_000)
                 guard !Task.isCancelled else { return }
+                seconds += 1
+                if seconds == 30 { self.attempts = 0 }
                 let counts = running.counts
                 self.noteLevel(running.takeLevel())
                 if self.playing {
@@ -195,7 +259,7 @@ final class SoundEffects: ObservableObject {
                         playingSince = Date()
                         audibleThen = counts.audible
                     } else if let since = playingSince, Date().timeIntervalSince(since) > 5, counts.audible == audibleThen {
-                        self.giveUp(.heardNothing, "music was playing for 5 s and nothing was heard")
+                        self.giveUp(.heardNothing, "music was playing for 5 s and nothing was heard", retries: EffectRetryPlan.mutingAttempts)
                         return
                     }
                 } else {
@@ -241,6 +305,13 @@ final class SoundEffects: ObservableObject {
                 self.watchdog?.cancel()
                 self.begin(settings)
             } else if self.status == .waiting || self.failedFor == nil {
+                self.begin(settings)
+            } else if case .unavailable = self.status {
+                // It could not start before (often because the Mac had only just started and its output
+                // was not there yet), and now the output or the apps making sound have changed: try again.
+                EventLog.shared.note("sound effects: trying again (the sound system changed)")
+                self.retryTask?.cancel()
+                self.failedFor = nil
                 self.begin(settings)
             }
         }
