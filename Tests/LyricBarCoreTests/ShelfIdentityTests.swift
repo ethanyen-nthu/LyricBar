@@ -127,4 +127,17 @@ final class ShelfIdentityTests: XCTestCase {
         XCTAssertNil(YouTubeTitle.listedSong([other, ShelfSong(title: "第三首", artist: "林远")], title: clickbait.title, channel: clickbait.channel,
                                              category: "Music", duration: 269, parsed: parsed))
     }
+
+    func testTheCopysOwnNamesAreAskedAboutWhenTheVideosAreNot() {
+        let copy = LRCLIBRecord(id: 9, trackName: "星河回响", artistName: "林远（Lin Yuan）", albumName: "某专辑", duration: 277,
+                                plainLyrics: nil, syncedLyrics: "[00:10.00]line")
+        let query = TrackQuery(title: "只有原唱才能超越原唱！星河回响，", artist: "某个频道", album: "", duration: 269)
+        let named = LyricsProvider.queryNamedBy(copy, like: query)
+        XCTAssertEqual(named?.title, "星河回响")
+        XCTAssertEqual(named?.artist, "林远", "the bracketed alias is left off")
+        XCTAssertEqual(named?.album, "某专辑")
+        XCTAssertEqual(named?.duration, 269)
+        XCTAssertNil(LyricsProvider.queryNamedBy(copy, like: TrackQuery(title: "星河回响", artist: "林远", album: "", duration: 269)),
+                     "nothing to add when the query already says it")
+    }
 }

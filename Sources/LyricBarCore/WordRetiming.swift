@@ -446,12 +446,20 @@ public extension LyricsProvider {
         guard !lengths.isEmpty else { return (nil, ["no other length of this song is known, so a word-timed copy cannot be lined up with it"]) }
 
         var trace: [String] = []
+        // A video named by what its title says (or by nothing like the song) is also asked about by the lyrics copy's own
+        // name for the song, which is the one the word-timed sources hold it under.
+        let named = Self.queryNamedBy(base, like: query)
         for length in lengths {
             for source in sources {
                 if Task.isCancelled { return (nil, trace) }
                 var studio = query
                 studio.duration = length
-                guard let other = await source.find(studio) else {
+                var found = await source.find(studio)
+                if found == nil, var again = named {
+                    again.duration = length
+                    found = await source.find(again)
+                }
+                guard let other = found else {
                     trace.append("\(source.name): nothing at \(Int(length)) s")
                     continue
                 }
@@ -467,5 +475,19 @@ public extension LyricsProvider {
             }
         }
         return (nil, trace)
+    }
+
+    /// The song as the lyrics copy itself names it ("盗墓笔记·十年人间" by "李常超", the bracketed alias "（Lao乾妈）" left off), when that
+    /// is not what `query` already asks for. Nil when the copy has no names or they say the same.
+    static func queryNamedBy(_ record: LRCLIBRecord, like query: TrackQuery) -> TrackQuery? {
+        guard let title = record.trackName?.trimmingCharacters(in: .whitespaces), !title.isEmpty else { return nil }
+        var artist = record.artistName ?? ""
+        for open in ["(", "（", "[", "【"] {
+            if let range = artist.range(of: open) { artist = String(artist[..<range.lowerBound]) }
+        }
+        artist = artist.trimmingCharacters(in: .whitespaces)
+        let same = YouTubeTitle.key(title) == YouTubeTitle.key(query.title) && YouTubeTitle.key(artist) == YouTubeTitle.key(query.artist)
+        guard !same else { return nil }
+        return TrackQuery(title: title, artist: artist.isEmpty ? query.artist : artist, album: record.albumName ?? query.album, duration: query.duration)
     }
 }
