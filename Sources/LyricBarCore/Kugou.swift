@@ -73,6 +73,11 @@ public enum KRC {
             rows.append(Row(start: start, text: text, lrc: lrc))
         }
 
+        // Kugou holds thousands of machine-made covers ("一键翻唱") of popular songs, filed under the song's own
+        // title and about as long as a music video. They say so on their first line. Their words are not
+        // the recording that is playing, so a copy like that is no copy at all.
+        if rows.prefix(3).contains(where: { isCoverNotice($0.text) }) { return nil }
+
         // Credits sit at the very top (and sometimes the very end). At the top, the run of lines
         // from the first one on is looked at: the title line, then lines that read "Label：Name"
         // (Kugou writes these with a full-width colon, which lyrics hardly ever use). At the end,
@@ -101,6 +106,12 @@ public enum KRC {
         pattern: #"^\s*(作词|作詞|作曲|编曲|編曲|制作人?|製作人?|监制|監製|词|曲|混音|母带|母帶|录音|錄音|吉他|吉他手|贝斯|鼓|和声|和聲|出品|发行|發行|版权|版權|未经|未經|原唱|企划|企劃|统筹|統籌|작사|작곡|편곡|프로듀서|Lyrics?|Words?|Written|Composed?|Composer|Music|Arranged?|Arranger|Produced|Producer|Remixed|Mixed|Mix|Mastered|Master|Recorded|Engineered|Programmed|Co-?produced|Executive|Publisher|Published|Vocals?|Guitars?|Bass|Drums|Keyboards?|Strings|Piano|Backing|Lyricist|ISRC|OP|SP|Label)\b[^:：]{0,40}[:：]"#,
         options: [.caseInsensitive]
     )
+
+    /// "本歌曲翻唱由…提供": the line a machine-made cover puts first.
+    static func isCoverNotice(_ text: String) -> Bool {
+        let key = text.lowercased()
+        return ["翻唱由", "一键翻唱", "一鍵翻唱", "翻自", "cover by", "covered by"].contains { key.contains($0) }
+    }
 
     /// "Synthesizer：FRANTS": a short label, a full-width colon, then a name.
     static func isLabelLine(_ text: String) -> Bool {

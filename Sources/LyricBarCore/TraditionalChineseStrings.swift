@@ -888,5 +888,12 @@ enum TraditionalChineseStrings {
         ("This looks sped up or slowed down, so LyricBar stretched the studio recording's lyrics to fit its length. If they are off, tap Resync.", "這個版本看起來被加速或放慢了，所以 LyricBar 把錄音室版本的歌詞拉伸成符合它的長度。若對不上，請按「重新對時」。"),
         ("Listen to the music to line the lyrics up", "聆聽音樂來對齊歌詞"),
         ("Off by default. LyricBar listens to a minute or two of the song, turns the singing into words with Apple's speech recognition on this Mac, and moves the lyrics to when those words are really sung. Nothing is recorded, stored or sent anywhere. macOS asks for System Audio Recording and Speech Recognition the first time. It works best on songs with clear vocals in English, Chinese, Japanese or Korean.", "預設關閉。LyricBar 會聆聽歌曲的一兩分鐘，用這部 Mac 上的 Apple 語音辨識把歌聲轉成文字，再把歌詞移到這些字真正被唱出的時間。不會錄製、儲存或傳送任何內容。第一次使用時，macOS 會詢問「系統音訊錄製」與「語音辨識」的權限。對英文、中文、日文或韓文且人聲清楚的歌曲效果最好。"),
+        ("Check by listening", "聆聽來確認"),
+        ("Stop listening", "停止聆聽"),
+        ("Lined up by listening", "已依聆聽結果對齊"),
+        ("Checked by listening: the lyrics already fit", "聆聽確認：歌詞時間已經吻合"),
+        ("Listens to the music, turns the singing into words on this Mac, and moves the lyrics to when they are really sung. Nothing is recorded or sent anywhere.", "聆聽音樂，在這部 Mac 上把歌聲轉成文字，再把歌詞移到真正被唱出的時間。不會錄製或傳送任何內容。"),
+        ("Listening to the song to find where the words are really sung. It takes a minute or two, and the song has to keep playing.", "正在聆聽歌曲，找出歌詞真正被唱出的時間。需要一兩分鐘，歌曲必須持續播放。"),
+        ("Listening did not settle it: %@", "聆聽沒能確定：%@"),
     ]
 }

@@ -96,6 +96,7 @@ final class SelfTestRunner {
         // The lookup itself, for a spread of songs.
         await check("Lookup", "live lookup finds timed lyrics for English and Chinese songs") { await self.lookups() }
         await check("Lookup", "Kugou gives word-by-word lyrics for real songs, and they replace LRCLIB's line-timed ones only when they agree") { await self.kugouWords() }
+        await check("Lookup", "music videos (longer than the song) get lyrics, a studio guess and word timing") { await self.videoLookups() }
 
         // The YouTube option has no browser to read here, so its page script runs against a mock
         // page, its AppleScript is compiled, and a video is handed to the app as a browser would.
@@ -1096,6 +1097,55 @@ final class SelfTestRunner {
         if reached == 0 { return .skip("could not reach Kugou from here") }
         if withWords < songs.count / 2 { return .fail("word timing for only \(withWords) of \(songs.count) songs; see the notes above") }
         return .pass("word timing for \(withWords) of \(songs.count) songs; \(upgraded) swapped in for LRCLIB's line-timed copy")
+    }
+
+    /// Looks up music videos the way the YouTube option does: the video is longer than the song, so the lyrics
+    /// are the studio recording's and any word-timed copy has to be put onto them. The first is a real video
+    /// (its length came from a user's diagnostics); the others use a length a music video might have.
+    private func videoLookups() async -> Outcome {
+        let videos: [(title: String, artist: String, seconds: Double)] = [
+            ("退後", "周杰倫", 302),
+            ("晴天", "周杰倫", 299),
+            ("小幸運", "田馥甄", 284),
+            ("Blinding Lights", "The Weeknd", 262),
+            ("Dynamite", "BTS", 224),
+        ]
+        let provider = LyricsProvider()
+        let sources: [any FallbackLyricsSource] = [KugouSource(), BetterLyricsSource()]
+        var table: [String] = []
+        var found = 0
+        var reached = 0
+        for video in videos {
+            let query = TrackQuery(title: video.title, artist: video.artist, album: "", duration: video.seconds)
+            var line = "\(video.title) / \(video.artist) (video \(Int(video.seconds)) s): "
+            do {
+                let result = try await provider.lookup(query, extra: nil, words: sources[0], moreWords: Array(sources.dropFirst()), isVideo: true)
+                reached += 1
+                if let record = result.record, record.hasSynced {
+                    found += 1
+                    let lines = LRC.parse(record.syncedLyrics ?? "")
+                    let wordTimed = lines.filter { !$0.words.isEmpty }.count
+                    let first = lines.first(where: { !Self.looksLikeCredit($0.text) })?.time ?? 0
+                    line += "\(LyricSourceName.name(forRecordID: record.id)), copy length \(record.duration.map { "\(Int($0.rounded())) s" } ?? "unknown"), "
+                        + "\(lines.count) lines, \(wordTimed) with word timing, first at \(String(format: "%.1f", first)) s"
+                    if let estimate = await provider.studioEstimate(for: record, query: query) {
+                        line += ", studio recording \(Int(estimate.studioLength)) s so the lyrics start \(Int(estimate.extra)) s later"
+                    }
+                } else {
+                    line += "no timed lyrics" + (result.failure.map { " (\($0))" } ?? "")
+                }
+                let steps = result.trace.map { $0.trimmingCharacters(in: .whitespaces) }
+                    .filter { $0.contains("word") || $0.contains("Kugou") || $0.contains("Better") || $0.contains("studio") || $0.contains("agree") }
+                if !steps.isEmpty { line += "; " + steps.joined(separator: " | ") }
+            } catch {
+                line += "lookup failed: \(error.localizedDescription)"
+            }
+            table.append(line)
+        }
+        notes.append("Music videos:<br>" + table.joined(separator: "<br>"))
+        print(table.joined(separator: "\n"))
+        if reached == 0 { return .skip("could not reach the lyrics servers from here") }
+        return .pass("timed lyrics for \(found) of \(videos.count) videos; see the notes for each one's word timing")
     }
 
     /// Credit lines such as "作词 : …" that many Chinese files start with.

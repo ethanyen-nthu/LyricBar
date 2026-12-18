@@ -1043,15 +1043,39 @@ final class LyricsController: ObservableObject {
     private var listenAttempted = Set<String>()
     private var listenNotes: [String: String] = [:]
     private var listenTask: Task<Void, Never>?
+    private var listenFailures: [String: String] = [:]
+    /// The song being listened to right now, for the buttons and the note that say so.
+    @Published private(set) var listeningTrack: String?
+
+    var isListeningNow: Bool { listeningTrack != nil && listeningTrack == snapshot?.trackID }
+    /// Why listening did not settle the timing of the song that is playing, if it did not.
+    var listenFailure: String? { snapshot.flatMap { listenFailures[$0.trackID] } }
+
+    /// "Check by listening": listens to the song now, whether or not the setting is on.
+    func listenNow() {
+        guard let id = snapshot?.trackID, loadedTrackID == id else { return }
+        listenAttempted.remove(id)
+        startListening(for: id, force: true)
+    }
+
+    func cancelListening() {
+        listenTask?.cancel()
+        listenTask = nil
+        listeningTrack = nil
+        if let id = snapshot?.trackID { listenNotes[id] = "stopped" }
+        objectWillChange.send()
+    }
 
     private func forgetListening(for id: String) {
         heardOffsets[id] = nil
         heardRecord[id] = nil
         listenNotes[id] = nil
+        listenFailures[id] = nil
         listenAttempted.remove(id)
         if loadedTrackID == id {
             listenTask?.cancel()
             listenTask = nil
+            if listeningTrack == id { listeningTrack = nil }
         }
     }
 
@@ -1063,6 +1087,8 @@ final class LyricsController: ObservableObject {
         heardRecord.removeAll()
         listenAttempted.removeAll()
         listenNotes.removeAll()
+        listenFailures.removeAll()
+        listeningTrack = nil
         objectWillChange.send()
         tick()
     }
@@ -1077,10 +1103,12 @@ final class LyricsController: ObservableObject {
         tick()
     }
 
-    private func startListening(for id: String) {
-        guard store.prefs.listenToAlign, !demoMode, status == .synced, !listenAttempted.contains(id),
+    /// `force`: the person asked for it with the button, so the setting does not matter, and neither does a
+    /// time they set themselves (what is heard is measured against the lyrics' own times, not against theirs).
+    private func startListening(for id: String, force: Bool = false) {
+        guard force || store.prefs.listenToAlign, !demoMode, status == .synced, !listenAttempted.contains(id),
               !captionLyrics.contains(id), lines.count >= 8, let recordID = currentRecord?.id else { return }
-        guard (store.prefs.trackOffsets[id] ?? 0) == 0 else {
+        guard force || (store.prefs.trackOffsets[id] ?? 0) == 0 else {
             listenNotes[id] = "not listened: you set a time for this song yourself"
             return
         }
@@ -1094,12 +1122,18 @@ final class LyricsController: ObservableObject {
         let range = video ? (performance ? LyricAlignment.performanceRange : LyricAlignment.range) : AudioListening.songRange
         listenTask?.cancel()
         listenNotes[id] = "waiting for the song to get going"
+        listenFailures[id] = nil
+        listeningTrack = id
+        objectWillChange.send()
         listenTask = Task { [weak self] in
             guard let self else { return }
+            defer {
+                if self.listeningTrack == id { self.listeningTrack = nil }
+            }
             // A video's own captions, when it has them, are asked first and say the same thing without listening.
             if video { await self.alignTask?.value }
             guard !Task.isCancelled, self.loadedTrackID == id else { return }
-            if self.alignNotes[id]?.hasPrefix("lined up with the video's captions") == true {
+            if !force, self.alignNotes[id]?.hasPrefix("lined up with the video's captions") == true {
                 self.listenNotes[id] = "not listened: the video's captions already lined the lyrics up"
                 return
             }
@@ -1116,23 +1150,34 @@ final class LyricsController: ObservableObject {
                 progress: { [weak self] text in
                     guard let self, self.loadedTrackID == id else { return }
                     self.listenNotes[id] = text
+                    self.objectWillChange.send()
                 }
             )
-            guard !Task.isCancelled, self.loadedTrackID == id, self.store.prefs.listenToAlign else { return }
+            guard !Task.isCancelled, self.loadedTrackID == id else { return }
             switch outcome {
             case .move(let found):
                 let shift = String(format: "%+.1f s", found.offset)
                 // What was heard replaces a guess made from the video's length, which it measures better.
                 self.dropLengthGuess(for: id)
-                self.heardOffsets[id] = found.offset
+                // What was heard is how far the words are from the lyrics' own times; whatever else is already
+                // moving this song (a time the person set, the video's captions) is not counted twice.
+                let already = (self.store.prefs.trackOffsets[id] ?? 0) + (self.store.prefs.youTubeAlign ? (self.autoOffsets[id] ?? 0) : 0)
+                self.heardOffsets[id] = found.offset - already
                 self.listenNotes[id] = "lined up by listening: lines moved \(shift) (\(found.agreeing) of \(found.tested) lines agree)"
                 EventLog.shared.note("lyrics lined up by listening to the music: \(shift) (\(found.agreeing) of \(found.tested) lines)")
+                self.listeningTrack = nil
+                self.showToast(tr("Lined up by listening"))
                 self.objectWillChange.send()
                 self.tick()
             case .fits(let found):
                 self.dropLengthGuess(for: id)
+                self.listeningTrack = nil
+                self.showToast(tr("Checked by listening: the lyrics already fit"))
+                self.objectWillChange.send()
                 self.listenNotes[id] = String(format: "already lined up with what was heard (%+.1f s apart, %ld of %ld lines agree)", found.offset, found.agreeing, found.tested)
             case .nothing(let why):
+                self.listenFailures[id] = why
+                self.objectWillChange.send()
                 self.listenNotes[id] = "not lined up by listening: \(why)"
                 EventLog.shared.note("listening to the music did not line the lyrics up: \(why)")
             }
@@ -1322,22 +1367,28 @@ final class LyricsController: ObservableObject {
         return true
     }
 
+    /// Raised whenever the way copies are compared, chosen or given word timing gets better. The notes that
+    /// a song was "already checked" carry it, so a song saved and checked by an older version is checked
+    /// once more by this one (before this, such a song kept the answer of the version that first saw it:
+    /// line timing only, or a guess, for good).
+    private static let checksVersion = "v5"
+
     /// Where the note that a song's copies were compared on timing is kept.
-    private static func timingCheckedKey(_ trackID: String) -> String { "timing-checked-" + trackID }
+    private static func timingCheckedKey(_ trackID: String) -> String { "timing-checked-" + checksVersion + "-" + trackID }
     /// Where the note that a word-timed copy was looked for is kept.
     /// One key for each set of sources, so turning another one on asks about the songs again.
     /// Where the note is kept that a video's copy was already tried for word timing moved onto the video.
-    private static func shiftedCheckedKey(_ trackID: String) -> String { "words-shifted-" + trackID }
+    private static func shiftedCheckedKey(_ trackID: String) -> String { "words-shifted-" + checksVersion + "-" + trackID }
 
     private static func wordsCheckedKey(_ trackID: String, sources: [any FallbackLyricsSource]) -> String {
-        "words-checked-" + trackID + (sources.count > 1 ? "-" + sources.map(\.name).joined(separator: "+") : "")
+        "words-checked-" + checksVersion + "-" + trackID + (sources.count > 1 ? "-" + sources.map(\.name).joined(separator: "+") : "")
     }
 
     /// Where the note that a match was picked by hand is kept.
     /// Where "no lyrics found" is remembered. A YouTube video's title is read more ways since 0.7.9, so a miss
     /// saved by an older version is not trusted: the video is looked up again once.
     static func missKey(_ id: String) -> String {
-        id.hasPrefix("youtube:") ? id + "#titles2" : id
+        id.hasPrefix("youtube:") ? id + "#titles3" : id
     }
 
     private static func handPickedKey(_ trackID: String) -> String { "hand-picked-" + trackID }
@@ -1347,7 +1398,7 @@ final class LyricsController: ObservableObject {
     /// Present when the saved copy's times were multiplied by a change of speed (sped up, slowed).
     private static func speedScaledKey(_ trackID: String) -> String { "speed-scaled-" + trackID }
     /// Where the note is kept that a video's saved copy was already compared with the song's other copies for this.
-    private static func studioCheckedKey(_ trackID: String) -> String { "studio-checked-" + trackID }
+    private static func studioCheckedKey(_ trackID: String) -> String { "studio-checked-" + checksVersion + "-" + trackID }
 
     /// The copy with the studio recording's length written on it, saved as the note that the video is longer.
     private static func studioFlag(_ record: LRCLIBRecord, studioLength: Double) -> LRCLIBRecord {
@@ -1405,7 +1456,7 @@ final class LyricsController: ObservableObject {
     func effectiveOffset(for trackID: String) -> Double {
         // The shift found by lining the lyrics up with a video's captions comes on top of what the person set.
         let track = (store.prefs.trackOffsets[trackID] ?? 0) + (store.prefs.youTubeAlign ? (autoOffsets[trackID] ?? 0) : 0)
-            + (store.prefs.listenToAlign ? (heardOffsets[trackID] ?? 0) : 0)
+            + (heardOffsets[trackID] ?? 0)
         return LyricSync.offset(global: store.prefs.globalOffset, track: track, lead: store.prefs.lyricLead)
     }
 

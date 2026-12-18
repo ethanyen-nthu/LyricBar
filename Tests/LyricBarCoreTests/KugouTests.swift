@@ -49,6 +49,33 @@ final class KRCTests: XCTestCase {
         XCTAssertEqual(LRC.parse(lrc).map(\.text), ["He said: go", "Second line", "Third line"])
     }
 
+    func testAMachineMadeCoverIsNotACopyOfTheSong() {
+        let cover = """
+        [0,100]<0,100,0>「本歌曲翻唱由某某提供 <100,100,0>一键翻唱如此简单！
+        [5000,1000]<0,500,0>First <500,500,0>line
+        [7000,1000]<0,500,0>Second <500,500,0>line
+        [9000,1000]<0,500,0>Third <500,500,0>line
+        """
+        XCTAssertNil(KRC.enhancedLRC(from: cover, title: "Night Song", artist: "Band"))
+        let english = """
+        [0,100]<0,100,0>Cover by <100,100,0>Someone
+        [5000,1000]<0,500,0>First <500,500,0>line
+        [7000,1000]<0,500,0>Second <500,500,0>line
+        [9000,1000]<0,500,0>Third <500,500,0>line
+        """
+        XCTAssertNil(KRC.enhancedLRC(from: english, title: "Night Song", artist: "Band"))
+    }
+
+    func testASungLineThatMentionsCoversFarFromTheTopStays() throws {
+        let krc = """
+        [5000,1000]<0,500,0>First <500,500,0>line
+        [7000,1000]<0,500,0>Second <500,500,0>line
+        [9000,1000]<0,500,0>Third <500,500,0>line
+        [11000,1000]<0,500,0>Cover by <500,500,0>night
+        """
+        XCTAssertEqual(LRC.parse(try XCTUnwrap(KRC.enhancedLRC(from: krc, title: "Night Song", artist: "Band"))).count, 4)
+    }
+
     func testALeadingRunOfLabelledLinesIsLeftOut() throws {
         let krc = """
         [0,100]<0,100,0>Night Song (EDM Remix) - Band

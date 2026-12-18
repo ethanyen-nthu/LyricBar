@@ -62,6 +62,14 @@ struct CurrentSongPage: View {
                     .buttonStyle(PillButtonStyle())
                     .disabled(!controller.canResync && !controller.resyncPicking)
                     .help(tr("Lines the lyrics up with what you hear: click the line that is being sung."))
+                    if #available(macOS 14.2, *) {
+                        Button(controller.isListeningNow ? tr("Stop listening") : tr("Check by listening")) {
+                            if controller.isListeningNow { controller.cancelListening() } else { controller.listenNow() }
+                        }
+                        .buttonStyle(PillButtonStyle())
+                        .disabled(controller.status != .synced)
+                        .help(tr("Listens to the music, turns the singing into words on this Mac, and moves the lyrics to when they are really sung. Nothing is recorded or sent anywhere."))
+                    }
                     Button(tr("Reload lyrics")) { controller.reloadLyrics() }
                         .buttonStyle(PillButtonStyle())
                     Button(tr("Find another version…"), action: findAnother)
@@ -143,6 +151,26 @@ private struct ApproximateTimingBanner: View {
     /// Not 0 when the lyrics' times were multiplied because the title says the speed was changed.
     var speed: Double = 0
 
+    private var listenAvailable: Bool {
+        if #available(macOS 14.2, *) { return true }
+        return false
+    }
+
+    /// What the banner says under its heading: what listening is doing or why it did not settle it, else why this is a guess.
+    private var detail: String {
+        if controller.isListeningNow {
+            return tr("Listening to the song to find where the words are really sung. It takes a minute or two, and the song has to keep playing.")
+        }
+        if let why = controller.listenFailure { return String(format: tr("Listening did not settle it: %@"), why) }
+        if speed > 0 {
+            return tr("This looks sped up or slowed down, so LyricBar stretched the studio recording's lyrics to fit its length. If they are off, tap Resync.")
+        }
+        if moved > 0 {
+            return String(format: tr("These lyrics are timed to the studio recording. This video is longer, so LyricBar started them %ld s later as a guess. If they are off, tap Resync."), moved)
+        }
+        return tr("These lyrics are timed to the studio recording, and this video may not follow it exactly. If they are off, tap Resync.")
+    }
+
     var body: some View {
         HStack(spacing: 12) {
             Image(systemName: "questionmark.circle")
@@ -152,18 +180,24 @@ private struct ApproximateTimingBanner: View {
                 Text(speed > 0 ? tr("The timing is a guess for this version") : tr("The timing is a guess for this video"))
                     .font(.system(size: 13, weight: .semibold))
                     .foregroundStyle(UI.textPrimary)
-                Text(speed > 0
-                     ? tr("This looks sped up or slowed down, so LyricBar stretched the studio recording's lyrics to fit its length. If they are off, tap Resync.")
-                     : moved > 0
-                     ? String(format: tr("These lyrics are timed to the studio recording. This video is longer, so LyricBar started them %ld s later as a guess. If they are off, tap Resync."), moved)
-                     : tr("These lyrics are timed to the studio recording, and this video may not follow it exactly. If they are off, tap Resync."))
+                Text(detail)
                     .font(.system(size: 11.5))
                     .foregroundStyle(UI.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
             Spacer(minLength: 8)
+            if #available(macOS 14.2, *) {
+                if controller.isListeningNow {
+                    Button(tr("Stop listening")) { controller.cancelListening() }
+                        .buttonStyle(PillButtonStyle())
+                } else {
+                    Button(tr("Check by listening")) { controller.listenNow() }
+                        .buttonStyle(PillButtonStyle(kind: .primary))
+                        .help(tr("Listens to the music, turns the singing into words on this Mac, and moves the lyrics to when they are really sung. Nothing is recorded or sent anywhere."))
+                }
+            }
             Button(tr("Resync")) { controller.beginResync() }
-                .buttonStyle(PillButtonStyle(kind: .primary))
+                .buttonStyle(PillButtonStyle(kind: listenAvailable ? .secondary : .primary))
             Button(tr("Not now")) { controller.dismissApproximateTiming() }
                 .buttonStyle(PillButtonStyle())
         }
