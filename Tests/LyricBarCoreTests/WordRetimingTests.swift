@@ -328,6 +328,16 @@ final class VideoWordTimingLookupTests: XCTestCase {
         let moved = await only.shiftedWordCopy(for: makeRecord(lineTimed(), id: 0, duration: 262), query: video, sources: [studio])
         XCTAssertNil(moved.record)
     }
+
+    func testASourceThatKnowsTheSongByItsOwnNameIsAskedByThatName() async {
+        // The video's title gives no usable name, but the lyrics copy has the song's: the word-timed source holds the song under that.
+        let source = NamedWordSource(name: "Night Song", record: makeRecord(wordTimed(), id: -5, duration: 200))
+        let junk = TrackQuery(title: "Only the original singer can top the original!", artist: "Some Channel", album: "", duration: 262)
+        let moved = await provider().shiftedWordCopy(for: makeRecord(lineTimed(distance: { _ in 22 }), id: 1, duration: 262), query: junk,
+                                                     sources: [source], alsoAsPlaying: true)
+        XCTAssertNotNil(moved.record, moved.trace.joined(separator: "\n"))
+        XCTAssertNil(LyricsProvider.queryNamedBy(makeRecord(lineTimed(), id: 3, duration: 200), like: video), "the query already says it")
+    }
 }
 
 /// Lines that stand at no steady distance from the studio's: each a different number of seconds later.
@@ -420,16 +430,6 @@ final class LineByLineWordTests: XCTestCase {
         XCTAssertGreaterThan(WordRetiming.similarity("silverclocksforgetthehouragain", "silverclocksforgetsthehouragain"), 0.9)
         XCTAssertLessThan(WordRetiming.similarity("amberlanternsdrift", "marblestairsdescend"), 0.4)
         XCTAssertEqual(WordRetiming.similarity("ab", "abc"), 0)
-    }
-
-    func testASourceThatKnowsTheSongByItsOwnNameIsAskedByThatName() async {
-        // The video's title gives no usable name, but the lyrics copy has the song's: the word-timed source holds the song under that.
-        let source = NamedWordSource(name: "Night Song", record: makeRecord(wordTimed(), id: -5, duration: 200))
-        let junk = TrackQuery(title: "Only the original singer can top the original!", artist: "Some Channel", album: "", duration: 262)
-        let moved = await provider().shiftedWordCopy(for: makeRecord(lineTimed(distance: { _ in 22 }), id: 1, duration: 262), query: junk,
-                                                     sources: [source], alsoAsPlaying: true)
-        XCTAssertNotNil(moved.record, moved.trace.joined(separator: "\n"))
-        XCTAssertNil(LyricsProvider.queryNamedBy(makeRecord(lineTimed(), id: 3, duration: 200), like: video), "the query already says it")
     }
 }
 
