@@ -1129,7 +1129,7 @@ final class SelfTestRunner {
                     let first = lines.first(where: { !Self.looksLikeCredit($0.text) })?.time ?? 0
                     let opening = lines.prefix(5).map { String(format: "%.1f", $0.time) }.joined(separator: ", ")
                     let closing = lines.last.map { String(format: "%.1f", $0.time) } ?? "-"
-                    line += "[\(record.id.prefix(18)); line times \(opening) ... \(closing)] "
+                    line += "[#\(record.id); line times \(opening) ... \(closing)] "
                     line += "\(LyricSourceName.name(forRecordID: record.id)), copy length \(record.duration.map { "\(Int($0.rounded())) s" } ?? "unknown"), "
                         + "\(lines.count) lines, \(wordTimed) with word timing, first at \(String(format: "%.1f", first)) s"
                     if let estimate = await provider.studioEstimate(for: record, query: query) {
