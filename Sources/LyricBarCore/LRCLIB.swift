@@ -265,6 +265,10 @@ public struct LookupResult: Sendable {
     /// Set when the title says the song was sped up or slowed and no copy is timed to it: the record's times were
     /// multiplied by `factor` from the studio recording's, which is `studioLength` seconds long.
     public var speed: SpeedChange?
+    /// When a word-timed source's lines replaced the copy that was found, the copy they replaced: the studio
+    /// recording's timing is judged from it, because the copies of the song that others published are timed
+    /// like it (with the same credits and the same split of long lines), and the rebuilt copy is not.
+    public var timingBase: LRCLIBRecord?
 }
 
 public struct SpeedChange: Equatable, Sendable {
@@ -337,11 +341,13 @@ public struct LyricsProvider: Sendable {
             // Fall through with whatever was found so far.
         }
         if var primary {
+            var timingBase: LRCLIBRecord?
             if primary.hasSynced, !WordTimingUpgrade.hasWords(primary) {
                 // Each word-timed source in turn; the first whose copy plainly agrees wins.
                 for source in ([words].compactMap { $0 } + moreWords) {
                     if let other = await source.find(query), let better = WordTimingUpgrade.upgraded(primary, with: other, allowShift: true) {
                         run.trace.append("\(source.name): a word-timed copy that agrees with these lyrics, using it")
+                        timingBase = primary
                         primary = better
                         break
                     } else {
@@ -353,10 +359,15 @@ public struct LyricsProvider: Sendable {
                 if isVideo, !WordTimingUpgrade.hasWords(primary) {
                     let moved = await shiftedWordCopy(for: primary, query: query, seen: run.seen, sources: [words].compactMap { $0 } + moreWords)
                     run.trace += moved.trace
-                    if let better = moved.record { primary = better }
+                    if let better = moved.record {
+                        timingBase = primary
+                        primary = better
+                    }
                 }
             }
-            return LookupResult(record: primary, failure: nil, trace: run.trace, candidates: run.seen)
+            var found = LookupResult(record: primary, failure: nil, trace: run.trace, candidates: run.seen)
+            found.timingBase = timingBase
+            return found
         }
         // LRCLIB had nothing timed. Another source, if the person turned one on, gets a go
         // before settling for plain text or for "not found".

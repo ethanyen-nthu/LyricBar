@@ -48,6 +48,7 @@ public enum SongVersion {
         result.failure = nil
         result.studioOnly = false
         result.speed = nil
+        result.timingBase = nil
     }
 
     private static func rank(_ copy: LRCLIBRecord, _ length: Double) -> Double {

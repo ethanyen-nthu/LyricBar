@@ -267,6 +267,7 @@ final class VideoWordTimingLookupTests: XCTestCase {
         XCTAssertEqual(LRC.parse(try XCTUnwrap(found.syncedLyrics))[0].time, 42.0, accuracy: 0.011)
         XCTAssertEqual(found.duration, 262)
         XCTAssertTrue(result.trace.contains { $0.contains("Studio: word-timed lyrics for the 200 s recording") }, result.trace.joined(separator: "\n"))
+        XCTAssertEqual(result.timingBase?.id, 1, "the studio recording is judged from the copy that was replaced")
     }
 
     func testASongThatIsNotAVideoIsLeftAlone() async throws {
@@ -274,6 +275,7 @@ final class VideoWordTimingLookupTests: XCTestCase {
         let result = try await provider().lookup(video, words: studio, isVideo: false)
         XCTAssertEqual(result.record?.id, 1)
         XCTAssertFalse(WordTimingUpgrade.hasWords(try XCTUnwrap(result.record)))
+        XCTAssertNil(result.timingBase, "nothing was replaced")
     }
 
     func testASongWhoseWordTimedCopyIsCutAnotherWayGetsItsWordsMovedOntoTheLines() async throws {
@@ -419,5 +421,25 @@ final class LineByLineWordTests: XCTestCase {
         XCTAssertLessThan(WordRetiming.similarity("amberlanternsdrift", "marblestairsdescend"), 0.4)
         XCTAssertEqual(WordRetiming.similarity("ab", "abc"), 0)
     }
+
+    func testASourceThatKnowsTheSongByItsOwnNameIsAskedByThatName() async {
+        // The video's title gives no usable name, but the lyrics copy has the song's: the word-timed source holds the song under that.
+        let source = NamedWordSource(name: "Night Song", record: makeRecord(wordTimed(), id: -5, duration: 200))
+        let junk = TrackQuery(title: "Only the original singer can top the original!", artist: "Some Channel", album: "", duration: 262)
+        let moved = await provider().shiftedWordCopy(for: makeRecord(lineTimed(distance: { _ in 22 }), id: 1, duration: 262), query: junk,
+                                                     sources: [source], alsoAsPlaying: true)
+        XCTAssertNotNil(moved.record, moved.trace.joined(separator: "\n"))
+        XCTAssertNil(LyricsProvider.queryNamedBy(makeRecord(lineTimed(), id: 3, duration: 200), like: video), "the query already says it")
+    }
 }
 
+/// Like `StudioWordSource`, but it only knows the song by one name.
+private struct NamedWordSource: FallbackLyricsSource {
+    let name: String
+    let record: LRCLIBRecord
+    var givesWordTiming: Bool { true }
+    func find(_ query: TrackQuery) async -> LRCLIBRecord? {
+        guard query.title == name, let length = record.duration, query.duration > 0, abs(length - query.duration) <= 3 else { return nil }
+        return record
+    }
+}

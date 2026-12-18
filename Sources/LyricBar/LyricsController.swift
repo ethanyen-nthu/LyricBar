@@ -861,10 +861,14 @@ final class LyricsController: ObservableObject {
                             result.speed = again.speed
                             let known = Set(result.candidates.map(\.id))
                             result.candidates += again.candidates.filter { !known.contains($0.id) }
+                            result.timingBase = nil
                             if found.hasSynced, !WordTimingUpgrade.hasWords(found), !wordSources.isEmpty {
                                 let moved = await provider.shiftedWordCopy(for: found, query: query, seen: result.candidates, sources: wordSources, alsoAsPlaying: true)
                                 result.trace += moved.trace
-                                if let better = moved.record { result.record = better }
+                                if let better = moved.record {
+                                    result.timingBase = found
+                                    result.record = better
+                                }
                             }
                         } else if result.record == nil {
                             result.failure = again.failure
@@ -886,6 +890,7 @@ final class LyricsController: ObservableObject {
                     if let better = LyricsVersions.preferred(wanted, current: found, among: versions) {
                         result.trace.append("  the title says \(wanted.rawValue): using #\(better.record.id) (starts \"\(better.firstLine)\") instead of #\(found.id)")
                         result.record = better.record
+                        result.timingBase = nil
                     } else if versions.count > 1 {
                         result.trace.append("  \(versions.count) versions of these lyrics exist; \(wanted.rawValue) is what the title says, and the one in use fits")
                     }
@@ -897,7 +902,7 @@ final class LyricsController: ObservableObject {
                 // longer the video is, whatever length the copy was labelled with.
                 var studio: StudioTiming.Estimate?
                 if isYouTube, let record = result.record, record.hasSynced, query.duration > 0 {
-                    studio = StudioTiming.estimate(chosen: record, among: result.candidates, videoLength: query.duration)
+                    studio = StudioTiming.estimate(chosen: result.timingBase ?? record, among: result.candidates, videoLength: query.duration)
                     if let studio {
                         result.trace.append("  these lyrics are timed to a \(Int(studio.studioLength)) s recording (\(studio.copies) copies agree); this video is \(Int(studio.extra)) s longer")
                     }
@@ -935,7 +940,7 @@ final class LyricsController: ObservableObject {
                     // song, which are few enough to be found by the copy's own name and artist.
                     if isYouTube, studio == nil, !result.studioOnly, record.hasSynced, query.duration > 0,
                        LyricSync.introGuess(lines: LRC.parse(record.syncedLyrics ?? ""), duration: query.duration) != nil,
-                       let estimate = await provider.studioEstimate(for: record, query: query),
+                       let estimate = await provider.studioEstimate(for: result.timingBase ?? record, query: query),
                        !Task.isCancelled, self?.loadedTrackID == id {
                         cache.save(Self.studioFlag(record, studioLength: estimate.studioLength), key: Self.studioTimedKey(id))
                         self?.lookupTrace.append("these lyrics are timed to a \(Int(estimate.studioLength)) s recording (\(estimate.copies) copies agree); this video is \(Int(estimate.extra)) s longer")
