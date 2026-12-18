@@ -1044,6 +1044,13 @@ final class LyricsController: ObservableObject {
     private var listenNotes: [String: String] = [:]
     private var listenTask: Task<Void, Never>?
     private var listenFailures: [String: String] = [:]
+    /// Songs whose lyrics wait for the first line to be heard (nothing is shown as sung until it is).
+    private var holdingFirstLine = Set<String>()
+    /// How far into the song the wait for the first line goes on (then the lyrics follow their own timing,
+    /// and listening goes on in case the first line is heard later after all).
+    private var holdLimits: [String: Double] = [:]
+    /// A song that has played no longer than this is listened to from its start, for the first line.
+    private static let firstLineStartWindow = 25.0
     /// The song being listened to right now, for the buttons and the note that say so.
     @Published private(set) var listeningTrack: String?
 
@@ -1062,8 +1069,12 @@ final class LyricsController: ObservableObject {
         listenTask?.cancel()
         listenTask = nil
         listeningTrack = nil
-        if let id = snapshot?.trackID { listenNotes[id] = "stopped" }
+        if let id = snapshot?.trackID {
+            listenNotes[id] = "stopped"
+            holdingFirstLine.remove(id)
+        }
         objectWillChange.send()
+        tick()
     }
 
     private func forgetListening(for id: String) {
@@ -1072,6 +1083,7 @@ final class LyricsController: ObservableObject {
         listenNotes[id] = nil
         listenFailures[id] = nil
         listenAttempted.remove(id)
+        holdingFirstLine.remove(id)
         if loadedTrackID == id {
             listenTask?.cancel()
             listenTask = nil
@@ -1085,6 +1097,7 @@ final class LyricsController: ObservableObject {
         listenTask = nil
         heardOffsets.removeAll()
         heardRecord.removeAll()
+        holdingFirstLine.removeAll()
         listenAttempted.removeAll()
         listenNotes.removeAll()
         listenFailures.removeAll()
@@ -1120,14 +1133,27 @@ final class LyricsController: ObservableObject {
         let performance = video && YouTubeTitle.isPerformance(browser.videoText(for: String(id.dropFirst("youtube:".count)))?.title ?? "")
         // A video can start with an intro, a song does not: the range of shifts tried follows from that.
         let range = video ? (performance ? LyricAlignment.performanceRange : LyricAlignment.range) : AudioListening.songRange
+        // A song that has only just begun is listened to from its start, until its first line is heard.
+        let atStart = !force && (snapshot?.position(at: ProcessInfo.processInfo.systemUptime) ?? .infinity) <= Self.firstLineStartWindow
         listenTask?.cancel()
-        listenNotes[id] = "waiting for the song to get going"
+        listenNotes[id] = atStart ? "waiting for the first line" : "waiting for the song to get going"
         listenFailures[id] = nil
         listeningTrack = id
+        if atStart {
+            let expected = max(0, (source.first?.time ?? 0) + effectiveOffset(for: id))
+            holdLimits[id] = max(40, expected + 25)
+            holdingFirstLine.insert(id)
+            showToast(tr("Listening for the first line…"), seconds: 3)
+        }
         objectWillChange.send()
+        if atStart { tick() }
         listenTask = Task { [weak self] in
             guard let self else { return }
             defer {
+                if self.holdingFirstLine.remove(id) != nil {
+                    self.objectWillChange.send()
+                    self.tick()
+                }
                 if self.listeningTrack == id { self.listeningTrack = nil }
             }
             // A video's own captions, when it has them, are asked first and say the same thing without listening.
@@ -1137,51 +1163,71 @@ final class LyricsController: ObservableObject {
                 self.listenNotes[id] = "not listened: the video's captions already lined the lyrics up"
                 return
             }
+            let reading: @MainActor () -> AudioListener.Reading? = { [weak self] in
+                guard let self, self.loadedTrackID == id, let snap = self.snapshot, snap.trackID == id else { return nil }
+                return AudioListener.Reading(
+                    position: snap.position(at: ProcessInfo.processInfo.systemUptime), playing: snap.isPlaying, rate: snap.rate
+                )
+            }
+            let progress: @MainActor (String) -> Void = { [weak self] text in
+                guard let self, self.loadedTrackID == id else { return }
+                self.listenNotes[id] = text
+                self.objectWillChange.send()
+            }
+            if atStart {
+                // The first line can come late in a video with an intro of its own.
+                let deadline = min(240, max(90, (source.first?.time ?? 0) + 70, self.holdLimits[id] ?? 0))
+                let outcome = await AudioListener.shared.listenForFirstLine(
+                    lines: source, language: language, deadline: deadline, reading: reading, progress: progress
+                )
+                guard !Task.isCancelled, self.loadedTrackID == id else { return }
+                self.finishListening(outcome, for: id, firstLine: true)
+                return
+            }
             try? await Task.sleep(nanoseconds: 3_000_000_000)
             guard !Task.isCancelled, self.loadedTrackID == id else { return }
             let outcome = await AudioListener.shared.listen(
-                lines: source, language: language, range: range,
-                reading: { [weak self] in
-                    guard let self, self.loadedTrackID == id, let snap = self.snapshot, snap.trackID == id else { return nil }
-                    return AudioListener.Reading(
-                        position: snap.position(at: ProcessInfo.processInfo.systemUptime), playing: snap.isPlaying, rate: snap.rate
-                    )
-                },
-                progress: { [weak self] text in
-                    guard let self, self.loadedTrackID == id else { return }
-                    self.listenNotes[id] = text
-                    self.objectWillChange.send()
-                }
+                lines: source, language: language, range: range, reading: reading, progress: progress
             )
             guard !Task.isCancelled, self.loadedTrackID == id else { return }
-            switch outcome {
-            case .move(let found):
-                let shift = String(format: "%+.1f s", found.offset)
-                // What was heard replaces a guess made from the video's length, which it measures better.
-                self.dropLengthGuess(for: id)
-                // What was heard is how far the words are from the lyrics' own times; whatever else is already
-                // moving this song (a time the person set, the video's captions) is not counted twice.
-                let already = (self.store.prefs.trackOffsets[id] ?? 0) + (self.store.prefs.youTubeAlign ? (self.autoOffsets[id] ?? 0) : 0)
-                self.heardOffsets[id] = found.offset - already
-                self.listenNotes[id] = "lined up by listening: lines moved \(shift) (\(found.agreeing) of \(found.tested) lines agree)"
-                EventLog.shared.note("lyrics lined up by listening to the music: \(shift) (\(found.agreeing) of \(found.tested) lines)")
-                self.listeningTrack = nil
-                self.showToast(tr("Lined up by listening"))
-                self.objectWillChange.send()
-                self.tick()
-            case .fits(let found):
-                self.dropLengthGuess(for: id)
-                self.listeningTrack = nil
-                self.showToast(tr("Checked by listening: the lyrics already fit"))
-                self.objectWillChange.send()
-                self.listenNotes[id] = String(format: "already lined up with what was heard (%+.1f s apart, %ld of %ld lines agree)", found.offset, found.agreeing, found.tested)
-            case .nothing(let why):
-                self.listenFailures[id] = why
-                self.objectWillChange.send()
-                self.listenNotes[id] = "not lined up by listening: \(why)"
-                EventLog.shared.note("listening to the music did not line the lyrics up: \(why)")
-            }
+            self.finishListening(outcome, for: id, firstLine: false)
         }
+    }
+
+    /// Takes what listening found: moves the lyrics, says they already fit, or says why it could not tell.
+    private func finishListening(_ outcome: AudioListener.Outcome, for id: String, firstLine: Bool) {
+        holdingFirstLine.remove(id)
+        switch outcome {
+        case .move(let found):
+            let shift = String(format: "%+.1f s", found.offset)
+            // What was heard replaces a guess made from the video's length, which it measures better.
+            dropLengthGuess(for: id)
+            // What was heard is how far the words are from the lyrics' own times; whatever else is already
+            // moving this song (a time the person set, the video's captions) is not counted twice.
+            let already = (store.prefs.trackOffsets[id] ?? 0) + (store.prefs.youTubeAlign ? (autoOffsets[id] ?? 0) : 0)
+            heardOffsets[id] = found.offset - already
+            if firstLine {
+                listenNotes[id] = String(format: "lined up by hearing the first line: lines moved %@ (%ld of the first %ld lines heard)", shift, found.agreeing, found.tested)
+                EventLog.shared.note("lyrics lined up by hearing the first line: \(shift) (\(found.agreeing) of the first \(found.tested) lines)")
+                showToast(tr("Lined up by hearing the first line"))
+            } else {
+                listenNotes[id] = "lined up by listening: lines moved \(shift) (\(found.agreeing) of \(found.tested) lines agree)"
+                EventLog.shared.note("lyrics lined up by listening to the music: \(shift) (\(found.agreeing) of \(found.tested) lines)")
+                showToast(tr("Lined up by listening"))
+            }
+        case .fits(let found):
+            dropLengthGuess(for: id)
+            showToast(tr("Checked by listening: the lyrics already fit"))
+            listenNotes[id] = String(format: "already lined up with what was heard (%+.1f s apart, %ld of %ld lines agree)", found.offset, found.agreeing, found.tested)
+        case .nothing(let why):
+            listenFailures[id] = why
+            listenNotes[id] = firstLine ? "did not hear the first line: \(why)" : "not lined up by listening: \(why)"
+            EventLog.shared.note(firstLine ? "listening for the first line did not line the lyrics up: \(why)" : "listening to the music did not line the lyrics up: \(why)")
+            if firstLine { showToast(tr("Could not hear the first line; the lyrics follow their own timing"), seconds: 3) }
+        }
+        if listeningTrack == id { listeningTrack = nil }
+        objectWillChange.send()
+        tick()
     }
 
     /// A video whose lyrics are the studio recording's, timed to a recording that is not this video: how
@@ -1735,7 +1781,9 @@ final class LyricsController: ObservableObject {
             clearItems()
             return
         }
-        let position = snap.position(at: now) - effectiveOffset(for: snap.trackID)
+        // Until the first line has been heard, nothing is shown as sung (the song is taken to be before its first line).
+        let held = holdingFirstLine.contains(snap.trackID) && snap.position(at: now) < (holdLimits[snap.trackID] ?? .infinity)
+        let position = held ? -1000 : snap.position(at: now) - effectiveOffset(for: snap.trackID)
         updateItems(position: position, duration: snap.duration)
         let index = LyricSync.currentIndex(in: lines, at: position)
         if index != currentIndex {

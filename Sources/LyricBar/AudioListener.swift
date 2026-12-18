@@ -191,21 +191,8 @@ final class AudioListener {
         reading: @escaping @MainActor () -> Reading?,
         progress: @escaping @MainActor (String) -> Void
     ) async -> Outcome {
-        var status = SFSpeechRecognizer.authorizationStatus()
-        if status == .notDetermined { status = await requestSpeechAuthorization() }
-        switch status {
-        case .authorized: break
-        case .denied: return .nothing("Speech Recognition is turned off for LyricBar (System Settings, Privacy & Security, Speech Recognition)")
-        case .restricted: return .nothing("Speech Recognition is restricted on this Mac")
-        default: return .nothing("Speech Recognition was not allowed")
-        }
-        guard let recognizer = SFSpeechRecognizer(locale: Locale(identifier: language)) else {
-            return .nothing("speech recognition does not know the language \(language)")
-        }
-        guard recognizer.isAvailable else { return .nothing("speech recognition is not available right now") }
-        guard recognizer.supportsOnDeviceRecognition else {
-            return .nothing("this Mac has no speech recognition of its own for \(language) (System Settings, Keyboard, Dictation, can add the language)")
-        }
+        let prepared = await recognizerReady(for: language)
+        guard let recognizer = prepared.recognizer else { return .nothing(prepared.failure ?? "speech recognition is not available") }
 
         let tap = SystemAudioTap()
         do { try tap.start() } catch { return .nothing("could not listen to the sound: \(error)") }
@@ -283,6 +270,164 @@ final class AudioListener {
             return .nothing("speech recognition heard no words in \(Int(listened.seconds)) s of music" + (failure.map { " (\($0))" } ?? ""))
         }
         return .nothing("heard \(listened.words.count) words in \(Int(listened.seconds)) s, but too few matched the lyric lines to be sure")
+    }
+
+    /// Speech Recognition allowed, and a recognizer that works on this Mac in `language` (or why not).
+    private func recognizerReady(for language: String) async -> (recognizer: SFSpeechRecognizer?, failure: String?) {
+        var status = SFSpeechRecognizer.authorizationStatus()
+        if status == .notDetermined { status = await requestSpeechAuthorization() }
+        switch status {
+        case .authorized: break
+        case .denied: return (nil, "Speech Recognition is turned off for LyricBar (System Settings, Privacy & Security, Speech Recognition)")
+        case .restricted: return (nil, "Speech Recognition is restricted on this Mac")
+        default: return (nil, "Speech Recognition was not allowed")
+        }
+        guard let recognizer = SFSpeechRecognizer(locale: Locale(identifier: language)) else {
+            return (nil, "speech recognition does not know the language \(language)")
+        }
+        guard recognizer.isAvailable else { return (nil, "speech recognition is not available right now") }
+        guard recognizer.supportsOnDeviceRecognition else {
+            return (nil, "this Mac has no speech recognition of its own for \(language) (System Settings, Keyboard, Dictation, can add the language)")
+        }
+        return (recognizer, nil)
+    }
+
+    /// One window of sound being listened to: where in the song it began, and when (on the uptime clock).
+    @available(macOS 14.2, *)
+    private struct OpenWindow {
+        var window: ListeningWindow
+        var began: Double
+        var start: Double
+    }
+
+    @available(macOS 14.2, *)
+    private func openWindow(recognizer: SFSpeechRecognizer, tap: SystemAudioTap, at position: Double) -> OpenWindow? {
+        guard let window = ListeningWindow(recognizer: recognizer, sampleRate: tap.sampleRate) else { return nil }
+        tap.setSink { [window] samples in window.append(samples) }
+        return OpenWindow(window: window, began: ProcessInfo.processInfo.systemUptime, start: position)
+    }
+
+    /// Listens from the start of a song until the first line of the lyrics is heard, or until the song
+    /// is past `deadline` (a position in the song, in seconds). The sound goes to speech recognition in
+    /// short windows that follow one another with no gap, and after each one the words heard so far are
+    /// looked through for the first lines (`FirstLineListening`, which is tested).
+    func listenForFirstLine(
+        lines: [(time: Double, text: String)],
+        language: String,
+        deadline: Double,
+        reading: @escaping @MainActor () -> Reading?,
+        progress: @escaping @MainActor (String) -> Void
+    ) async -> Outcome {
+        guard !busy else { return .nothing("already listening to another song") }
+        busy = true
+        defer { busy = false }
+        guard #available(macOS 14.2, *) else { return .nothing("needs macOS 14.2 or later") }
+        return await runFirstLine(lines: lines, language: language, deadline: deadline, reading: reading, progress: progress)
+    }
+
+    @available(macOS 14.2, *)
+    private func runFirstLine(
+        lines: [(time: Double, text: String)],
+        language: String,
+        deadline: Double,
+        reading: @escaping @MainActor () -> Reading?,
+        progress: @escaping @MainActor (String) -> Void
+    ) async -> Outcome {
+        let prepared = await recognizerReady(for: language)
+        guard let recognizer = prepared.recognizer else { return .nothing(prepared.failure ?? "speech recognition is not available") }
+        let tap = SystemAudioTap()
+        do { try tap.start() } catch { return .nothing("could not listen to the sound: \(error)") }
+        defer {
+            tap.setSink(nil)
+            tap.stop()
+        }
+
+        guard let first = await playing(reading) else { return .nothing("the song stopped or changed before the first line was heard") }
+        guard abs(first.rate - 1) < 0.01 else { return .nothing("it is playing at another speed") }
+        guard first.position <= deadline else { return .nothing("the song was already past where the first line could be heard") }
+        guard var live = openWindow(recognizer: recognizer, tap: tap, at: reading()?.position ?? first.position) else {
+            return .nothing("speech recognition could not be set up")
+        }
+
+        var listened = ListenedWords()
+        var failure: String?
+        var silent = 0
+        var anyLoud = false
+        while true {
+            var interrupted = false
+            while ProcessInfo.processInfo.systemUptime - live.began < FirstLineListening.chunkLength {
+                try? await Task.sleep(nanoseconds: 500_000_000)
+                let waited = ProcessInfo.processInfo.systemUptime - live.began
+                guard !Task.isCancelled else {
+                    live.window.cancel()
+                    return .nothing("stopped")
+                }
+                guard let now = reading(), now.playing, abs(now.rate - 1) < 0.01, abs((now.position - live.start) - waited) < 1.5 else {
+                    interrupted = true
+                    break
+                }
+            }
+            if interrupted {
+                // Paused, skipped to another place, or changed: what was heard cannot be placed in the song.
+                live.window.cancel()
+                tap.setSink(nil)
+                progress("listening was interrupted (paused or moved), starting again")
+                guard let again = await playing(reading) else { return .nothing("the song stopped or changed before the first line was heard") }
+                guard again.position <= deadline else { return .nothing("the song was moved past where the first line could be heard") }
+                guard let reopened = openWindow(recognizer: recognizer, tap: tap, at: reading()?.position ?? again.position) else {
+                    return .nothing("speech recognition could not be set up")
+                }
+                live = reopened
+                continue
+            }
+
+            // The next window takes the sound before this one is finished, so nothing falls between them.
+            let done = live
+            let wall = ProcessInfo.processInfo.systemUptime - done.began
+            guard let position = reading()?.position,
+                  let next = openWindow(recognizer: recognizer, tap: tap, at: position)
+            else {
+                done.window.cancel()
+                return .nothing("the song stopped or changed before the first line was heard")
+            }
+            live = next
+            let heard = await done.window.finish()
+            let counts = done.window.counts
+            let audio = Double(counts.frames) / tap.sampleRate
+            if counts.loudShare >= 0.02 {
+                anyLoud = true
+                silent = 0
+            } else {
+                silent += 1
+            }
+            if abs(audio - wall) < 2.5 {
+                if let why = heard.failure, heard.segments.isEmpty { failure = why }
+                listened.add(start: done.start, length: min(audio, wall), segments: heard.segments)
+                if let found = FirstLineListening.find(lines: lines, heard: listened.words) {
+                    live.window.cancel()
+                    let estimate = AlignmentEstimate(offset: found.offset, agreeing: found.agreeing, tested: found.tested)
+                    return abs(found.offset) >= AudioListening.minimumShift ? .move(estimate) : .fits(estimate)
+                }
+            } else {
+                progress("the sound did not arrive steadily (\(Int(audio)) s of sound in \(Int(wall)) s), starting that part again")
+            }
+            progress("listening for the first line: \(listened.words.count) words heard in \(Int(listened.seconds)) s so far")
+
+            // Three windows of nothing at all is not an intro: the sound is not reaching the app.
+            if silent >= 3 {
+                live.window.cancel()
+                return .nothing("it heard only silence: allow LyricBar under System Settings, Privacy & Security, Screen & System Audio Recording")
+            }
+            if live.start > deadline {
+                live.window.cancel()
+                break
+            }
+        }
+        if !anyLoud { return .nothing("it heard only silence: allow LyricBar under System Settings, Privacy & Security, Screen & System Audio Recording") }
+        if listened.words.isEmpty {
+            return .nothing("speech recognition heard no words in \(Int(listened.seconds)) s of music" + (failure.map { " (\($0))" } ?? ""))
+        }
+        return .nothing("heard \(listened.words.count) words in \(Int(listened.seconds)) s, but the first lines did not turn up in them")
     }
 
     /// Waits (up to a minute) for the song to be playing; nil if it changes or never starts.

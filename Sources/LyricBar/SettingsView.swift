@@ -1571,7 +1571,7 @@ private struct LyricsPage: View {
                 if #available(macOS 14.2, *) {
                     ToggleRow(
                         title: tr("Listen to the music to line the lyrics up"),
-                        detail: tr("Off by default. LyricBar listens to a minute or two of the song, turns the singing into words with Apple's speech recognition on this Mac, and moves the lyrics to when those words are really sung. Nothing is recorded, stored or sent anywhere. macOS asks for System Audio Recording and Speech Recognition the first time. It works best on songs with clear vocals in English, Chinese, Japanese or Korean."),
+                        detail: tr("Off by default. LyricBar listens to the song with Apple's speech recognition on this Mac. When a song starts, its lyrics wait until the first line is heard and then start from there; part-way through a song it listens for a minute or two and moves the lyrics to when the words are really sung. Nothing is recorded, stored or sent anywhere. macOS asks for System Audio Recording and Speech Recognition the first time. It works best on songs with clear vocals in English, Chinese, Japanese or Korean."),
                         isOn: $store.prefs.listenToAlign
                     )
                 }
