@@ -38,20 +38,51 @@ public enum StudioTiming {
         return (first, last)
     }
 
-    /// `chosen` and the copies of the same song that are timed the same way: the same track name, and the
-    /// first and the last line within `tolerance` seconds of its.
+    /// `chosen` and the copies of the same song that are timed the same way: the same track name, and either the
+    /// first and the last line within `tolerance` seconds of its, or most of the lines they share at the times the
+    /// chosen copy has them. The second way is for a copy whose credits ("作词 : …" at the start, a block of thanks
+    /// at the end) were left off, or that was rebuilt from a word-timed source: its first and last lines are not the
+    /// others', but its lines are where theirs are.
     public static func cluster(of chosen: LRCLIBRecord, among records: [LRCLIBRecord], tolerance: Double = 1.5) -> [LRCLIBRecord] {
         var seen = Set<Int>()
         var group: [LRCLIBRecord] = []
         if seen.insert(chosen.id).inserted { group.append(chosen) }
         guard let mine = span(of: chosen) else { return group }
         let name = YouTubeTitle.key(chosen.trackName ?? "")
+        let mineLines = sungLines(of: chosen)
         for record in records where record.hasSynced && seen.insert(record.id).inserted {
-            guard YouTubeTitle.key(record.trackName ?? "") == name, let theirs = span(of: record),
-                  abs(theirs.first - mine.first) <= tolerance, abs(theirs.last - mine.last) <= tolerance else { continue }
-            group.append(record)
+            guard YouTubeTitle.key(record.trackName ?? "") == name else { continue }
+            if let theirs = span(of: record), abs(theirs.first - mine.first) <= tolerance, abs(theirs.last - mine.last) <= tolerance {
+                group.append(record)
+            } else if sameLineTimes(mineLines, sungLines(of: record), tolerance: tolerance) {
+                group.append(record)
+            }
         }
         return group
+    }
+
+    /// Each line's text (as a key) and time.
+    private static func sungLines(of record: LRCLIBRecord) -> [(key: String, time: Double)] {
+        LRC.parse(record.syncedLyrics ?? "").compactMap { line in
+            let key = YouTubeTitle.key(line.text)
+            return key.count >= 4 ? (key, line.time) : nil
+        }
+    }
+
+    /// Whether two copies have most of their shared lines at the same times (within `tolerance`): at least six lines
+    /// in common, and four in five of them where the other copy has them.
+    static func sameLineTimes(_ a: [(key: String, time: Double)], _ b: [(key: String, time: Double)], tolerance: Double) -> Bool {
+        guard a.count >= 6, b.count >= 6 else { return false }
+        var times: [String: [Double]] = [:]
+        for line in b { times[line.key, default: []].append(line.time) }
+        var shared = 0
+        var agreeing = 0
+        for line in a {
+            guard let candidates = times[line.key], let nearest = candidates.min(by: { abs($0 - line.time) < abs($1 - line.time) }) else { continue }
+            shared += 1
+            if abs(nearest - line.time) <= tolerance { agreeing += 1 }
+        }
+        return shared >= 6 && Double(agreeing) >= 0.8 * Double(shared)
     }
 
     /// The length most of the copies timed like `chosen` agree on (between equal counts, the shorter one), and how

@@ -143,4 +143,37 @@ final class StudioTimingTests: XCTestCase {
         XCTAssertNil(result.record)
         XCTAssertFalse(result.studioOnly)
     }
+
+    // MARK: Copies with their credits left off
+
+    /// A copy built from rows of time and text.
+    private func textCopy(_ id: Int, length: Double, rows: [(Double, String)]) -> LRCLIBRecord {
+        let text = rows.map { time, line in
+            String(format: "[%02d:%05.2f]", Int(time) / 60, time.truncatingRemainder(dividingBy: 60)) + line
+        }.joined(separator: "\n")
+        return LRCLIBRecord(id: id, trackName: "退後", artistName: "Jay Chou", albumName: nil, duration: length, plainLyrics: nil, syncedLyrics: text)
+    }
+
+    func testACopyWithoutItsCreditsStillBelongsToTheCopiesTimedTheSameWay() {
+        // The usual copies carry credits first and a block of thanks last, a second or so apart; the rebuilt copy has only the song.
+        let sung = studioTimes.enumerated().map { ($1, "made up line number \($0)") }
+        let credits = (0..<4).map { (Double($0), "credit \($0) : someone") }
+        let thanks = (0..<4).map { (262.0 + Double($0), "thanks \($0) to everyone who helped") }
+        let usual = [1, 2, 3].map { textCopy($0, length: 260 + Double($0) - 1, rows: credits + sung + thanks) }
+        let rebuilt = textCopy(9, length: 303, rows: sung.map { ($0.0 + 0.3, $0.1) })
+        XCTAssertEqual(Set(StudioTiming.cluster(of: rebuilt, among: usual).map(\.id)), [1, 2, 3, 9])
+        let estimate = StudioTiming.estimate(chosen: rebuilt, among: usual + [rebuilt], videoLength: 303)
+        XCTAssertEqual(estimate?.studioLength, 261)
+        XCTAssertEqual(estimate?.copies, 3)
+    }
+
+    func testACopyTimedAnotherWayDoesNotJoinThem() {
+        let sung = studioTimes.enumerated().map { ($1, "made up line number \($0)") }
+        let usual = textCopy(1, length: 261, rows: sung)
+        let later = textCopy(2, length: 303, rows: sung.map { ($0.0 + 40, $0.1) })
+        XCTAssertEqual(StudioTiming.cluster(of: usual, among: [later]).map(\.id), [1])
+        // Too little in common to say anything.
+        let few = textCopy(3, length: 261, rows: Array(sung.prefix(4)))
+        XCTAssertEqual(StudioTiming.cluster(of: usual, among: [few]).map(\.id), [1])
+    }
 }
