@@ -97,7 +97,6 @@ final class SelfTestRunner {
         await check("Lookup", "live lookup finds timed lyrics for English and Chinese songs") { await self.lookups() }
         await check("Lookup", "Kugou gives word-by-word lyrics for real songs, and they replace LRCLIB's line-timed ones only when they agree") { await self.kugouWords() }
         await check("Lookup", "music videos (longer than the song) get lyrics, a studio guess and word timing") { await self.videoLookups() }
-        await check("Lookup", "what NetEase says about word timing for a Chinese song (a look, not a test)") { await self.neteaseWordsProbe() }
 
         // The YouTube option has no browser to read here, so its page script runs against a mock
         // page, its AppleScript is compiled, and a video is handed to the app as a browser would.
@@ -1150,40 +1149,6 @@ final class SelfTestRunner {
         print(table.joined(separator: "\n"))
         if reached == 0 { return .skip("could not reach the lyrics servers from here") }
         return .pass("timed lyrics for \(found) of \(videos.count) videos; see the notes for each one's word timing")
-    }
-
-    /// Only looks: does NetEase's lyric answer for a well-known Chinese song carry a word-by-word part ("yrc"),
-    /// and what does it look like? Nothing here changes what the app does; the shape goes in the notes.
-    private func neteaseWordsProbe() async -> Outcome {
-        func get(_ request: URLRequest) async -> Data? {
-            guard let (data, response) = try? await URLSession.shared.data(for: request),
-                  (response as? HTTPURLResponse)?.statusCode == 200 else { return nil }
-            return data
-        }
-        var search = URLRequest(url: URL(string: "https://music.163.com/api/search/pc")!)
-        search.httpMethod = "POST"
-        search.timeoutInterval = 10
-        search.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
-        search.setValue("https://music.163.com", forHTTPHeaderField: "Referer")
-        search.httpBody = "s=%E9%80%80%E5%BE%8C%20%E5%91%A8%E6%9D%B0%E5%80%AB&type=1&offset=0&limit=8".data(using: .utf8)
-        guard let found = await get(search) else { return .skip("could not reach NetEase from here") }
-        let candidates = NetEaseSource.parseSearch(found)
-        guard let song = candidates.first(where: { abs($0.seconds - 262) < 6 }) ?? candidates.first else {
-            notes.append("NetEase: the search answered, with no song (\(String(decoding: found.prefix(160), as: UTF8.self)))")
-            return .skip("NetEase's search gave no song")
-        }
-        var lyric = URLRequest(url: URL(string: "https://music.163.com/api/song/lyric?id=\(song.id)&lv=1&kv=1&tv=-1&yv=1")!)
-        lyric.timeoutInterval = 10
-        lyric.setValue("https://music.163.com", forHTTPHeaderField: "Referer")
-        guard let data = await get(lyric), let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
-            return .skip("NetEase's lyric answer could not be read")
-        }
-        let keys = object.keys.sorted().joined(separator: ", ")
-        let yrc = ((object["yrc"] as? [String: Any])?["lyric"] as? String) ?? ""
-        let shape = yrc.isEmpty ? "no yrc part" : "yrc part of \(yrc.count) characters, shape of its first lines (the words themselves are left out): " + yrc.split(separator: "\n").prefix(4).map { String($0.prefix(120)).replacingOccurrences(of: "[^0-9\\[\\](),{}:\"]+", with: "…", options: .regularExpression) }.joined(separator: " / ")
-        notes.append("NetEase for \(song.title) (\(Int(song.seconds)) s), answer keys: \(keys); \(shape)")
-        print("NetEase probe: \(keys); \(shape)")
-        return .pass(yrc.isEmpty ? "NetEase gave no word-by-word part for this song" : "NetEase gives a word-by-word part (\(yrc.count) characters)")
     }
 
     /// Credit lines such as "作词 : …" that many Chinese files start with.

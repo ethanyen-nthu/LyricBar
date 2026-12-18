@@ -38,11 +38,26 @@ public enum WordRetiming {
             .filter { !$0.key.isEmpty }
         guard anchors.count >= 4, sung.count >= 4 else { return nil }
 
-        // For each sung line of the candidate, every distance at which the base says the same line.
+        // For each sung line of the candidate, every distance at which the base says the same line. A base
+        // line often holds two or three of the candidate's lines (copies split long lines differently), so
+        // the line is also read together with the ones after it; only the start of a base line counts as
+        // the same place (the second half of a merged line starts later than the base line does).
         var gaps: [Int: [Double]] = [:]
+        var spans: [Int: [(gap: Double, count: Int)]] = [:]
         for j in sung {
-            let found = anchors.filter { same(timed[j].key, $0.key) }.map { $0.time - timed[j].time }.filter { range.contains($0) }
-            if !found.isEmpty { gaps[j] = found }
+            var joined = ""
+            for count in 1...3 {
+                let end = j + count - 1
+                guard end < timed.count, count == 1 || !timed[end].key.isEmpty else { break }
+                joined += timed[end].key
+                // Together with the lines after it, it has to be what one base line says (which may go on).
+                for anchor in anchors where count == 1 ? same(joined, anchor.key) : anchor.key.hasPrefix(joined) {
+                    let gap = anchor.time - timed[j].time
+                    guard range.contains(gap) else { continue }
+                    spans[j, default: []].append((gap, count))
+                    if !(gaps[j] ?? []).contains(where: { abs($0 - gap) < 0.001 }) { gaps[j, default: []].append(gap) }
+                }
+            }
         }
 
         // The distances the lines agree on, the most popular first. A line sung again (a chorus) turns
@@ -73,27 +88,45 @@ public enum WordRetiming {
         guard !distances.isEmpty else { return nil }
 
         // Walk the song in order: a line stays with the distance the lines before it agreed on, and
-        // moves to another only where it does not fit that one.
+        // moves to another only where it does not fit that one and the other keeps it after the line above
+        // (a video never plays two lines in the wrong order). The lines one base line holds together
+        // go with the first of them.
         func closeness(_ distance: Double, _ found: [Double]) -> Double {
             found.map { abs($0 - distance) }.min() ?? .infinity
         }
         var chosen: [Int: Int] = [:]
         var current: Int?
+        var coverLeft = 0
+        var previousEnd: Double?
         for j in sung {
-            guard let found = gaps[j] else { continue }
-            if let c = current, closeness(distances[c], found) <= tolerance {
+            if coverLeft > 0, let c = current {
                 chosen[j] = c
+                coverLeft -= 1
+                previousEnd = timed[j].time + distances[c]
                 continue
             }
-            var best: (index: Int, gap: Double)?
-            for (index, distance) in distances.enumerated() {
-                let gap = closeness(distance, found)
-                if gap <= tolerance, best == nil || gap < best!.gap { best = (index, gap) }
+            guard let found = gaps[j] else { continue }
+            var picked: Int?
+            if let c = current, closeness(distances[c], found) <= tolerance {
+                picked = c
+            } else {
+                var best: (index: Int, gap: Double)?
+                for (index, distance) in distances.enumerated() {
+                    let gap = closeness(distance, found)
+                    guard gap <= tolerance else { continue }
+                    if let previousEnd, timed[j].time + distance < previousEnd - 0.5 { continue }
+                    if best == nil || gap < best!.gap { best = (index, gap) }
+                }
+                if let best {
+                    picked = best.index
+                    current = best.index
+                }
             }
-            if let best {
-                chosen[j] = best.index
-                current = best.index
-            }
+            guard let group = picked else { continue }
+            chosen[j] = group
+            previousEnd = timed[j].time + distances[group]
+            let counts = (spans[j] ?? []).filter { abs($0.gap - distances[group]) <= tolerance }.map { $0.count }
+            coverLeft = (counts.max() ?? 1) - 1
         }
 
         // Most lines on either side must have been placed, and the lines of a group must agree.
@@ -105,7 +138,9 @@ public enum WordRetiming {
         for (j, group) in chosen {
             guard let found = gaps[j] else { continue }
             let distance = distances[group]
-            if let near = found.min(by: { abs($0 - distance) < abs($1 - distance) }) { exact[group, default: []].append(near) }
+            if let near = found.min(by: { abs($0 - distance) < abs($1 - distance) }), abs(near - distance) <= tolerance {
+                exact[group, default: []].append(near)
+            }
         }
         var offsets: [Int: Double] = [:]
         var strays: [Double] = []
@@ -129,8 +164,12 @@ public enum WordRetiming {
 
         var out = rows
         var last = 0.0
+        var before: (original: Double, moved: Double)?
         for j in timed.indices {
             guard let move = moves[j], let moved = shifted(rows[timed[j].row], by: move) else { return nil }
+            // A move may not put a line before the one above it when the studio copy had them in order.
+            if let before, timed[j].time >= before.original, timed[j].time + move < before.moved - 0.02 { return nil }
+            before = (timed[j].time, timed[j].time + move)
             out[timed[j].row] = moved
             last = max(last, timed[j].time + move)
         }
@@ -150,11 +189,12 @@ public enum WordRetiming {
 
     // MARK: Pieces
 
-    /// Two copies often split a long line differently, so one line being the start of (or inside)
-    /// the other counts, when it is long enough to mean something.
+    /// Two copies often split a long line differently, so one line being the start of the other counts,
+    /// when it is long enough to mean something. (A line found in the middle of another does not: it
+    /// starts later than that one does, so its time says nothing about the distance.)
     static func same(_ x: String, _ y: String) -> Bool {
         if x == y { return true }
-        return min(x.count, y.count) >= 6 && (x.contains(y) || y.contains(x))
+        return min(x.count, y.count) >= 6 && (x.hasPrefix(y) || y.hasPrefix(x))
     }
 
     static func median(_ values: [Double]) -> Double {

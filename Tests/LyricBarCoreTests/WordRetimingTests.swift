@@ -152,6 +152,45 @@ final class WordRetimingTests: XCTestCase {
         XCTAssertNil(WordRetiming.retimed(base, with: makeRecord(wordTimed(), id: -5, duration: 220)))
     }
 
+    func testBaseLinesThatHoldTwoStudioLinesEachStillGiveOneDistance() throws {
+        // Many copies join the studio's short lines in twos. The second line of each pair then starts later
+        // than the joined line does, so it must not vote for a distance 6 s off (it used to: the first and
+        // second lines of the song came out 3 s early and some lines out of order).
+        let joined = stride(from: 0, to: studioLines.count, by: 2).map { i in
+            "[\(stamp(20 + 6 * Double(i) + 3))]\(studioLines[i]) \(studioLines[i + 1])"
+        }.joined(separator: "\n")
+        let base = makeRecord(joined, id: 7, duration: 262)
+        let studio = makeRecord(wordTimed(), id: -5, duration: 200)
+        let moved = try XCTUnwrap(WordRetiming.retimed(base, with: studio))
+        let lines = LRC.parse(try XCTUnwrap(moved.syncedLyrics))
+        let before = LRC.parse(studio.syncedLyrics ?? "")
+        XCTAssertEqual(lines.count, before.count)
+        for (a, b) in zip(before, lines) {
+            // The word-timed copy stands 0.1 s after the lines, and the video 3 s before that.
+            XCTAssertEqual(b.time - a.time, 2.9, accuracy: 0.011, a.text)
+        }
+        for pair in zip(lines, lines.dropFirst()) { XCTAssertLessThanOrEqual(pair.0.time, pair.1.time) }
+    }
+
+    func testALineBeforeACutDoesNotDragTheOneAfterItAlong() throws {
+        // Lines joined in twos, with a cut between pairs: the pair after the cut has its own distance.
+        let joined = stride(from: 0, to: studioLines.count, by: 2).map { i in
+            "[\(stamp(20 + 6 * Double(i) + (i < 12 ? 3 : 5.5)))]\(studioLines[i]) \(studioLines[i + 1])"
+        }.joined(separator: "\n")
+        let moved = try XCTUnwrap(WordRetiming.retimed(makeRecord(joined, id: 7, duration: 270), with: makeRecord(wordTimed(), id: -5, duration: 200)))
+        let lines = LRC.parse(try XCTUnwrap(moved.syncedLyrics))
+        XCTAssertEqual(lines[11].time, 20 + 66 + 3, accuracy: 0.011)
+        XCTAssertEqual(lines[12].time, 20 + 72 + 5.5, accuracy: 0.011)
+        XCTAssertEqual(lines[13].time, 20 + 78 + 5.5, accuracy: 0.011)
+    }
+
+    func testALineInTheMiddleOfAnotherSaysNothingAboutWhereItStarts() {
+        XCTAssertTrue(WordRetiming.same("holdtheline", "holdthelineandnever"))
+        XCTAssertTrue(WordRetiming.same("holdthelineandnever", "holdtheline"))
+        XCTAssertFalse(WordRetiming.same("andneverletitgo", "holdthelineandneverletitgo"))
+        XCTAssertFalse(WordRetiming.same("hold", "holdtheline"))
+    }
+
     func testAnEarlierVideoIsMovedBackwards() throws {
         let base = makeRecord(lineTimed(distance: { _ in -12 }), id: 7, duration: 190)
         let moved = try XCTUnwrap(WordRetiming.retimed(base, with: makeRecord(wordTimed(), id: -5, duration: 202)))
