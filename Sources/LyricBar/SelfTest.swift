@@ -398,6 +398,40 @@ final class SelfTestRunner {
         context.evaluateScript("videoLength = 200; description = ''; pageDescription = ''; flexyData = null; watchPage = ''; commentTexts = [];")
         if let plain = read(nil) { expect(plain.desc == nil, "a video with no list sent a description") }
 
+        // The music section's credits (Song, Artist, Album, Licenses) are read from the page's data, and from the page itself when its data has none.
+        func creditSongs(_ state: BrowserVideoState) -> [ShelfSong] {
+            MusicCredits.songs(in: (state.mr ?? []).map { lockup in lockup.map { MusicCredits.Row(label: $0.l ?? "", value: $0.v ?? "") } })
+        }
+        context.evaluateScript(#"""
+        videoLength = 200; description = ''; pageDescription = ''; commentTexts = [];
+        var creditPanels = [{ engagementPanelSectionListRenderer: { content: { structuredDescriptionContentRenderer: { items: [
+          { expandableVideoDescriptionBodyRenderer: { attributedDescriptionBodyText: { content: 'Some words about the video' } } },
+          { videoDescriptionMusicSectionRenderer: { carouselLockups: [{ carouselLockupRenderer: { infoRows: [
+            { infoRowRenderer: { title: { simpleText: 'SONG' }, defaultMetadata: { simpleText: 'Made Up Tune' } } },
+            { infoRowRenderer: { title: { simpleText: 'ARTIST' }, defaultMetadata: { runs: [{ text: 'Made Up' }, { text: ' Singer' }] } } },
+            { infoRowRenderer: { title: { simpleText: 'ALBUM' }, defaultMetadata: { simpleText: 'Made Up Album' } } },
+            { infoRowRenderer: { title: { simpleText: 'LICENSES' }, expandedMetadata: { simpleText: 'A Label' } } }] } }] } }] } } } }];
+        flexyData = { currentVideoEndpoint: { watchEndpoint: { videoId: 'abc123' } }, engagementPanels: creditPanels };
+        """#)
+        if let credited = read(nil) {
+            expect(creditSongs(credited) == [ShelfSong(title: "Made Up Tune", artist: "Made Up Singer")], "the music section's credits were not read from the page's data (\(credited.mr?.count ?? 0) songs, \(credited.mu ?? "no note"))")
+            expect(credited.mu?.contains("credits:1") == true, "the note on the music section is wrong: \(credited.mu ?? "none")")
+        } else { problems.append("the read of a video with credits gave nothing") }
+        context.evaluateScript(#"""
+        flexyData = null; delete window.__lbMusicFetch; delete window.__lbMusicAt; fetched = [];
+        watchPage = '<html><script>var ytInitialData = ' + JSON.stringify({ engagementPanels: creditPanels }) + ';</script></html>';
+        """#)
+        var fromThePage: BrowserVideoState?
+        for _ in 0..<12 {
+            if let again = read(nil), again.mr?.isEmpty == false { fromThePage = again; break }
+        }
+        if let fromThePage {
+            expect(creditSongs(fromThePage) == [ShelfSong(title: "Made Up Tune", artist: "Made Up Singer")], "the credits the page's own data holds were not read")
+            expect(js("fetched.join(' ')").contains("/watch?v=abc123"), "the page was not asked for its own data")
+        } else { problems.append("the page was asked for its data, but no credits came of it (\(read(nil)?.mu ?? "no read"))") }
+        context.evaluateScript("videoLength = 200; flexyData = null; watchPage = ''; delete window.__lbMusicFetch; delete window.__lbMusicAt;")
+        if let nothing = read(nil) { expect(nothing.mr == nil && nothing.sh == nil, "a video with no music section was given songs") }
+
         let request = CaptionFetchRequest(id: "abc123", language: "en", kind: "")
         if let started = read(request) {
             expect(started.cs == "loading", "the caption download did not start (state \(started.cs ?? "none"))")
@@ -1145,10 +1179,59 @@ final class SelfTestRunner {
             }
             table.append(line)
         }
+        // A video whose title is written to catch the eye: with the music section naming the song, and with the title alone.
+        let eyeCatcher = "只有原唱才能超越原唱！盗墓笔记·十年人间，李常超的戏腔螺旋升天！"
+        let listing = [ShelfSong(title: "盗墓笔记·十年人间", artist: "李常超")]
+        let eyeCatching: [(label: String, shelf: [ShelfSong])] = [("with the music section", listing), ("title only", [])]
+        var eyeCatchingFound = 0
+        for variant in eyeCatching {
+            let text = YouTubeTitle.VideoText(title: eyeCatcher, channel: "中华民族", music: variant.shelf)
+            var guess = YouTubeTitle.parse(title: eyeCatcher, channel: "中华民族")
+            if let listed = YouTubeTitle.listedSong(variant.shelf, title: eyeCatcher, channel: "中华民族", category: nil, duration: 269, parsed: guess) { guess = listed }
+            if guess.artist.isEmpty { guess.artist = YouTubeTitle.cleanChannel("中华民族") }
+            let query = TrackQuery(title: guess.title, artist: guess.artist, album: "", duration: 269)
+            var line = "eye-catching title, \(variant.label), read as \"\(guess.title)\" by \"\(guess.artist)\" (video 269 s): "
+            do {
+                var result = try await provider.lookup(query, extra: nil, words: sources[0], moreWords: Array(sources.dropFirst()), isVideo: true)
+                reached += 1
+                if result.record?.hasSynced != true, result.failure == nil {
+                    let again = try await provider.lookupVideo(text, duration: 269, tried: [query, query.cleaned()])
+                    result.trace += again.trace
+                    if let record = again.record {
+                        result.record = record
+                        result.studioOnly = again.studioOnly
+                        let known = Set(result.candidates.map(\.id))
+                        result.candidates += again.candidates.filter { !known.contains($0.id) }
+                        if record.hasSynced, !WordTimingUpgrade.hasWords(record) {
+                            let moved = await provider.shiftedWordCopy(for: record, query: query, seen: result.candidates, sources: sources, alsoAsPlaying: true)
+                            result.trace += moved.trace
+                            if let better = moved.record { result.record = better }
+                        }
+                    }
+                }
+                if let record = result.record, record.hasSynced {
+                    eyeCatchingFound += 1
+                    let lines = LRC.parse(record.syncedLyrics ?? "")
+                    let wordTimed = lines.filter { !$0.words.isEmpty }.count
+                    let opening = lines.prefix(4).map { String(format: "%.1f", $0.time) }.joined(separator: ", ")
+                    line += "[#\(record.id); line times \(opening) ...] \(LyricSourceName.name(forRecordID: record.id)), copy length "
+                        + "\(record.duration.map { "\(Int($0.rounded())) s" } ?? "unknown"), \(lines.count) lines, \(wordTimed) with word timing"
+                        + (result.studioOnly ? ", the studio recording's timing" : "")
+                } else {
+                    line += "no timed lyrics" + (result.failure.map { " (\($0))" } ?? "")
+                }
+                let steps = result.trace.map { $0.trimmingCharacters(in: .whitespaces) }
+                    .filter { $0.contains("found") || $0.contains("studio") || $0.contains("word") }
+                if !steps.isEmpty { line += "; " + steps.prefix(4).joined(separator: " | ") }
+            } catch {
+                line += "lookup failed: \(error.localizedDescription)"
+            }
+            table.append(line)
+        }
         notes.append("Music videos:<br>" + table.joined(separator: "<br>"))
         print(table.joined(separator: "\n"))
         if reached == 0 { return .skip("could not reach the lyrics servers from here") }
-        return .pass("timed lyrics for \(found) of \(videos.count) videos; see the notes for each one's word timing")
+        return .pass("timed lyrics for \(found) of \(videos.count) videos and \(eyeCatchingFound) of \(eyeCatching.count) with an eye-catching title; see the notes for each one's word timing")
     }
 
     /// Credit lines such as "作词 : …" that many Chinese files start with.

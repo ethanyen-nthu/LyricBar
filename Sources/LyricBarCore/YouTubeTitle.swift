@@ -156,6 +156,8 @@ public enum YouTubeTitle {
             var depth = 0
             let opens: Set<Character> = ["《", "「", "『", "【", "(", "（", "[", "“", "\""]
             let closes: Set<Character> = ["》", "」", "』", "】", ")", "）", "]", "”"]
+            // A title in Chinese or Japanese is cut into clauses by its punctuation, not by spaces.
+            let clauseStops: Set<Character> = ["！", "？", "，", "、", "。", "；", "：", "～", "…"]
             func flush() {
                 let text = tidy(current)
                 current = ""
@@ -167,14 +169,16 @@ public enum YouTubeTitle {
                     flush(); depth += 1
                 } else if closes.contains(character) {
                     flush(); depth = max(0, depth - 1)
-                } else if character == " " || character == "\u{3000}" {
+                } else if character == " " || character == "\u{3000}" || clauseStops.contains(character) {
                     flush()
                 } else {
                     current.append(character)
                 }
             }
             flush()
-            texts += inside + wordRuns(in: first) + outside
+            // "盗墓笔记·十年人间": the name with its series, and each half alone.
+            let halves = outside.flatMap { $0.contains("·") ? $0.split(separator: "·").map(String.init) : [] }
+            texts += inside + wordRuns(in: first) + outside + halves
         }
         texts += parts.dropFirst().prefix(2)
         var seen = Set<String>()
@@ -222,24 +226,91 @@ public enum YouTubeTitle {
         let titleKey = key(video.title)
         let channelKey = key(cleanChannel(video.channel))
         let han = ChineseScript.containsHan(record.trackName ?? "")
-        // YouTube's own listing of the song in the video counts as much as the title does.
-        let listedName = video.music.contains { key($0.title) == name }
+        // YouTube's own listing of the song in the video counts as much as the title does. A listed name that
+        // only adds a note to the record's own ("Blinding Lights (Radio Edit)") is the same song.
+        let listedName = video.music.contains { song in
+            let listed = key(song.title)
+            return listed == name || (listed.count > name.count && name.count >= (han ? 3 : 6) && listed.hasPrefix(name))
+        }
         guard name.count >= (han ? 2 : 3), titleKey.contains(name) || listedName else { return nil }
         // An artist whose name is the track's name again ("=LOVE" by "=LOVE") is found wherever the
         // track's name is, so it says nothing about who sings.
-        let artistIsTheName = artist == name || name.contains(artist) || artist.contains(name)
-        let listedArtist = !artist.isEmpty && video.music.contains { song in
-            let singer = key(song.artist)
-            return !singer.isEmpty && (singer.contains(artist) || artist.contains(singer))
+        func says(_ singer: String) -> Bool {
+            guard !singer.isEmpty, !(singer == name || name.contains(singer) || singer.contains(name)) else { return false }
+            let listed = video.music.contains { song in
+                let listedSinger = key(song.artist)
+                return !listedSinger.isEmpty && (listedSinger.contains(singer) || singer.contains(listedSinger))
+            }
+            return titleKey.contains(singer) || listed || (!channelKey.isEmpty && (channelKey.contains(singer) || singer.contains(channelKey)))
         }
-        let artistKnown = !artist.isEmpty && !artistIsTheName
-            && (titleKey.contains(artist) || listedArtist || (!channelKey.isEmpty && (channelKey.contains(artist) || artist.contains(channelKey))))
+        // The names the record's artist goes by: the whole line, then each name in it without a bracketed alias.
+        let artistKnown = !artist.isEmpty && artistKeys(of: record.artistName ?? "").contains(where: says)
         let tooShortToTrust = han ? name.count < 3 : name.count < 6
         if !artistKnown, tooShortToTrust { return nil }
         // A copy whose lines run well past its own stated length is not timed against that recording (its
         // length is wrong, or the lines come from another version), so nothing it says about timing holds.
         if let synced = record.syncedLyrics, let last = LRC.parse(synced).last?.time, last > length + 15 { return nil }
         return Identity(length: length, nameLength: name.count, artistKnown: artistKnown)
+    }
+
+    /// The names a record's artist line goes by, as keys: the whole line, then each name in it with a bracketed
+    /// alias left off ("李常超（Lao乾妈）" is also "李常超"; "A & B" is "A" and "B"). Names too short to say anything
+    /// are left out.
+    static func artistKeys(of line: String) -> [String] {
+        var keys = [key(line)]
+        var base = line
+        for open in ["(", "（", "[", "【"] {
+            if let range = base.range(of: open) { base = String(base[..<range.lowerBound]) }
+        }
+        var parts = [base]
+        for separator in [" / ", "/", "、", " & ", "&", ",", "，", ";", " feat. ", " feat ", " ft. ", " x ", " × "] {
+            parts = parts.flatMap { $0.components(separatedBy: separator) }
+        }
+        for part in parts {
+            let name = key(part)
+            if name.count >= (ChineseScript.containsHan(part) ? 2 : 4), !keys.contains(name) { keys.append(name) }
+        }
+        return keys
+    }
+
+    /// The song YouTube lists under a short video's description, when the video is that song: the reading of the
+    /// title to look up instead of `parsed`. A title written to catch the eye ("Only the original singer can top the
+    /// original! ...") is no song's name, but the music section names the recording in the video, with its singer.
+    /// One or two listed songs only (a long list belongs to a compilation), in a video no longer than a song with
+    /// a little around it, and something has to say the song is the video's: its name or its singer in the title or
+    /// the channel, or the category Music. Nil when `parsed` already is the song, or when the listing is no more
+    /// than background music of some other video.
+    public static func listedSong(
+        _ shelf: [ShelfSong],
+        title: String,
+        channel: String,
+        category: String?,
+        duration: TimeInterval,
+        parsed: Guess
+    ) -> Guess? {
+        guard (1...2).contains(shelf.count), duration >= 30, duration <= 900 else { return nil }
+        let titleKey = key(title)
+        let channelKey = key(cleanChannel(channel))
+        func named(_ song: ShelfSong) -> Bool {
+            let name = key(song.title)
+            return name.count >= (ChineseScript.containsHan(song.title) ? 2 : 3) && titleKey.contains(name)
+        }
+        let song: ShelfSong
+        if let inTitle = shelf.first(where: named) {
+            song = inTitle
+        } else if shelf.count == 1 {
+            song = shelf[0]
+        } else {
+            return nil
+        }
+        let name = key(song.title)
+        guard !name.isEmpty, key(parsed.title) != name else { return nil }
+        let sung = artistKeys(of: song.artist).dropFirst().first ?? key(song.artist)
+        let singerSaid = !sung.isEmpty && (titleKey.contains(sung) || (!channelKey.isEmpty && (channelKey.contains(sung) || sung.contains(channelKey))))
+        let isMusic = category?.caseInsensitiveCompare("Music") == .orderedSame
+        guard named(song) || singerSaid || isMusic else { return nil }
+        let artist = song.artist.isEmpty ? cleanChannel(channel) : song.artist
+        return Guess(title: song.title, artist: artist)
     }
 
     /// Whether a record is the song in a video by its name and artist alone, whatever its length: its track name

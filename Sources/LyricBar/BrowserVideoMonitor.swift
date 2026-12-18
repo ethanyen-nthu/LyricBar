@@ -120,6 +120,14 @@ struct BrowserVideoState: Decodable, Sendable {
     }
     var sh: [Shelf]?
     var shk: Bool?
+    /// The rows of the music section's credits (Song, Artist, Album, Licenses), one list per song, and
+    /// what the page's music section held in a few words, for "Copy Diagnostics".
+    struct CreditRow: Decodable, Sendable {
+        var l: String?
+        var v: String?
+    }
+    var mr: [[CreditRow]]?
+    var mu: String?
     var ht: [String]?
     var tr: [Track]?
     /// The caption download the page was asked to start: its state, and the file once.
@@ -297,6 +305,17 @@ enum BrowserVideoScript {
     }
     }catch(e){}
     o.tr=tr;
+    var mzTx=function(x){if(!x)return '';if(typeof x==='string')return x;if(x.simpleText!==undefined)return String(x.simpleText);if(x.content!==undefined)return String(x.content);var rs=x.runs;if(!rs)return '';var z='';for(var i=0;i<rs.length;i++){z+=String(rs[i]&&rs[i].text||'');}return z;};
+    var mzFind=function(root,want){var out=[];var st=[root];var n=0;while(st.length&&n<30000&&out.length<12){var nd=st.pop();n++;if(!nd||typeof nd!=='object')continue;var hit=nd[want];if(hit&&typeof hit==='object'){out.push(hit);continue;}var ks=Object.keys(nd);for(var q=ks.length-1;q>=0;q--){var cv=nd[ks[q]];if(cv&&typeof cv==='object')st.push(cv);}}return out;};
+    var mzRows=function(root){var res=[];var cls=mzFind(root,'carouselLockupRenderer');
+    for(var u=0;u<cls.length&&res.length<12;u++){var rows=cls[u]&&cls[u].infoRows;if(!rows)continue;var one=[];
+    for(var r=0;r<rows.length&&one.length<8;r++){var ir=rows[r]&&rows[r].infoRowRenderer;if(!ir)continue;var vl=(mzTx(ir.defaultMetadata)||mzTx(ir.expandedMetadata)).trim();if(!vl)continue;one.push({l:mzTx(ir.title).trim().slice(0,30),v:vl.slice(0,150)});}
+    if(one.length)res.push(one);}
+    return res;};
+    var mzCards=function(root){var res=[];var hl=mzFind(root,'horizontalCardListRenderer');
+    for(var u=0;u<hl.length;u++){var cs=hl[u]&&hl[u].cards;if(!cs)continue;
+    for(var c2=0;c2<cs.length&&res.length<80;c2++){var vm2=cs[c2]&&cs[c2].videoAttributeViewModel;if(!vm2||!vm2.title)continue;var tp2=vm2.onTap&&vm2.onTap.innertubeCommand;if(!(tp2&&tp2.watchEndpoint))continue;res.push({t:String(vm2.title),a:String(vm2.subtitle||'')});}}
+    return res;};
     try{(function(){
     if(!o.cat){var mf2=pr&&pr.videoDetails&&pr.videoDetails.videoId===id&&pr.microformat&&pr.microformat.playerMicroformatRenderer;if(mf2&&mf2.category)o.cat=String(mf2.category);}
     if(o.music)return;
@@ -308,13 +327,37 @@ enum BrowserVideoScript {
     for(var a=0;a<ep0.length;a++){var rr0=ep0[a]&&ep0[a].engagementPanelSectionListRenderer;var it0=rr0&&rr0.content&&rr0.content.structuredDescriptionContentRenderer&&rr0.content.structuredDescriptionContentRenderer.items;if(!it0)continue;panel=true;
     for(var b=0;b<it0.length;b++){var hc=it0[b]&&it0[b].horizontalCardListRenderer;var cs0=hc&&hc.cards;if(!cs0)continue;
     for(var c=0;c<cs0.length&&sh.length<80;c++){var vm=cs0[c]&&cs0[c].videoAttributeViewModel;if(!vm||!vm.title)continue;var tp=vm.onTap&&vm.onTap.innertubeCommand;if(!(tp&&tp.watchEndpoint))continue;sh.push({t:String(vm.title),a:String(vm.subtitle||'')});}}}
+    var mzVia='data';
+    var mr=[];
+    try{mr=mzRows(ep0);}catch(x){}
+    var mzDom=0;
+    if(!mr.length&&!sh.length){try{var mzEls=document.querySelectorAll('ytd-video-description-music-section-renderer');for(var e1=0;e1<mzEls.length&&e1<4;e1++){var mzD=mzEls[e1]&&mzEls[e1].data;if(mzD){mr=mr.concat(mzRows([mzD]));}}mzDom=mr.length;if(mzDom)mzVia='dom';}catch(x){}}
     if(panel)o.shk=true;
     if(sh.length)o.sh=sh;
+    if(mr.length)o.mr=mr;
+    o.mu='cards:'+sh.length+' credits:'+mr.length+' panel:'+(panel?1:0)+' via:'+mzVia;
     var tags=[];var addTags=function(t){var m=String(t||'').split(String.fromCharCode(10)).join(' ').split(' ');for(var q=0;q<m.length&&tags.length<20;q++){var w=m[q];if(w.charAt(0)==='#'&&w.length>1&&w.length<=40&&tags.indexOf(w)<0)tags.push(w);}};
     var cn0=(wd0.contents&&wd0.contents.twoColumnWatchNextResults&&wd0.contents.twoColumnWatchNextResults.results&&wd0.contents.twoColumnWatchNextResults.results.results&&wd0.contents.twoColumnWatchNextResults.results.results.contents)||[];
     for(var k=0;k<cn0.length;k++){var pi=cn0[k]&&cn0[k].videoPrimaryInfoRenderer;var stl=pi&&pi.superTitleLink&&pi.superTitleLink.runs;if(stl){for(var g=0;g<stl.length;g++){addTags(stl[g].text);}}
     var si0=cn0[k]&&cn0[k].videoSecondaryInfoRenderer;if(si0&&si0.attributedDescription&&si0.attributedDescription.content)addTags(si0.attributedDescription.content);}
     if(tags.length)o.ht=tags;
+    })();}catch(x){}
+    try{(function(){
+    if(o.music||o.mr||(o.sh&&o.sh.length)||!(v.duration<=900))return;
+    var MF=window.__lbMusicFetch=window.__lbMusicFetch||{};var MA=window.__lbMusicAt=window.__lbMusicAt||{};if(!MA[id])MA[id]=Date.now();
+    var f3=MF[id];var st='wait';
+    if(!f3){
+    if(typeof fetch==='function'&&Date.now()-MA[id]>2500){var fm={s:'loading'};MF[id]=fm;st='loading';
+    try{fetch('/watch?v='+encodeURIComponent(id),{credentials:'same-origin'}).then(function(r){return r.text();}).then(function(h){
+    var Q2=String.fromCharCode(34);var a0=h.indexOf('ytInitialData = ');var a1=a0<0?h.indexOf('ytInitialData'+Q2+'] = '):a0;var a2=a1<0?-1:h.indexOf('{',a1);
+    if(a2<0){fm.s='fail';fm.why='no page data';return;}
+    var b2=h.indexOf(';</script>',a2);if(b2<0){fm.s='fail';fm.why='no end';return;}
+    var dj=JSON.parse(h.slice(a2,b2));var pn=dj&&dj.engagementPanels;
+    fm.mr=pn?mzRows(pn):[];fm.sh=pn?mzCards(pn):[];fm.s='done';}).catch(function(){fm.s='fail';fm.why='error';});}catch(x){fm.s='fail';}}
+    }else if(f3.s==='done'){
+    if(f3.mr&&f3.mr.length)o.mr=f3.mr;if(f3.sh&&f3.sh.length)o.sh=f3.sh;st='done '+((f3.mr&&f3.mr.length)||0)+'+'+((f3.sh&&f3.sh.length)||0);
+    }else{st=f3.s+(f3.why?' '+f3.why:'');}
+    o.mu=(o.mu||'no page data')+' fetch:'+st;
     })();}catch(x){}
     var dd='';
     if(!o.music&&v.duration>=600){
@@ -641,6 +684,9 @@ final class BrowserVideoMonitor: ObservableObject {
     /// A video that says nothing of music is not looked up for lyrics.
     private(set) var songsOnly = true
     private var shelfJudged: [String: Int] = [:]
+    /// What the page's music section held for each video, for "Copy Diagnostics".
+    private var musicNotes: [String: String] = [:]
+    private var lastMusicID: String?
     private var fetchRequest: CaptionFetchRequest?
     private var lastProblem: String?
     private var lastScanSeconds: TimeInterval = 0
@@ -823,9 +869,21 @@ final class BrowserVideoMonitor: ObservableObject {
             }
         }
         // A long video whose description lists its songs is shown one song at a time.
-        let shelf = (s.sh ?? []).compactMap { entry -> ShelfSong? in
+        let cards = (s.sh ?? []).compactMap { entry -> ShelfSong? in
             let title = (entry.t ?? "").trimmingCharacters(in: .whitespaces)
             return title.isEmpty ? nil : ShelfSong(title: title, artist: (entry.a ?? "").trimmingCharacters(in: .whitespaces))
+        }
+        // The music YouTube lists under the description: the small cards, and the credits (Song, Artist, Album).
+        let credits = MusicCredits.songs(in: (s.mr ?? []).map { lockup in lockup.map { MusicCredits.Row(label: $0.l ?? "", value: $0.v ?? "") } })
+        let shelf = MusicCredits.merged(cards: cards, credits: credits)
+        if let seen = s.mu {
+            let note = "\(seen); songs: " + (shelf.isEmpty ? "none" : shelf.prefix(4).map(\.line).joined(separator: " | "))
+            if musicNotes[id] != note {
+                musicNotes[id] = note
+                if musicNotes.count > 20, let old = musicNotes.keys.first(where: { $0 != id }) { musicNotes[old] = nil }
+                EventLog.shared.note("YouTube: video \(id), music section: \(note)")
+            }
+            lastMusicID = id
         }
         if s.music != true, let list = songList(for: id, description: s.desc, shelf: shelf, title: s.title ?? "", duration: duration), !list.isEmpty,
            showListedSong(reading, id: id, list: list, position: position, duration: duration) {
@@ -861,6 +919,10 @@ final class BrowserVideoMonitor: ObservableObject {
             guess = fromBar
         } else {
             guess = YouTubeTitle.parse(title: s.title ?? "", channel: s.author ?? "")
+            // The song YouTube lists in the video is the song, whatever the title says.
+            if let listed = YouTubeTitle.listedSong(shelf, title: s.title ?? "", channel: s.author ?? "", category: s.cat, duration: duration, parsed: guess) {
+                guess = listed
+            }
         }
         if guess.artist.isEmpty { guess.artist = YouTubeTitle.cleanChannel(s.author ?? "") }
         guard !guess.title.isEmpty else { return }
@@ -1319,6 +1381,7 @@ final class BrowserVideoMonitor: ObservableObject {
         out.append("  last video: \(lastVideo)")
         if let lastProblem { out.append("  problem: \(lastProblem)") }
         if let id = lastLongID, let note = descriptionNotes[id] { out.append("  last long video \(id), its description: \(note)") }
+        if let id = lastMusicID, let note = musicNotes[id] { out.append("  music section of video \(id): \(note)") }
         if let id = snapshot?.trackID.dropFirst("youtube:".count), let outcome = outcomes[String(id)] {
             switch outcome {
             case .pending: out.append("  captions: downloading")
