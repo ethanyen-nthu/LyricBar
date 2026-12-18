@@ -91,8 +91,13 @@ public enum KRC {
                 if index < 3, !titleKey.isEmpty {
                     let key = ChineseScript.matchKey(row.text)
                     if key.contains(titleKey), artistKey.isEmpty || key.contains(artistKey), key.count <= titleKey.count + artistKey.count + 4 { continue }
+                    if isNameLine(row.text, titleKey: titleKey, artistKey: artistKey) { continue }
                 }
                 if index < 40, isCredit(row.text) || isLabelLine(row.text) { continue }
+                // A short line right at the top that the credits follow is a heading too, whatever it
+                // says ("李常超 - 十年人间" for a song filed as "盗墓笔记·十年人间"): lyrics are never
+                // followed by a known credit label. Without this one line the whole credit run would count as sung.
+                if index < 3, index + 1 < rows.count, isCredit(rows[index + 1].text) { continue }
                 leading = false
             }
             if index >= rows.count - 6, isCredit(row.text) { continue }
@@ -111,6 +116,22 @@ public enum KRC {
     static func isCoverNotice(_ text: String) -> Bool {
         let key = text.lowercased()
         return ["翻唱由", "一键翻唱", "一鍵翻唱", "翻自", "cover by", "covered by"].contains { key.contains($0) }
+    }
+
+    /// "Artist - Title" (either order, any dash) where each side is the artist or part of the title:
+    /// the heading some copies start with when the title they know differs a little from ours.
+    static func isNameLine(_ text: String, titleKey: String, artistKey: String) -> Bool {
+        guard !titleKey.isEmpty, !artistKey.isEmpty else { return false }
+        for dash in [" - ", " – ", " — ", "－", " -- "] {
+            let parts = text.components(separatedBy: dash)
+            guard parts.count == 2 else { continue }
+            let a = ChineseScript.matchKey(parts[0]), b = ChineseScript.matchKey(parts[1])
+            guard !a.isEmpty, !b.isEmpty else { continue }
+            func isArtist(_ k: String) -> Bool { k.contains(artistKey) || artistKey.contains(k) }
+            func isTitle(_ k: String) -> Bool { k.contains(titleKey) || titleKey.contains(k) }
+            if (isArtist(a) && isTitle(b)) || (isTitle(a) && isArtist(b)) { return true }
+        }
+        return false
     }
 
     /// "Synthesizer：FRANTS": a short label, a full-width colon, then a name.

@@ -49,6 +49,46 @@ final class KRCTests: XCTestCase {
         XCTAssertEqual(LRC.parse(lrc).map(\.text), ["He said: go", "Second line", "Third line"])
     }
 
+    func testAHeadingThatNamesTheSongALittleDifferentlyDoesNotLetTheCreditsThrough() throws {
+        // Filed as "Film Name·Night Song", but the copy's own heading says only "Band - Night Song".
+        let krc = """
+        [0,100]<0,100,0>Band - Night <100,100,0>Song
+        [200,100]<0,100,0>作词：某人
+        [300,100]<0,100,0>作曲：某人
+        [400,100]<0,100,0>混音：某人
+        [5000,1000]<0,500,0>First <500,500,0>line
+        [7000,1000]<0,500,0>Second <500,500,0>line
+        [9000,1000]<0,500,0>Third <500,500,0>line
+        """
+        let lrc = try XCTUnwrap(KRC.enhancedLRC(from: krc, title: "Film Name·Night Song", artist: "Band"))
+        XCTAssertEqual(LRC.parse(lrc).map(\.text), ["First line", "Second line", "Third line"], lrc)
+    }
+
+    func testAHeadingNobodyRecognisesIsLeftOutWhenTheCreditsFollowIt() throws {
+        let krc = """
+        [0,100]<0,100,0>《Some <100,100,0>Name》
+        [200,100]<0,100,0>作词：某人
+        [300,100]<0,100,0>编曲：某人
+        [5000,1000]<0,500,0>First <500,500,0>line
+        [7000,1000]<0,500,0>Second <500,500,0>line
+        [9000,1000]<0,500,0>Third <500,500,0>line
+        """
+        let lrc = try XCTUnwrap(KRC.enhancedLRC(from: krc, title: "Night Song", artist: "Band"))
+        XCTAssertEqual(LRC.parse(lrc).map(\.text), ["First line", "Second line", "Third line"], lrc)
+    }
+
+    func testAFirstSungLineBeforeAColonLineIsKept() throws {
+        // The line after it only looks like a label (full-width colon), which is not a credit.
+        let krc = """
+        [1000,1000]<0,500,0>First <500,500,0>line
+        [3000,1000]<0,500,0>他说：<500,500,0>走吧
+        [5000,1000]<0,500,0>Third <500,500,0>line
+        [7000,1000]<0,500,0>Fourth <500,500,0>line
+        """
+        let lrc = try XCTUnwrap(KRC.enhancedLRC(from: krc, title: "Night Song", artist: "Band"))
+        XCTAssertEqual(LRC.parse(lrc).map(\.text).first, "First line", lrc)
+    }
+
     func testAMachineMadeCoverIsNotACopyOfTheSong() {
         let cover = """
         [0,100]<0,100,0>「本歌曲翻唱由某某提供 <100,100,0>一键翻唱如此简单！

@@ -1184,6 +1184,7 @@ final class SelfTestRunner {
         let listing = [ShelfSong(title: "盗墓笔记·十年人间", artist: "李常超")]
         let eyeCatching: [(label: String, shelf: [ShelfSong])] = [("with the music section", listing), ("title only", [])]
         var eyeCatchingFound = 0
+        var creditsLeftIn: [String] = []
         for variant in eyeCatching {
             let text = YouTubeTitle.VideoText(title: eyeCatcher, channel: "中华民族", music: variant.shelf)
             var guess = YouTubeTitle.parse(title: eyeCatcher, channel: "中华民族")
@@ -1214,6 +1215,10 @@ final class SelfTestRunner {
                     let lines = LRC.parse(record.syncedLyrics ?? "")
                     let wordTimed = lines.filter { !$0.words.isEmpty }.count
                     let opening = lines.prefix(4).map { String(format: "%.1f", $0.time) }.joined(separator: ", ")
+                    // "作词：…", "作曲：…" at the very top are credits, not something sung.
+                    if lines.prefix(4).contains(where: { $0.time < 6 && ($0.text.contains("\u{FF1A}") || $0.text.hasPrefix("作词") || $0.text.hasPrefix("作曲")) }) {
+                        creditsLeftIn.append(variant.label)
+                    }
                     line += "[#\(record.id); line times \(opening) ...] \(LyricSourceName.name(forRecordID: record.id)), copy length "
                         + "\(record.duration.map { "\(Int($0.rounded())) s" } ?? "unknown"), \(lines.count) lines, \(wordTimed) with word timing"
                         + (result.studioOnly ? ", the studio recording's timing" : "")
@@ -1231,6 +1236,7 @@ final class SelfTestRunner {
         notes.append("Music videos:<br>" + table.joined(separator: "<br>"))
         print(table.joined(separator: "\n"))
         if reached == 0 { return .skip("could not reach the lyrics servers from here") }
+        if !creditsLeftIn.isEmpty { return .fail("the credits (who wrote or mixed the song) came through as sung lines for the eye-catching title (\(creditsLeftIn.joined(separator: ", ")))") }
         return .pass("timed lyrics for \(found) of \(videos.count) videos and \(eyeCatchingFound) of \(eyeCatching.count) with an eye-catching title; see the notes for each one's word timing")
     }
 
