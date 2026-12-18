@@ -85,9 +85,15 @@ final class SoundEffects: ObservableObject {
         // while the sliders are flat. Taking the path down and building it again each time a
         // slider left or came back to zero is what made the sound glitch.
         guard settings.isOn else {
+            let before = status
+            let started = Date()
             failedFor = nil
             shutDown()
             status = .off
+            if before != .off {
+                EventLog.shared.note(String(format: "sound effects: off, took %.0f ms to give the sound back. %@",
+                                            Date().timeIntervalSince(started) * 1000, AudioOutputReport.line()))
+            }
             return
         }
         guard #available(macOS 14.2, *) else {
@@ -206,8 +212,11 @@ final class SoundEffects: ObservableObject {
         watchdog = nil
         recheck?.cancel()
         recheck = nil
-        if #available(macOS 14.2, *) {
-            (engine as? AudioEffectsEngine)?.stop()
+        if #available(macOS 14.2, *), let running = engine as? AudioEffectsEngine {
+            running.stop()
+            if let problem = running.stopProblem {
+                EventLog.shared.note("sound effects: giving the sound back had a problem: \(problem)")
+            }
         }
         engine = nil
         for item in listeners {

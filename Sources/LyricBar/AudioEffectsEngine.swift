@@ -151,22 +151,29 @@ final class AudioEffectsEngine {
         isRunning = true
     }
 
+    /// What went wrong the last time this was stopped (nil when all went well), for the diagnostics:
+    /// a tap or device that macOS would not take down could keep the sound routed through here.
+    private(set) var stopProblem: String?
+
     /// Stops, which takes the tap away and so unmutes the apps.
     func stop() {
         isRunning = false
+        var problems: [String] = []
+        func check(_ what: String, _ status: OSStatus) { if status != noErr { problems.append("\(what) (\(status))") } }
         if let procID, aggregateID != kAudioObjectUnknown {
-            AudioDeviceStop(aggregateID, procID)
-            AudioDeviceDestroyIOProcID(aggregateID, procID)
+            check("stopping", AudioDeviceStop(aggregateID, procID))
+            check("removing the callback", AudioDeviceDestroyIOProcID(aggregateID, procID))
         }
         procID = nil
         if aggregateID != kAudioObjectUnknown {
-            AudioHardwareDestroyAggregateDevice(aggregateID)
+            check("removing the device", AudioHardwareDestroyAggregateDevice(aggregateID))
             aggregateID = AudioObjectID(kAudioObjectUnknown)
         }
         if tapID != kAudioObjectUnknown {
-            AudioHardwareDestroyProcessTap(tapID)
+            check("removing the tap", AudioHardwareDestroyProcessTap(tapID))
             tapID = AudioObjectID(kAudioObjectUnknown)
         }
+        stopProblem = problems.isEmpty ? nil : problems.joined(separator: ", ")
     }
 
     // MARK: The render callback

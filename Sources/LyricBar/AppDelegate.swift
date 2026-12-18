@@ -241,6 +241,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationWillTerminate(_ notification: Notification) {
         // The apps' own sound comes back at once, not when macOS notices LyricBar has gone.
         SoundEffects.shared.stop()
+        // A YouTube tab LyricBar slowed down or sped up goes back to normal speed.
+        controller.browser.restoreSpeed(wait: 2.5)
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
@@ -828,6 +830,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let blocked = HotKeyCenter.shared.unavailable.map(\.rawValue).sorted()
         out.append("Shortcuts: \(p.hotKeysEnabled ? "on" : "off")\(p.hotKeysOnlyWithSpotify ? " (only with \(p.musicApp.displayName) in front)" : ""); taken by another app: \(blocked.isEmpty ? "none" : blocked.joined(separator: ", "))")
         if let topBar { out += topBar.diagnosticLines() }
+        out.append(AudioOutputReport.line())
         let effects = SoundEffects.shared.status
         out.append("Sound effects: equalizer \(p.audioEffects.equalizerOn ? "on" : "off"), 8D \(p.audioEffects.eightDOn ? "on" : "off"), reverb \(p.audioEffects.reverbOn ? "on" : "off"), lo-fi \(p.audioEffects.lofiOn ? "on" : "off"), muffled \(p.audioEffects.muffleOn ? "on" : "off"), vocal remover \(p.audioEffects.vocalCutOn ? "on" : "off"), wider \(p.audioEffects.wideOn ? "on" : "off"), video speed \(p.browserSpeedOn ? String(format: "%.2fx", p.browserSpeed) : "off"), status \(effects); sound bars: \(p.soundBars.rawValue), \(SoundBars.shared.status)")
         if p.audioEffects.isOn {

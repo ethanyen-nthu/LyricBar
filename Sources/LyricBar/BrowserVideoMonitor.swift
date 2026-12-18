@@ -286,7 +286,9 @@ enum BrowserVideoScript {
     var ttl=d.title||String(document.title||'').replace(/^[(][0-9]+[)] /,'').replace(/ - YouTube( Music)?$/,'');
     var au=d.author||'';
     if(!au){try{var ae=document.querySelector('ytd-watch-metadata #owner ytd-channel-name a, #owner #channel-name a');if(ae)au=String(ae.textContent||'').trim();}catch(e){}}
-    try{(function(){var w=LBSPEED;if(w!==1){if(Math.abs(v.playbackRate-w)>0.001){v.playbackRate=w;}var pp=!LBPITCH;if(v.preservesPitch!==pp){v.preservesPitch=pp;}v.__lb=1;}else if(v.__lb===1){v.playbackRate=1;v.preservesPitch=true;v.__lb=0;}})();}catch(e){}
+    try{(function(){var w=LBSPEED;var ss=NaN;try{ss=parseFloat(sessionStorage.getItem('lbRate'));}catch(e){}
+    if(w!==1){if(Math.abs(v.playbackRate-w)>0.001){v.playbackRate=w;}var pp=!LBPITCH;if(v.preservesPitch!==pp){v.preservesPitch=pp;}v.__lb=1;try{sessionStorage.setItem('lbRate',String(w));}catch(e){}}
+    else if(v.__lb===1||(ss>0&&ss!==1&&Math.abs(v.playbackRate-ss)<0.001)){v.playbackRate=1;v.preservesPitch=true;v.__lb=0;try{sessionStorage.removeItem('lbRate');}catch(e){}}})();}catch(e){}
     var o={ok:true,api:api,music:location.hostname==='music.youtube.com',id:id,title:ttl,author:au,t:v.currentTime,dur:v.duration,r:v.playbackRate,n:Date.now(),paused:!!(v.paused||v.ended),ad:!!(p&&p.classList&&p.classList.contains('ad-showing'))};
     if(o.music){
     var te=document.querySelector('ytmusic-player-bar .title');
@@ -459,8 +461,23 @@ enum BrowserVideoScript {
     /// (a record slowed down) or stays where it is. The Sound page sets them.
     static var speed = 1.0
     static var speedFollowsPitch = true
+    /// Whether a script that changes a video's speed was ever sent, so that switching LyricBar's reading off
+    /// (or quitting) knows the pages may still be playing at the speed it chose.
+    static var speedSent = false
+
+    /// Puts a page back to normal speed if LyricBar set the speed: on the video it changed, or on one made
+    /// since (YouTube carries the speed over to the next video element and across a reload; the tab
+    /// remembers what LyricBar chose). A speed the person chose themselves is left alone.
+    static let restoreJS: String = """
+    (function(){try{var v=document.querySelector('video');if(!v)return 'none';
+    var ss=NaN;try{ss=parseFloat(sessionStorage.getItem('lbRate'));}catch(e){}
+    if(v.__lb===1||(ss>0&&ss!==1&&Math.abs(v.playbackRate-ss)<0.001)){v.playbackRate=1;v.preservesPitch=true;v.__lb=0;try{sessionStorage.removeItem('lbRate');}catch(e){}return 'reset';}
+    return 'ok';}catch(e){return 'err';}})();
+    """
+    .split(separator: "\n").map { $0.trimmingCharacters(in: .whitespaces) }.joined(separator: " ")
 
     static func readerJS(fetch: CaptionFetchRequest?) -> String {
+        if speed != 1 { speedSent = true }
         let want = fetch.map { "{id:'\(safe($0.id))',lc:'\(safe($0.language))',k:'\(safe($0.kind))'}" } ?? "null"
         return reader
             .replacingOccurrences(of: "LBCOMMENTS", with: readComments ? "true" : "false")
@@ -732,10 +749,34 @@ final class BrowserVideoMonitor: ObservableObject {
             timer = nil
             reset()
             status = .off
+            restoreSpeed()
         }
     }
 
     @objc private func tickFired() { tick() }
+
+    /// Puts every YouTube tab back to normal speed if LyricBar had changed it. Reading the tabs is
+    /// what takes the speed off again when the person switches it off, so this is for when that
+    /// reading stops (LyricBar switched off, or quitting): without it a tab would stay slowed down.
+    /// With `wait`, holds on for up to that many seconds for the browsers to answer.
+    func restoreSpeed(wait: TimeInterval = 0) {
+        guard BrowserVideoScript.speedSent else { return }
+        BrowserVideoScript.speedSent = false
+        let browsers = VideoBrowser.allCases.filter(\.isRunning)
+        guard !browsers.isEmpty else { return }
+        let web = useWebPlayers
+        let extra = extraSites
+        let finished = DispatchSemaphore(value: 0)
+        browserQueue.async {
+            for browser in browsers {
+                guard let script = NSAppleScript(source: BrowserVideoScript.scan(browser, js: BrowserVideoScript.restoreJS, sites: web, extraSites: extra)) else { continue }
+                var error: NSDictionary?
+                script.executeAndReturnError(&error)
+            }
+            finished.signal()
+        }
+        if wait > 0 { _ = finished.wait(timeout: .now() + wait) }
+    }
 
     /// Looks at the tab now, without waiting for the next tick.
     func refreshNow() {

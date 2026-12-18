@@ -243,11 +243,13 @@ final class SelfTestRunner {
         var fakeNow = 1700000000000;
         Date.now = function() { fakeNow += 250; return fakeNow; };
         var bar = {};
+        function makeVideo() { return { get duration() { return videoLength; }, currentTime: 12.5, paused: false, ended: false, playbackRate: 1, preservesPitch: true }; }
+        var theVideo = makeVideo();
         var flexyData = null, watchPage = '', commentTexts = [];
         var document = {
           title: 'tab title',
           querySelector: function(q) {
-            if (q === 'video') return { duration: videoLength, currentTime: 12.5, paused: false, ended: false };
+            if (q === 'video') return theVideo;
             if (q === 'ytd-watch-flexy') return flexyData ? { getAttribute: function(a) { return a === 'video-id' ? 'abc123' : null; }, data: flexyData } : null;
             if (q === '#description-inline-expander') return pageDescription ? { innerText: pageDescription.slice(0, 20), textContent: pageDescription } : null;
             if (q === 'ytmusic-player-bar .title') return { textContent: '  Blinding Lights ' };
@@ -277,6 +279,44 @@ final class SelfTestRunner {
             expect(first.cs == nil, "a caption download started without being asked")
             expect(first.n != nil, "no page clock")
         } else { problems.append("the first read gave nothing usable") }
+
+        // The speed the person chose goes onto the video, and comes off again when they switch it off,
+        // even for a video element made since (YouTube carries the speed over) and without touching a
+        // speed the person set in YouTube themselves.
+        func rate() -> Double { context.evaluateScript("theVideo.playbackRate")?.toDouble() ?? -1 }
+        func keepsPitch() -> Bool { context.evaluateScript("theVideo.preservesPitch")?.toBool() ?? false }
+        let savedSpeed = (BrowserVideoScript.speed, BrowserVideoScript.speedFollowsPitch)
+        BrowserVideoScript.speedFollowsPitch = true
+        BrowserVideoScript.speed = 0.85
+        _ = read(nil)
+        expect(abs(rate() - 0.85) < 0.001 && !keepsPitch(), "the chosen speed was not put on the video (rate \(rate()), keeps pitch \(keepsPitch()))")
+        BrowserVideoScript.speed = 1
+        _ = read(nil)
+        expect(rate() == 1 && keepsPitch(), "switching the speed off did not put the video back to normal (rate \(rate()), keeps pitch \(keepsPitch()))")
+        BrowserVideoScript.speed = 1.4
+        BrowserVideoScript.speedFollowsPitch = false
+        _ = read(nil)
+        expect(abs(rate() - 1.4) < 0.001 && keepsPitch(), "a speed with the pitch kept was not put on the video (rate \(rate()), keeps pitch \(keepsPitch()))")
+        context.evaluateScript("var carried = theVideo.playbackRate; theVideo = makeVideo(); theVideo.playbackRate = carried;")
+        BrowserVideoScript.speed = 1
+        _ = read(nil)
+        expect(rate() == 1, "a video element made after the speed was set stayed at the chosen speed (\(rate()))")
+        context.evaluateScript("theVideo.playbackRate = 1.5;")
+        _ = read(nil)
+        expect(rate() == 1.5, "a speed the person set in YouTube themselves was changed (\(rate()))")
+        expect(js("sessionStorage.dump()") == "{}", "the speed left a note behind in the tab after it was put back: \(js("sessionStorage.dump()"))")
+        // Putting the pages back when the reading stops uses its own small script.
+        BrowserVideoScript.speed = 0.85
+        BrowserVideoScript.speedFollowsPitch = true
+        context.evaluateScript("theVideo = makeVideo();")
+        _ = read(nil)
+        expect(abs(rate() - 0.85) < 0.001, "the speed was not put on the video again (\(rate()))")
+        expect(!BrowserVideoScript.restoreJS.contains("\"") && !BrowserVideoScript.restoreJS.contains("\\") && !BrowserVideoScript.restoreJS.contains("\n"), "the restore script has a double quote, a backslash or a line break")
+        context.evaluateScript("theVideo = (function() { var v = makeVideo(); v.playbackRate = 0.85; v.preservesPitch = false; return v; })();")
+        expect(js(BrowserVideoScript.restoreJS) == "reset" && rate() == 1 && keepsPitch(), "the restore script did not put a slowed page back (rate \(rate()))")
+        expect(js(BrowserVideoScript.restoreJS) == "ok", "the restore script changed a page that was already normal")
+        (BrowserVideoScript.speed, BrowserVideoScript.speedFollowsPitch) = savedSpeed
+        context.evaluateScript("sessionStorage.removeItem('lbRate'); theVideo = makeVideo();")
 
         // Chrome may run the script where the page's own objects can't be seen: the page's address
         // and text still say which video it is.
