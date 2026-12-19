@@ -887,7 +887,6 @@ enum JapaneseStrings {
         ("The timing is a guess for this version", "このバージョンのタイミングは推定です"),
         ("This looks sped up or slowed down, so LyricBar stretched the studio recording's lyrics to fit its length. If they are off, tap Resync.", "このバージョンは速度が変えられているようなので、LyricBar はスタジオ録音の歌詞をその長さに合わせて伸縮しました。ずれている場合は「同期し直す」を押してください。"),
         ("Listen to the music to line the lyrics up", "音楽を聴いて歌詞の位置を合わせる"),
-        ("Off by default. LyricBar listens to the song with Apple's speech recognition on this Mac. When a song starts, its lyrics wait until the first line is heard and then start from there; part-way through a song it listens for a minute or two and moves the lyrics to when the words are really sung. Nothing is recorded, stored or sent anywhere. macOS asks for System Audio Recording and Speech Recognition the first time. It works best on songs with clear vocals in English, Chinese, Japanese or Korean.", "初期設定ではオフです。LyricBar はこの Mac 上の Apple の音声認識で曲を聴きます。曲が始まると、最初の1行が聞こえるまで歌詞は待ち、そこから始まります。曲の途中では1〜2分ほど聴いて、言葉が実際に歌われる時刻に歌詞を合わせます。録音・保存・送信は一切しません。初回は macOS が「システムオーディオの録音」と「音声認識」の許可を求めます。英語・中国語・日本語・韓国語で、歌声がはっきりした曲に向いています。"),
         ("Check by listening", "聴いて確認"),
         ("Stop listening", "聴くのをやめる"),
         ("Lined up by listening", "聴いた結果に合わせました"),
@@ -901,5 +900,6 @@ enum JapaneseStrings {
         ("Hand-timed word-by-word lyrics from AMLL TTML DB", "AMLL TTML DB の手作業で付けた単語ごとの歌詞"),
         ("A free, public-domain library of lyrics timed word by word by hand and checked by reviewers. The list of songs is downloaded and searched on your Mac; only the one lyric file it needs is fetched from GitHub.", "手作業で単語ごとにタイミングを付け、レビューも受けた、無料のパブリックドメインの歌詞ライブラリです。曲の一覧は Mac にダウンロードして Mac 上で検索し、必要な歌詞ファイル 1 つだけを GitHub から取得します。"),
         ("Lyrics timed word by word by hand, from a free public-domain library", "手作業で単語ごとにタイミングを付けた歌詞（無料のパブリックドメインのライブラリ）"),
+        ("On by default. LyricBar listens to the song with Apple's speech recognition on this Mac. When a song starts, its lyrics wait until the first line is heard and then start from there; part-way through a song it listens for a minute or two and moves the lyrics to when the words are really sung. Nothing is recorded, stored or sent anywhere. macOS asks for System Audio Recording and Speech Recognition the first time. It works best on songs with clear vocals in English, Chinese, Japanese or Korean. For Chinese, Japanese or Korean songs this Mac needs that language's dictation downloaded (System Settings, Keyboard, Dictation).", "初期設定ではオンです。LyricBar はこの Mac 上の Apple の音声認識で曲を聴きます。曲が始まると、最初の1行が聞こえるまで歌詞は待ち、そこから始まります。曲の途中では1〜2分ほど聴いて、言葉が実際に歌われる時刻に歌詞を合わせます。録音・保存・送信は一切しません。初回は macOS が「システムオーディオの録音」と「音声認識」の許可を求めます。英語・中国語・日本語・韓国語で、歌声がはっきりした曲に向いています。中国語・日本語・韓国語の曲では、この Mac にその言語の音声入力（システム設定、キーボード、音声入力）がダウンロードされている必要があります。"),
     ]
 }

@@ -173,4 +173,30 @@ final class AudioListeningTests: XCTestCase {
         XCTAssertEqual(AudioListening.language(of: ["너를 사랑해", "우리 함께"]), "ko-KR")
         XCTAssertNil(AudioListening.language(of: ["", "  "]))
     }
+
+    func testAMacWithoutOneChineseModelIsTriedWithTheOthers() {
+        XCTAssertEqual(AudioListening.languageCandidates(for: "zh-CN"), ["zh-CN", "zh-TW", "zh-HK"])
+        XCTAssertEqual(AudioListening.languageCandidates(for: "zh-TW").first, "zh-TW")
+        XCTAssertEqual(AudioListening.languageCandidates(for: "en-US").first, "en-US")
+        XCTAssertTrue(AudioListening.languageCandidates(for: "en-US").contains("en-GB"))
+        // A language with no sibling is tried alone, and an unknown one as it is.
+        XCTAssertEqual(AudioListening.languageCandidates(for: "ja-JP"), ["ja-JP"])
+        XCTAssertEqual(AudioListening.languageCandidates(for: "ko-KR"), ["ko-KR"])
+        XCTAssertEqual(AudioListening.languageCandidates(for: "xx-YY"), ["xx-YY"])
+        for code in ["zh-CN", "zh-TW", "en-US", "ja-JP"] {
+            let list = AudioListening.languageCandidates(for: code)
+            XCTAssertEqual(Set(list).count, list.count, "no locale twice for \(code)")
+        }
+    }
+
+    func testTraditionalCharactersHeardFitSimplifiedLyrics() throws {
+        // A Taiwan model writes Traditional characters; the lyrics are Simplified. Both are compared in one script.
+        let lines: [(time: Double, text: String)] = [
+            (12, "银河绕过沉睡港湾"), (18, "灯笼漂向远方山岗"), (24, "风吹开了旧门窗"),
+        ]
+        let heard = "銀河繞過沉睡港灣".enumerated().map { CaptionWord(time: 14 + 0.4 * Double($0.offset), text: String($0.element)) }
+        let found = try XCTUnwrap(FirstLineListening.find(lines: lines, heard: heard))
+        XCTAssertEqual(found.offset, 2.0, accuracy: 0.6)
+        XCTAssertEqual(found.line, 0)
+    }
 }

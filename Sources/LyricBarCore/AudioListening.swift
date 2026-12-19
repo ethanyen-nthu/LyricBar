@@ -117,6 +117,18 @@ public enum AudioListening {
         return abs(latest.offset) >= minimumShift ? .move(latest) : .fits(latest)
     }
 
+    /// The speech recognition locales to try for `language`, best first. A Mac keeps a language's own
+    /// model only for the dictation languages it has added, so one without Mainland Mandarin may still
+    /// have Taiwan's, and singing in either is heard the same way (the words are compared in one script).
+    public static func languageCandidates(for language: String) -> [String] {
+        switch language {
+        case "zh-CN": return ["zh-CN", "zh-TW", "zh-HK"]
+        case "zh-TW": return ["zh-TW", "zh-CN", "zh-HK"]
+        case "en-US": return ["en-US", "en-GB", "en-AU", "en-CA", "en-IN"]
+        default: return [language]
+        }
+    }
+
     /// The speech recognition language to listen in, from the writing of the lyrics: Korean,
     /// Japanese (any kana), Chinese, otherwise English. Nil when there is no text.
     public static func language(of lines: [String]) -> String? {

@@ -193,6 +193,7 @@ final class AudioListener {
     ) async -> Outcome {
         let prepared = await recognizerReady(for: language)
         guard let recognizer = prepared.recognizer else { return .nothing(prepared.failure ?? "speech recognition is not available") }
+        if let used = prepared.language, used != language { progress("listening in \(used): this Mac has no speech recognition of its own for \(language)") }
 
         let tap = SystemAudioTap()
         do { try tap.start() } catch { return .nothing("could not listen to the sound: \(error)") }
@@ -273,23 +274,30 @@ final class AudioListener {
     }
 
     /// Speech Recognition allowed, and a recognizer that works on this Mac in `language` (or why not).
-    private func recognizerReady(for language: String) async -> (recognizer: SFSpeechRecognizer?, failure: String?) {
+    /// When the Mac has no model of its own for `language`, a sibling locale it does have is used
+    /// (`AudioListening.languageCandidates`), and `language` in the result says which.
+    private func recognizerReady(for language: String) async -> (recognizer: SFSpeechRecognizer?, failure: String?, language: String?) {
         var status = SFSpeechRecognizer.authorizationStatus()
         if status == .notDetermined { status = await requestSpeechAuthorization() }
         switch status {
         case .authorized: break
-        case .denied: return (nil, "Speech Recognition is turned off for LyricBar (System Settings, Privacy & Security, Speech Recognition)")
-        case .restricted: return (nil, "Speech Recognition is restricted on this Mac")
-        default: return (nil, "Speech Recognition was not allowed")
+        case .denied: return (nil, "Speech Recognition is turned off for LyricBar (System Settings, Privacy & Security, Speech Recognition)", nil)
+        case .restricted: return (nil, "Speech Recognition is restricted on this Mac", nil)
+        default: return (nil, "Speech Recognition was not allowed", nil)
         }
-        guard let recognizer = SFSpeechRecognizer(locale: Locale(identifier: language)) else {
-            return (nil, "speech recognition does not know the language \(language)")
+        let candidates = AudioListening.languageCandidates(for: language)
+        var known = false
+        var unavailable = false
+        for code in candidates {
+            guard let recognizer = SFSpeechRecognizer(locale: Locale(identifier: code)) else { continue }
+            known = true
+            guard recognizer.isAvailable else { unavailable = true; continue }
+            guard recognizer.supportsOnDeviceRecognition else { continue }
+            return (recognizer, nil, code)
         }
-        guard recognizer.isAvailable else { return (nil, "speech recognition is not available right now") }
-        guard recognizer.supportsOnDeviceRecognition else {
-            return (nil, "this Mac has no speech recognition of its own for \(language) (System Settings, Keyboard, Dictation, can add the language)")
-        }
-        return (recognizer, nil)
+        if !known { return (nil, "speech recognition does not know the language \(language)", nil) }
+        if unavailable { return (nil, "speech recognition is not available right now", nil) }
+        return (nil, "this Mac has no speech recognition of its own for \(candidates.joined(separator: ", ")) (System Settings, Keyboard, Dictation, can add the language)", nil)
     }
 
     /// One window of sound being listened to: where in the song it began, and when (on the uptime clock).
@@ -335,6 +343,7 @@ final class AudioListener {
     ) async -> Outcome {
         let prepared = await recognizerReady(for: language)
         guard let recognizer = prepared.recognizer else { return .nothing(prepared.failure ?? "speech recognition is not available") }
+        if let used = prepared.language, used != language { progress("listening in \(used): this Mac has no speech recognition of its own for \(language)") }
         let tap = SystemAudioTap()
         do { try tap.start() } catch { return .nothing("could not listen to the sound: \(error)") }
         defer {
