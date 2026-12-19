@@ -1215,6 +1215,14 @@ final class SelfTestRunner {
             line += "\(lines.count) lines, \(words) with word timing, first at \(String(format: "%.1f", lines.first?.time ?? 0)) s, last at \(String(format: "%.1f", lines.last?.time ?? 0)) s"
             table.append(line)
         }
+        // With Spotify's number, the hand-timed lyrics are used before LRCLIB's, which has several copies of this song
+        // that disagree about where the first line is.
+        let spotifySong = TrackQuery(title: "晴天", artist: "周杰伦", album: "叶惠美", duration: 269, spotifyID: "0F02KChKwbcQ3tk4q1YxLH")
+        if let result = try? await LyricsProvider().lookup(spotifySong, first: source), let used = result.record {
+            let name = LyricSourceName.name(forRecordID: used.id)
+            table.append("with LRCLIB too: \(name)")
+            if name != "AMLL TTML DB" { return .fail("LRCLIB's copy was used instead of the hand-timed one: \(name)") }
+        }
         // A song that is not in the library, and an artist that is wrong for one that is.
         let strangers: [TrackQuery] = [
             TrackQuery(title: "Not A Real Song Title 7731", artist: "Nobody In Particular", album: "", duration: 199),

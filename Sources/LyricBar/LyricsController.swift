@@ -670,8 +670,9 @@ final class LyricsController: ObservableObject {
         // Other sources, only the ones the person turned on. AMLL goes first (every word timed by hand and
         // checked), then Kugou, which times every word too.
         var others: [any FallbackLyricsSource] = []
-        if store.prefs.useAMLL {
-            others.append(AMLLSource())
+        let handTimed: (any FallbackLyricsSource)? = store.prefs.useAMLL ? AMLLSource() : nil
+        if let handTimed {
+            others.append(handTimed)
             Task { await AMLLIndexStore.shared.warmUp() }
         }
         if store.prefs.useKugou { others.append(KugouSource()) }
@@ -850,7 +851,7 @@ final class LyricsController: ObservableObject {
             }
             let started = ProcessInfo.processInfo.systemUptime
             do {
-                var result = try await provider.lookup(query, extra: extra, words: words, moreWords: moreWords, isVideo: isYouTube)
+                var result = try await provider.lookup(query, first: handTimed, extra: extra, words: words, moreWords: moreWords, isVideo: isYouTube)
                 // Also when the first answer is text only: a timed copy may exist under the other reading.
                 if isYouTube, result.record?.hasSynced != true, result.failure == nil {
                     // The title may not have been read as a song and an artist the right way (or

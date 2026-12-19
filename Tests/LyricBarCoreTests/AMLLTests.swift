@@ -197,6 +197,29 @@ final class AMLLTests: XCTestCase {
         XCTAssertEqual(LyricSourceName.name(forRecordID: 42), "LRCLIB #42")
     }
 
+    func testSpedUpOrSlowedUploadsAreNotGivenTheOriginalsLyricsByName() {
+        let index = AMLLIndex.parse(indexData(songLines))
+        for title in ["Night Song (slowed + reverb)", "Night Song sped up", "Night Song - Nightcore", "Night Song karaoke"] {
+            XCTAssertTrue(index.matches(for: query(title)).isEmpty, title)
+        }
+        // Spotify's number is the recording itself, so it still finds the song.
+        XCTAssertFalse(index.matches(for: query("Night Song (slowed + reverb)", id: "sp1")).isEmpty)
+    }
+
+    // MARK: Before LRCLIB
+
+    func testHandTimedLyricsWinOverLRCLIBsCopyAndLRCLIBIsUsedWhenThereAreNone() async throws {
+        let copy = LRCLIBRecord(id: 7, trackName: "Night Song", artistName: "The Band", duration: 150,
+                                syncedLyrics: "[00:01.00]one\n[00:05.00]two\n[00:09.00]three")
+        let provider = LyricsProvider(client: AMLLStubLRCLIB(record: copy))
+        let hand = source(files: ["1800000000000-1-bbbb.ttml": ttml])
+        let won = try await provider.lookup(query(), first: hand)
+        XCTAssertEqual(won.record.map { LyricSourceName.name(forRecordID: $0.id) }, "AMLL TTML DB")
+        XCTAssertTrue(won.trace.first?.contains("timed by hand") ?? false)
+        let without = try await provider.lookup(query("Other Song", "Other Band"), first: hand)
+        XCTAssertEqual(without.record?.id, 7)
+    }
+
     // MARK: Keeping the index
 
     private func temporaryFile() -> URL {
@@ -245,4 +268,10 @@ final class AMLLTests: XCTestCase {
         _ = await errorPage.find(query())
         XCTAssertEqual(try Data(contentsOf: file), good, "an error page must not replace the index")
     }
+}
+
+private struct AMLLStubLRCLIB: LyricsSource {
+    var record: LRCLIBRecord?
+    func get(_ q: TrackQuery) async throws -> LRCLIBRecord? { record }
+    func search(title: String?, artist: String?, query: String?) async throws -> [LRCLIBRecord] { [] }
 }

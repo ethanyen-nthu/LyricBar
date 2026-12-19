@@ -317,14 +317,24 @@ public struct LyricsProvider: Sendable {
     /// `words` (and `moreWords`), sources whose lyrics carry word timing, are asked in turn about a
     /// song LRCLIB has timed by line only; the first copy that plainly agrees with LRCLIB's is used instead.
     /// For a video (`isVideo`) a word-timed copy of the studio recording is also moved onto the video.
+    ///
+    /// `first` is asked before LRCLIB and wins whenever it has timed lyrics: it is for a source whose lyrics were
+    /// timed by hand against this very recording (AMLL TTML DB), which is more than a copy that merely agrees with
+    /// what LRCLIB has can say.
     public func lookup(
         _ query: TrackQuery,
+        first: (any FallbackLyricsSource)? = nil,
         extra: (any FallbackLyricsSource)? = nil,
         words: (any FallbackLyricsSource)? = nil,
         moreWords: [any FallbackLyricsSource] = [],
         isVideo: Bool = false
     ) async throws -> LookupResult {
-        var result = try await lookupRecord(query, extra: extra, words: words, moreWords: moreWords, isVideo: isVideo)
+        var result: LookupResult
+        if let first, let found = await first.find(query), found.hasSynced {
+            result = LookupResult(record: found, failure: nil, trace: ["\(first.name): timed by hand against this recording, used before the other sources"])
+        } else {
+            result = try await lookupRecord(query, extra: extra, words: words, moreWords: moreWords, isVideo: isVideo)
+        }
         // An instrumental recording is as long as the song, and the lookup drops "(Instrumental)" when it cleans the
         // title, so the song's sung lyrics would fit it. They are not its lyrics.
         if SongVersion.isInstrumental(query.title), result.failure == nil { SongVersion.settle(&result, for: query) }

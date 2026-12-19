@@ -103,7 +103,8 @@ public struct AMLLIndex: Sendable {
         }
         let titleKey = ChineseScript.matchKey(query.title)
         let artistKeys = Self.artistKeys(query.artist)
-        if !titleKey.isEmpty, !artistKeys.isEmpty, let positions = byTitle[titleKey] {
+        // A name is not enough for a recording that has been sped up, slowed, or made into something else.
+        if !titleKey.isEmpty, !artistKeys.isEmpty, !Self.isAltered(query.title), let positions = byTitle[titleKey] {
             let wanted = KugouSource.qualifiers(in: query.title)
             for position in positions.sorted(by: { entries[$0].stamp > entries[$1].stamp }) {
                 let entry = entries[position]
@@ -115,6 +116,16 @@ public struct AMLLIndex: Sendable {
             }
         }
         return Array(found.prefix(3))
+    }
+
+    private static let alteredWords = try! NSRegularExpression(
+        pattern: #"\b(nightcore|karaoke|mashup|8d audio|8d|bass boosted|slowed|sped up|speed up|sped-up|reverb)\b"#, options: .caseInsensitive)
+
+    /// True when the title says the recording is a sped-up, slowed, nightcore, karaoke or mashup version
+    /// of the song: the hand-timed lyrics are for the original.
+    static func isAltered(_ title: String) -> Bool {
+        if SpeedVariant.claim(in: title) != nil { return true }
+        return alteredWords.firstMatch(in: title, range: NSRange(location: 0, length: (title as NSString).length)) != nil
     }
 
     /// "Hebe Tien, A-Mei" is two artists; an entry's artist can be written the same way.
