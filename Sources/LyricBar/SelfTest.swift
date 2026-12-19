@@ -64,6 +64,10 @@ final class SelfTestRunner {
         // First, while the app is still as it was at launch: nothing is playing.
         await check("Launch", "with nothing playing the window says what it waits for, then steps aside") { await self.launchWithNothingPlaying() }
 
+        // Listening is on for a new install; the checks below have no audio to listen to, and with it on a song that has
+        // just started waits for a first line that never comes.
+        await check("Settings", "listening to the music is on in a fresh settings file, and off for the checks that follow") { self.listeningOnByDefault() }
+
         // The built-in demo song: lyrics, timing and every window.
         await check("Lyrics", "the demo song shows lyrics and lines advance on time") { await self.lineTiming(label: "demo song") }
         await check("Lyrics", "diagnostics report is complete") { await self.diagnostics() }
@@ -117,6 +121,15 @@ final class SelfTestRunner {
         await check("Music sites", "a song from another music site is looked up by name") { await self.webPlayerLookup() }
 
         finish(took: Date().timeIntervalSince(started))
+    }
+
+    private func listeningOnByDefault() -> Outcome {
+        guard Preferences().listenToAlign else { return .fail("listening is off in a fresh settings file") }
+        guard let old = try? JSONDecoder().decode(Preferences.self, from: Data("{}".utf8)), old.listenToAlign else {
+            return .fail("a settings file that says nothing about it loads with listening off")
+        }
+        store.prefs.listenToAlign = false
+        return .pass("on in a fresh file; switched off here, where there is no sound to hear")
     }
 
     // MARK: YouTube
