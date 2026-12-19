@@ -442,6 +442,8 @@ private struct SourcesList: View {
                  on: !prefs.lyricsFolder.isEmpty, used: used == "your lyrics folder"),
             Item(id: "lrclib", title: "LRCLIB", detail: tr("A community database of timed lyrics"),
                  on: true, used: used.hasPrefix("LRCLIB")),
+            Item(id: "amll", title: "AMLL TTML DB", detail: tr("Lyrics timed word by word by hand, from a free public-domain library"),
+                 on: prefs.useAMLL, used: used == "AMLL TTML DB"),
             Item(id: "kugou", title: "Kugou", detail: tr("Times every word, mostly for Chinese, Japanese, Korean and English songs"),
                  on: prefs.useKugou, used: used == "Kugou"),
             Item(id: "better", title: "Better Lyrics", detail: tr("Apple Music's word-by-word lyrics, from a free community service"),

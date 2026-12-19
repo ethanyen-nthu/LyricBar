@@ -96,6 +96,7 @@ final class SelfTestRunner {
         // The lookup itself, for a spread of songs.
         await check("Lookup", "live lookup finds timed lyrics for English and Chinese songs") { await self.lookups() }
         await check("Lookup", "Kugou gives word-by-word lyrics for real songs, and they replace LRCLIB's line-timed ones only when they agree") { await self.kugouWords() }
+        await check("Lookup", "AMLL TTML DB gives hand-timed word-by-word lyrics, by Spotify's number or by name") { await self.amllWords() }
         await check("Lookup", "music videos (longer than the song) get lyrics, a studio guess and word timing") { await self.videoLookups() }
 
         // The YouTube option has no browser to read here, so its page script runs against a mock
@@ -1189,6 +1190,47 @@ final class SelfTestRunner {
         if reached == 0 { return .skip("could not reach Kugou from here") }
         if withWords < songs.count / 2 { return .fail("word timing for only \(withWords) of \(songs.count) songs; see the notes above") }
         return .pass("word timing for \(withWords) of \(songs.count) songs; \(upgraded) swapped in for LRCLIB's line-timed copy")
+    }
+
+    /// AMLL TTML DB over the real network: the index is downloaded and searched, a lyric file fetched and read. Songs
+    /// it has are found (one by Spotify's number, others by name in either Chinese script); a song it does not have
+    /// finds nothing, which is the check that a name alone never gives another song's lyrics. Only times are printed.
+    private func amllWords() async -> Outcome {
+        let wanted: [(title: String, artist: String, seconds: Double, id: String)] = [
+            ("晴天", "周杰伦", 269, "0F02KChKwbcQ3tk4q1YxLH"),
+            ("晴天", "周杰倫", 269, ""),
+            ("Blinding Lights", "The Weeknd", 200, ""),
+        ]
+        let source = AMLLSource(store: AMLLIndexStore())
+        var table: [String] = []
+        var found = 0
+        for song in wanted {
+            let query = TrackQuery(title: song.title, artist: song.artist, album: "", duration: song.seconds, spotifyID: song.id)
+            var line = "\(song.title) / \(song.artist)\(song.id.isEmpty ? "" : " (by Spotify's number)"): "
+            guard let record = await source.find(query) else { table.append(line + "nothing"); continue }
+            let lines = LRC.parse(record.syncedLyrics ?? "")
+            let words = lines.filter { !$0.words.isEmpty }.count
+            guard !lines.isEmpty, words * 2 >= lines.count else { return .fail(line + "\(words) of \(lines.count) lines with word timing") }
+            found += 1
+            line += "\(lines.count) lines, \(words) with word timing, first at \(String(format: "%.1f", lines.first?.time ?? 0)) s, last at \(String(format: "%.1f", lines.last?.time ?? 0)) s"
+            table.append(line)
+        }
+        // A song that is not in the library, and an artist that is wrong for one that is.
+        let strangers: [TrackQuery] = [
+            TrackQuery(title: "Not A Real Song Title 7731", artist: "Nobody In Particular", album: "", duration: 199),
+            TrackQuery(title: "晴天", artist: "Someone Else", album: "", duration: 269),
+        ]
+        for query in strangers {
+            if let record = await source.find(query) {
+                return .fail("\(query.title) / \(query.artist) should find nothing, but got #\(record.id)")
+            }
+            table.append("\(query.title) / \(query.artist): nothing, as expected")
+        }
+        notes.append("AMLL TTML DB:<br>" + table.joined(separator: "<br>"))
+        print(table.joined(separator: "\n"))
+        if found == 0 { return .skip("could not read the index or a lyric file from here") }
+        if found < wanted.count { return .fail("\(found) of \(wanted.count) songs found; see the notes above") }
+        return .pass("\(found) of \(wanted.count) songs found with word timing; a stranger and a wrong artist found nothing")
     }
 
     /// Looks up music videos the way the YouTube option does: the video is longer than the song, so the lyrics

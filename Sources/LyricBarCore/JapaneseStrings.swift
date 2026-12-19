@@ -898,5 +898,8 @@ enum JapaneseStrings {
         ("Listening for the first line…", "最初の1行を聴いています…"),
         ("Lined up by hearing the first line", "最初の1行を聴いて合わせました"),
         ("Could not hear the first line; the lyrics follow their own timing", "最初の1行を聴き取れなかったため、歌詞は元の時間どおりに表示します"),
+        ("Hand-timed word-by-word lyrics from AMLL TTML DB", "AMLL TTML DB の手作業で付けた単語ごとの歌詞"),
+        ("A free, public-domain library of lyrics timed word by word by hand and checked by reviewers. The list of songs is downloaded and searched on your Mac; only the one lyric file it needs is fetched from GitHub.", "手作業で単語ごとにタイミングを付け、レビューも受けた、無料のパブリックドメインの歌詞ライブラリです。曲の一覧は Mac にダウンロードして Mac 上で検索し、必要な歌詞ファイル 1 つだけを GitHub から取得します。"),
+        ("Lyrics timed word by word by hand, from a free public-domain library", "手作業で単語ごとにタイミングを付けた歌詞（無料のパブリックドメインのライブラリ）"),
     ]
 }

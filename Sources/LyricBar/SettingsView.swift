@@ -1608,6 +1608,11 @@ private struct LyricsPage: View {
             SettingsSection(tr("Sources"), footnote: tr("Lyrics come from LRCLIB. With Kugou or Better Lyrics on, lyrics that match LRCLIB's are swapped for the word-timed copy. Unsynced lyrics are spread evenly across the song, so their timing is only approximate.")) {
                 ToggleRow(title: tr("Use unsynced lyrics as a fallback"), isOn: $store.prefs.fallbackUnsynced)
                 ToggleRow(
+                    title: tr("Hand-timed word-by-word lyrics from AMLL TTML DB"),
+                    detail: tr("A free, public-domain library of lyrics timed word by word by hand and checked by reviewers. The list of songs is downloaded and searched on your Mac; only the one lyric file it needs is fetched from GitHub."),
+                    isOn: $store.prefs.useAMLL
+                )
+                ToggleRow(
                     title: tr("Word-by-word lyrics from Kugou"),
                     detail: tr("Lights up each word as it is sung, and finds songs LRCLIB doesn't have. Sends the song's name, artist and length to lyrics.kugou.com."),
                     isOn: $store.prefs.useKugou

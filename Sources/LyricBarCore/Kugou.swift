@@ -358,6 +358,7 @@ public enum LyricSourceName {
     public static func name(forRecordID id: Int) -> String {
         if id > 0 { return "LRCLIB #\(id)" }
         if id == LyricsFolder.recordID { return "your lyrics folder" }
+        if id <= (AMLL.baseID + betterLyricsBase) / 2 { return "AMLL TTML DB" }
         if id <= betterLyricsBase / 2 { return "Better Lyrics" }
         return id <= kugouBase / 2 ? "Kugou" : "NetEase"
     }

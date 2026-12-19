@@ -660,14 +660,20 @@ final class LyricsController: ObservableObject {
             self.loadingIsSlow = true
         }
         let id = snap.trackID
-        let query = TrackQuery(title: snap.title, artist: snap.artist, album: snap.album, duration: snap.duration)
+        let spotifyID = id.hasPrefix("spotify:track:") ? String(id.dropFirst("spotify:track:".count)) : ""
+        let query = TrackQuery(title: snap.title, artist: snap.artist, album: snap.album, duration: snap.duration, spotifyID: spotifyID)
         let provider = self.provider
         let cache = self.cache
 
         let staleAfter = Self.untimedRecheckInterval
         let missWait = Self.missRetryInterval
-        // Other sources, only the ones the person turned on. Kugou goes first: it times every word.
+        // Other sources, only the ones the person turned on. AMLL goes first (every word timed by hand and
+        // checked), then Kugou, which times every word too.
         var others: [any FallbackLyricsSource] = []
+        if store.prefs.useAMLL {
+            others.append(AMLLSource())
+            Task { await AMLLIndexStore.shared.warmUp() }
+        }
         if store.prefs.useKugou { others.append(KugouSource()) }
         if store.prefs.useBetterLyrics { others.append(BetterLyricsSource()) }
         if store.prefs.useNetEase { others.append(NetEaseSource()) }

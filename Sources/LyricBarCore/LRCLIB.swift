@@ -71,12 +71,16 @@ public struct TrackQuery: Sendable, Hashable {
     public var artist: String
     public var album: String
     public var duration: TimeInterval
+    /// Spotify's own number for the track ("0F02KChKwbcQ3tk4q1YxLH"), when the song is playing in Spotify.
+    /// Empty otherwise.
+    public var spotifyID: String
 
-    public init(title: String, artist: String, album: String, duration: TimeInterval) {
+    public init(title: String, artist: String, album: String, duration: TimeInterval, spotifyID: String = "") {
         self.title = title
         self.artist = artist
         self.album = album
         self.duration = duration
+        self.spotifyID = spotifyID
     }
 
     /// Spotify titles often carry "(feat. X)" or "- Remastered 2011" and
@@ -98,7 +102,7 @@ public struct TrackQuery: Sendable, Hashable {
         a = a.trimmingCharacters(in: .whitespaces)
         if a.isEmpty { a = artist }
 
-        return TrackQuery(title: t, artist: a, album: album, duration: duration)
+        return TrackQuery(title: t, artist: a, album: album, duration: duration, spotifyID: spotifyID)
     }
 
     /// "七里香 Qi-Li-Xiang" by "周杰倫 Jay Chou" is 七里香 by 周杰倫 in the lyrics database: the
@@ -107,7 +111,7 @@ public struct TrackQuery: Sendable, Hashable {
     public func cjkHead() -> TrackQuery? {
         let t = Self.cjkWords(title), a = Self.cjkWords(artist)
         guard t != nil || a != nil else { return nil }
-        return TrackQuery(title: t ?? title, artist: a ?? artist, album: album, duration: duration)
+        return TrackQuery(title: t ?? title, artist: a ?? artist, album: album, duration: duration, spotifyID: spotifyID)
     }
 
     private static func isCJK(_ scalar: Unicode.Scalar) -> Bool {
@@ -144,7 +148,8 @@ public struct TrackQuery: Sendable, Hashable {
                 title: ChineseScript.convert(title, direction),
                 artist: ChineseScript.convert(artist, direction),
                 album: ChineseScript.convert(album, direction),
-                duration: duration
+                duration: duration,
+                spotifyID: spotifyID
             )
             if variant != self { out.append(variant) }
         }

@@ -898,5 +898,8 @@ enum TraditionalChineseStrings {
         ("Listening for the first line…", "正在聆聽第一句…"),
         ("Lined up by hearing the first line", "已依第一句對齊"),
         ("Could not hear the first line; the lyrics follow their own timing", "聽不到第一句，歌詞依原本的時間顯示"),
+        ("Hand-timed word-by-word lyrics from AMLL TTML DB", "AMLL TTML DB 的手工逐字歌詞"),
+        ("A free, public-domain library of lyrics timed word by word by hand and checked by reviewers. The list of songs is downloaded and searched on your Mac; only the one lyric file it needs is fetched from GitHub.", "免費的公有領域歌詞庫，每個字都由人工打軸並經審核。歌曲清單會下載到你的 Mac 上搜尋，只有需要的那一個歌詞檔會從 GitHub 取得。"),
+        ("Lyrics timed word by word by hand, from a free public-domain library", "人工逐字打軸的歌詞，來自免費的公有領域歌詞庫"),
     ]
 }

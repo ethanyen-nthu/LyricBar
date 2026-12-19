@@ -898,5 +898,8 @@ enum KoreanStrings {
         ("Listening for the first line…", "첫 줄을 듣는 중…"),
         ("Lined up by hearing the first line", "첫 줄을 듣고 맞췄습니다"),
         ("Could not hear the first line; the lyrics follow their own timing", "첫 줄을 듣지 못해 가사를 원래 타이밍대로 표시합니다"),
+        ("Hand-timed word-by-word lyrics from AMLL TTML DB", "AMLL TTML DB의 수작업 단어별 가사"),
+        ("A free, public-domain library of lyrics timed word by word by hand and checked by reviewers. The list of songs is downloaded and searched on your Mac; only the one lyric file it needs is fetched from GitHub.", "단어마다 사람이 직접 타이밍을 맞추고 검수한 무료 퍼블릭 도메인 가사 라이브러리입니다. 곡 목록은 Mac으로 내려받아 Mac에서 검색하고, 필요한 가사 파일 하나만 GitHub에서 가져옵니다."),
+        ("Lyrics timed word by word by hand, from a free public-domain library", "사람이 단어별로 직접 타이밍을 맞춘 가사 (무료 퍼블릭 도메인 라이브러리)"),
     ]
 }
