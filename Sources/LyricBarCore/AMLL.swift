@@ -145,7 +145,7 @@ public struct TTMLLyrics: Equatable, Sendable {
     public var lastEnd: Double
 }
 
-public enum TTML {
+public enum AMLLFile {
     /// Reads a TTML lyric file. Words that are not sung by the main voice (backing vocals, translations,
     /// romanisation) are left out, so the lines are the ones a plain lyric copy would have. Nil when
     /// fewer than three lines come out.
@@ -191,16 +191,16 @@ public enum TTML {
         func parser(_ parser: XMLParser, didStartElement name: String, namespaceURI: String?, qualifiedName: String?, attributes: [String: String] = [:]) {
             switch name {
             case "body":
-                bodyEnd = attributes["dur"].flatMap(TTML.seconds)
+                bodyEnd = attributes["dur"].flatMap(AMLLFile.seconds)
             case "p":
-                line = Line(begin: attributes["begin"].flatMap(TTML.seconds), end: attributes["end"].flatMap(TTML.seconds))
+                line = Line(begin: attributes["begin"].flatMap(AMLLFile.seconds), end: attributes["end"].flatMap(AMLLFile.seconds))
             case "span":
                 guard line != nil else { stack.append(.plain); return }
                 if stack.contains(.skipped) || attributes["ttm:role"] != nil {
                     stack.append(.skipped)
                 } else if word != nil {
                     stack.append(.inside)
-                } else if let time = attributes["begin"].flatMap(TTML.seconds) {
+                } else if let time = attributes["begin"].flatMap(AMLLFile.seconds) {
                     word = Word(time: time, text: "")
                     stack.append(.word)
                 } else {
@@ -261,7 +261,7 @@ public enum TTML {
                     start = time
                     for word in words {
                         time = max(time, word.time)
-                        text += "<\(TTML.stamp(time))>" + word.text
+                        text += "<\(AMLLFile.stamp(time))>" + word.text
                     }
                     lastEnd = max(lastEnd, line.end ?? 0, time)
                 } else {
@@ -275,7 +275,7 @@ public enum TTML {
                 rows.append((start, text))
             }
             guard rows.count >= 3 else { return nil }
-            let lrc = rows.map { "[\(TTML.stamp($0.time))]\($0.text)" }.joined(separator: "\n")
+            let lrc = rows.map { "[\(AMLLFile.stamp($0.time))]\($0.text)" }.joined(separator: "\n")
             return TTMLLyrics(lrc: lrc, lineCount: rows.count, lastEnd: lastEnd)
         }
     }
@@ -407,7 +407,7 @@ public struct AMLLSource: FallbackLyricsSource {
                 var request = URLRequest(url: url)
                 request.timeoutInterval = 8
                 request.setValue("LyricBar/1.0 (https://github.com/ethanyen-nthu/LyricBar)", forHTTPHeaderField: "User-Agent")
-                guard let data = try? await fetch(request), data.count < 2_000_000, let lyrics = TTML.parse(data) else { continue }
+                guard let data = try? await fetch(request), data.count < 2_000_000, let lyrics = AMLLFile.parse(data) else { continue }
                 if !match.byID, !Self.fits(lastEnd: lyrics.lastEnd, duration: query.duration) { continue }
                 return LRCLIBRecord(
                     id: AMLL.recordID(for: match.entry.file),

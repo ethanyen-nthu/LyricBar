@@ -59,7 +59,7 @@ final class AMLLTests: XCTestCase {
     // MARK: Reading a file
 
     func testEveryWordKeepsItsTimeAndTheExtraVoicesAreLeftOut() throws {
-        let result = try XCTUnwrap(TTML.parse(Data(ttml.utf8)))
+        let result = try XCTUnwrap(AMLLFile.parse(Data(ttml.utf8)))
         XCTAssertEqual(result.lineCount, 4)
         XCTAssertEqual(result.lastEnd, 123, accuracy: 0.001)
         let lines = LRC.parse(result.lrc)
@@ -73,17 +73,17 @@ final class AMLLTests: XCTestCase {
     }
 
     func testTimesAreReadInEveryWayTheyAreWritten() throws {
-        XCTAssertEqual(try XCTUnwrap(TTML.seconds("01:02.345")), 62.345, accuracy: 0.0001)
-        XCTAssertEqual(try XCTUnwrap(TTML.seconds("1:02:03.5")), 3723.5, accuracy: 0.0001)
-        XCTAssertEqual(try XCTUnwrap(TTML.seconds("62.345")), 62.345, accuracy: 0.0001)
-        XCTAssertEqual(try XCTUnwrap(TTML.seconds("62.5s")), 62.5, accuracy: 0.0001)
-        XCTAssertNil(TTML.seconds("soon"))
-        XCTAssertNil(TTML.seconds("-3"))
+        XCTAssertEqual(try XCTUnwrap(AMLLFile.seconds("01:02.345")), 62.345, accuracy: 0.0001)
+        XCTAssertEqual(try XCTUnwrap(AMLLFile.seconds("1:02:03.5")), 3723.5, accuracy: 0.0001)
+        XCTAssertEqual(try XCTUnwrap(AMLLFile.seconds("62.345")), 62.345, accuracy: 0.0001)
+        XCTAssertEqual(try XCTUnwrap(AMLLFile.seconds("62.5s")), 62.5, accuracy: 0.0001)
+        XCTAssertNil(AMLLFile.seconds("soon"))
+        XCTAssertNil(AMLLFile.seconds("-3"))
     }
 
     func testAFileWithTooFewLinesOrNotXMLIsRefused() {
-        XCTAssertNil(TTML.parse(Data("<tt><body><div><p begin=\"1\"><span begin=\"1\" end=\"2\">a</span></p></div></body></tt>".utf8)))
-        XCTAssertNil(TTML.parse(Data("404: Not Found".utf8)))
+        XCTAssertNil(AMLLFile.parse(Data("<tt><body><div><p begin=\"1\"><span begin=\"1\" end=\"2\">a</span></p></div></body></tt>".utf8)))
+        XCTAssertNil(AMLLFile.parse(Data("404: Not Found".utf8)))
     }
 
     func testWordsThatGoBackInTimeAreHeldAtTheLastTime() throws {
@@ -94,7 +94,7 @@ final class AMLLTests: XCTestCase {
         <p begin="00:20.000"><span begin="00:20.000" end="00:21.000">e</span> <span begin="00:21.000" end="00:22.000">f</span></p>
         </div></body></tt>
         """
-        let lines = LRC.parse(try XCTUnwrap(TTML.parse(Data(odd.utf8))).lrc)
+        let lines = LRC.parse(try XCTUnwrap(AMLLFile.parse(Data(odd.utf8))).lrc)
         XCTAssertEqual(lines.count, 3)
         // Sorted by time, and a word is never earlier than the one before it.
         XCTAssertEqual(lines.map(\.time), lines.map(\.time).sorted())
