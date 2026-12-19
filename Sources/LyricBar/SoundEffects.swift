@@ -289,8 +289,9 @@ final class SoundEffects: ObservableObject {
                 mScope: kAudioObjectPropertyScopeGlobal,
                 mElement: kAudioObjectPropertyElementMain
             )
+            let outputChanged = selector == kAudioHardwarePropertyDefaultSystemOutputDevice
             let block: AudioObjectPropertyListenerBlock = { [weak self] _, _ in
-                Task { @MainActor in self?.hardwareChanged() }
+                Task { @MainActor in self?.hardwareChanged(outputChanged: outputChanged) }
             }
             if AudioObjectAddPropertyListenerBlock(AudioObjectID(kAudioObjectSystemObject), &address, DispatchQueue.main, block) == noErr {
                 listeners.append((address, block))
@@ -298,21 +299,44 @@ final class SoundEffects: ObservableObject {
         }
     }
 
-    private func hardwareChanged() {
+    /// When the Mac's output last changed: the sound system needs a moment to settle after that.
+    private var outputChangedAt: Date?
+    /// How often the effects started again by themselves since LyricBar began, and the last time, for the diagnostics.
+    private var restartsForApps = 0
+    private var restartsForOutput = 0
+    private var lastRestart = ""
+
+    /// What the effects restarts have been, in a line.
+    func restartSummary() -> String {
+        let total = restartsForApps + restartsForOutput
+        guard total > 0 else { return "Sound effects restarts: none since LyricBar started" }
+        return "Sound effects restarts: \(total) since LyricBar started (\(restartsForApps) for an app that began making sound, \(restartsForOutput) for a changed output); last: \(lastRestart)"
+    }
+
+    private func hardwareChanged(outputChanged: Bool) {
+        if outputChanged { outputChangedAt = Date() }
+        // An app that starts making sound (the next song, the next video) is left out of the effects until
+        // they start again, so that wait is short; a changed output needs the longer one to settle.
+        let settle = max(0, 0.8 - Date().timeIntervalSince(outputChangedAt ?? .distantPast))
+        let wait = outputChanged ? 0.8 : max(0.12, settle)
         recheck?.cancel()
         recheck = Task { [weak self] in
-            try? await Task.sleep(nanoseconds: 800_000_000)
+            try? await Task.sleep(nanoseconds: UInt64(wait * 1_000_000_000))
             guard !Task.isCancelled, let self, #available(macOS 14.2, *) else { return }
             guard let settings = self.store?.prefs.audioEffects, settings.isOn else { return }
             if let running = self.engine as? AudioEffectsEngine, running.isRunning {
                 let now = Set(AudioEffectsEngine.otherProcesses())
                 let deviceChanged = running.outputDeviceChanged()
                 guard deviceChanged || !now.isSubset(of: running.included) else { return }
+                let began = Date()
                 EventLog.shared.note("sound effects: starting again (\(deviceChanged ? "the output changed" : "another app began making sound"))")
                 running.stop()
                 self.engine = nil
                 self.watchdog?.cancel()
                 self.begin(settings)
+                if deviceChanged { self.restartsForOutput += 1 } else { self.restartsForApps += 1 }
+                self.lastRestart = String(format: "%@, %@, took %.0f ms", Date.now.formatted(date: .omitted, time: .standard),
+                                          deviceChanged ? "output changed" : "another app", Date().timeIntervalSince(began) * 1000)
             } else if self.status == .waiting || self.failedFor == nil {
                 self.begin(settings)
             } else if case .unavailable = self.status {

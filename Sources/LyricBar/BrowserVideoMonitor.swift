@@ -287,8 +287,9 @@ enum BrowserVideoScript {
     var au=d.author||'';
     if(!au){try{var ae=document.querySelector('ytd-watch-metadata #owner ytd-channel-name a, #owner #channel-name a');if(ae)au=String(ae.textContent||'').trim();}catch(e){}}
     try{(function(){var w=LBSPEED;var ss=NaN;try{ss=parseFloat(sessionStorage.getItem('lbRate'));}catch(e){}
-    if(w!==1){if(Math.abs(v.playbackRate-w)>0.001){v.playbackRate=w;}var pp=!LBPITCH;if(v.preservesPitch!==pp){v.preservesPitch=pp;}v.__lb=1;try{sessionStorage.setItem('lbRate',String(w));}catch(e){}}
-    else if(v.__lb===1||(ss>0&&ss!==1&&Math.abs(v.playbackRate-ss)<0.001)){v.playbackRate=1;v.preservesPitch=true;v.__lb=0;try{sessionStorage.removeItem('lbRate');}catch(e){}}})();}catch(e){}
+    if(w!==1){var pp=!LBPITCH;window.__lbRate=w;window.__lbKeep=pp;if(Math.abs(v.playbackRate-w)>0.001){v.playbackRate=w;}if(v.preservesPitch!==pp){v.preservesPitch=pp;}v.__lb=1;try{sessionStorage.setItem('lbRate',String(w));}catch(e){}
+    if(v.addEventListener&&!v.__lbh){v.__lbh=1;var fx=function(){var t=window.__lbRate;if(t>0){if(Math.abs(v.playbackRate-t)>0.001){v.playbackRate=t;}if(v.preservesPitch!==window.__lbKeep){v.preservesPitch=window.__lbKeep;}}};v.addEventListener('loadedmetadata',fx);v.addEventListener('playing',fx);v.addEventListener('ratechange',fx);}}
+    else{window.__lbRate=0;if(v.__lb===1||(ss>0&&ss!==1&&Math.abs(v.playbackRate-ss)<0.001)){v.playbackRate=1;v.preservesPitch=true;v.__lb=0;try{sessionStorage.removeItem('lbRate');}catch(e){}}}})();}catch(e){}
     var o={ok:true,api:api,music:location.hostname==='music.youtube.com',id:id,title:ttl,author:au,t:v.currentTime,dur:v.duration,r:v.playbackRate,n:Date.now(),paused:!!(v.paused||v.ended),ad:!!(p&&p.classList&&p.classList.contains('ad-showing'))};
     if(o.music){
     var te=document.querySelector('ytmusic-player-bar .title');
@@ -469,7 +470,7 @@ enum BrowserVideoScript {
     /// since (YouTube carries the speed over to the next video element and across a reload; the tab
     /// remembers what LyricBar chose). A speed the person chose themselves is left alone.
     static let restoreJS: String = """
-    (function(){try{var v=document.querySelector('video');if(!v)return 'none';
+    (function(){try{window.__lbRate=0;var v=document.querySelector('video');if(!v)return 'none';
     var ss=NaN;try{ss=parseFloat(sessionStorage.getItem('lbRate'));}catch(e){}
     if(v.__lb===1||(ss>0&&ss!==1&&Math.abs(v.playbackRate-ss)<0.001)){v.playbackRate=1;v.preservesPitch=true;v.__lb=0;try{sessionStorage.removeItem('lbRate');}catch(e){}return 'reset';}
     return 'ok';}catch(e){return 'err';}})();

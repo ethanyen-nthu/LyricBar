@@ -641,6 +641,8 @@ struct TopBarWords: View {
         content
             .onAppear {
                 guard progress.lineNumber > 0 else { return }
+                // A line drawn on time is the normal case and would fill the list of recent events.
+                guard abs(progress.secondsIn()) >= 0.25 else { return }
                 EventLog.shared.note(String(format: "%@: line %ld drawn %.2f s after its time", label, progress.lineNumber, progress.secondsIn()))
             }
             .onReceive(ticker) { _ in

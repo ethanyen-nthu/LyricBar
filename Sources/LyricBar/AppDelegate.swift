@@ -831,6 +831,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         out.append("Shortcuts: \(p.hotKeysEnabled ? "on" : "off")\(p.hotKeysOnlyWithSpotify ? " (only with \(p.musicApp.displayName) in front)" : ""); taken by another app: \(blocked.isEmpty ? "none" : blocked.joined(separator: ", "))")
         if let topBar { out += topBar.diagnosticLines() }
         out.append(AudioOutputReport.line())
+        out.append(SoundEffects.shared.restartSummary())
         let effects = SoundEffects.shared.status
         out.append("Sound effects: equalizer \(p.audioEffects.equalizerOn ? "on" : "off"), 8D \(p.audioEffects.eightDOn ? "on" : "off"), reverb \(p.audioEffects.reverbOn ? "on" : "off"), lo-fi \(p.audioEffects.lofiOn ? "on" : "off"), muffled \(p.audioEffects.muffleOn ? "on" : "off"), vocal remover \(p.audioEffects.vocalCutOn ? "on" : "off"), wider \(p.audioEffects.wideOn ? "on" : "off"), video speed \(p.browserSpeedOn ? String(format: "%.2fx", p.browserSpeed) : "off"), status \(effects); sound bars: \(p.soundBars.rawValue), \(SoundBars.shared.status)")
         if p.audioEffects.isOn {

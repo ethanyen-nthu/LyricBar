@@ -255,7 +255,7 @@ final class SelfTestRunner {
         var fakeNow = 1700000000000;
         Date.now = function() { fakeNow += 250; return fakeNow; };
         var bar = {};
-        function makeVideo() { return { get duration() { return videoLength; }, currentTime: 12.5, paused: false, ended: false, playbackRate: 1, preservesPitch: true }; }
+        function makeVideo() { return { get duration() { return videoLength; }, currentTime: 12.5, paused: false, ended: false, playbackRate: 1, preservesPitch: true, ls: {}, addEventListener: function(n, f) { (this.ls[n] = this.ls[n] || []).push(f); }, fire: function(n) { (this.ls[n] || []).forEach(function(f) { f(); }); } }; }
         var theVideo = makeVideo();
         var flexyData = null, watchPage = '', commentTexts = [];
         var document = {
@@ -302,9 +302,15 @@ final class SelfTestRunner {
         BrowserVideoScript.speed = 0.85
         _ = read(nil)
         expect(abs(rate() - 0.85) < 0.001 && !keepsPitch(), "the chosen speed was not put on the video (rate \(rate()), keeps pitch \(keepsPitch()))")
+        // YouTube sets its own speed when the next video loads: the chosen one goes back on at once, not at the next look.
+        context.evaluateScript("theVideo.playbackRate = 1; theVideo.preservesPitch = true; theVideo.fire('loadedmetadata');")
+        expect(abs(rate() - 0.85) < 0.001 && !keepsPitch(), "the next video was not put at the chosen speed as it loaded (rate \(rate()), keeps pitch \(keepsPitch()))")
         BrowserVideoScript.speed = 1
         _ = read(nil)
         expect(rate() == 1 && keepsPitch(), "switching the speed off did not put the video back to normal (rate \(rate()), keeps pitch \(keepsPitch()))")
+        context.evaluateScript("theVideo.playbackRate = 1.3; theVideo.fire('ratechange');")
+        expect(rate() == 1.3, "with the speed off, a speed change in the page was undone (\(rate()))")
+        context.evaluateScript("theVideo.playbackRate = 1;")
         BrowserVideoScript.speed = 1.4
         BrowserVideoScript.speedFollowsPitch = false
         _ = read(nil)
@@ -1195,6 +1201,8 @@ final class SelfTestRunner {
             ("小幸運", "田馥甄", 284),
             ("Blinding Lights", "The Weeknd", 262),
             ("Dynamite", "BTS", 224),
+            // LRCLIB has nothing for it; Kugou has the studio recording (270 s) and a live one (about 255 s).
+            ("租购", "薛之谦", 256),
         ]
         let provider = LyricsProvider()
         let sources: [any FallbackLyricsSource] = [KugouSource(), BetterLyricsSource()]
