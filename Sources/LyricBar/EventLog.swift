@@ -15,9 +15,22 @@ final class EventLog {
 
     private(set) var lines: [String] = []
     private let limit = 30
+    private var lastText = ""
+    private var firstStamp = ""
+    private var repeats = 1
 
     func note(_ text: String) {
-        lines.append("\(Date.now.formatted(date: .omitted, time: .standard)) \(text)")
+        let stamp = Date.now.formatted(date: .omitted, time: .standard)
+        // The same thing again and again would push everything else out of the list: one line says how often.
+        if text == lastText, !lines.isEmpty {
+            repeats += 1
+            lines[lines.count - 1] = "\(firstStamp) \(text) (\(repeats) times, the last at \(stamp))"
+            return
+        }
+        lastText = text
+        firstStamp = stamp
+        repeats = 1
+        lines.append("\(stamp) \(text)")
         if lines.count > limit { lines.removeFirst(lines.count - limit) }
     }
 

@@ -715,6 +715,8 @@ final class BrowserVideoMonitor: ObservableObject {
     private var trackLists: [String: [TrackList.Entry]] = [:]
     /// What the page said about a long video's description, for "Copy Diagnostics".
     private var descriptionNotes: [String: String] = [:]
+    /// The videos whose description the page has sent at least once.
+    private var descriptionSent: Set<String> = []
     private var lastLongID: String?
     private var estimating = Set<String>()
     /// The description last judged for each long video, so "no list" is looked at again when a different one arrives.
@@ -902,8 +904,22 @@ final class BrowserVideoMonitor: ObservableObject {
 
         if let note = s.dd {
             lastLongID = id
-            let line = note + (s.desc == nil ? "; no list of songs sent" : "; description sent")
-            if descriptionNotes[id]?.hasPrefix(line) != true {
+            // The page sends the description now and then and leaves it out in between, so whether it came
+            // is remembered for the video; only a changed report, or the first description, is news.
+            if s.desc != nil {
+                if descriptionSent.count > 40 { descriptionSent = [] }
+                descriptionSent.insert(id)
+            }
+            let noList = "; no list of songs sent"
+            let line = note + (descriptionSent.contains(id) ? "; description sent" : noList)
+            if let stored = descriptionNotes[id], stored.hasPrefix(note) {
+                // The same report as before: what was added to it since stays; only a description arriving
+                // later changes its start.
+                if descriptionSent.contains(id), stored.hasPrefix(note + noList) {
+                    descriptionNotes[id] = line + String(stored.dropFirst((note + noList).count))
+                    EventLog.shared.note("YouTube: long video \(id), description: \(line)")
+                }
+            } else {
                 descriptionNotes[id] = line
                 if descriptionNotes.count > 20, let old = descriptionNotes.keys.first(where: { $0 != id }) { descriptionNotes[old] = nil }
                 EventLog.shared.note("YouTube: long video \(id), description: \(line)")

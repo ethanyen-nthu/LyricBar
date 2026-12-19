@@ -103,6 +103,7 @@ final class SelfTestRunner {
         await check("YouTube", "the option is off until it is switched on") { self.youTubeOffByDefault() }
         await check("YouTube", "the page script reads a mock YouTube page: video, position, caption tracks, caption download, ads, YouTube Music") { await self.youTubeReader() }
         await check("YouTube", "a video that lists no music is not looked up for lyrics, a song is, and the setting turns it off") { await self.youTubeSongCheck() }
+        await check("YouTube", "the same event again and again is one line in the recent events, so the others are not pushed out") { self.eventLogRepeats() }
         await check("YouTube", "a description that arrives in pieces: the page's short text first, the whole description a moment later") { await self.youTubeDescriptionLater() }
         await check("YouTube", "the browser scripts compile for every supported browser installed here") { self.browserScriptsCompile() }
         await check("YouTube", "a video's own captions become the lyrics and the lines follow the clock") { await self.youTubeCaptionsAsLyrics() }
@@ -180,6 +181,17 @@ final class SelfTestRunner {
         monitor.readForTesting(json: video(id: "talk2", title: "How to learn Rust in a weekend", channel: "Code School", extra: #","cat":"Education","shk":true"#))
         guard monitor.snapshot?.title == "How to learn Rust in a weekend" else { return .fail("the setting did not turn the check off") }
         return .pass("a lecture is skipped, a video with music listed is followed, an unknown one is followed, and the setting turns the check off")
+    }
+
+    private func eventLogRepeats() -> Outcome {
+        let log = EventLog.shared
+        log.note("self-test: first")
+        for _ in 0..<40 { log.note("self-test: same again") }
+        log.note("self-test: last")
+        let mine = log.lines.filter { $0.contains("self-test:") }
+        guard mine.count == 3 else { return .fail("40 repeats of one event came out as \(mine.count - 2) lines: \(mine)") }
+        guard mine[1].contains("40 times") else { return .fail("the repeated event does not say how often it came: \(mine[1])") }
+        return .pass("40 repeats are one line that says how often")
     }
 
     private func youTubeReader() async -> Outcome {
