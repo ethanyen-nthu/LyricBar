@@ -196,7 +196,7 @@ final class SystemAudioTap {
 
     private func watchOutputDevice() {
         var address = AudioObjectPropertyAddress(
-            mSelector: kAudioHardwarePropertyDefaultSystemOutputDevice,
+            mSelector: DefaultOutput.watchedSelector,
             mScope: kAudioObjectPropertyScopeGlobal,
             mElement: kAudioObjectPropertyElementMain
         )
@@ -208,7 +208,7 @@ final class SystemAudioTap {
     private func unwatchOutputDevice() {
         guard let block = deviceListener else { return }
         var address = AudioObjectPropertyAddress(
-            mSelector: kAudioHardwarePropertyDefaultSystemOutputDevice,
+            mSelector: DefaultOutput.watchedSelector,
             mScope: kAudioObjectPropertyScopeGlobal,
             mElement: kAudioObjectPropertyElementMain
         )
@@ -219,15 +219,7 @@ final class SystemAudioTap {
     // MARK: Devices
 
     private static func defaultOutputDevice() throws -> AudioDeviceID {
-        var address = AudioObjectPropertyAddress(
-            mSelector: kAudioHardwarePropertyDefaultSystemOutputDevice,
-            mScope: kAudioObjectPropertyScopeGlobal,
-            mElement: kAudioObjectPropertyElementMain
-        )
-        var device = AudioDeviceID(kAudioObjectUnknown)
-        var size = UInt32(MemoryLayout<AudioDeviceID>.size)
-        let status = AudioObjectGetPropertyData(AudioObjectID(kAudioObjectSystemObject), &address, 0, nil, &size, &device)
-        guard status == noErr, device != kAudioObjectUnknown else { throw Failure.step("finding the output device", status) }
+        guard let device = DefaultOutput.device() else { throw Failure.step("finding the output device", OSStatus(kAudioHardwareBadDeviceError)) }
         return device
     }
 

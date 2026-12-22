@@ -50,7 +50,7 @@ struct SettingsView: View {
         case .general: GeneralPage(store: store, controller: controller)
         case .currentSong: CurrentSongPage(store: store, controller: controller, findAnother: actions.openSearch)
         case .music: MusicPage(store: store, controller: controller, browser: controller.browser)
-        case .sound: SoundPage(store: store)
+        case .sound: SoundPage(store: store, browser: controller.browser)
         case .floating: FloatingPage(store: store, editLayout: actions.editLayout)
         case .topBar: TopBarPage(store: store, controller: controller)
         case .lockScreen: LockScreenPage(store: store, placeLockLyrics: actions.placeLockLyrics)

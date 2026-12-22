@@ -156,11 +156,21 @@ final class LyricsController: ObservableObject {
         store.$prefs
             .map { SpeedSetting(rate: $0.browserSpeedOn ? $0.browserSpeed : 1, pitch: $0.browserSpeedPitch) }
             .removeDuplicates()
-            .sink {
+            .sink { [weak self] in
                 BrowserVideoScript.speed = $0.rate
                 BrowserVideoScript.speedFollowsPitch = $0.pitch
+                // The tab is told now, not at the next look.
+                self?.browser.refreshNow()
             }
             .store(in: &cancellables)
+        // A speed picked in the player's own menu becomes LyricBar's, instead of being put back a moment later.
+        browser.onSpeedChosen = { [weak self] chosen in
+            guard let self, self.store.prefs.browserSpeedOn else { return }
+            let rounded = min(max((chosen * 20).rounded() / 20, 0.5), 2)
+            guard abs(rounded - self.store.prefs.browserSpeed) > 0.001 else { return }
+            EventLog.shared.note(String(format: "video speed: %.2f\u{00D7}, as chosen in the player", rounded))
+            self.store.prefs.browserSpeed = rounded
+        }
         store.$prefs
             .map { ($0.youTubeEnabled && $0.appEnabled, $0.youTubeCaptions, $0.youTubeAlign, $0.webPlayersEnabled, $0.webPlayerSites, $0.youTubeSongsOnly) }
             .removeDuplicates { $0 == $1 }

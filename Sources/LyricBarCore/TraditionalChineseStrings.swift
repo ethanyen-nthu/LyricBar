@@ -901,5 +901,9 @@ enum TraditionalChineseStrings {
         ("A free, public-domain library of lyrics timed word by word by hand and checked by reviewers. The list of songs is downloaded and searched on your Mac; only the one lyric file it needs is fetched from GitHub.", "免費的公有領域歌詞庫，每個字都由人工打軸並經審核。歌曲清單會下載到你的 Mac 上搜尋，只有需要的那一個歌詞檔會從 GitHub 取得。"),
         ("Lyrics timed word by word by hand, from a free public-domain library", "人工逐字打軸的歌詞，來自免費的公有領域歌詞庫"),
         ("On by default. LyricBar listens to the song with Apple's speech recognition on this Mac. When a song starts, its lyrics wait until the first line is heard and then start from there; part-way through a song it listens for a minute or two and moves the lyrics to when the words are really sung. Nothing is recorded, stored or sent anywhere. macOS asks for System Audio Recording and Speech Recognition the first time. It works best on songs with clear vocals in English, Chinese, Japanese or Korean. For Chinese, Japanese or Korean songs this Mac needs that language's dictation downloaded (System Settings, Keyboard, Dictation).", "預設開啟。LyricBar 會用這部 Mac 上的 Apple 語音辨識聆聽歌曲。歌曲一開始時，歌詞會等到聽見第一句才從那裡開始；播到一半時，則會聆聽一兩分鐘，並把歌詞移到這些字真正被唱出的時間。不會錄製、儲存或傳送任何內容。第一次使用時，macOS 會詢問「系統音訊錄製」與「語音辨識」的權限。對英文、中文、日文或韓文且人聲清楚的歌曲效果最好。中文、日文或韓文歌曲需要這部 Mac 已下載該語言的聽寫功能（系統設定、鍵盤、聽寫）。"),
+        ("Spotify or Apple Music is playing, and LyricBar can't change the speed of those. Play a YouTube video in the browser to use this.", "正在播放 Spotify 或 Apple Music，LyricBar 無法改變它們的速度。請在瀏覽器中播放 YouTube 影片來使用此功能。"),
+        ("No YouTube video is open in the browser right now, so there is nothing to change the speed of.", "瀏覽器目前沒有開啟 YouTube 影片，所以沒有可以調整速度的對象。"),
+        ("Playing at %1$.2f× in %2$@.", "在 %2$@ 以 %1$.2f× 播放。"),
+        ("The video in %1$@ is at %2$.2f× right now, not the %3$.2f× set here.", "%1$@ 中的影片目前是 %2$.2f×，不是這裡設定的 %3$.2f×。"),
     ]
 }

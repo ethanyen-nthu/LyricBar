@@ -12,6 +12,7 @@ import SwiftUI
 /// hears back changed; see `AudioEffectsEngine`.
 struct SoundPage: View {
     @ObservedObject var store: PreferencesStore
+    @ObservedObject var browser: BrowserVideoMonitor
 
     private var settings: Binding<AudioEffectSettings> { $store.prefs.audioEffects }
 
@@ -149,7 +150,7 @@ struct SoundPage: View {
                 GivingBackNote()
             }
 
-            VideoSpeedCard(store: store)
+            VideoSpeedCard(store: store, browser: browser)
                 }
                 .overlay(alignment: .top) { UI.rule.frame(height: 1) }
             }
@@ -236,6 +237,7 @@ private struct QuickLooks: View {
 /// reads. The lyrics follow, because they follow the video's own time.
 private struct VideoSpeedCard: View {
     @ObservedObject var store: PreferencesStore
+    @ObservedObject var browser: BrowserVideoMonitor
 
     private struct Choice: Identifiable {
         var id: Double { speed }
@@ -253,6 +255,25 @@ private struct VideoSpeedCard: View {
         ]
     }
 
+    /// What the speed is doing to the video right now, or nil when there is nothing to add.
+    private var liveNote: (text: String, warn: Bool)? {
+        guard store.prefs.youTubeEnabled, store.prefs.appEnabled else { return nil }
+        switch browser.status {
+        case .musicPlaying:
+            return (tr("Spotify or Apple Music is playing, and LyricBar can't change the speed of those. Play a YouTube video in the browser to use this."), true)
+        case .noBrowser, .noVideoTab:
+            return (tr("No YouTube video is open in the browser right now, so there is nothing to change the speed of."), true)
+        case .watching(let name, _):
+            guard abs(store.prefs.browserSpeed - 1) > 0.011, let rate = browser.snapshot?.rate else { return nil }
+            if abs(rate - store.prefs.browserSpeed) < 0.011 {
+                return (String(format: tr("Playing at %1$.2f× in %2$@."), rate, name), false)
+            }
+            return (String(format: tr("The video in %1$@ is at %2$.2f× right now, not the %3$.2f× set here."), name, rate, store.prefs.browserSpeed), true)
+        default:
+            return nil
+        }
+    }
+
     var body: some View {
         SoundCard(
             symbol: "speedometer",
@@ -268,7 +289,7 @@ private struct VideoSpeedCard: View {
                         }
                     }
                 }
-                LabeledSlider(title: tr("Speed"), text: String(format: "%.2f\u{00D7}", store.prefs.browserSpeed)) {
+                LabeledSlider(title: tr("Speed"), text: String(format: "%.2f×", store.prefs.browserSpeed)) {
                     LBSlider(value: $store.prefs.browserSpeed, range: 0.5...2, step: 0.05)
                 }
                 HStack(spacing: 12) {
@@ -285,6 +306,12 @@ private struct VideoSpeedCard: View {
                     Toggle(tr("Pitch follows speed"), isOn: $store.prefs.browserSpeedPitch)
                         .toggleStyle(LBSwitchStyle())
                         .labelsHidden()
+                }
+                if let note = liveNote {
+                    Text(note.text)
+                        .font(.system(size: 11.5))
+                        .foregroundStyle(note.warn ? UI.warn : UI.ok)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
                 if !(store.prefs.youTubeEnabled && store.prefs.appEnabled) {
                     Text(tr("Turn on Follow music in the browser on the Music page first: LyricBar changes the speed through the browser tab it is already watching."))

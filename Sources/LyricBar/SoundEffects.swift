@@ -39,6 +39,10 @@ final class SoundEffects: ObservableObject {
     private var cancellables = Set<AnyCancellable>()
     private var watchdog: Task<Void, Never>?
     private var recheck: Task<Void, Never>?
+    /// The start again that follows the Mac waking, kept apart from `recheck`: the sound system sends a burst
+    /// of changes as it wakes, and each of them used to cancel this and then decide nothing needed doing,
+    /// leaving the tap made before the sleep (deaf now) in place.
+    private var wakeTask: Task<Void, Never>?
     private var playing = false
     /// The settings that last failed, so the same ones are not tried again and again.
     private var failedFor: AudioEffectSettings?
@@ -160,12 +164,15 @@ final class SoundEffects: ObservableObject {
     @available(macOS 14.2, *)
     private func macWoke() {
         guard let settings = store?.prefs.audioEffects, settings.isOn else { return }
+        wakeTask?.cancel()
         recheck?.cancel()
         retryTask?.cancel()
         attempts = 0
-        recheck = Task { [weak self] in
+        wakeTask = Task { [weak self] in
             try? await Task.sleep(nanoseconds: 3_000_000_000)
-            guard !Task.isCancelled, let self, let settings = self.store?.prefs.audioEffects, settings.isOn else { return }
+            guard !Task.isCancelled, let self else { return }
+            self.wakeTask = nil
+            guard let settings = self.store?.prefs.audioEffects, settings.isOn else { return }
             EventLog.shared.note("sound effects: starting again after the Mac woke")
             (self.engine as? AudioEffectsEngine)?.stop()
             self.engine = nil
@@ -212,6 +219,8 @@ final class SoundEffects: ObservableObject {
         watchdog = nil
         recheck?.cancel()
         recheck = nil
+        wakeTask?.cancel()
+        wakeTask = nil
         if #available(macOS 14.2, *), let running = engine as? AudioEffectsEngine {
             running.stop()
             if let problem = running.stopProblem {
@@ -283,13 +292,13 @@ final class SoundEffects: ObservableObject {
     @available(macOS 14.2, *)
     private func watchHardware() {
         guard listeners.isEmpty else { return }
-        for selector in [kAudioHardwarePropertyProcessObjectList, kAudioHardwarePropertyDefaultSystemOutputDevice] {
+        for selector in [kAudioHardwarePropertyProcessObjectList, DefaultOutput.watchedSelector] {
             var address = AudioObjectPropertyAddress(
                 mSelector: selector,
                 mScope: kAudioObjectPropertyScopeGlobal,
                 mElement: kAudioObjectPropertyElementMain
             )
-            let outputChanged = selector == kAudioHardwarePropertyDefaultSystemOutputDevice
+            let outputChanged = selector == DefaultOutput.watchedSelector
             let block: AudioObjectPropertyListenerBlock = { [weak self] _, _ in
                 Task { @MainActor in self?.hardwareChanged(outputChanged: outputChanged) }
             }
@@ -315,6 +324,8 @@ final class SoundEffects: ObservableObject {
 
     private func hardwareChanged(outputChanged: Bool) {
         if outputChanged { outputChangedAt = Date() }
+        // The Mac has just woken and will start the effects again from nothing in a moment: nothing to add to that.
+        guard wakeTask == nil else { return }
         // An app that starts making sound (the next song, the next video) is left out of the effects until
         // they start again, so that wait is short; a changed output needs the longer one to settle.
         let settle = max(0, 0.8 - Date().timeIntervalSince(outputChangedAt ?? .distantPast))

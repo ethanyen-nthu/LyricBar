@@ -103,6 +103,8 @@ struct BrowserVideoState: Decodable, Sendable {
     var paused: Bool?
     /// How fast the video plays now, 1 for normal.
     var r: Double?
+    /// A speed the person chose in the player itself while LyricBar's speed was on (0 when none).
+    var u: Double?
     var ad: Bool?
     /// Whether the page's player could be asked about the video (false: only the page itself was read).
     var api: Bool?
@@ -287,10 +289,10 @@ enum BrowserVideoScript {
     var au=d.author||'';
     if(!au){try{var ae=document.querySelector('ytd-watch-metadata #owner ytd-channel-name a, #owner #channel-name a');if(ae)au=String(ae.textContent||'').trim();}catch(e){}}
     try{(function(){var w=LBSPEED;var ss=NaN;try{ss=parseFloat(sessionStorage.getItem('lbRate'));}catch(e){}
-    if(w!==1){var pp=!LBPITCH;window.__lbRate=w;window.__lbKeep=pp;if(Math.abs(v.playbackRate-w)>0.001){v.playbackRate=w;}if(v.preservesPitch!==pp){v.preservesPitch=pp;}v.__lb=1;try{sessionStorage.setItem('lbRate',String(w));}catch(e){}
-    if(v.addEventListener&&!v.__lbh){v.__lbh=1;var fx=function(){var t=window.__lbRate;if(t>0){if(Math.abs(v.playbackRate-t)>0.001){v.playbackRate=t;}if(v.preservesPitch!==window.__lbKeep){v.preservesPitch=window.__lbKeep;}}};v.addEventListener('loadedmetadata',fx);v.addEventListener('playing',fx);v.addEventListener('ratechange',fx);}}
-    else{window.__lbRate=0;if(v.__lb===1||(ss>0&&ss!==1&&Math.abs(v.playbackRate-ss)<0.001)){v.playbackRate=1;v.preservesPitch=true;v.__lb=0;try{sessionStorage.removeItem('lbRate');}catch(e){}}}})();}catch(e){}
-    var o={ok:true,api:api,music:location.hostname==='music.youtube.com',id:id,title:ttl,author:au,t:v.currentTime,dur:v.duration,r:v.playbackRate,n:Date.now(),paused:!!(v.paused||v.ended),ad:!!(p&&p.classList&&p.classList.contains('ad-showing'))};
+    if(w!==1){var pp=!LBPITCH;var us=window.__lbUser;if(us>0&&Math.abs(us-w)<=0.001){window.__lbUser=0;us=0;}var t=us>0?us:w;window.__lbRate=t;window.__lbKeep=pp;if(Math.abs(v.playbackRate-t)>0.001){v.playbackRate=t;}if(v.preservesPitch!==pp){v.preservesPitch=pp;}v.__lb=1;try{sessionStorage.setItem('lbRate',String(t));}catch(e){}
+    if(v.addEventListener&&!v.__lbh){v.__lbh=1;v.__lbm=Date.now();var mark=function(){v.__lbm=Date.now();};var want=function(){var u=window.__lbUser;return u>0?u:window.__lbRate;};var fx=function(){var t2=want();if(t2>0){if(Math.abs(v.playbackRate-t2)>0.001){v.playbackRate=t2;}if(v.preservesPitch!==window.__lbKeep){v.preservesPitch=window.__lbKeep;}}};var rc=function(){var t2=want();if(!(t2>0)){return;}var r=v.playbackRate;if(Math.abs(r-t2)<=0.001){return;}if(Date.now()-(v.__lbm||0)>1500){window.__lbUser=r;}else{v.playbackRate=t2;}};v.addEventListener('loadstart',mark);v.addEventListener('emptied',mark);v.addEventListener('loadedmetadata',function(){mark();fx();});v.addEventListener('playing',fx);v.addEventListener('ratechange',rc);}}
+    else{window.__lbRate=0;window.__lbUser=0;if(v.__lb===1||(ss>0&&ss!==1&&Math.abs(v.playbackRate-ss)<0.001)){v.playbackRate=1;v.preservesPitch=true;v.__lb=0;try{sessionStorage.removeItem('lbRate');}catch(e){}}}})();}catch(e){}
+    var o={ok:true,api:api,music:location.hostname==='music.youtube.com',id:id,title:ttl,author:au,t:v.currentTime,dur:v.duration,r:v.playbackRate,u:(window.__lbUser>0?window.__lbUser:0),n:Date.now(),paused:!!(v.paused||v.ended),ad:!!(p&&p.classList&&p.classList.contains('ad-showing'))};
     if(o.music){
     var te=document.querySelector('ytmusic-player-bar .title');
     var be=document.querySelector('ytmusic-player-bar .byline');
@@ -470,7 +472,7 @@ enum BrowserVideoScript {
     /// since (YouTube carries the speed over to the next video element and across a reload; the tab
     /// remembers what LyricBar chose). A speed the person chose themselves is left alone.
     static let restoreJS: String = """
-    (function(){try{window.__lbRate=0;var v=document.querySelector('video');if(!v)return 'none';
+    (function(){try{window.__lbRate=0;window.__lbUser=0;var v=document.querySelector('video');if(!v)return 'none';
     var ss=NaN;try{ss=parseFloat(sessionStorage.getItem('lbRate'));}catch(e){}
     if(v.__lb===1||(ss>0&&ss!==1&&Math.abs(v.playbackRate-ss)<0.001)){v.playbackRate=1;v.preservesPitch=true;v.__lb=0;try{sessionStorage.removeItem('lbRate');}catch(e){}return 'reset';}
     return 'ok';}catch(e){return 'err';}})();
@@ -665,6 +667,15 @@ private func runInTab(_ browser: VideoBrowser, window: Int, tab: Int, js: String
 final class BrowserVideoMonitor: ObservableObject {
     @Published private(set) var snapshot: PlaybackSnapshot?
     @Published private(set) var status: BrowserVideoStatus = .off
+
+    /// Called with the speed the person picked in the player's own menu (or with its keys) while LyricBar's
+    /// speed was on, so LyricBar's setting follows it and the two stop pulling against each other.
+    var onSpeedChosen: ((Double) -> Void)?
+
+    private func noteChosenSpeed(_ state: BrowserVideoState) {
+        guard let chosen = state.u, chosen >= 0.25, chosen <= 4 else { return }
+        onSpeedChosen?(chosen)
+    }
 
     /// Asked every tick: true while Spotify or Apple Music is playing, which the browser then
     /// is not read for.
@@ -1002,6 +1013,7 @@ final class BrowserVideoMonitor: ObservableObject {
             ? YouTubeTitle.VideoText(title: s.mt ?? "", channel: guess.artist)
             : YouTubeTitle.VideoText(title: s.title ?? "", channel: s.author ?? "", music: shelf.count <= 2 ? shelf : []))
         lastVideo = "\(id) \"\(guess.title)\" by \"\(guess.artist)\", \(reading.browser.displayName), \(String(format: "%.1f", position)) of \(String(format: "%.0f", duration)) s, \(s.paused == true ? "paused" : "playing")"
+        noteChosenSpeed(s)
         let watching = BrowserVideoStatus.watching(browser: reading.browser.displayName, title: guess.title)
         if status != watching { status = watching }
         snapshot = PlaybackSnapshot(
@@ -1115,6 +1127,7 @@ final class BrowserVideoMonitor: ObservableObject {
         songStart = entry.start
         let local = max(0, position - entry.start)
         lastVideo = "\(id) song \(index + 1) of \(list.count) \"\(guess.title)\" by \"\(guess.artist)\", \(reading.browser.displayName), \(String(format: "%.1f", local)) of \(String(format: "%.0f", entry.length)) s, \(s.paused == true ? "paused" : "playing")"
+        noteChosenSpeed(s)
         let watching = BrowserVideoStatus.watching(browser: reading.browser.displayName, title: guess.title)
         if status != watching { status = watching }
         snapshot = PlaybackSnapshot(
@@ -1149,6 +1162,7 @@ final class BrowserVideoMonitor: ObservableObject {
         fetchRequest = nil
         lastText = nil
         lastVideo = "\(name) \"\(title)\" by \"\(artist)\", \(reading.browser.displayName), \(String(format: "%.1f", position)) of \(String(format: "%.0f", duration)) s, \(s.paused == true ? "paused" : "playing")"
+        noteChosenSpeed(s)
         let watching = BrowserVideoStatus.watching(browser: "\(name), \(reading.browser.displayName)", title: title)
         if status != watching { status = watching }
         snapshot = PlaybackSnapshot(

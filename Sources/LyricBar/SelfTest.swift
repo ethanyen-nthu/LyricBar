@@ -337,6 +337,24 @@ final class SelfTestRunner {
         _ = read(nil)
         expect(rate() == 1.5, "a speed the person set in YouTube themselves was changed (\(rate()))")
         expect(js("sessionStorage.dump()") == "{}", "the speed left a note behind in the tab after it was put back: \(js("sessionStorage.dump()"))")
+        // A speed the person picks in the player itself while LyricBar's is on is theirs: it stays, and the page says so,
+        // so LyricBar's setting can follow it. A reset by the page just after a video loads is still put back.
+        BrowserVideoScript.speed = 0.85
+        BrowserVideoScript.speedFollowsPitch = true
+        context.evaluateScript("theVideo = makeVideo();")
+        _ = read(nil)
+        context.evaluateScript("theVideo.__lbm = Date.now() - 5000; theVideo.playbackRate = 1.25; theVideo.fire('ratechange');")
+        expect(abs(rate() - 1.25) < 0.001, "a speed picked in the player was put back at once (\(rate()))")
+        let picked = read(nil)
+        expect(picked?.u == 1.25 && abs(rate() - 1.25) < 0.001, "the page did not report the speed picked in the player, or put the old one back (rate \(rate()), reported \(String(describing: picked?.u)))")
+        BrowserVideoScript.speed = 1.25
+        let followed = read(nil)
+        expect((followed?.u ?? 0) == 0 && abs(rate() - 1.25) < 0.001, "after LyricBar followed the player's speed the page kept reporting it (\(String(describing: followed?.u)))")
+        context.evaluateScript("theVideo.fire('loadstart'); theVideo.playbackRate = 1; theVideo.fire('ratechange');")
+        expect(abs(rate() - 1.25) < 0.001, "a reset by the page just after a load was not put back (\(rate()))")
+        BrowserVideoScript.speed = 1
+        _ = read(nil)
+        expect(rate() == 1, "switching the speed off after the person's own speed did not put the video back (\(rate()))")
         // Putting the pages back when the reading stops uses its own small script.
         BrowserVideoScript.speed = 0.85
         BrowserVideoScript.speedFollowsPitch = true
