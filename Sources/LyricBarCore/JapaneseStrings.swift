@@ -932,6 +932,7 @@ enum JapaneseStrings {
         ("Not on this Mac yet: %@.", "このMacにまだない言語：%@。"),
         ("Click Add, turn on Dictation, then choose Edit next to Languages and tick the ones you listen to.", "「追加」をクリックして「音声入力」をオンにし、「言語」の横の「編集」で、よく聴く言語にチェックを入れてください。"),
         ("Add…", "追加…"),
+        ("English", "英語"),
         ("Chinese", "中国語"),
         ("Japanese", "日本語"),
         ("Korean", "韓国語"),

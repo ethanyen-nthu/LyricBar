@@ -932,6 +932,7 @@ enum KoreanStrings {
         ("Not on this Mac yet: %@.", "아직 이 Mac에 없는 언어: %@."),
         ("Click Add, turn on Dictation, then choose Edit next to Languages and tick the ones you listen to.", "추가를 누르고 받아쓰기를 켠 다음, 언어 옆의 편집에서 자주 듣는 언어를 선택하세요."),
         ("Add…", "추가…"),
+        ("English", "영어"),
         ("Chinese", "중국어"),
         ("Japanese", "일본어"),
         ("Korean", "한국어"),

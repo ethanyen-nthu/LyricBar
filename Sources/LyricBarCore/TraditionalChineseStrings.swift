@@ -932,6 +932,7 @@ enum TraditionalChineseStrings {
         ("Not on this Mac yet: %@.", "這台 Mac 尚未加入：%@。"),
         ("Click Add, turn on Dictation, then choose Edit next to Languages and tick the ones you listen to.", "按「加入」，打開「聽寫」，再按「語言」旁的「編輯」，勾選你常聽的語言。"),
         ("Add…", "加入…"),
+        ("English", "英文"),
         ("Chinese", "中文"),
         ("Japanese", "日文"),
         ("Korean", "韓文"),
