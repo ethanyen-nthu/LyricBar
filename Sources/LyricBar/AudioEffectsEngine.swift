@@ -39,11 +39,6 @@ final class AudioEffectsEngine {
     /// The apps whose sound is being changed.
     private(set) var included = Set<AudioObjectID>()
     private var startedOn = AudioDeviceID(kAudioObjectUnknown)
-    /// The output the person chose ("" = whichever the Mac is using), set before `start`.
-    var outputUID = ""
-    /// Where the sound is playing, and whether the chosen output could not be used and the Mac's own was taken.
-    private(set) var outputName = ""
-    private(set) var outputFellBack = false
 
     private let statsLock = NSLock()
     private var callbacks: Int64 = 0
@@ -98,11 +93,8 @@ final class AudioEffectsEngine {
 
     func start(settings: AudioEffectSettings) throws {
         guard !isRunning else { return }
-        let target = try Self.outputDevice(chosen: outputUID)
-        let output = target.device
+        let output = try Self.defaultOutputDevice()
         startedOn = output
-        outputName = OutputDevices.name(of: output)
-        outputFellBack = target.fellBack
         let uid = try Self.deviceUID(output)
         processor = AudioEffectsProcessor(sampleRate: Self.nominalRate(output))
         processor.configure(settings)
@@ -282,8 +274,8 @@ final class AudioEffectsEngine {
 
     /// Whether the Mac's output is no longer the one this started on.
     func outputDeviceChanged() -> Bool {
-        guard let now = try? Self.outputDevice(chosen: outputUID) else { return false }
-        return now.device != startedOn || now.fellBack != outputFellBack
+        guard let now = try? Self.defaultOutputDevice() else { return false }
+        return now != startedOn
     }
 
     // MARK: Devices and processes
@@ -344,10 +336,9 @@ final class AudioEffectsEngine {
         return rate
     }
 
-    /// The device the sound plays on: the one chosen if it is connected, else the Mac's own output.
-    private static func outputDevice(chosen uid: String) throws -> (device: AudioDeviceID, fellBack: Bool) {
-        guard let target = OutputDevices.target(chosen: uid) else { throw Failure.step("finding the output device", OSStatus(kAudioHardwareBadDeviceError)) }
-        return target
+    private static func defaultOutputDevice() throws -> AudioDeviceID {
+        guard let device = DefaultOutput.device() else { throw Failure.step("finding the output device", OSStatus(kAudioHardwareBadDeviceError)) }
+        return device
     }
 
     private static func deviceUID(_ device: AudioDeviceID) throws -> String {

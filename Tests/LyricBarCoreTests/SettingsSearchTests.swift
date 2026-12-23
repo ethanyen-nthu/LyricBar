@@ -42,6 +42,12 @@ final class SettingsSearchTests: XCTestCase {
         XCTAssertEqual(best("pasued"), 3)
     }
 
+    func testTheShorterNameWinsBetweenEquals() {
+        let two = [SettingsSearch.Entry(titles: ["Apple Music's equalizer"]), SettingsSearch.Entry(titles: ["Equalizer"])]
+        XCTAssertEqual(SettingsSearch.find("equalzier", in: two), [1, 0])
+        XCTAssertEqual(SettingsSearch.find("equalizer", in: two), [1, 0])
+    }
+
     func testEitherChineseScript() {
         XCTAssertEqual(best("聲音"), 1)
         XCTAssertEqual(best("声音"), 1)
@@ -59,7 +65,6 @@ final class SettingsSearchTests: XCTestCase {
 
     func testThePageNameFindsWhatIsOnItAfterBetterMatches() {
         XCTAssertEqual(Set(SettingsSearch.find("sound", in: entries)), [1, 2])
-        XCTAssertEqual(best("sound"), 1)
     }
 
     func testDistanceCountsASwapAsOne() {

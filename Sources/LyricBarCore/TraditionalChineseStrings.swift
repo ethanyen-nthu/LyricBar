@@ -902,14 +902,7 @@ enum TraditionalChineseStrings {
         ("Playing at %1$.2f× in %2$@.", "在 %2$@ 以 %1$.2f× 播放。"),
         ("The video in %1$@ is at %2$.2f× right now, not the %3$.2f× set here.", "%1$@ 中的影片目前是 %2$.2f×，不是這裡設定的 %3$.2f×。"),
         ("Output", "輸出"),
-        ("Follow the Mac", "跟隨 Mac"),
-        ("Follow the Mac (%@)", "跟隨 Mac（%@）"),
-        ("%@ (not connected)", "%@（未連接）"),
-        ("The output you chose", "你選的輸出裝置"),
         ("Play the sound on", "聲音播放到"),
-        ("Pick where the effects come out, such as AirPods or a Bluetooth speaker. Follow the Mac uses whatever your Mac is playing on.", "選擇音效從哪裡播出，例如 AirPods 或藍牙喇叭。「跟隨 Mac」會使用 Mac 目前播放的裝置。"),
-        ("The output you chose is not connected, so the sound plays on %@.", "你選的輸出裝置未連接，所以聲音會從 %@ 播放。"),
-        ("Playing on %@.", "正在從 %@ 播放。"),
         ("Pitch", "音高"),
         ("Lower or raise the key of everything your Mac plays, at the same speed. Down 2 turns E into D.", "降低或升高 Mac 播放的所有聲音的調，速度不變。降 2 個半音，E 會變成 D。"),
         ("Semitones", "半音"),
@@ -937,5 +930,6 @@ enum TraditionalChineseStrings {
         ("Japanese", "日文"),
         ("Korean", "韓文"),
         ("Your Mac can't listen in %@ yet. Settings, Lyrics shows how to add it.", "你的 Mac 還聽不懂%@。「設定」的「歌詞」會說明如何加入。"),
+        ("AirPods, a Bluetooth speaker, your Mac: pick any that is connected. The whole Mac switches to it, effects included.", "AirPods、藍牙喇叭或 Mac 本身，選擇任何已連接的裝置。整台 Mac 都會切換過去，包括音效。"),
     ]
 }

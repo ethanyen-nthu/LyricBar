@@ -174,19 +174,16 @@ private struct MenuBarMock: View {
     }
 }
 
-/// The same mark as the menu bar icon.
+/// The same mark as the menu bar icon (`MenuBarController.glyph`).
 private struct LyricBarGlyph: View {
     var body: some View {
-        ZStack(alignment: .topLeading) {
-            Capsule().frame(width: 10, height: 2.2).opacity(0.55).offset(x: 2, y: 1.6)
-            Capsule().frame(width: 16, height: 2.2).opacity(0.55).offset(x: 2, y: 5.4)
-            Capsule().frame(width: 7.5, height: 2.2).opacity(0.55).offset(x: 2, y: 9.2)
-            Capsule().frame(width: 16, height: 2.2)
-                .mask(alignment: .leading) { Rectangle().frame(width: 7.5) }
-                .offset(x: 2, y: 5.4)
-            Capsule().frame(width: 1.2, height: 5).offset(x: 9.2, y: 4)
+        Path { p in
+            p.move(to: CGPoint(x: 3.7, y: 2.15))
+            p.addLine(to: CGPoint(x: 3.7, y: 12.85))
+            p.addLine(to: CGPoint(x: 11.3, y: 12.85))
         }
+        .stroke(style: StrokeStyle(lineWidth: 2.6, lineCap: .round, lineJoin: .round))
         .accentForeground()
-        .frame(width: 20, height: 14, alignment: .topLeading)
+        .frame(width: 15, height: 15)
     }
 }

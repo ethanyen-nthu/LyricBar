@@ -28,14 +28,14 @@ public enum SettingsSearch {
         "change", "set", "setting", "settings", "turn", "make", "option", "options", "where", "what",
     ]
 
-    /// The positions of the entries that match, best first; entries that match equally keep their order.
+    /// The positions of the entries that match, best first; between equals the shorter name.
     public static func find(_ query: String, in entries: [Entry]) -> [Int] {
         let whole = fold(query)
         var tokens = words(of: whole)
         let telling = tokens.filter { !filler.contains($0) }
         if !telling.isEmpty { tokens = telling }
         guard !tokens.isEmpty else { return [] }
-        var scored: [(index: Int, score: Int)] = []
+        var scored: [(index: Int, score: Int, length: Int)] = []
         for (index, entry) in entries.enumerated() {
             let titles = entry.titles.map(fold)
             let titleWords = titles.flatMap(words)
@@ -50,9 +50,13 @@ public enum SettingsSearch {
             }
             guard total > 0 else { continue }
             if titles.contains(whole) { total += 200 } else if titles.contains(where: { $0.hasPrefix(whole) }) { total += 60 }
-            scored.append((index, total))
+            // Between equals the shorter name is the closer one: "Equalizer" before "Apple Music's equalizer".
+            scored.append((index, total, titles.map { words(of: $0).count }.min() ?? 0))
         }
-        return scored.sorted { $0.score != $1.score ? $0.score > $1.score : $0.index < $1.index }.map(\.index)
+        return scored.sorted {
+            if $0.score != $1.score { return $0.score > $1.score }
+            return $0.length != $1.length ? $0.length < $1.length : $0.index < $1.index
+        }.map(\.index)
     }
 
     private static func score(_ token: String, titles: [String], titleWords: [String], others: [String], otherWords: [String], places: [String]) -> Int {

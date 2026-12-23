@@ -81,14 +81,14 @@ private struct LBSwitchButtonStyle: ButtonStyle {
         let pressed = configuration.isPressed && isEnabled
         let knobWidth: CGFloat = pressed ? 18 : 15
         let travel = width - inset * 2 - knobWidth
-        let slot = Capsule(style: .continuous)
-        let knob = Capsule(style: .continuous)
+        let slot = Capsule(style: .circular)
+        let knob = Capsule(style: .circular)
 
         return ZStack(alignment: .leading) {
-            slot.fill(isOn ? UI.accent : UI.ink.opacity(hovering && isEnabled ? 0.10 : 0.06))
-            slot.strokeBorder(isOn ? Color.clear : UI.ink.opacity(hovering && isEnabled ? 0.38 : 0.26), lineWidth: 1)
+            slot.fill(isOn ? UI.accent : UI.ink.opacity(hovering && isEnabled ? 0.26 : 0.19))
             knob
-                .fill(isOn ? UI.accentInk : UI.ink.opacity(0.62))
+                .fill(isOn ? UI.accentInk : Color.white)
+                .shadow(color: .black.opacity(isOn ? 0 : 0.3), radius: 1.5, y: 0.5)
                 .frame(width: knobWidth, height: height - inset * 2)
                 .offset(x: inset + (isOn ? travel : 0))
         }

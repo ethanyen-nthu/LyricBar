@@ -13,7 +13,7 @@ struct OutputDevice: Identifiable, Equatable {
     let transport: String
 }
 
-/// The Mac's output devices, and the choice of which one LyricBar's sound effects play on. Only reads.
+/// The Mac's output devices, and switching between them, which is the same as picking one in the Mac's Sound menu.
 enum OutputDevices {
     /// Every device that can play sound, in the order the Mac lists them. LyricBar's own private device is left out.
     static func all() -> [OutputDevice] {
@@ -36,34 +36,20 @@ enum OutputDevices {
         return out
     }
 
-    /// The device with this identifier, if it is connected now.
-    static func device(uid: String) -> AudioObjectID? {
-        guard !uid.isEmpty else { return nil }
+    /// Makes a device the one the Mac plays on. The sound effects follow by themselves (`SoundEffects.hardwareChanged`).
+    @discardableResult
+    static func use(_ device: OutputDevice) -> Bool {
         var address = AudioObjectPropertyAddress(
-            mSelector: kAudioHardwarePropertyTranslateUIDToDevice,
+            mSelector: kAudioHardwarePropertyDefaultOutputDevice,
             mScope: kAudioObjectPropertyScopeGlobal,
             mElement: kAudioObjectPropertyElementMain
         )
-        var cfUID = uid as CFString
-        var device = AudioObjectID(kAudioObjectUnknown)
-        var size = UInt32(MemoryLayout<AudioObjectID>.size)
-        let status = withUnsafeMutablePointer(to: &cfUID) { pointer in
-            AudioObjectGetPropertyData(AudioObjectID(kAudioObjectSystemObject), &address, UInt32(MemoryLayout<CFString>.size), pointer, &size, &device)
-        }
-        guard status == noErr, device != kAudioObjectUnknown, outputChannels(device) >= 2 else { return nil }
-        return device
-    }
-
-    /// Where the sound effects play: the device the person chose if it is connected, otherwise the Mac's own output.
-    /// `fellBack` says the choice could not be followed.
-    static func target(chosen uid: String) -> (device: AudioObjectID, fellBack: Bool)? {
-        if let device = device(uid: uid) { return (device, false) }
-        guard let fallback = DefaultOutput.device() else { return nil }
-        return (fallback, !uid.isEmpty)
-    }
-
-    static func name(of device: AudioObjectID) -> String {
-        text(device, kAudioObjectPropertyName) ?? "unknown"
+        var id = device.id
+        let status = AudioObjectSetPropertyData(
+            AudioObjectID(kAudioObjectSystemObject), &address, 0, nil, UInt32(MemoryLayout<AudioObjectID>.size), &id
+        )
+        EventLog.shared.note("sound output: \(status == noErr ? "switched to" : "could not switch to (\(status))") \(device.name)")
+        return status == noErr
     }
 
     /// How many channels a device can play.
@@ -122,8 +108,8 @@ final class OutputDeviceList: ObservableObject {
     static let shared = OutputDeviceList()
 
     @Published private(set) var devices: [OutputDevice] = OutputDevices.all()
-    /// The name of the device the Mac itself is playing on.
-    @Published private(set) var macOutputName = DefaultOutput.device().map(OutputDevices.name(of:)) ?? ""
+    /// The device the Mac is playing on.
+    @Published private(set) var current: AudioObjectID? = DefaultOutput.device()
 
     private var listeners: [(address: AudioObjectPropertyAddress, block: AudioObjectPropertyListenerBlock)] = []
 
@@ -148,7 +134,7 @@ final class OutputDeviceList: ObservableObject {
     func refresh() {
         let now = OutputDevices.all()
         if now != devices { devices = now }
-        let name = DefaultOutput.device().map(OutputDevices.name(of:)) ?? ""
-        if name != macOutputName { macOutputName = name }
+        let playing = DefaultOutput.device()
+        if playing != current { current = playing }
     }
 }

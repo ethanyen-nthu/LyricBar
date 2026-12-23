@@ -902,14 +902,7 @@ enum KoreanStrings {
         ("Playing at %1$.2f× in %2$@.", "%2$@에서 %1$.2f×로 재생 중입니다."),
         ("The video in %1$@ is at %2$.2f× right now, not the %3$.2f× set here.", "%1$@의 동영상은 지금 %2$.2f×이며, 여기서 설정한 %3$.2f×가 아닙니다."),
         ("Output", "출력"),
-        ("Follow the Mac", "Mac를 따르기"),
-        ("Follow the Mac (%@)", "Mac를 따르기(%@)"),
-        ("%@ (not connected)", "%@(연결 안 됨)"),
-        ("The output you chose", "선택한 출력 장치"),
         ("Play the sound on", "소리를 내보낼 곳"),
-        ("Pick where the effects come out, such as AirPods or a Bluetooth speaker. Follow the Mac uses whatever your Mac is playing on.", "효과를 적용한 소리가 나올 곳을 고르세요(AirPods, 블루투스 스피커 등). 'Mac를 따르기'는 Mac이 지금 쓰는 장치를 사용해요."),
-        ("The output you chose is not connected, so the sound plays on %@.", "선택한 출력 장치가 연결되어 있지 않아서 %@(으)로 재생해요."),
-        ("Playing on %@.", "%@(으)로 재생 중이에요."),
         ("Pitch", "음높이"),
         ("Lower or raise the key of everything your Mac plays, at the same speed. Down 2 turns E into D.", "Mac에서 재생되는 모든 소리의 키를 속도는 그대로 두고 낮추거나 높여요. 2 낮추면 E가 D가 돼요."),
         ("Semitones", "반음"),
@@ -937,5 +930,6 @@ enum KoreanStrings {
         ("Japanese", "일본어"),
         ("Korean", "한국어"),
         ("Your Mac can't listen in %@ yet. Settings, Lyrics shows how to add it.", "이 Mac은 아직 %@를 들을 수 없어요. 추가 방법은 설정의 가사에 있어요."),
+        ("AirPods, a Bluetooth speaker, your Mac: pick any that is connected. The whole Mac switches to it, effects included.", "AirPods, 블루투스 스피커, Mac 본체 등 연결된 장치 중에서 고르세요. 효과를 포함해 Mac 전체가 그 장치로 바뀌어요."),
     ]
 }

@@ -941,6 +941,7 @@ struct ScreenPicker: View {
                                 Capsule().fill(UI.accentInk.opacity(0.35)).frame(width: pillW * 0.40, height: max(2, pillH * 0.14))
                             }
                         )
+                        .environment(\.colorScheme, .dark)
                         .offset(x: x, y: y)
                         .animation(.lbReduced(.spring(response: 0.35, dampingFraction: 0.86)), value: anchor)
                 }
@@ -1349,6 +1350,8 @@ struct ModePictogram: View {
                             Capsule().fill(lit.opacity(0.45)).frame(width: 15, height: 3).padding(.trailing, 7)
                         }
                     }
+                    // The strip is black whatever the window is, so what is on it is drawn as on a dark one.
+                    .environment(\.colorScheme, .dark)
                     Spacer(minLength: 0)
                 }
             }

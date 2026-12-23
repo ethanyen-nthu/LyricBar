@@ -24,7 +24,7 @@ struct SoundPage: View {
             VStack(alignment: .leading, spacing: 10) {
                 TableLabel(tr("Output"))
                 VStack(spacing: 0) {
-                    OutputPicker(store: store)
+                    OutputPicker()
                 }
                 .overlay(alignment: .top) { UI.rule.frame(height: 1) }
             }
@@ -481,53 +481,31 @@ private struct SoundCard<Content: View>: View {
     }
 }
 
-/// Which speakers or headphones the effects play on.
+/// Which speakers or headphones the Mac plays on.
 private struct OutputPicker: View {
-    @ObservedObject var store: PreferencesStore
     @ObservedObject private var list = OutputDeviceList.shared
-    @ObservedObject private var effects = SoundEffects.shared
-
-    private var options: [(value: String, title: String)] {
-        var out: [(value: String, title: String)] = [(
-            value: "",
-            title: list.macOutputName.isEmpty ? tr("Follow the Mac") : String(format: tr("Follow the Mac (%@)"), list.macOutputName)
-        )]
-        for device in list.devices {
-            out.append((value: device.uid, title: device.transport.isEmpty ? device.name : "\(device.name), \(device.transport)"))
-        }
-        let chosen = store.prefs.soundOutputUID
-        if !chosen.isEmpty, !list.devices.contains(where: { $0.uid == chosen }) {
-            let name = store.prefs.soundOutputName.isEmpty ? tr("The output you chose") : store.prefs.soundOutputName
-            out.append((value: chosen, title: String(format: tr("%@ (not connected)"), name)))
-        }
-        return out
-    }
 
     private var choice: Binding<String> {
         Binding(
-            get: { store.prefs.soundOutputUID },
+            get: { list.devices.first { $0.id == list.current }?.uid ?? "" },
             set: { uid in
-                store.prefs.soundOutputUID = uid
-                store.prefs.soundOutputName = list.devices.first { $0.uid == uid }?.name ?? store.prefs.soundOutputName
-                if uid.isEmpty { store.prefs.soundOutputName = "" }
+                guard let device = list.devices.first(where: { $0.uid == uid }) else { return }
+                OutputDevices.use(device)
+                list.refresh()
             }
         )
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            Row(
-                tr("Play the sound on"),
-                detail: tr("Pick where the effects come out, such as AirPods or a Bluetooth speaker. Follow the Mac uses whatever your Mac is playing on.")
-            ) {
-                MenuPicker(selection: choice, options: options, width: 250)
-            }
-            if !effects.outputNote.isEmpty, store.prefs.audioEffects.isOn {
-                Text(effects.outputNote)
-                    .font(.system(size: 11.5))
-                    .foregroundStyle(UI.textTertiary)
-                    .padding(.bottom, 10)
-            }
+        Row(
+            tr("Play the sound on"),
+            detail: tr("AirPods, a Bluetooth speaker, your Mac: pick any that is connected. The whole Mac switches to it, effects included.")
+        ) {
+            MenuPicker(
+                selection: choice,
+                options: list.devices.map { (value: $0.uid, title: $0.transport.isEmpty ? $0.name : "\($0.name), \($0.transport)") },
+                width: 230
+            )
         }
         .onAppear { list.start() }
     }

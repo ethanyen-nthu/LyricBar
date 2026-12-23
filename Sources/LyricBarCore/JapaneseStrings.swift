@@ -902,14 +902,7 @@ enum JapaneseStrings {
         ("Playing at %1$.2f× in %2$@.", "%2$@ で %1$.2f× で再生中です。"),
         ("The video in %1$@ is at %2$.2f× right now, not the %3$.2f× set here.", "%1$@ の動画は今 %2$.2f× で、ここで設定した %3$.2f× ではありません。"),
         ("Output", "出力"),
-        ("Follow the Mac", "Macに合わせる"),
-        ("Follow the Mac (%@)", "Macに合わせる（%@）"),
-        ("%@ (not connected)", "%@（未接続）"),
-        ("The output you chose", "選んだ出力先"),
         ("Play the sound on", "音の出力先"),
-        ("Pick where the effects come out, such as AirPods or a Bluetooth speaker. Follow the Mac uses whatever your Mac is playing on.", "エフェクトをかけた音の出力先を選びます（AirPodsやBluetoothスピーカーなど）。「Macに合わせる」はMacが今使っている出力先になります。"),
-        ("The output you chose is not connected, so the sound plays on %@.", "選んだ出力先が接続されていないため、%@で再生します。"),
-        ("Playing on %@.", "%@で再生中です。"),
         ("Pitch", "ピッチ"),
         ("Lower or raise the key of everything your Mac plays, at the same speed. Down 2 turns E into D.", "Macで再生されるすべての音のキーを、速さを変えずに下げたり上げたりします。2つ下げるとEはDになります。"),
         ("Semitones", "半音"),
@@ -937,5 +930,6 @@ enum JapaneseStrings {
         ("Japanese", "日本語"),
         ("Korean", "韓国語"),
         ("Your Mac can't listen in %@ yet. Settings, Lyrics shows how to add it.", "このMacはまだ%@を聞き取れません。追加方法は「設定」の「歌詞」にあります。"),
+        ("AirPods, a Bluetooth speaker, your Mac: pick any that is connected. The whole Mac switches to it, effects included.", "AirPods、Bluetoothスピーカー、Mac本体など、接続中のものから選べます。エフェクトも含め、Mac全体の出力が切り替わります。"),
     ]
 }

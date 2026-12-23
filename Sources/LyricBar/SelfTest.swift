@@ -77,6 +77,21 @@ final class SelfTestRunner {
         await check("Windows", "every full-screen look, effect, line count and font draws, with and without a break") { await self.fullScreenOptions() }
         await check("Windows", "Settings opens on every page") { await self.settingsPages() }
         await check("Windows", "The search finds every setting") { await self.settingsSearch() }
+        await check("Settings", "The old gold default gives way to black and white, a picked color stays") {
+            func accent(from saved: RGBAColor) -> RGBAColor? {
+                guard let color = try? JSONEncoder().encode(saved), let text = String(data: color, encoding: .utf8) else { return nil }
+                return try? JSONDecoder().decode(Preferences.self, from: Data("{\"uiAccent\":\(text)}".utf8)).accent
+            }
+            let blue = RGBAColor(hex: 0x6FA8FF)
+            guard let fromGold = accent(from: AccentPalette.gold), let fromBlue = accent(from: blue) else { return .fail("an old settings file could not be read") }
+            guard AccentPalette.matches(fromGold, AccentPalette.mono) else { return .fail("gold stayed") }
+            guard AccentPalette.matches(fromBlue, blue) else { return .fail("a picked color was lost") }
+            var picked = Preferences()
+            picked.accent = AccentPalette.gold
+            guard let data = try? JSONEncoder().encode(picked), let back = try? JSONDecoder().decode(Preferences.self, from: data),
+                  AccentPalette.matches(back.accent, AccentPalette.gold) else { return .fail("gold picked now was not kept") }
+            return .pass("as expected")
+        }
         await check("Windows", "Welcome and Find-lyrics windows open") { await self.otherWindows() }
         await check("Links", "lyricbar:// links do what they say") { await self.urlLinks() }
         await check("Settings", "every on/off switch can be flipped without breaking anything") { await self.flipEverySwitch() }
@@ -1658,7 +1673,10 @@ final class SelfTestRunner {
         play("Night Ferry", "Lantern Hours", seconds: 200, at: 30)
         try? await Task.sleep(nanoseconds: 300_000_000)
 
-        // The panel draws: the play button is in the accent colour.
+        // The panel draws: the play button is in the accent colour (gold here, which is easy to tell from the rest).
+        let accentBefore = app.store.prefs.accent
+        app.store.prefs.accent = AccentPalette.gold
+        defer { app.store.prefs.accent = accentBefore }
         if let view = app.testingPanel() {
             let host = NSHostingView(rootView: view)
             host.frame = NSRect(origin: .zero, size: PlayerPanelView.size)
