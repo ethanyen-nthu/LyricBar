@@ -22,6 +22,14 @@ struct SoundPage: View {
             QuickLooks(settings: settings)
 
             VStack(alignment: .leading, spacing: 10) {
+                TableLabel(tr("Output"))
+                VStack(spacing: 0) {
+                    OutputPicker(store: store)
+                }
+                .overlay(alignment: .top) { UI.rule.frame(height: 1) }
+            }
+
+            VStack(alignment: .leading, spacing: 10) {
                 TableLabel(tr("Effects"))
                 VStack(spacing: 0) {
             SoundCard(
@@ -139,6 +147,15 @@ struct SoundPage: View {
                 LabeledSlider(title: tr("Amount"), text: String(format: "%.0f%%", store.prefs.audioEffects.wideAmount * 100)) {
                     LBSlider(value: settings.wideAmount, range: 0...1, step: 0.05)
                 }
+            }
+
+            SoundCard(
+                symbol: "tuningfork",
+                title: tr("Pitch"),
+                detail: tr("Lower or raise the key of everything your Mac plays, at the same speed. Down 2 turns E into D."),
+                isOn: settings.pitchOn
+            ) {
+                PitchControls(settings: settings)
             }
 
             SoundCard(
@@ -460,6 +477,118 @@ private struct SoundCard<Content: View>: View {
         }
         .overlay(alignment: .bottom) { UI.line.frame(height: 1) }
         .animation(.lbOut(0.25), value: isOn)
+    }
+}
+
+/// Which speakers or headphones the effects play on.
+private struct OutputPicker: View {
+    @ObservedObject var store: PreferencesStore
+    @ObservedObject private var list = OutputDeviceList.shared
+    @ObservedObject private var effects = SoundEffects.shared
+
+    private var options: [(value: String, title: String)] {
+        var out: [(value: String, title: String)] = [(
+            value: "",
+            title: list.macOutputName.isEmpty ? tr("Follow the Mac") : String(format: tr("Follow the Mac (%@)"), list.macOutputName)
+        )]
+        for device in list.devices {
+            out.append((value: device.uid, title: device.transport.isEmpty ? device.name : "\(device.name), \(device.transport)"))
+        }
+        let chosen = store.prefs.soundOutputUID
+        if !chosen.isEmpty, !list.devices.contains(where: { $0.uid == chosen }) {
+            let name = store.prefs.soundOutputName.isEmpty ? tr("The output you chose") : store.prefs.soundOutputName
+            out.append((value: chosen, title: String(format: tr("%@ (not connected)"), name)))
+        }
+        return out
+    }
+
+    private var choice: Binding<String> {
+        Binding(
+            get: { store.prefs.soundOutputUID },
+            set: { uid in
+                store.prefs.soundOutputUID = uid
+                store.prefs.soundOutputName = list.devices.first { $0.uid == uid }?.name ?? store.prefs.soundOutputName
+                if uid.isEmpty { store.prefs.soundOutputName = "" }
+            }
+        )
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Row(
+                tr("Play the sound on"),
+                detail: tr("Pick where the effects come out, such as AirPods or a Bluetooth speaker. Follow the Mac uses whatever your Mac is playing on.")
+            ) {
+                MenuPicker(selection: choice, options: options, width: 250)
+            }
+            if !effects.outputNote.isEmpty, store.prefs.audioEffects.isOn {
+                Text(effects.outputNote)
+                    .font(.system(size: 11.5))
+                    .foregroundStyle(UI.textTertiary)
+                    .padding(.bottom, 10)
+            }
+        }
+        .onAppear { list.start() }
+    }
+}
+
+/// The pitch card: how many semitones, and what that does to a song's key.
+private struct PitchControls: View {
+    @Binding var settings: AudioEffectSettings
+    /// The song's key as a note from 0 (C), or -1 when the person has not said.
+    @State private var songKey = -1
+
+    private var steps: Int { Int(settings.pitchSemitones.rounded()) }
+
+    private var keyOptions: [(value: Int, title: String)] {
+        [(value: -1, title: tr("Not set"))] + MusicalKey.names.enumerated().map { (value: $0.offset, title: $0.element) }
+    }
+
+    private var targetOptions: [(value: Int, title: String)] {
+        MusicalKey.names.enumerated().map { (value: $0.offset, title: $0.element) }
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            WrapLayout(spacing: 7) {
+                ForEach([-4, -3, -2, -1, 1, 2], id: \.self) { n in
+                    ChipButton(title: MusicalKey.signed(n), selected: steps == n) {
+                        withAnimation(.lbOut(0.2)) { settings.pitchSemitones = Double(n) }
+                    }
+                }
+            }
+            LabeledSlider(title: tr("Semitones"), text: MusicalKey.signed(steps)) {
+                LBSlider(value: $settings.pitchSemitones, range: AudioEffectSettings.semitonesRange, step: 1)
+            }
+            Text(steps == 0 ? tr("The original key.") : String(format: tr("Every note moves: %@"), MusicalKey.examples(shiftedBy: steps)))
+                .font(.system(size: 11.5))
+                .foregroundStyle(UI.textTertiary)
+                .fixedSize(horizontal: false, vertical: true)
+            HStack(spacing: 10) {
+                Text(tr("This song is in"))
+                    .font(.system(size: 12.5))
+                    .foregroundStyle(UI.textPrimary)
+                MenuPicker(selection: $songKey, options: keyOptions, width: 130)
+                if songKey >= 0 {
+                    Text(tr("Play it in"))
+                        .font(.system(size: 12.5))
+                        .foregroundStyle(UI.textPrimary)
+                    MenuPicker(
+                        selection: Binding(
+                            get: { MusicalKey.names.firstIndex(of: MusicalKey.name(songKey, shiftedBy: steps)) ?? songKey },
+                            set: { target in
+                                withAnimation(.lbOut(0.2)) {
+                                    settings.pitchSemitones = Double(MusicalKey.semitones(from: songKey, to: target))
+                                }
+                            }
+                        ),
+                        options: targetOptions,
+                        width: 130
+                    )
+                }
+                Spacer(minLength: 0)
+            }
+        }
     }
 }
 

@@ -31,6 +31,8 @@ final class SoundEffects: ObservableObject {
     /// is playing or the effects are off), and how much the volume match is giving back.
     @Published private(set) var level: LevelMeter.Reading?
     @Published private(set) var givingBack = 0.0
+    /// Where the effects are playing, for the Sound page ("" when they are off or not started).
+    @Published private(set) var outputNote = ""
     private var recentLevels: [LevelMeter.Reading] = []
     private var quietPolls = 0
 
@@ -59,6 +61,13 @@ final class SoundEffects: ObservableObject {
             .map(\.audioEffects)
             .removeDuplicates()
             .sink { [weak self] _ in DispatchQueue.main.async { self?.apply() } }
+            .store(in: &cancellables)
+        // A different output: the sound is taken off the old one and put on the new.
+        store.$prefs
+            .map(\.soundOutputUID)
+            .removeDuplicates()
+            .dropFirst()
+            .sink { [weak self] _ in DispatchQueue.main.async { self?.outputChoiceChanged() } }
             .store(in: &cancellables)
         controller.$snapshot
             .map { $0?.isPlaying == true }
@@ -114,16 +123,38 @@ final class SoundEffects: ObservableObject {
         begin(settings)
     }
 
+    /// What the Sound page says about where the sound is playing.
+    @available(macOS 14.2, *)
+    private static func note(for engine: AudioEffectsEngine) -> String {
+        engine.outputFellBack
+            ? String(format: tr("The output you chose is not connected, so the sound plays on %@."), engine.outputName)
+            : String(format: tr("Playing on %@."), engine.outputName)
+    }
+
+    /// The person picked another output (or the Mac's own): start the effects again on it.
+    private func outputChoiceChanged() {
+        guard #available(macOS 14.2, *), let settings = store?.prefs.audioEffects, settings.isOn else { return }
+        guard let running = engine as? AudioEffectsEngine, running.isRunning else { return }
+        EventLog.shared.note("sound effects: starting again on another output")
+        running.stop()
+        engine = nil
+        watchdog?.cancel()
+        failedFor = nil
+        begin(settings)
+    }
+
     @available(macOS 14.2, *)
     private func begin(_ settings: AudioEffectSettings) {
         let new = AudioEffectsEngine(settings: settings)
+        new.outputUID = store?.prefs.soundOutputUID ?? ""
         watchHardware()
         do {
             try new.start(settings: settings)
             engine = new
             failedFor = nil
             status = .running(new.included.count)
-            EventLog.shared.note("sound effects: on (\(new.layout))")
+            outputNote = Self.note(for: new)
+            EventLog.shared.note("sound effects: on (\(new.layout)); playing on \(new.outputName)\(new.outputFellBack ? " (the chosen output is not connected)" : "")")
             startWatchdog(new)
         } catch AudioEffectsEngine.Failure.waiting {
             status = .waiting
@@ -213,6 +244,7 @@ final class SoundEffects: ObservableObject {
 
     private func shutDown() {
         clearLevel()
+        if !outputNote.isEmpty { outputNote = "" }
         retryTask?.cancel()
         retryTask = nil
         watchdog?.cancel()
@@ -238,6 +270,7 @@ final class SoundEffects: ObservableObject {
     /// Gives the sound back and says why.
     private func giveUp(_ new: Status, _ why: String, retries: Int = EffectRetryPlan.delays.count) {
         clearLevel()
+        if !outputNote.isEmpty { outputNote = "" }
         watchdog?.cancel()
         watchdog = nil
         if #available(macOS 14.2, *) { (engine as? AudioEffectsEngine)?.stop() }
@@ -292,13 +325,14 @@ final class SoundEffects: ObservableObject {
     @available(macOS 14.2, *)
     private func watchHardware() {
         guard listeners.isEmpty else { return }
-        for selector in [kAudioHardwarePropertyProcessObjectList, DefaultOutput.watchedSelector] {
+        // The device list too: the output that was chosen may have just been connected or switched off.
+        for selector in [kAudioHardwarePropertyProcessObjectList, DefaultOutput.watchedSelector, kAudioHardwarePropertyDevices] {
             var address = AudioObjectPropertyAddress(
                 mSelector: selector,
                 mScope: kAudioObjectPropertyScopeGlobal,
                 mElement: kAudioObjectPropertyElementMain
             )
-            let outputChanged = selector == DefaultOutput.watchedSelector
+            let outputChanged = selector != kAudioHardwarePropertyProcessObjectList
             let block: AudioObjectPropertyListenerBlock = { [weak self] _, _ in
                 Task { @MainActor in self?.hardwareChanged(outputChanged: outputChanged) }
             }

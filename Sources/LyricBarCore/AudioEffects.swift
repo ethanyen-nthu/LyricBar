@@ -10,6 +10,7 @@ public struct AudioEffectSettings: Equatable, Codable, Sendable {
     public static let frequencies: [Double] = [31.25, 62.5, 125, 250, 500, 1_000, 2_000, 4_000, 8_000, 16_000]
     public static let gainRange = -12.0...12.0
     public static let secondsRange = 3.0...20.0
+    public static let semitonesRange = -12.0...12.0
 
     public var equalizerOn = false
     /// Decibels for each band, bass first.
@@ -43,6 +44,9 @@ public struct AudioEffectSettings: Equatable, Codable, Sendable {
     public var wideOn = false
     /// How much wider, 0 to 1.
     public var wideAmount = 0.5
+    /// Pitch: the key of the sound lowered (negative) or raised by this many semitones, at the same speed.
+    public var pitchOn = false
+    public var pitchSemitones = -2.0
     /// Gives back the loudness the effects take away (by up to 6 decibels, and never past what the
     /// music's own peaks allow), so switching an effect on does not just make everything quieter.
     public var keepVolume = true
@@ -53,6 +57,7 @@ public struct AudioEffectSettings: Equatable, Codable, Sendable {
         case equalizerOn, gains, eightDOn, eightDSeconds, eightDDepth, eightDRoom
         case reverbOn, reverbAmount, reverbSize
         case lofiOn, lofiAmount, muffleOn, muffleAmount, vocalCutOn, vocalCutAmount, wideOn, wideAmount
+        case pitchOn, pitchSemitones
         case keepVolume
     }
 
@@ -75,6 +80,8 @@ public struct AudioEffectSettings: Equatable, Codable, Sendable {
         vocalCutAmount = try c.decodeIfPresent(Double.self, forKey: .vocalCutAmount) ?? 1
         wideOn = try c.decodeIfPresent(Bool.self, forKey: .wideOn) ?? false
         wideAmount = try c.decodeIfPresent(Double.self, forKey: .wideAmount) ?? 0.5
+        pitchOn = try c.decodeIfPresent(Bool.self, forKey: .pitchOn) ?? false
+        pitchSemitones = try c.decodeIfPresent(Double.self, forKey: .pitchSemitones) ?? -2
         keepVolume = try c.decodeIfPresent(Bool.self, forKey: .keepVolume) ?? true
         self = clamped()
     }
@@ -98,6 +105,7 @@ public struct AudioEffectSettings: Equatable, Codable, Sendable {
         out.muffleAmount = clean(muffleAmount, 0...1, 0.6)
         out.vocalCutAmount = clean(vocalCutAmount, 0...1, 1)
         out.wideAmount = clean(wideAmount, 0...1, 0.5)
+        out.pitchSemitones = clean(pitchSemitones, Self.semitonesRange, -2)
         return out
     }
 
@@ -110,24 +118,26 @@ public struct AudioEffectSettings: Equatable, Codable, Sendable {
         muffleOn = false
         vocalCutOn = false
         wideOn = false
+        pitchOn = false
     }
 
     /// Whether anything would change the sound. When not, the sound is left completely alone.
     public var isActive: Bool {
         (equalizerOn && gains.contains { abs($0) >= 0.05 }) || eightDOn || (reverbOn && reverbAmount > 0)
             || (lofiOn && lofiAmount > 0) || (muffleOn && muffleAmount > 0)
-            || (vocalCutOn && vocalCutAmount > 0) || (wideOn && wideAmount > 0)
+            || (vocalCutOn && vocalCutAmount > 0) || (wideOn && wideAmount > 0) || (pitchOn && abs(pitchSemitones) >= 0.05)
     }
 
     /// Whether either effect is switched on, even if it does not change the sound yet. The sound
     /// stays routed through LyricBar while this is true, so moving a slider away from flat never
     /// has to rebuild the audio path (which is what made the sound glitch).
-    public var isOn: Bool { equalizerOn || eightDOn || reverbOn || lofiOn || muffleOn || vocalCutOn || wideOn }
+    public var isOn: Bool { equalizerOn || eightDOn || reverbOn || lofiOn || muffleOn || vocalCutOn || wideOn || pitchOn }
 
     /// Which effects are switched on, so a change of them (not of a slider) starts the volume match afresh.
     var onSignature: [Bool] {
         [equalizerOn && gains.contains { abs($0) >= 0.05 }, eightDOn, reverbOn && reverbAmount > 0,
-         lofiOn && lofiAmount > 0, muffleOn && muffleAmount > 0, vocalCutOn && vocalCutAmount > 0, wideOn && wideAmount > 0]
+         lofiOn && lofiAmount > 0, muffleOn && muffleAmount > 0, vocalCutOn && vocalCutAmount > 0, wideOn && wideAmount > 0,
+         pitchOn && abs(pitchSemitones) >= 0.05]
     }
 
     /// How much the whole sound is turned down so that boosts do not make loud music clip, in
@@ -287,6 +297,8 @@ public final class AudioEffectsProcessor {
     private var hall: Reverb
     /// Lo-fi, muffled, the vocal remover and the widener.
     private let character: CharacterEffects
+    /// Lowers or raises the pitch, ahead of everything else.
+    private let pitch: PitchShifter
     /// How much of the hall is mixed in, 0 to 1, moving towards 0 or 1 when it is switched.
     private var hallMix = 0.0
     /// The reverb's wet sound is about a fifth to two fifths as loud as the dry one at its most
@@ -340,6 +352,7 @@ public final class AudioEffectsProcessor {
         hall = Reverb(sampleRate: rate)
         let easing = 1 - exp(-(Double(block) / rate) / 0.008)
         character = CharacterEffects(sampleRate: rate, ease: easing)
+        pitch = PitchShifter(sampleRate: rate, ease: easing)
         chunk = block
         ease = easing
         matchRise = 1 - exp(-(Double(block) / rate) / 1.0)
@@ -440,6 +453,7 @@ public final class AudioEffectsProcessor {
                 settings = next.settings
                 hall.tune(size: next.settings.reverbSize)
                 character.apply(next.settings)
+                pitch.apply(next.settings)
                 for band in 0..<Self.bands { gainGoal[band] = next.gains[band] }
                 preampGoalDB = next.preampDB
             }
@@ -450,7 +464,8 @@ public final class AudioEffectsProcessor {
             let count = min(chunk, frames - done)
             stepControls()
             character.step(chunk: count)
-            let running = settings.isOn || anyUsed || eightMix > 0 || hallMix > 0 || preampNowDB != 0 || character.isRunning || matchNowDB != 0
+            pitch.step(chunk: count)
+            let running = settings.isOn || anyUsed || eightMix > 0 || hallMix > 0 || preampNowDB != 0 || character.isRunning || pitch.isRunning || matchNowDB != 0
             if running {
                 if !wasRunning { clearLimiter() }
                 render(data + done * channels, frames: count, channels: channels)
@@ -585,6 +600,7 @@ public final class AudioEffectsProcessor {
         let ceiling = Self.ceiling
         let hallGain = settings.reverbAmount * hallMix * Self.hallScale
         let characterOn = character.isRunning
+        let pitchOn = pitch.isRunning
         let match = matchGain
         var inSquares = 0.0
         var wetSquares = 0.0
@@ -597,6 +613,7 @@ public final class AudioEffectsProcessor {
             inSquares += dryL * dryL + dryR * dryR
             var l = dryL * preamp
             var r = dryR * preamp
+            if pitchOn { pitch.process(&l, &r) }
 
             if anyUsed {
                 for band in 0..<bandCount where used[band] {
