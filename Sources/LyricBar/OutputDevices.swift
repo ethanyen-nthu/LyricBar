@@ -38,6 +38,7 @@ enum OutputDevices {
 
     /// Makes a device the one the Mac plays on. The sound effects follow by themselves (`SoundEffects.hardwareChanged`).
     @discardableResult
+    @MainActor
     static func use(_ device: OutputDevice) -> Bool {
         var address = AudioObjectPropertyAddress(
             mSelector: kAudioHardwarePropertyDefaultOutputDevice,
