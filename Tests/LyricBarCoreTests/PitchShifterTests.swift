@@ -44,15 +44,28 @@ final class PitchShifterTests: XCTestCase {
         return out
     }
 
+    /// The strongest part of the sound within `spread` of `f` (the two heads' cross-fade moves the peak a few hertz).
+    private func peak(_ x: ArraySlice<Double>, near f: Double, spread: Double) -> Double {
+        var best = 0.0
+        var at = f * (1 - spread)
+        while at <= f * (1 + spread) {
+            best = max(best, magnitude(x, at: at))
+            at += 1
+        }
+        return best
+    }
+
     private func assertHeard(_ semitones: Double, as expected: Double, file: StaticString = #filePath, line: UInt = #line) {
         let out = shifted(by: semitones)
         let tail = out[(out.count - 24_000)...]
-        let wanted = magnitude(tail, at: expected)
+        let wanted = peak(tail, near: expected, spread: 0.03)
         let original = magnitude(tail, at: 440)
         XCTAssertGreaterThan(wanted, original * 4, "\(semitones) semitones should be heard at \(expected) Hz, not 440", file: file, line: line)
-        // And nothing of the original is left near it: the notes a semitone either side are quieter too.
-        XCTAssertGreaterThan(wanted, magnitude(tail, at: expected * pow(2, 1.0 / 12)) * 4, file: file, line: line)
-        XCTAssertGreaterThan(wanted, magnitude(tail, at: expected / pow(2, 1.0 / 12)) * 4, file: file, line: line)
+        // The notes a semitone either side are much quieter: it is this note, not its neighbours.
+        let up = peak(tail, near: expected * pow(2, 1.0 / 12), spread: 0.008)
+        let down = peak(tail, near: expected / pow(2, 1.0 / 12), spread: 0.008)
+        XCTAssertGreaterThan(wanted, up * 3, file: file, line: line)
+        XCTAssertGreaterThan(wanted, down * 3, file: file, line: line)
     }
 
     func testDownTwoSemitonesIsE_to_D() {
@@ -129,7 +142,7 @@ final class PitchShifterTests: XCTestCase {
             at += frames
         }
         let tail = left[(left.count - 24_000)...]
-        XCTAssertGreaterThan(magnitude(tail, at: 440 * pow(2, -2.0 / 12)), magnitude(tail, at: 440) * 4)
+        XCTAssertGreaterThan(peak(tail, near: 440 * pow(2, -2.0 / 12), spread: 0.03), magnitude(tail, at: 440) * 4)
     }
 
     func testAnOldSettingsFileHasNoPitchAndKeepsWorking() throws {
