@@ -493,6 +493,7 @@ private struct BrowserSetupRow: View {
                         Button(String(format: tr("Open %@"), name)) { target.open() }
                             .buttonStyle(PillButtonStyle(kind: .primary))
                     }
+                    .fixedSize()
                 }
             }
         default:

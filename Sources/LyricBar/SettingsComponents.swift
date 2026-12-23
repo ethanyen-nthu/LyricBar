@@ -144,8 +144,6 @@ private struct PillButtonBody: View {
         configuration.label
             .font(.system(size: 12.5, weight: .medium))
             .foregroundStyle(kind == .primary ? UI.accentInk : UI.textPrimary)
-            .lineLimit(1)
-            .fixedSize(horizontal: true, vertical: false)
             .padding(.horizontal, 12)
             .padding(.vertical, 5)
             .background(shape.fill(fill))
