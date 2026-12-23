@@ -52,11 +52,6 @@ Where the others are ahead: Lyric Fever keeps lyrics cached with Core Data and h
 
 Every picture here is drawn by the app's own views on a Mac build machine (see `scripts/screenshots.sh`), with sample lyrics. They are not recordings of a song playing.
 
-<p align="center">
-  <img src="docs/tour.gif" alt="A tour of LyricBar: floating themes, the top bar next to the notch, four full-screen looks, the lock screen, settings, and the languages" width="720"><br>
-  <sub>A 17-second tour made from these pictures. <a href="docs/tour.mp4">Download it as a video</a> (200 KB).</sub>
-</p>
-
 ### Floating window: five themes
 
 <table>
@@ -288,8 +283,8 @@ You can re-record all of them in **Settings → Hotkeys**.
 </p>
 
 <p align="center">
-  <img src="docs/screenshots/floating-window.png" alt="LyricBar floating window settings: Look, Position and Behavior tabs, with themes, fonts and colors" width="420">
-  <img src="docs/screenshots/lock-screen.png" alt="LyricBar lock screen settings: a small picture of the lock screen that follows your choices, with the cover on the left and the line before" width="420">
+  <img src="docs/screenshots/settings-floating.png" alt="LyricBar floating window settings: Look, Position and Behavior tabs, with themes, fonts and colors" width="420">
+  <img src="docs/screenshots/settings-lockScreen.png" alt="LyricBar lock screen settings: a small picture of the lock screen that follows your choices, with the cover on the left and the line before" width="420">
 </p>
 
 The settings screenshots are the real settings window (rendered from the code of the release they sit next to), and the full-screen ones are the real full-screen views with sample lyrics, all rendered by the build on a Mac. See `scripts/screenshots.sh`. That Mac has no Spotify installed, which is why the Spotify card says **Not installed**.

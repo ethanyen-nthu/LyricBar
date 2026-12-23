@@ -203,7 +203,8 @@ enum SettingsIndex {
             row("Solid bar across the top", "background black fill"),
             row("Opacity", "transparency see through", or: "Solid bar across the top"),
             row("Bar color", "colour background", or: "Solid bar across the top"),
-            row("Text color", "colour highlight sung"),
+            row("Current line", "text color colour highlight sung"),
+            row("Next line", "text color colour upcoming", or: "Current line"),
             row("Colors", "colour text highlight reset"),
         ]),
         on(.topBar, "size", "Size and position", [
@@ -225,6 +226,7 @@ enum SettingsIndex {
             row("Word by word", "karaoke highlight sung", or: "Show lyrics"),
         ]),
         on(.lockScreen, "look", "Text and background", [
+            row("Text color", "colour highlight sung", or: "Show lyrics"),
             row("Align text", "left center right alignment", or: "Show lyrics"),
             row("Darken the background", "dim black readable", or: "Show lyrics"),
         ]),
