@@ -165,6 +165,20 @@ final class AudioListener {
         case nothing(String)
     }
 
+    /// The languages listening is for, and whether this Mac can hear each without sending the sound anywhere.
+    static func languages() -> [(code: String, name: String, ready: Bool)] {
+        [("en-US", tr("English")), ("zh-TW", tr("Chinese")), ("ja-JP", tr("Japanese")), ("ko-KR", tr("Korean"))].map { code, name in
+            (code, name, canHear(code))
+        }
+    }
+
+    /// Whether the Mac has its own speech recognition for a language, or for a close relative of it.
+    static func canHear(_ language: String) -> Bool {
+        AudioListening.languageCandidates(for: language).contains {
+            SFSpeechRecognizer(locale: Locale(identifier: $0))?.supportsOnDeviceRecognition == true
+        }
+    }
+
     private var busy = false
 
     /// Listens until it is sure, or has listened to as much as it will. `reading` says where the song

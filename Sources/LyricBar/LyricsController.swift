@@ -1073,6 +1073,8 @@ final class LyricsController: ObservableObject {
     private var listenNotes: [String: String] = [:]
     private var listenTask: Task<Void, Never>?
     private var listenFailures: [String: String] = [:]
+    /// The languages the person has been told this Mac cannot listen in.
+    private var toldToAdd = Set<String>()
     /// Songs whose lyrics wait for the first line to be heard (nothing is shown as sung until it is).
     private var holdingFirstLine = Set<String>()
     /// How far into the song the wait for the first line goes on (then the lyrics follow their own timing,
@@ -1252,7 +1254,16 @@ final class LyricsController: ObservableObject {
             listenFailures[id] = why
             listenNotes[id] = firstLine ? "did not hear the first line: \(why)" : "not lined up by listening: \(why)"
             EventLog.shared.note(firstLine ? "listening for the first line did not line the lyrics up: \(why)" : "listening to the music did not line the lyrics up: \(why)")
-            if firstLine { showToast(tr("Could not hear the first line; the lyrics follow their own timing"), seconds: 3) }
+            let language = AudioListening.language(of: lines.map(\.text))
+            if let language, !AudioListener.canHear(language) {
+                // Said once for each language: it is one thing to add, and then every song in it can be lined up.
+                if toldToAdd.insert(String(language.prefix(2))).inserted {
+                    let name = AudioListener.languages().first { $0.code.prefix(2) == language.prefix(2) }?.name ?? language
+                    showToast(String(format: tr("Your Mac can't listen in %@ yet. Settings, Lyrics shows how to add it."), name), seconds: 5)
+                }
+            } else if firstLine {
+                showToast(tr("Could not hear the first line; the lyrics follow their own timing"), seconds: 3)
+            }
         }
         if listeningTrack == id { listeningTrack = nil }
         objectWillChange.send()

@@ -245,10 +245,10 @@ extension ScreenshotRunner {
 }
 
 /// The 1280 by 640 picture for the repository's social preview: the app's mark and name on the
-/// left, a crisp glimpse of the lyrics on the right. Drawn flat on a dark plate, in the app's own gold.
+/// left, a crisp glimpse of the lyrics on the right. Drawn flat on a dark plate, in black and white.
 struct SocialPreview: View {
-    private static let gold = Color(red: 0.85, green: 0.67, blue: 0.29)
-    private static let cream = Color(red: 0.99, green: 0.95, blue: 0.87)
+    private static let gold = Color(red: 0.90, green: 0.90, blue: 0.92)
+    private static let cream = Color.white
     private static let lines = [
         "Neon rivers on the avenue",
         "I count the lights till you call",
@@ -266,8 +266,11 @@ struct SocialPreview: View {
             )
             HStack(alignment: .center, spacing: 0) {
                 VStack(alignment: .leading, spacing: 0) {
-                    LMark()
-                        .frame(width: 112, height: 150)
+                    // The letter fills 388 by 520 of the plate's 824, from (238, 152).
+                    BrandLetter()
+                        .frame(width: 238, height: 238)
+                        .offset(x: -238 * 238 / 824, y: -238 * 152 / 824)
+                        .frame(width: 112, height: 150, alignment: .topLeading)
                     Text("LyricBar")
                         .font(.system(size: 92, weight: .semibold))
                         .tracking(-2)
@@ -308,37 +311,5 @@ struct SocialPreview: View {
             }
         }
         .fixedSize()
-    }
-}
-
-/// The app's mark: an L whose foot is the line being sung, gold as far as it has been sung.
-struct LMark: View {
-    /// How far along the foot the gold goes, as a fraction of the width.
-    var split: Double = 0.62
-    /// The stroke's thickness as a fraction of the width.
-    var thickness: Double = 0.2
-
-    var body: some View {
-        GeometryReader { geo in
-            let w = geo.size.width, h = geo.size.height
-            let t = w * thickness
-            let r = t / 2
-            let split = w * self.split
-            let l = Path { p in
-                p.move(to: CGPoint(x: r, y: r))
-                p.addLine(to: CGPoint(x: r, y: h - r))
-                p.addLine(to: CGPoint(x: w - r, y: h - r))
-            }
-            let stroke = StrokeStyle(lineWidth: t, lineCap: .round, lineJoin: .round)
-            ZStack(alignment: .topLeading) {
-                l.stroke(Color(white: 0.42), style: stroke)
-                    .mask(alignment: .topLeading) { Rectangle().frame(width: w - split).offset(x: split) }
-                l.stroke(
-                    LinearGradient(colors: [Color(red: 0.99, green: 0.95, blue: 0.87), Color(red: 0.94, green: 0.83, blue: 0.60), Color(red: 0.85, green: 0.67, blue: 0.29)], startPoint: .top, endPoint: .bottom),
-                    style: stroke
-                )
-                .mask(alignment: .topLeading) { Rectangle().frame(width: split) }
-            }
-        }
     }
 }

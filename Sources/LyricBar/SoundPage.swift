@@ -477,6 +477,7 @@ private struct SoundCard<Content: View>: View {
         }
         .overlay(alignment: .bottom) { UI.line.frame(height: 1) }
         .animation(.lbOut(0.25), value: isOn)
+        .settingsAnchor(title)
     }
 }
 

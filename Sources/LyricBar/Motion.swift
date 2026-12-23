@@ -73,16 +73,16 @@ private struct LBSwitchButtonStyle: ButtonStyle {
     @Environment(\.isEnabled) private var isEnabled
 
     private let width: CGFloat = 34
-    private let height: CGFloat = 18
-    private let inset: CGFloat = 3
+    private let height: CGFloat = 20
+    private let inset: CGFloat = 2.5
 
-    /// A squared-off switch: a slot with a block that slides in it, like a hardware toggle.
+    /// A round switch with a knob that stretches a little while it is pressed, as people know it from macOS.
     func makeBody(configuration: Configuration) -> some View {
         let pressed = configuration.isPressed && isEnabled
-        let knobWidth: CGFloat = pressed ? 16 : 12
+        let knobWidth: CGFloat = pressed ? 18 : 15
         let travel = width - inset * 2 - knobWidth
-        let slot = RoundedRectangle(cornerRadius: UI.radius, style: .continuous)
-        let knob = RoundedRectangle(cornerRadius: UI.radius - 1.5, style: .continuous)
+        let slot = Capsule(style: .continuous)
+        let knob = Capsule(style: .continuous)
 
         return ZStack(alignment: .leading) {
             slot.fill(isOn ? UI.accent : UI.ink.opacity(hovering && isEnabled ? 0.10 : 0.06))
@@ -115,9 +115,8 @@ struct LBSlider: View {
     @State private var dragging = false
     @Environment(\.isEnabled) private var isEnabled
 
-    private let trackHeight: CGFloat = 2
-    /// The thumb is a short bar, as on a mixing desk's fader.
-    private let knob: CGFloat = 8
+    private let trackHeight: CGFloat = 4
+    private let knob: CGFloat = 16
 
     var body: some View {
         GeometryReader { geo in
@@ -127,16 +126,18 @@ struct LBSlider: View {
             let x = CGFloat(fraction) * travel
 
             ZStack(alignment: .leading) {
-                Rectangle()
-                    .fill(UI.ink.opacity(0.18))
+                Capsule()
+                    .fill(UI.ink.opacity(0.14))
                     .frame(height: trackHeight)
-                Rectangle()
+                Capsule()
                     .fill(UI.accent)
                     .frame(width: x + knob / 2, height: trackHeight)
-                RoundedRectangle(cornerRadius: 2, style: .continuous)
-                    .fill(UI.textPrimary)
-                    .frame(width: knob, height: dragging || hovering ? 20 : 18)
-                    .overlay(RoundedRectangle(cornerRadius: 2, style: .continuous).strokeBorder(UI.window.opacity(0.9), lineWidth: 1.5))
+                Circle()
+                    .fill(Color.white)
+                    .frame(width: knob, height: knob)
+                    .shadow(color: .black.opacity(0.35), radius: 2, y: 1)
+                    .overlay(Circle().strokeBorder(Color.black.opacity(0.12), lineWidth: 0.5))
+                    .scaleEffect(dragging || hovering ? 1.1 : 1)
                     .offset(x: x)
             }
             .frame(width: geo.size.width, height: geo.size.height)

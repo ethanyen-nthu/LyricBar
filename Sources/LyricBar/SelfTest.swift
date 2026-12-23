@@ -76,6 +76,7 @@ final class SelfTestRunner {
         await check("Windows", "full-screen lyrics open and close") { await self.fullScreen() }
         await check("Windows", "every full-screen look, effect, line count and font draws, with and without a break") { await self.fullScreenOptions() }
         await check("Windows", "Settings opens on every page") { await self.settingsPages() }
+        await check("Windows", "The search finds every setting") { await self.settingsSearch() }
         await check("Windows", "Welcome and Find-lyrics windows open") { await self.otherWindows() }
         await check("Links", "lyricbar:// links do what they say") { await self.urlLinks() }
         await check("Settings", "every on/off switch can be flipped without breaking anything") { await self.flipEverySwitch() }
@@ -1537,6 +1538,34 @@ final class SelfTestRunner {
         window.close()
         await settle(0.4)
         return .pass("\(SettingsTab.allCases.count) pages")
+    }
+
+    /// Goes to every setting the search knows, as clicking its result does, and checks its row was on the page.
+    private func settingsSearch() async -> Outcome {
+        app.showSettings()
+        await settle(0.8)
+        guard let window = app.testingWindows.settings, window.isVisible else { return .fail("Settings did not open") }
+        let router = SettingsRouter.shared
+        router.query = "bluetooth"
+        await settle(0.4)
+        guard SettingsIndex.search("bluetooth").first?.key == "Play the sound on" else { return .fail("“bluetooth” does not find the output") }
+        guard SettingsIndex.search("equalzier").first?.key == "Equalizer" else { return .fail("a typing slip is not forgiven") }
+        guard SettingsIndex.search("qqqqq").isEmpty else { return .fail("nonsense finds something") }
+        var missing: [String] = []
+        var instead = 0
+        for item in SettingsIndex.items where !item.isPage {
+            router.reveal(item)
+            guard router.query.isEmpty, router.tab == item.tab, let aimed = router.target?.token else { return .fail("\(item.id) did not open its page") }
+            await settle(0.3)
+            if router.foundToken == aimed { continue }
+            // Its row needs another setting switched on first: that one must show in its place.
+            await settle(0.55)
+            if item.fallback != nil, router.foundToken > aimed { instead += 1 } else { missing.append(item.id) }
+        }
+        window.close()
+        await settle(0.4)
+        guard missing.isEmpty else { return .fail("not on their pages: " + missing.prefix(12).joined(separator: "; ")) }
+        return .pass("\(SettingsIndex.items.count) settings found on their pages, \(instead) of them through the switch that shows them")
     }
 
     private func otherWindows() async -> Outcome {

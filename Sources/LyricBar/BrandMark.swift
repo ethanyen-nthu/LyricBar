@@ -5,8 +5,7 @@ import SwiftUI
 
 /// The app icon, drawn in code from the very same geometry as `Resources/AppIcon.svg` (which
 /// `scripts/make-icon.py` writes): the squircle plate, the rim of light along its top edge, and the
-/// "L" whose foot is the line being sung, gold as far as it has been sung. Every number below is
-/// the icon's own, in the icon's 824-point plate, so the logo in the app is the icon at any size.
+/// "L" folded from one white ribbon, whose foot is the line being sung. Every number below is the icon's own, in the icon's 824-point plate, so the logo in the app is the icon at any size.
 struct BrandMark: View {
     var size: CGFloat
 
@@ -19,9 +18,9 @@ struct BrandMark: View {
             BrandPlate()
                 .fill(LinearGradient(
                     stops: [
-                        .init(color: Color(red: 0.173, green: 0.173, blue: 0.173), location: 0),
-                        .init(color: Color(red: 0.114, green: 0.114, blue: 0.114), location: 0.55),
-                        .init(color: Color(red: 0.071, green: 0.071, blue: 0.071), location: 1),
+                        .init(color: Color(red: 0.173, green: 0.173, blue: 0.184), location: 0),
+                        .init(color: Color(red: 0.098, green: 0.098, blue: 0.106), location: 0.5),
+                        .init(color: Color(red: 0.047, green: 0.047, blue: 0.055), location: 1),
                     ],
                     startPoint: .top,
                     endPoint: .bottom
@@ -32,8 +31,8 @@ struct BrandMark: View {
                 .stroke(
                     LinearGradient(
                         stops: [
-                            .init(color: Color.white.opacity(0.34), location: 0),
-                            .init(color: Color.white.opacity(0.06), location: 0.3),
+                            .init(color: Color.white.opacity(0.4), location: 0),
+                            .init(color: Color.white.opacity(0.07), location: 0.3),
                             .init(color: Color.white.opacity(0), location: 1),
                         ],
                         startPoint: .top,
@@ -42,36 +41,43 @@ struct BrandMark: View {
                     lineWidth: max(0.5, 3 * u)
                 )
 
-            ZStack {
-                // The part already sung, gold.
-                BrandL()
-                    .fill(LinearGradient(
-                        stops: [
-                            .init(color: Color(red: 0.988, green: 0.953, blue: 0.867), location: 0),
-                            .init(color: Color(red: 0.937, green: 0.831, blue: 0.604), location: 0.55),
-                            .init(color: Color(red: 0.851, green: 0.671, blue: 0.294), location: 1),
-                        ],
-                        startPoint: UnitPoint(x: 240 / 824, y: 162 / 824),
-                        endPoint: UnitPoint(x: 420 / 824, y: 662 / 824)
-                    ))
-                    .mask(alignment: .leading) {
-                        Rectangle().frame(width: (536 - 100) * u)
-                    }
-                // The part still to come, grey.
-                BrandL()
-                    .fill(LinearGradient(
-                        colors: [Color(red: 0.467, green: 0.467, blue: 0.482), Color(red: 0.373, green: 0.373, blue: 0.388)],
-                        startPoint: UnitPoint(x: 0.5, y: 162 / 824),
-                        endPoint: UnitPoint(x: 0.5, y: 662 / 824)
-                    ))
-                    .mask(alignment: .trailing) {
-                        Rectangle().frame(width: (924 - 536) * u)
-                    }
-            }
-            .shadow(color: .black.opacity(0.5), radius: 18 * u, y: 8 * u)
+            BrandLetter()
+                .frame(width: size, height: size)
+                .shadow(color: .black.opacity(0.5), radius: 18 * u, y: 8 * u)
         }
         .frame(width: size, height: size)
         .accessibilityHidden(true)
+    }
+}
+
+/// The "L" alone, placed as it is on the icon's plate in a square of the plate's size.
+struct BrandLetter: View {
+    var body: some View {
+        ZStack {
+            // The foot, brightening towards its end: the line being sung.
+            BrandArm()
+                .fill(LinearGradient(
+                    stops: [
+                        .init(color: Color(red: 0.435, green: 0.435, blue: 0.467), location: 0),
+                        .init(color: Color(red: 0.647, green: 0.647, blue: 0.678), location: 0.3),
+                        .init(color: Color(red: 0.902, green: 0.902, blue: 0.918), location: 0.7),
+                        .init(color: Color(red: 1.000, green: 1.000, blue: 1.000), location: 1),
+                    ],
+                    startPoint: UnitPoint(x: 258 / 824, y: 0.5),
+                    endPoint: UnitPoint(x: 626 / 824, y: 0.5)
+                ))
+            // The stem, falling into shadow at the fold.
+            BrandStem()
+                .fill(LinearGradient(
+                    stops: [
+                        .init(color: Color(red: 1.000, green: 1.000, blue: 1.000), location: 0),
+                        .init(color: Color(red: 0.957, green: 0.957, blue: 0.965), location: 0.6),
+                        .init(color: Color(red: 0.851, green: 0.851, blue: 0.871), location: 1),
+                    ],
+                    startPoint: UnitPoint(x: 238 / 824, y: 152 / 824),
+                    endPoint: UnitPoint(x: 298 / 824, y: 672 / 824)
+                ))
+        }
     }
 }
 
@@ -96,26 +102,37 @@ private struct BrandPlate: Shape {
     }
 }
 
-/// The "L", as the icon draws it: an 80-wide stem with a round top, a foot with a round end, a
-/// round outer corner and a softened inner one.
-private struct BrandL: Shape {
+/// A point of the icon's 1024 drawing in a view as wide as its plate.
+private func iconPoint(_ x: CGFloat, _ y: CGFloat, in rect: CGRect) -> CGPoint {
+    let u = rect.width / 824
+    return CGPoint(x: rect.minX + (x - 100) * u, y: rect.minY + (y - 100) * u)
+}
+
+/// The upright of the folded "L": a round top, and a foot cut along the fold.
+private struct BrandStem: Shape {
     func path(in rect: CGRect) -> Path {
-        let u = rect.width / 824
-        func pt(_ x: CGFloat, _ y: CGFloat) -> CGPoint {
-            CGPoint(x: rect.minX + (x - 100) * u, y: rect.minY + (y - 100) * u)
-        }
-        let r = 40 * u
+        let r = 56 * rect.width / 824
         var p = Path()
-        p.move(to: pt(322, 302))
-        p.addArc(tangent1End: pt(322, 262), tangent2End: pt(362, 262), radius: r)
-        p.addArc(tangent1End: pt(402, 262), tangent2End: pt(402, 302), radius: r)
-        p.addLine(to: pt(402, 664))
-        p.addQuadCurve(to: pt(420, 682), control: pt(402, 682))
-        p.addLine(to: pt(662, 682))
-        p.addArc(tangent1End: pt(702, 682), tangent2End: pt(702, 722), radius: r)
-        p.addArc(tangent1End: pt(702, 762), tangent2End: pt(662, 762), radius: r)
-        p.addLine(to: pt(362, 762))
-        p.addArc(tangent1End: pt(322, 762), tangent2End: pt(322, 722), radius: r)
+        p.move(to: iconPoint(338, 308, in: rect))
+        p.addArc(tangent1End: iconPoint(338, 252, in: rect), tangent2End: iconPoint(394, 252, in: rect), radius: r)
+        p.addArc(tangent1End: iconPoint(450, 252, in: rect), tangent2End: iconPoint(450, 308, in: rect), radius: r)
+        p.addLine(to: iconPoint(450, 660, in: rect))
+        p.addLine(to: iconPoint(338, 772, in: rect))
+        p.closeSubpath()
+        return p
+    }
+}
+
+/// The foot of the folded "L", from the fold to its round end.
+private struct BrandArm: Shape {
+    func path(in rect: CGRect) -> Path {
+        let r = 56 * rect.width / 824
+        var p = Path()
+        p.move(to: iconPoint(338, 772, in: rect))
+        p.addLine(to: iconPoint(450, 660, in: rect))
+        p.addLine(to: iconPoint(670, 660, in: rect))
+        p.addArc(tangent1End: iconPoint(726, 660, in: rect), tangent2End: iconPoint(726, 716, in: rect), radius: r)
+        p.addArc(tangent1End: iconPoint(726, 772, in: rect), tangent2End: iconPoint(670, 772, in: rect), radius: r)
         p.closeSubpath()
         return p
     }

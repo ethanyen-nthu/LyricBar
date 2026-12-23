@@ -36,7 +36,7 @@ final class EditChromeView: NSView {
 
     private let band: CGFloat = 12
     private let minimum = NSSize(width: 260, height: 70)
-    private let accent = NSColor(red: 0.89, green: 0.75, blue: 0.48, alpha: 1)
+    private let accent = NSColor.controlAccentColor
 
     override var isOpaque: Bool { false }
     override var mouseDownCanMoveWindow: Bool { false }
@@ -326,8 +326,8 @@ struct EditPaletteView: View {
         .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(UI.windowSolid.opacity(0.97)))
         .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(UI.edge, lineWidth: 1))
         .preferredColorScheme(.dark)
-        .accentColor(store.prefs.uiAccent.color)
-        .tint(store.prefs.uiAccent.color)
+        .accentColor(AccentPalette.drawn(store.prefs.accent))
+        .tint(AccentPalette.drawn(store.prefs.accent))
     }
 }
 

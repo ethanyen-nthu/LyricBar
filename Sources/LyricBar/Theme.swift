@@ -143,11 +143,16 @@ enum UI {
     /// The accent follows the app's accent color, which each settings window sets from the
     /// user's choice (see `AppTheme`).
     static let accent = Color.accentColor
-    /// Text and icons on top of the accent. Every accent choice is kept light enough for this.
-    static let accentInk = Color(red: 0.13, green: 0.10, blue: 0.05)
+    /// Text and icons on top of the accent. The colored accents are all light enough for dark text; black and
+    /// white is black on a light window, so there it is white.
+    static var accentInk: Color {
+        AccentPalette.monoInUse
+            ? Color(nsColor: adaptive(dark: (0.07, 0.07, 0.08, 1), light: (1, 1, 1, 1)))
+            : Color(red: 0.09, green: 0.09, blue: 0.10)
+    }
 
     /// A color that has one value for a dark window and another for a light one.
-    private static func adaptive(
+    static func adaptive(
         dark: (Double, Double, Double, Double),
         light: (Double, Double, Double, Double)
     ) -> NSColor {
@@ -158,26 +163,25 @@ enum UI {
         }
     }
 
-    // The settings windows are a quiet reference sheet, not a control panel: warm charcoal (or warm
-    // paper) with a darker rail, one accent, and tables drawn with rules instead of boxes. Greys
-    // lean a little toward the accent's warmth so the gold never sits on a cold blue-grey.
-    static let windowSolidNS = adaptive(dark: (0.090, 0.086, 0.082, 1), light: (0.976, 0.969, 0.955, 1))
+    // The settings windows are quiet: neutral near-black (or near-white) with a darker rail, black and
+    // white unless a color is picked, and tables drawn with hairlines instead of boxes.
+    static let windowSolidNS = adaptive(dark: (0.086, 0.086, 0.094, 1), light: (0.984, 0.984, 0.988, 1))
     /// The same window color without any see-through, for panels that have no glass behind them.
     static let windowSolid = Color(nsColor: windowSolidNS)
-    static let window = Color(nsColor: adaptive(dark: (0.090, 0.086, 0.082, 0.97), light: (0.976, 0.969, 0.955, 0.98)))
+    static let window = Color(nsColor: adaptive(dark: (0.086, 0.086, 0.094, 0.97), light: (0.984, 0.984, 0.988, 0.98)))
     /// The rail: a step darker than the page, with a hairline where it meets it.
-    static let sidebar = Color(nsColor: adaptive(dark: (0.063, 0.060, 0.057, 1), light: (0.941, 0.931, 0.912, 1)))
+    static let sidebar = Color(nsColor: adaptive(dark: (0.063, 0.063, 0.071, 1), light: (0.949, 0.949, 0.957, 1)))
     /// A table row: nothing behind it, so the rules are the only structure.
     static let row = Color.clear
     /// A tile (a choice you can pick, a banner): a faint tint on the page, outlined by `edge`.
-    static let surface = Color(nsColor: adaptive(dark: (1, 0.97, 0.92, 0.04), light: (1, 1, 1, 0.55)))
-    static let surfaceHover = Color(nsColor: adaptive(dark: (1, 0.97, 0.92, 0.075), light: (1, 1, 1, 0.9)))
+    static let surface = Color(nsColor: adaptive(dark: (1, 1, 1, 0.045), light: (1, 1, 1, 0.55)))
+    static let surfaceHover = Color(nsColor: adaptive(dark: (1, 1, 1, 0.08), light: (1, 1, 1, 0.9)))
     /// A hairline between rows.
-    static let line = Color(nsColor: adaptive(dark: (1, 0.97, 0.92, 0.095), light: (0.12, 0.09, 0.05, 0.12)))
+    static let line = Color(nsColor: adaptive(dark: (1, 1, 1, 0.085), light: (0, 0, 0, 0.09)))
     /// The heavier rule that opens a table.
-    static let rule = Color(nsColor: adaptive(dark: (1, 0.97, 0.92, 0.26), light: (0.12, 0.09, 0.05, 0.34)))
-    /// One corner radius for everything that has corners: small, so the app reads as a tool.
-    static let radius: CGFloat = 4
+    static let rule = Color(nsColor: adaptive(dark: (1, 1, 1, 0.16), light: (0, 0, 0, 0.16)))
+    /// One corner radius for everything that has corners.
+    static let radius: CGFloat = 7
 
     /// Light across the top of a window. Kept for the few places that still want it; the windows
     /// themselves no longer have a sheen.
@@ -187,8 +191,8 @@ enum UI {
     /// `strokeBorder(UI.edge)` keeps working).
     static let edge = LinearGradient(
         colors: [
-            Color(nsColor: adaptive(dark: (1, 0.97, 0.92, 0.15), light: (0.12, 0.09, 0.05, 0.18))),
-            Color(nsColor: adaptive(dark: (1, 0.97, 0.92, 0.15), light: (0.12, 0.09, 0.05, 0.18))),
+            Color(nsColor: adaptive(dark: (1, 1, 1, 0.13), light: (0, 0, 0, 0.13))),
+            Color(nsColor: adaptive(dark: (1, 1, 1, 0.13), light: (0, 0, 0, 0.13))),
         ],
         startPoint: .top,
         endPoint: .bottom
@@ -201,12 +205,12 @@ enum UI {
     /// The thumb of a segmented control (kept for the few places that still use one).
     static let segmentThumb = Color(nsColor: adaptive(dark: (1, 1, 1, 0.16), light: (1, 1, 1, 1)))
 
-    static let textPrimary = Color(nsColor: adaptive(dark: (0.945, 0.930, 0.905, 1), light: (0.100, 0.090, 0.075, 1)))
-    static let textSecondary = Color(nsColor: adaptive(dark: (0.945, 0.930, 0.905, 0.60), light: (0.100, 0.090, 0.075, 0.64)))
-    static let textTertiary = Color(nsColor: adaptive(dark: (0.945, 0.930, 0.905, 0.38), light: (0.100, 0.090, 0.075, 0.46)))
+    static let textPrimary = Color(nsColor: adaptive(dark: (0.961, 0.961, 0.969, 1), light: (0.090, 0.090, 0.102, 1)))
+    static let textSecondary = Color(nsColor: adaptive(dark: (0.961, 0.961, 0.969, 0.64), light: (0.090, 0.090, 0.102, 0.66)))
+    static let textTertiary = Color(nsColor: adaptive(dark: (0.961, 0.961, 0.969, 0.50), light: (0.090, 0.090, 0.102, 0.58)))
 
-    /// The page and rail titles: a serif, so the app has a voice of its own next to the system's.
-    static func title(_ size: CGFloat) -> Font { .system(size: size, weight: .regular, design: .serif) }
+    /// The page and rail titles: the system's own face, set large and firm.
+    static func title(_ size: CGFloat) -> Font { .system(size: size, weight: .semibold) }
 
     static let ok = Color(nsColor: adaptive(dark: (0.45, 0.78, 0.58, 1), light: (0.14, 0.53, 0.30, 1)))
     static let warn = Color(nsColor: adaptive(dark: (0.93, 0.55, 0.40, 1), light: (0.78, 0.33, 0.16, 1)))

@@ -11,11 +11,11 @@
 
 Parts that are beta or experimental say so in this README, and the [honest status](#honest-status) lists what has and hasn't been tried on a real Mac.
 
-[![Latest release](https://img.shields.io/github/v/release/ethanyen-nthu/LyricBar?label=download&color=e3bf7a)](https://github.com/ethanyen-nthu/LyricBar/releases/latest)
-[![Downloads](https://img.shields.io/github/downloads/ethanyen-nthu/LyricBar/total?color=e3bf7a)](https://github.com/ethanyen-nthu/LyricBar/releases)
-[![Stars](https://img.shields.io/github/stars/ethanyen-nthu/LyricBar?style=flat&color=e3bf7a)](https://github.com/ethanyen-nthu/LyricBar/stargazers)
-[![GPL-3.0 license](https://img.shields.io/github/license/ethanyen-nthu/LyricBar?color=e3bf7a)](LICENSE)
-![macOS 13 or later](https://img.shields.io/badge/macOS-13%2B-e3bf7a)
+[![Latest release](https://img.shields.io/github/v/release/ethanyen-nthu/LyricBar?label=download&color=1d1d1f)](https://github.com/ethanyen-nthu/LyricBar/releases/latest)
+[![Downloads](https://img.shields.io/github/downloads/ethanyen-nthu/LyricBar/total?color=1d1d1f)](https://github.com/ethanyen-nthu/LyricBar/releases)
+[![Stars](https://img.shields.io/github/stars/ethanyen-nthu/LyricBar?style=flat&color=1d1d1f)](https://github.com/ethanyen-nthu/LyricBar/stargazers)
+[![GPL-3.0 license](https://img.shields.io/github/license/ethanyen-nthu/LyricBar?color=1d1d1f)](LICENSE)
+![macOS 13 or later](https://img.shields.io/badge/macOS-13%2B-1d1d1f)
 
 <p align="center">
   <a href="https://ethanyen-nthu.github.io/LyricBar/"><b>Download LyricBar for Mac</b></a><br>

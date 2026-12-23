@@ -455,7 +455,7 @@ struct Preferences: Codable, Equatable {
 
     // The look of LyricBar's own windows (not the lyrics)
     var uiAppearance = UIAppearanceChoice.dark
-    var uiAccent = AccentPalette.gold
+    var accent = AccentPalette.mono
 
     // Top bar: one line of lyrics in the band at the top of the screen
     var showTopBar = false
@@ -592,6 +592,15 @@ private extension KeyedDecodingContainer {
 }
 
 extension Preferences {
+    /// The accent an older version saved, if it was a color someone picked. Gold was the default then, so it says
+    /// nothing about what they like and gives way to the new default.
+    private static func accentBefore0754(_ decoder: Decoder) -> RGBAColor? {
+        enum Old: String, CodingKey { case uiAccent }
+        guard let saved = try? decoder.container(keyedBy: Old.self).decodeIfPresent(RGBAColor.self, forKey: .uiAccent),
+              !AccentPalette.matches(saved, AccentPalette.gold) else { return nil }
+        return saved
+    }
+
     init(from decoder: Decoder) throws {
         self.init()
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -709,7 +718,7 @@ extension Preferences {
         lockScreenLayout = c.value(.lockScreenLayout, lockScreenLayout).clamped()
         fullScreenDisplayName = c.value(.fullScreenDisplayName, fullScreenDisplayName)
         uiAppearance = c.value(.uiAppearance, uiAppearance)
-        uiAccent = c.value(.uiAccent, uiAccent)
+        accent = c.value(.accent, Self.accentBefore0754(decoder) ?? accent)
         fontFamily = c.value(.fontFamily, fontFamily)
         fontDesign = c.value(.fontDesign, fontDesign)
         edgeFade = c.value(.edgeFade, edgeFade)

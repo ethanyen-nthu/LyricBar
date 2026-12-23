@@ -178,6 +178,7 @@ struct SettingsPage<Content: View>: View {
     /// A serif title over one plain sentence, then tables. The column is capped so rows never
     /// stretch into long lines on a wide window.
     var body: some View {
+        ScrollViewReader { proxy in
         ScrollView {
             VStack(alignment: .leading, spacing: 34) {
                 VStack(alignment: .leading, spacing: 6) {
@@ -200,6 +201,15 @@ struct SettingsPage<Content: View>: View {
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .scrollIndicators(.hidden)
+        .onReceive(SettingsRouter.shared.$target) { target in
+            guard let target else { return }
+            Task { @MainActor in
+                // The page, its tab and a folded group need a moment to be there.
+                try? await Task.sleep(nanoseconds: 220_000_000)
+                withAnimation(.lbOut(0.35)) { proxy.scrollTo(SettingsAnchorID.of(target.title), anchor: .center) }
+            }
+        }
+        }
     }
 }
 
@@ -209,6 +219,14 @@ struct TableLabel: View {
     init(_ text: String) { self.text = text }
 
     var body: some View {
+        if SettingsItem.headings.contains(where: { tr($0) == text }) {
+            label.settingsAnchor(text)
+        } else {
+            label
+        }
+    }
+
+    private var label: some View {
         Text(text)
             .font(.system(size: 12, weight: .semibold))
             .foregroundStyle(UI.textSecondary)
@@ -291,6 +309,7 @@ struct CollapsibleSection<Content: View>: View {
                 }
                 .buttonStyle(.plain)
                 .accessibilityValue(tr("Open"))
+                .settingsAnchor(title)
                 SettingsCard { content }
                 if let footnote {
                     Text(footnote)
@@ -312,6 +331,10 @@ struct CollapsibleSection<Content: View>: View {
                 .buttonStyle(.plain)
                 .accessibilityValue(tr("Closed"))
             }
+        }
+        // The search is going to something in here: open up.
+        .onReceive(SettingsRouter.shared.$target) { target in
+            if let section = target?.item.section, tr(section) == title, !isOpen { isOpen = true }
         }
     }
 }
@@ -361,6 +384,7 @@ struct Row<Trailing: View>: View {
         .frame(maxWidth: .infinity, minHeight: 46, alignment: .leading)
         .background(UI.row)
         .overlay(alignment: .bottom) { UI.line.frame(height: 1) }
+        .settingsAnchor(title)
     }
 }
 
@@ -640,7 +664,7 @@ struct SegmentedPicker<T: Hashable>: View {
     @State private var hovered: Int?
 
     var body: some View {
-        HStack(spacing: 4) {
+        HStack(spacing: 2) {
             ForEach(options.indices, id: \.self) { i in
                 let on = options[i].value == selection
                 Button {
@@ -651,13 +675,14 @@ struct SegmentedPicker<T: Hashable>: View {
                         .foregroundStyle(on || hovered == i ? UI.textPrimary : UI.textSecondary)
                         .lineLimit(1)
                         .fixedSize(horizontal: true, vertical: false)
-                        .padding(.horizontal, 9)
-                        .padding(.vertical, 5)
-                        .overlay(alignment: .bottom) {
+                        .padding(.horizontal, 11)
+                        .padding(.vertical, 4.5)
+                        .background {
                             if on {
-                                UI.accent
-                                    .frame(height: 2)
-                                    .matchedGeometryEffect(id: "underline", in: highlight)
+                                RoundedRectangle(cornerRadius: UI.radius - 1.5, style: .continuous)
+                                    .fill(UI.segmentThumb)
+                                    .shadow(color: .black.opacity(0.14), radius: 1.5, y: 0.5)
+                                    .matchedGeometryEffect(id: "thumb", in: highlight)
                             }
                         }
                         .contentShape(Rectangle())
@@ -669,6 +694,8 @@ struct SegmentedPicker<T: Hashable>: View {
                 }
             }
         }
+        .padding(2)
+        .background(RoundedRectangle(cornerRadius: UI.radius + 0.5, style: .continuous).fill(UI.ink.opacity(0.07)))
         .animation(.lbOut(0.2), value: selection)
         .animation(.lbOut(0.12), value: hovered)
     }
@@ -707,7 +734,7 @@ struct AccentPicker: View {
         HStack(spacing: 6) {
             ForEach(presets) { preset in
                 AccentSwatch(
-                    fill: AnyShapeStyle(preset.color.color),
+                    fill: AnyShapeStyle(AccentPalette.drawn(preset.color)),
                     selected: AccentPalette.matches(accent, preset.color),
                     label: preset.name
                 ) { accent = preset.color }
@@ -745,7 +772,7 @@ private struct AccentSwatch: View {
         Button(action: action) {
             ZStack {
                 Circle().fill(fill)
-                Circle().strokeBorder(Color.black.opacity(0.14), lineWidth: 0.5)
+                Circle().strokeBorder(UI.ink.opacity(0.18), lineWidth: 0.5)
                 if selected {
                     Image(systemName: "checkmark")
                         .font(.system(size: 9, weight: .bold))
@@ -978,9 +1005,9 @@ enum SettingsTab: String, CaseIterable, Identifiable {
     /// then the rest.
     static var groups: [(title: String?, tabs: [SettingsTab])] {
         [
-            (nil, [.general, .currentSong, .music, .sound]),
+            (nil, [.general, .currentSong, .lyrics, .music, .sound]),
             (tr("Where lyrics show"), [.floating, .topBar, .lockScreen, .fullScreen]),
-            (tr("More"), [.lyrics, .hotkeys, .app, .about]),
+            (tr("More"), [.hotkeys, .app, .about]),
         ]
     }
 }
@@ -988,6 +1015,40 @@ enum SettingsTab: String, CaseIterable, Identifiable {
 final class SettingsRouter: ObservableObject {
     static let shared = SettingsRouter()
     @Published var tab: SettingsTab = .general
+    /// What is typed in the search field; while it is not empty the results show in place of the page.
+    @Published var query = ""
+    /// The setting being shown to the person, for the couple of seconds that takes.
+    @Published private(set) var target: SettingsTarget?
+    /// The last target whose row was on the page.
+    private(set) var foundToken = 0
+    private var serial = 0
+    var isSearching: Bool { !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+
+    /// Opens the page a setting is on, scrolls to it and lights it up. When its row is not there, because it only
+    /// appears with another setting switched on, it is that other setting that is shown.
+    func reveal(_ item: SettingsItem) {
+        query = ""
+        tab = item.tab
+        guard !item.isPage else { target = nil; return }
+        let token = aim(at: item, title: item.title)
+        Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 450_000_000)
+            var last = token
+            if self.serial == token, self.foundToken != token, let fallback = item.fallback {
+                last = self.aim(at: item, title: tr(fallback))
+            }
+            try? await Task.sleep(nanoseconds: 1_500_000_000)
+            if self.serial == last { self.target = nil }
+        }
+    }
+
+    private func aim(at item: SettingsItem, title: String) -> Int {
+        serial += 1
+        target = SettingsTarget(item: item, title: title, token: serial)
+        return serial
+    }
+
+    func noteFound(_ token: Int) { foundToken = token }
 }
 
 private struct SidebarRow: View {
@@ -997,25 +1058,33 @@ private struct SidebarRow: View {
     let action: () -> Void
     @State private var hovering = false
 
-    /// Text only: the chosen page is set in the primary colour with a bar of accent on the rail's edge.
+    /// A symbol and a name; the chosen page sits on a soft tile that slides from row to row.
     var body: some View {
         Button(action: action) {
-            HStack(spacing: 0) {
+            HStack(spacing: 9) {
+                Image(systemName: tab.symbol)
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(selected ? UI.textPrimary : UI.textTertiary)
+                    .frame(width: 18)
+                    .accessibilityHidden(true)
                 Text(tab.title)
-                    .font(.system(size: 13, weight: selected ? .semibold : .regular))
+                    .font(.system(size: 13, weight: selected ? .medium : .regular))
                     .foregroundStyle(selected || hovering ? UI.textPrimary : UI.textSecondary)
+                    .lineLimit(1)
                 Spacer(minLength: 0)
             }
-            .padding(.leading, 22)
-            .padding(.trailing, 10)
+            .padding(.horizontal, 8)
             .padding(.vertical, 6)
-            .background(alignment: .leading) {
+            .background {
+                let tile = RoundedRectangle(cornerRadius: UI.radius, style: .continuous)
                 if selected {
-                    UI.accent
-                        .frame(width: 2)
-                        .matchedGeometryEffect(id: "rail-bar", in: highlight)
+                    tile.fill(UI.ink.opacity(0.10))
+                        .matchedGeometryEffect(id: "rail-tile", in: highlight)
+                } else if hovering {
+                    tile.fill(UI.ink.opacity(0.045))
                 }
             }
+            .padding(.horizontal, 12)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -1037,13 +1106,17 @@ struct SettingsSidebar: View {
             HStack(spacing: 10) {
                 BrandMark(size: 26)
                 Text("LyricBar")
-                    .font(UI.title(20))
+                    .font(UI.title(16))
                     .tracking(-0.2)
                     .foregroundStyle(UI.textPrimary)
             }
             .padding(.top, 46)
-            .padding(.horizontal, 22)
-            .padding(.bottom, 26)
+            .padding(.horizontal, 16)
+            .padding(.bottom, 16)
+
+            SettingsSearchField(router: router)
+                .padding(.horizontal, 12)
+                .padding(.bottom, 14)
 
             // The pages scroll if the window is ever too short for all of them, so the footer
             // below is never pushed out of the window.
@@ -1055,14 +1128,17 @@ struct SettingsSidebar: View {
                             Text(title)
                                 .font(.system(size: 11, weight: .semibold))
                                 .foregroundStyle(UI.textTertiary)
-                                .padding(.leading, 22)
-                                .padding(.top, 22)
+                                .padding(.leading, 20)
+                                .padding(.top, 18)
                                 .padding(.bottom, 6)
                                 .frame(maxWidth: .infinity, alignment: .leading)
                                 .accessibilityAddTraits(.isHeader)
                         }
                         ForEach(group.tabs) { tab in
-                            SidebarRow(tab: tab, selected: router.tab == tab, highlight: highlight) { router.tab = tab }
+                            SidebarRow(tab: tab, selected: router.tab == tab && !router.isSearching, highlight: highlight) {
+                                router.query = ""
+                                router.tab = tab
+                            }
                         }
                     }
                 }
@@ -1074,7 +1150,10 @@ struct SettingsSidebar: View {
 
             UpdateBadge(store: store)
 
-            ConnectionBadge(controller: controller, store: store, showGeneral: { router.tab = .music })
+            ConnectionBadge(controller: controller, store: store, showGeneral: {
+                router.query = ""
+                router.tab = .music
+            })
                 .padding(.horizontal, 12)
                 .padding(.top, 10)
 

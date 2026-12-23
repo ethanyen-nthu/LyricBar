@@ -20,7 +20,7 @@ struct WelcomeView: View {
                 .tracking(-0.4)
                 .foregroundStyle(UI.textPrimary)
                 .padding(.top, 14)
-            Text(tr("Synced lyrics for Spotify and Apple Music, right on your Mac."))
+            Text(tr("Synced lyrics for Spotify, Apple Music and YouTube, right on your Mac."))
                 .font(.system(size: 13.5))
                 .foregroundStyle(UI.textSecondary)
                 .padding(.top, 4)

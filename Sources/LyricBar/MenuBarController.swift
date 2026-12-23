@@ -382,15 +382,12 @@ final class MenuBarController: NSObject, NSMenuDelegate, NSPopoverDelegate {
         return NSImage(systemSymbolName: name, accessibilityDescription: nil)?.withSymbolConfiguration(config)
     }
 
-    /// The menu bar mark, the same as the app icon: an L whose foot is the line being sung, solid as
-    /// far as it has been sung and fainter after. Drawn as a template so macOS tints it for light,
-    /// dark and the highlighted state; the unsung part is the same shape at lower alpha.
-    /// The icon's "L" at menu bar size, in the same proportions: the stem and the foot, gold-lit
-    /// (here solid) as far as the line has been sung and faint beyond.
+    /// The menu bar mark: the app icon's "L", drawn as a template so macOS tints it for light, dark and the
+    /// highlighted state.
     private static func glyph() -> NSImage {
         let size = NSSize(width: 15, height: 15)
         let image = NSImage(size: size, flipped: false) { _ in
-            let thickness: CGFloat = 2.3
+            let thickness: CGFloat = 2.6
             let path = NSBezierPath()
             path.lineWidth = thickness
             path.lineCapStyle = .round
@@ -398,13 +395,8 @@ final class MenuBarController: NSObject, NSMenuDelegate, NSPopoverDelegate {
             path.move(to: NSPoint(x: 3.7, y: 12.85))
             path.line(to: NSPoint(x: 3.7, y: 2.15))
             path.line(to: NSPoint(x: 11.3, y: 2.15))
-            NSColor.black.withAlphaComponent(0.5).setStroke()
-            path.stroke()
-            NSGraphicsContext.saveGraphicsState()
-            NSBezierPath(rect: NSRect(x: 0, y: 0, width: 8.2, height: 15)).addClip()
             NSColor.black.setStroke()
             path.stroke()
-            NSGraphicsContext.restoreGraphicsState()
             return true
         }
         image.isTemplate = true

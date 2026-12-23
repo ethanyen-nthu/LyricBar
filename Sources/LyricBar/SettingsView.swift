@@ -28,20 +28,26 @@ struct SettingsView: View {
             SettingsSidebar(router: router, controller: controller, store: store)
             // A short cross-fade, so changing page reads as one movement instead of a jump.
             ZStack {
-                page
-                    .id(router.tab)
-                    .transition(.opacity)
+                if router.isSearching {
+                    SettingsSearchResults(router: router)
+                        .transition(.opacity)
+                } else {
+                    page
+                        .id(router.tab)
+                        .transition(.opacity)
+                }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             // The sidebar is the clearer pane; the page is calmer, so text stays easy to read.
             .background(UI.window)
             .animation(.lbOut(0.2), value: router.tab)
+            .animation(.lbOut(0.15), value: router.isSearching)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .appTheme(store.prefs)
         .ignoresSafeArea()
         // Everything reads its text through tr(), so a new language needs a fresh view tree.
-        .id(store.prefs.language)
+        .id("\(store.prefs.language.rawValue) \(AccentPalette.matches(store.prefs.accent, AccentPalette.mono))")
     }
 
     @ViewBuilder
@@ -98,7 +104,7 @@ private struct SoundBarsStatusRow: View {
 }
 
 /// The small tabs at the top of a long page: one part of the page at a time.
-private struct PartTabs<T: Hashable>: View {
+private struct PartTabs<T: Hashable & RawRepresentable>: View where T.RawValue == String {
     @Binding var selection: T
     let options: [(value: T, title: String)]
 
@@ -106,6 +112,10 @@ private struct PartTabs<T: Hashable>: View {
         HStack(spacing: 0) {
             SegmentedPicker(selection: $selection, options: options)
             Spacer(minLength: 0)
+        }
+        // The search is going to something on another tab: turn to it.
+        .onReceive(SettingsRouter.shared.$target) { target in
+            if let raw = target?.item.part, let part = T(rawValue: raw), part != selection { selection = part }
         }
     }
 }
@@ -327,7 +337,7 @@ private struct AppPage: View {
                     )
                 }
                 Row(tr("Accent color"), detail: tr("Switches, sliders and highlights.")) {
-                    AccentPicker(accent: $store.prefs.uiAccent)
+                    AccentPicker(accent: $store.prefs.accent)
                 }
             }
 
@@ -599,7 +609,7 @@ private struct LaunchAtLoginRow: View {
 
 // MARK: - Floating window
 
-private enum FloatingPart: Hashable {
+private enum FloatingPart: String, Hashable {
     case look, position, behavior
 }
 
@@ -774,7 +784,7 @@ private struct FloatingLook: View {
 
 // MARK: - Top bar
 
-private enum TopBarPart: Hashable {
+private enum TopBarPart: String, Hashable {
     case show, text, colors, size
 }
 
@@ -1097,7 +1107,7 @@ private struct FloatingPosition: View {
 
 // MARK: - Full screen
 
-private enum FullScreenPart: Hashable {
+private enum FullScreenPart: String, Hashable {
     case lyrics, text, show, display
 }
 
@@ -1329,7 +1339,7 @@ private enum LockScreenChoice: Hashable {
     case off, middle, fullScreen
 }
 
-private enum LockPart: Hashable {
+private enum LockPart: String, Hashable {
     case lines, look, show, size
 }
 
@@ -1533,6 +1543,44 @@ private struct FullScreenStyleCard: View {
 
 // MARK: - Lyrics
 
+/// Which languages the Mac can listen in, and the way to add the others: without it a song in that language
+/// cannot be lined up by ear, and nothing else would say why.
+private struct ListeningLanguagesRow: View {
+    @State private var languages = AudioListener.languages()
+
+    private var detail: String {
+        let ready = languages.filter(\.ready).map(\.name).joined(separator: ", ")
+        let missing = languages.filter { !$0.ready }.map(\.name).joined(separator: ", ")
+        var parts: [String] = []
+        if !ready.isEmpty { parts.append(String(format: tr("Ready: %@."), ready)) }
+        if !missing.isEmpty {
+            parts.append(String(format: tr("Not on this Mac yet: %@."), missing))
+            parts.append(tr("Click Add, turn on Dictation, then choose Edit next to Languages and tick the ones you listen to."))
+        }
+        return parts.joined(separator: " ")
+    }
+
+    var body: some View {
+        Row(tr("Languages it can hear"), detail: detail) {
+            if languages.contains(where: { !$0.ready }) {
+                Button(tr("Add…")) {
+                    if let url = URL(string: "x-apple.systempreferences:com.apple.Keyboard-Settings.extension") { NSWorkspace.shared.open(url) }
+                }
+                .buttonStyle(PillButtonStyle())
+            } else {
+                Image(systemName: "checkmark")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(UI.ok)
+                    .accessibilityHidden(true)
+            }
+        }
+        // Back from System Settings: look again.
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            languages = AudioListener.languages()
+        }
+    }
+}
+
 private struct LyricsPage: View {
     @ObservedObject var store: PreferencesStore
     @ObservedObject var controller: LyricsController
@@ -1571,9 +1619,10 @@ private struct LyricsPage: View {
                 if #available(macOS 14.2, *) {
                     ToggleRow(
                         title: tr("Listen to the music to line the lyrics up"),
-                        detail: tr("On by default. LyricBar listens to the song with Apple's speech recognition on this Mac. When a song starts, its lyrics wait until the first line is heard and then start from there; part-way through a song it listens for a minute or two and moves the lyrics to when the words are really sung. Nothing is recorded, stored or sent anywhere. macOS asks for System Audio Recording and Speech Recognition the first time. It works best on songs with clear vocals in English, Chinese, Japanese or Korean. For Chinese, Japanese or Korean songs this Mac needs that language's dictation downloaded (System Settings, Keyboard, Dictation)."),
+                        detail: tr("LyricBar hears the song and moves the lyrics to when the words are really sung. It happens on this Mac: nothing is recorded or sent."),
                         isOn: $store.prefs.listenToAlign
                     )
+                    if store.prefs.listenToAlign { ListeningLanguagesRow() }
                 }
                 if controller.currentTrackOffset != 0 {
                     Row(tr("This song")) {
@@ -1826,7 +1875,7 @@ private struct AboutPage: View {
                 .padding(.top, 2)
             UpdateRow()
                 .padding(.top, 14)
-            Text(tr("Synced lyrics for Spotify and Apple Music, on your desktop."))
+            Text(tr("Synced lyrics for Spotify, Apple Music and YouTube, on your desktop."))
                 .font(.system(size: 13.5))
                 .foregroundStyle(UI.textSecondary)
                 .padding(.top, 14)

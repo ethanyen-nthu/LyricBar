@@ -3,8 +3,8 @@
 # Copyright (C) 2026 Ethanyen-nthu
 """Draws LyricBar's app icon (Resources/AppIcon.svg) and renders AppIcon.png from it.
 
-The mark is an "L": the stem is the play position, the foot is the line being sung, lit in gold
-as far as it has been sung, with the lines still to come faint above it. Needs rsvg-convert.
+The mark is an "L" folded from one white ribbon: the foot is the line being sung, brightening towards
+its end. Needs rsvg-convert. BrandMark.swift draws the same shapes in the app.
 
     python3 scripts/make-icon.py
 """
@@ -25,83 +25,61 @@ def plate(inset=0.0, steps=360):
         pts.append((x, y))
     return "M" + " L".join(f"{x:.2f},{y:.2f}" for x, y in pts) + " Z"
 
-# The L, as one outline: outer corner round, inner corner softened.
-STEM_X, STEM_W = 322.0, 80.0
-TOP, BOTTOM = 262.0, 762.0
-FOOT_END = 702.0
-SPLIT = 536.0   # how far the line has been sung
-R = STEM_W / 2
-F = 18.0  # inner fillet
+# The L, folded from one white ribbon: the stem falls into shadow at the fold and the foot, the line
+# being sung, grows brighter towards its end. Two shapes that meet along the fold.
+X0, X1 = 338.0, 450.0          # the stem's edges
+TOP, BOTTOM = 252.0, 772.0
+END = 726.0                    # where the foot ends
+W = X1 - X0
+R = W / 2
+FOOT = BOTTOM - W              # top edge of the foot
 
-def l_path():
-    x0, x1 = STEM_X, STEM_X + STEM_W
-    y1 = BOTTOM - STEM_W          # top edge of the foot
-    return (
-        f"M{x0},{TOP + R} A{R},{R} 0 0 1 {x1},{TOP + R} "
-        f"L{x1},{y1 - F} Q{x1},{y1} {x1 + F},{y1} "
-        f"L{FOOT_END - R},{y1} A{R},{R} 0 0 1 {FOOT_END - R},{BOTTOM} "
-        f"L{x0 + R},{BOTTOM} A{R},{R} 0 0 1 {x0},{BOTTOM - R} Z"
-    )
+STEM = f"M{X0},{TOP + R} A{R},{R} 0 0 1 {X1},{TOP + R} L{X1},{FOOT} L{X0},{BOTTOM} Z"
+ARM = f"M{X0},{BOTTOM} L{X1},{FOOT} L{END - R},{FOOT} A{R},{R} 0 0 1 {END - R},{BOTTOM} Z"
 
-LINES = [(330.0, 470.0, 690.0), (462.0, 470.0, 624.0), (594.0, 470.0, 664.0)]
-LH = 52.0
+RIBBON = f"""  <linearGradient id="stem" gradientUnits="userSpaceOnUse" x1="{X0}" y1="{TOP}" x2="{X0 + 60}" y2="{BOTTOM}">
+    <stop offset="0" stop-color="#ffffff"/>
+    <stop offset="0.6" stop-color="#f4f4f6"/>
+    <stop offset="1" stop-color="#d9d9de"/>
+  </linearGradient>
+  <linearGradient id="arm" gradientUnits="userSpaceOnUse" x1="{X0 + 20}" y1="0" x2="{END}" y2="0">
+    <stop offset="0" stop-color="#6f6f77"/>
+    <stop offset="0.3" stop-color="#a5a5ad"/>
+    <stop offset="0.7" stop-color="#e6e6ea"/>
+    <stop offset="1" stop-color="#ffffff"/>
+  </linearGradient>
+"""
 
 svg = f"""<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
 <defs>
   <linearGradient id="plate" x1="0" y1="0" x2="0" y2="1">
-    <stop offset="0" stop-color="#2c2c2c"/>
-    <stop offset="0.55" stop-color="#1d1d1d"/>
-    <stop offset="1" stop-color="#121212"/>
+    <stop offset="0" stop-color="#2c2c2f"/>
+    <stop offset="0.5" stop-color="#19191b"/>
+    <stop offset="1" stop-color="#0c0c0e"/>
   </linearGradient>
-  <radialGradient id="glow" cx="0.5" cy="0.0" r="0.9">
-    <stop offset="0" stop-color="#f3d9a2" stop-opacity="0.13"/>
-    <stop offset="1" stop-color="#f3d9a2" stop-opacity="0"/>
-  </radialGradient>
   <linearGradient id="rim" x1="0" y1="0" x2="0" y2="1">
-    <stop offset="0" stop-color="#ffffff" stop-opacity="0.34"/>
-    <stop offset="0.3" stop-color="#ffffff" stop-opacity="0.06"/>
-    <stop offset="1" stop-color="#ffffff" stop-opacity="0.0"/>
+    <stop offset="0" stop-color="#ffffff" stop-opacity="0.4"/>
+    <stop offset="0.3" stop-color="#ffffff" stop-opacity="0.07"/>
+    <stop offset="1" stop-color="#ffffff" stop-opacity="0.02"/>
   </linearGradient>
-  <linearGradient id="stem" x1="0" y1="{TOP}" x2="0" y2="{BOTTOM}" gradientUnits="userSpaceOnUse">
-    <stop offset="0" stop-color="#fcf3dd"/>
-    <stop offset="0.62" stop-color="#efd49a"/>
-    <stop offset="1" stop-color="#d9ab4b"/>
-  </linearGradient>
-  <linearGradient id="sung" x1="340" y1="{TOP}" x2="520" y2="{BOTTOM}" gradientUnits="userSpaceOnUse">
-    <stop offset="0" stop-color="#fcf3dd"/>
-    <stop offset="0.55" stop-color="#efd49a"/>
-    <stop offset="1" stop-color="#d9ab4b"/>
-  </linearGradient>
-  <linearGradient id="unsung" x1="0" y1="{TOP}" x2="0" y2="{BOTTOM}" gradientUnits="userSpaceOnUse">
-    <stop offset="0" stop-color="#77777b"/>
-    <stop offset="1" stop-color="#5f5f63"/>
-  </linearGradient>
-  <clipPath id="sungpart"><rect x="0" y="0" width="{SPLIT}" height="1024"/></clipPath>
-  <clipPath id="unsungpart"><rect x="{SPLIT}" y="0" width="{1024 - SPLIT}" height="1024"/></clipPath>
-  <filter id="drop" x="-20%" y="-20%" width="140%" height="150%">
+{RIBBON}  <filter id="drop" color-interpolation-filters="sRGB" x="-20%" y="-20%" width="140%" height="150%">
     <feGaussianBlur in="SourceAlpha" stdDeviation="20"/>
     <feOffset dy="20"/>
     <feComponentTransfer><feFuncA type="linear" slope="0.55"/></feComponentTransfer>
     <feMerge><feMergeNode/><feMergeNode in="SourceGraphic"/></feMerge>
   </filter>
-  <filter id="lift" x="-10%" y="-10%" width="120%" height="130%">
-    <feGaussianBlur in="SourceAlpha" stdDeviation="9"/>
-    <feOffset dy="8"/>
-    <feComponentTransfer><feFuncA type="linear" slope="0.5"/></feComponentTransfer>
+  <filter id="lift" color-interpolation-filters="sRGB" x="-30%" y="-30%" width="160%" height="170%">
+    <feGaussianBlur in="SourceAlpha" stdDeviation="14"/>
+    <feOffset dy="12"/>
+    <feComponentTransfer><feFuncA type="linear" slope="0.6"/></feComponentTransfer>
     <feMerge><feMergeNode/><feMergeNode in="SourceGraphic"/></feMerge>
   </filter>
-  <filter id="grain" x="0" y="0" width="100%" height="100%">
-    <feTurbulence type="fractalNoise" baseFrequency="0.85" numOctaves="2" seed="7" result="n"/>
-    <feColorMatrix in="n" type="matrix" values="0.33 0.33 0.33 0 0  0.33 0.33 0.33 0 0  0.33 0.33 0.33 0 0  0 0 0 0 1"/>
-  </filter>
-  <clipPath id="body"><path d="{plate()}"/></clipPath>
 </defs>
 <g filter="url(#drop)"><path d="{plate()}" fill="url(#plate)"/></g>
 <path d="{plate(1.5)}" fill="none" stroke="url(#rim)" stroke-width="3"/>
-"""
-svg += f"""<g filter="url(#lift)">
-  <path d="{l_path()}" fill="url(#sung)" clip-path="url(#sungpart)"/>
-  <path d="{l_path()}" fill="url(#unsung)" clip-path="url(#unsungpart)"/>
+<g filter="url(#lift)">
+  <path d="{ARM}" fill="url(#arm)"/>
+  <path d="{STEM}" fill="url(#stem)"/>
 </g>
 </svg>
 """
@@ -110,19 +88,28 @@ out.write_text(svg)
 png = ROOT / "Resources" / "AppIcon.png"
 subprocess.run(["rsvg-convert", "-w", "1024", "-h", "1024", str(out), "-o", str(png)], check=True)
 
-# 8 bits cannot hold a smooth dark gradient: it shows as steps. A whisper of noise, the size of
-# one level, turns the steps into what the eye reads as a smooth fall-off.
+# 8 bits cannot hold a smooth dark gradient: it shows as steps, and as each colour steps at its own
+# height, faintly tinted ones. So the plate's gradient is worked out exactly and rounded with a
+# whisper of noise, which the eye reads as a smooth fall-off.
 try:
     import numpy as np
     from PIL import Image
     im = np.asarray(Image.open(png).convert("RGBA")).astype(np.float32)
-    rng = np.random.default_rng(7)
-    noise = rng.normal(0.0, 1.1, im.shape[:2])[..., None]
-    solid = (im[..., 3:4] > 250).astype(np.float32)
-    im[..., :3] = np.clip(im[..., :3] + noise * solid, 0, 255)
-    Image.fromarray(im.round().astype(np.uint8), "RGBA").save(png)
+    stops = [(0.0, (0x2c, 0x2c, 0x2f)), (0.5, (0x19, 0x19, 0x1b)), (1.0, (0x0c, 0x0c, 0x0e))]
+    t = np.clip((np.arange(1024) + 0.5 - 100) / 824, 0, 1)
+    exact = np.stack([np.interp(t, [a for a, _ in stops], [c[k] for _, c in stops]) for k in range(3)], axis=1)
+    exact = np.repeat(exact[:, None, :], 1024, axis=1)
+    plain = (im[..., 3] > 254) & (np.abs(im[..., :3] - exact).max(axis=2) < 1.6)
+    noise = np.random.default_rng(7).triangular(-1.0, 0.0, 1.0, im.shape[:2])[..., None]
+    im[..., :3] = np.where(plain[..., None], np.clip(exact + noise, 0, 255), im[..., :3])
+    art = Image.fromarray(im.round().astype(np.uint8), "RGBA")
+    art.save(png)
+    # The download page's copies, cropped closer to the plate.
+    site = ROOT / "docs" / "site"
+    art.crop((54, 36, 970, 952)).resize((256, 256), Image.LANCZOS).save(site / "icon.png", optimize=True)
+    art.crop((98, 98, 926, 926)).resize((32, 32), Image.LANCZOS).save(site / "favicon.png", optimize=True)
 except ImportError:
-    print("numpy or Pillow is missing: the icon was drawn without its dither")
+    print("numpy or Pillow is missing: the icon was drawn without its dither, and the site's copies were left alone")
 print("wrote", out)
 
 # The icon for macOS 26 and later, in Icon Composer's format (Resources/AppIcon.icon). From macOS 26
@@ -133,21 +120,10 @@ import json
 SCALE = 1024 / 824
 layer = f"""<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
 <defs>
-  <linearGradient id="sung" x1="340" y1="{TOP}" x2="520" y2="{BOTTOM}" gradientUnits="userSpaceOnUse">
-    <stop offset="0" stop-color="#fcf3dd"/>
-    <stop offset="0.55" stop-color="#efd49a"/>
-    <stop offset="1" stop-color="#d9ab4b"/>
-  </linearGradient>
-  <linearGradient id="unsung" x1="0" y1="{TOP}" x2="0" y2="{BOTTOM}" gradientUnits="userSpaceOnUse">
-    <stop offset="0" stop-color="#77777b"/>
-    <stop offset="1" stop-color="#5f5f63"/>
-  </linearGradient>
-  <clipPath id="sungpart"><rect x="0" y="0" width="{SPLIT}" height="1024"/></clipPath>
-  <clipPath id="unsungpart"><rect x="{SPLIT}" y="0" width="{1024 - SPLIT}" height="1024"/></clipPath>
-</defs>
+{RIBBON}</defs>
 <g transform="translate(512 512) scale({SCALE:.7f}) translate(-512 -512)">
-  <path d="{l_path()}" fill="url(#sung)" clip-path="url(#sungpart)"/>
-  <path d="{l_path()}" fill="url(#unsung)" clip-path="url(#unsungpart)"/>
+  <path d="{ARM}" fill="url(#arm)"/>
+  <path d="{STEM}" fill="url(#stem)"/>
 </g>
 </svg>
 """
@@ -158,7 +134,7 @@ layer_svg.write_text(layer)
 subprocess.run(["rsvg-convert", "-w", "1024", "-h", "1024", str(layer_svg), "-o", str(icon_dir / "Assets" / "L.png")], check=True)
 layer_svg.unlink()
 (icon_dir / "icon.json").write_text(json.dumps({
-    "fill": {"solid": "srgb:0.11373,0.11373,0.11373,1.00000"},
+    "fill": {"solid": "srgb:0.09412,0.09412,0.10196,1.00000"},
     "groups": [{
         "layers": [{"image-name": "L.png", "name": "L", "glass": False}],
         "shadow": {"kind": "neutral", "opacity": 0.5},

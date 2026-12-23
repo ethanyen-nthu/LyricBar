@@ -70,6 +70,15 @@ final class ScreenshotRunner {
                 await settle(0.7)
                 if let w = window.nsWindow { snapshot(w, name: "settings-\(tab.rawValue)\(suffix)") }
             }
+            if suffix.isEmpty {
+                router.query = "font"
+                await settle(0.6)
+                if let w = window.nsWindow { snapshot(w, name: "settings-search") }
+                if let item = SettingsIndex.search("reverb").first { router.reveal(item) }
+                await settle(0.95)
+                if let w = window.nsWindow { snapshot(w, name: "settings-search-found") }
+                await settle(1.5)
+            }
             window.close()
         }
 
@@ -219,15 +228,15 @@ final class ScreenshotRunner {
 
         // The pages the README shows, in windows sized to fit the page instead of cropped.
         let docPages: [(name: String, language: UILanguage, appearance: UIAppearanceChoice, accent: RGBAColor, tab: SettingsTab, height: CGFloat)] = [
-            ("doc-general", .english, .dark, AccentPalette.gold, .general, 1150),
-            ("doc-general-zh-hant", .traditionalChinese, .dark, AccentPalette.gold, .general, 1150),
+            ("doc-general", .english, .dark, AccentPalette.mono, .general, 1150),
+            ("doc-general-zh-hant", .traditionalChinese, .dark, AccentPalette.mono, .general, 1150),
             ("doc-app-dark", .english, .dark, accents[2].color, .app, 770),
             ("doc-app-light", .english, .light, accents[1].color, .app, 770),
         ]
         for page in docPages {
             store.prefs.language = page.language
             store.prefs.uiAppearance = page.appearance
-            store.prefs.uiAccent = page.accent
+            store.prefs.accent = page.accent
             await settle(0.5)
             let window = AuxWindow(title: tr("LyricBar Settings"), size: CGSize(width: 840, height: page.height)) {
                 SettingsView(store: store, controller: controller, router: router)
@@ -240,18 +249,18 @@ final class ScreenshotRunner {
         }
         store.prefs.language = .english
         store.prefs.uiAppearance = .dark
-        store.prefs.uiAccent = AccentPalette.gold
+        store.prefs.accent = AccentPalette.mono
         await settle(0.4)
 
         // Light mode and other accent colors, to check that both read well.
         let variants: [(name: String, appearance: UIAppearanceChoice, accent: RGBAColor, tabs: [SettingsTab])] = [
-            ("light", .light, AccentPalette.gold, SettingsTab.allCases),
+            ("light", .light, AccentPalette.mono, SettingsTab.allCases),
             ("light-blue", .light, accents[1].color, [.general, .app]),
             ("dark-violet", .dark, accents[2].color, [.general, .app]),
         ]
         for variant in variants {
             store.prefs.uiAppearance = variant.appearance
-            store.prefs.uiAccent = variant.accent
+            store.prefs.accent = variant.accent
             await settle(0.5)
             let window = AuxWindow(title: "LyricBar Settings", size: CGSize(width: 840, height: 1100)) {
                 SettingsView(store: store, controller: controller, router: router)
@@ -281,7 +290,7 @@ final class ScreenshotRunner {
             }
         }
         store.prefs.uiAppearance = .dark
-        store.prefs.uiAccent = AccentPalette.gold
+        store.prefs.accent = AccentPalette.mono
         await settle(0.4)
         store.prefs.showTopBar = false
 
