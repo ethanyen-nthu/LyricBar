@@ -20,14 +20,15 @@ public struct ListenedWords: Equatable, Sendable {
 
     /// Adds one window: the song was at `start` when listening began, listening went on for `length`
     /// seconds, and `segments` are what was heard, each with its time in seconds into the window.
+    /// `rate` is the speed the song played at (a video at 0.9x covers 9 seconds of song in 10 of sound).
     /// Listening to the same part of the song again replaces what was heard there before.
-    public mutating func add(start: Double, length: Double, segments: [(time: Double, text: String)]) {
-        guard length > 0, start >= 0 else { return }
-        let span = start...(start + length)
+    public mutating func add(start: Double, length: Double, rate: Double = 1, segments: [(time: Double, text: String)]) {
+        guard length > 0, start >= 0, rate > 0 else { return }
+        let span = start...(start + length * rate)
         words.removeAll { span.contains($0.time) }
         for segment in segments where segment.time >= 0 && segment.time <= length {
             let text = segment.text.trimmingCharacters(in: .whitespacesAndNewlines)
-            if !text.isEmpty { words.append(CaptionWord(time: start + segment.time, text: text)) }
+            if !text.isEmpty { words.append(CaptionWord(time: start + segment.time * rate, text: text)) }
         }
         words.sort { $0.time < $1.time }
         spans.append(span)

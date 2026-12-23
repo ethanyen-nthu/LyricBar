@@ -148,7 +148,7 @@ public extension LyricsProvider {
         }
         var records = seen
         if !records.contains(where: isSong), !Task.isCancelled,
-           let found = try? await client.search(title: base.title, artist: base.artist.isEmpty ? nil : base.artist, query: nil) {
+           let found = (try? await client.search(title: base.title, artist: base.artist.isEmpty ? nil : base.artist, query: nil))?.withoutOverruns {
             records += found
         }
         return SpeedVariant.resolve(claim: claim, among: records, videoLength: query.duration, isSong: isSong)

@@ -775,7 +775,14 @@ final class LyricsController: ObservableObject {
                     return
                 }
             }
-            let cached = cache.load(key: id)
+            var cached = cache.load(key: id)
+            // A copy saved earlier whose lines run well past its own length is not used: it was wrong when it was saved.
+            if let saved = cached, saved.runsPastItsLength,
+               cache.load(key: Self.studioTimedKey(id)) == nil, cache.load(key: Self.speedScaledKey(id)) == nil {
+                EventLog.shared.note("lyrics: the saved copy runs \(Int(saved.overrun)) s past its own length, so it was not used")
+                cache.remove(key: id)
+                cached = nil
+            }
             if cached == nil, isYouTube, await useCaptions() { return }
             if cached == nil, cache.isRecentMiss(key: Self.missKey(id), maxAge: missWait) {
                 if await useSongTags() { return }

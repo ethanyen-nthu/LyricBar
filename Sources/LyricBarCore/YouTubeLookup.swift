@@ -120,14 +120,15 @@ private struct VideoSearch {
     mutating func search(_ step: Step) async throws -> LRCLIBRecord? {
         try Task.checkCancellation()
         do {
-            let records = try await source.search(title: step.title, artist: step.artist, query: step.text)
+            let found = try await source.search(title: step.title, artist: step.artist, query: step.text)
+            let records = found.withoutOverruns
             seen.append(contentsOf: records)
             var best: (record: LRCLIBRecord, score: Double)?
             for record in records {
                 guard let score = YouTubeTitle.score(record, for: video, duration: duration) else { continue }
                 if best == nil || score < best!.score { best = (record, score) }
             }
-            trace.append("  search \(step.label): \(records.count) result\(records.count == 1 ? "" : "s")\(best == nil ? "" : ", one fits")")
+            trace.append("  search \(step.label): \(found.count) result\(found.count == 1 ? "" : "s")\(records.count == found.count ? "" : " (\(found.count - records.count) ignored: their lines run past the length they list)")\(best == nil ? "" : ", one fits")")
             return best?.record
         } catch {
             if Task.isCancelled || error is CancellationError { throw CancellationError() }

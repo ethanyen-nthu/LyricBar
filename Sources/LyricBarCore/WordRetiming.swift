@@ -437,7 +437,7 @@ public extension LyricsProvider {
             var asked = Set<String>()
             for q in [query, query.cleaned()] where asked.insert("\(q.title)|\(q.artist)").inserted {
                 if Task.isCancelled { return (nil, []) }
-                if let found = try? await client.search(title: q.title, artist: q.artist, query: nil) { records += found }
+                if let found = try? await client.search(title: q.title, artist: q.artist, query: nil) { records += found.withoutOverruns }
             }
         }
         // `alsoAsPlaying`: the sources have not been asked about the length of the video itself yet.

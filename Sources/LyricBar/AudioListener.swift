@@ -212,7 +212,8 @@ final class AudioListener {
             guard let first = await playing(reading) else {
                 return .nothing("the song stopped or changed before enough was heard")
             }
-            guard abs(first.rate - 1) < 0.01 else { return .nothing("it is playing at another speed") }
+            guard Self.speedCanBeFollowed(first.rate) else { return .nothing("it is playing at a speed that cannot be followed (\(String(format: "%.2f", first.rate))x)") }
+            let rate = first.rate
             guard let window = ListeningWindow(recognizer: recognizer, sampleRate: tap.sampleRate) else {
                 return .nothing("speech recognition could not be set up")
             }
@@ -224,8 +225,8 @@ final class AudioListener {
             while ProcessInfo.processInfo.systemUptime - began < AudioListening.windowLength {
                 try? await Task.sleep(nanoseconds: 500_000_000)
                 let waited = ProcessInfo.processInfo.systemUptime - began
-                guard !Task.isCancelled, let now = reading(), now.playing, abs(now.rate - 1) < 0.01,
-                      abs((now.position - start) - waited) < 1.5
+                guard !Task.isCancelled, let now = reading(), now.playing, abs(now.rate - rate) < 0.01,
+                      abs((now.position - start) - waited * rate) < 1.5
                 else {
                     interrupted = true
                     break
@@ -256,7 +257,7 @@ final class AudioListener {
             }
             if let why = heard.failure, heard.segments.isEmpty { failure = why }
             good += 1
-            listened.add(start: start, length: min(audio, wall), segments: heard.segments)
+            listened.add(start: start, length: min(audio, wall), rate: rate, segments: heard.segments)
 
             let estimate = AudioListening.estimate(lines: lines, listened: listened, range: range)
             let said = estimate.map { String(format: "%+.1f s from %d of %d lines", $0.offset, $0.agreeing, $0.tested) } ?? "no lyric lines matched yet"
@@ -352,7 +353,8 @@ final class AudioListener {
         }
 
         guard let first = await playing(reading) else { return .nothing("the song stopped or changed before the first line was heard") }
-        guard abs(first.rate - 1) < 0.01 else { return .nothing("it is playing at another speed") }
+        guard Self.speedCanBeFollowed(first.rate) else { return .nothing("it is playing at a speed that cannot be followed (\(String(format: "%.2f", first.rate))x)") }
+        var rate = first.rate
         guard first.position <= deadline else { return .nothing("the song was already past where the first line could be heard") }
         guard var live = openWindow(recognizer: recognizer, tap: tap, at: reading()?.position ?? first.position) else {
             return .nothing("speech recognition could not be set up")
@@ -371,7 +373,7 @@ final class AudioListener {
                     live.window.cancel()
                     return .nothing("stopped")
                 }
-                guard let now = reading(), now.playing, abs(now.rate - 1) < 0.01, abs((now.position - live.start) - waited) < 1.5 else {
+                guard let now = reading(), now.playing, abs(now.rate - rate) < 0.01, abs((now.position - live.start) - waited * rate) < 1.5 else {
                     interrupted = true
                     break
                 }
@@ -383,6 +385,8 @@ final class AudioListener {
                 progress("listening was interrupted (paused or moved), starting again")
                 guard let again = await playing(reading) else { return .nothing("the song stopped or changed before the first line was heard") }
                 guard again.position <= deadline else { return .nothing("the song was moved past where the first line could be heard") }
+                guard Self.speedCanBeFollowed(again.rate) else { return .nothing("it is playing at a speed that cannot be followed (\(String(format: "%.2f", again.rate))x)") }
+                rate = again.rate
                 guard let reopened = openWindow(recognizer: recognizer, tap: tap, at: reading()?.position ?? again.position) else {
                     return .nothing("speech recognition could not be set up")
                 }
@@ -411,7 +415,7 @@ final class AudioListener {
             }
             if abs(audio - wall) < 2.5 {
                 if let why = heard.failure, heard.segments.isEmpty { failure = why }
-                listened.add(start: done.start, length: min(audio, wall), segments: heard.segments)
+                listened.add(start: done.start, length: min(audio, wall), rate: rate, segments: heard.segments)
                 if let found = FirstLineListening.find(lines: lines, heard: listened.words) {
                     live.window.cancel()
                     let estimate = AlignmentEstimate(offset: found.offset, agreeing: found.agreeing, tested: found.tested)
@@ -438,6 +442,9 @@ final class AudioListener {
         }
         return .nothing("heard \(listened.words.count) words in \(Int(listened.seconds)) s, but the first lines did not turn up in them")
     }
+
+    /// Speeds the sound can be matched to the song at: the words come out stretched, and their times scale with the speed.
+    static func speedCanBeFollowed(_ rate: Double) -> Bool { rate >= 0.5 && rate <= 2 }
 
     /// Waits (up to a minute) for the song to be playing; nil if it changes or never starts.
     private func playing(_ reading: @MainActor () -> Reading?) async -> Reading? {

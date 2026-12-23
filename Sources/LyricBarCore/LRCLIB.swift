@@ -36,6 +36,33 @@ public struct LRCLIBRecord: Codable, Equatable, Sendable, Identifiable {
 
     public var hasSynced: Bool { !(syncedLyrics ?? "").isEmpty }
 
+    /// The time of the last timed line, if the copy has any.
+    public var lastLineTime: TimeInterval? {
+        guard let text = syncedLyrics, !text.isEmpty else { return nil }
+        return LRC.parse(text).map(\.time).max()
+    }
+
+    /// How many seconds the last timed line is past the length the copy itself lists; 0 when it is not, or when
+    /// the copy lists no length or has no timed lines.
+    public var overrun: TimeInterval {
+        guard let duration, duration > 0, let last = lastLineTime else { return 0 }
+        return max(0, last - duration)
+    }
+
+    /// The last timed line is well past `length`: more than a closing credit's few seconds after the last note.
+    public func runsPast(_ length: TimeInterval) -> Bool {
+        guard length > 0, let last = lastLineTime else { return false }
+        return last - length > max(8, length * 0.04)
+    }
+
+    /// A copy whose lines run well past the length it lists itself was timed against some other recording, or
+    /// is wrong, and every line of it is out. (LRCLIB holds dozens of uploads of one long version's lyrics filed
+    /// under the lengths of shorter cuts, and they agree with each other, so being in the majority proves nothing.)
+    public var runsPastItsLength: Bool {
+        guard let duration, duration > 0 else { return false }
+        return runsPast(duration)
+    }
+
     public var hasContent: Bool {
         instrumental == true || hasSynced || !(plainLyrics ?? "").isEmpty
     }
@@ -487,6 +514,8 @@ public struct LyricsProvider: Sendable {
                 diff = 3
             }
             guard diff <= tolerance else { continue }
+            // A copy that lists no length is judged by the song: lines running well past its end are not its lyrics.
+            if record.duration == nil, record.runsPast(q.duration) { continue }
             scored.append(Scored(record: record, score: diff + record.lyricsRank))
         }
         return scored.min(by: { $0.score < $1.score })?.record
@@ -582,8 +611,9 @@ private struct LookupRun {
         var copies = results
         if copies == nil {
             guard !Task.isCancelled, let found = try? await source.search(title: q.title, artist: q.artist, query: nil) else { return record }
-            seen.append(contentsOf: found)
-            copies = found
+            let sane = found.filter { !$0.runsPastItsLength }
+            seen.append(contentsOf: sane)
+            copies = sane
         }
         let pick = LyricsConsensus.pick(preferred: record, among: copies ?? [], for: q)
         if let note = pick.note { trace.append("  " + note) }
@@ -617,6 +647,10 @@ private struct LookupRun {
         do {
             let record = try await source.get(q)
             trace.append("\(what): \(record.map(Self.describe) ?? "not found")")
+            if let record, record.runsPastItsLength {
+                trace.append("  ignored #\(record.id): its lines run \(Int(record.overrun)) s past the \(Int(record.duration ?? 0)) s it lists")
+                return nil
+            }
             return record
         } catch {
             try failed(error, what)
@@ -633,9 +667,14 @@ private struct LookupRun {
             what = "search \(Self.label(title: title ?? "", artist: artist))"
         }
         do {
-            let records = try await source.search(title: title, artist: artist, query: query)
+            let found = try await source.search(title: title, artist: artist, query: query)
+            let records = found.filter { !$0.runsPastItsLength }
             seen.append(contentsOf: records)
-            trace.append("\(what): \(records.count) result\(records.count == 1 ? "" : "s")")
+            trace.append("\(what): \(found.count) result\(found.count == 1 ? "" : "s")")
+            if records.count != found.count {
+                let dropped = found.filter(\.runsPastItsLength).prefix(4).map { "#\($0.id) (\(Int($0.overrun)) s)" }.joined(separator: ", ")
+                trace.append("    ignored \(found.count - records.count) whose lines run past the length they list: \(dropped)")
+            }
             return records
         } catch {
             try failed(error, what)
@@ -662,4 +701,9 @@ private struct LookupRun {
         let length = r.duration.map { "\(Int($0.rounded())) s" } ?? "unknown length"
         return "#\(r.id) \"\(r.trackName ?? "?")\" by \"\(r.artistName ?? "?")\", \(kind), \(length)"
     }
+}
+
+extension Sequence where Element == LRCLIBRecord {
+    /// Without the copies whose lines run past the length they list themselves (`LRCLIBRecord.runsPastItsLength`).
+    public var withoutOverruns: [LRCLIBRecord] { filter { !$0.runsPastItsLength } }
 }

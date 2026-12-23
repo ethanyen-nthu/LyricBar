@@ -155,7 +155,7 @@ public extension LyricsProvider {
             let names = [(query.title, query.artist), (query.cleaned().title, query.cleaned().artist), (record.trackName ?? "", record.artistName ?? "")]
             for (title, artist) in names where !title.isEmpty && asked.insert("\(title)|\(artist)").inserted {
                 if Task.isCancelled { return nil }
-                if let found = try? await client.search(title: title, artist: artist.isEmpty ? nil : artist, query: nil) { records += found }
+                if let found = try? await client.search(title: title, artist: artist.isEmpty ? nil : artist, query: nil) { records += found.withoutOverruns }
             }
         }
         return StudioTiming.estimate(chosen: record, among: records, videoLength: query.duration)
