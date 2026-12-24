@@ -73,6 +73,7 @@ final class SelfTestRunner {
         await check("Lyrics", "diagnostics report is complete") { await self.diagnostics() }
         await check("Windows", "top bar shows with its switch") { await self.topBarWindow() }
         await check("Windows", "top bar word-by-word modes (off, light up, reveal) all draw") { await self.wordModes() }
+        await check("Windows", "a closed group in Settings opens by clicking anywhere on its row, and closes again") { await self.groupClick() }
         await check("Windows", "full-screen lyrics open and close") { await self.fullScreen() }
         await check("Windows", "every full-screen look, effect, line count and font draws, with and without a break") { await self.fullScreenOptions() }
         await check("Windows", "Settings opens on every page") { await self.settingsPages() }
@@ -1458,6 +1459,43 @@ final class SelfTestRunner {
         guard hiddenInFullScreen else { return .fail("still showing while the full-screen lyrics are open") }
         guard backAfterFullScreen else { return .fail("did not come back after the full-screen lyrics closed") }
         return .pass("shows with its switch and hides without it; \(inLayer ? "in the system layer" : "ordinary window level (layer: \(LockScreenSpace.shared.status))"), drawn by the system: \(drawn ? "yes" : "no"); steps aside while locked and while the full-screen lyrics are open")
+    }
+
+    /// Clicks the empty middle of a drop-down's row, far from its title and its arrow.
+    private func groupClick() async -> Outcome {
+        final class Seen { var open = false }
+        let seen = Seen()
+        let size = NSSize(width: 560, height: 260)
+        let view = CollapsibleSection("Group") {
+            Color.clear.frame(height: 80)
+                .onAppear { seen.open = true }
+                .onDisappear { seen.open = false }
+        }
+        .frame(width: size.width, height: size.height, alignment: .top)
+        let window = NSWindow(contentRect: NSRect(origin: NSPoint(x: 80, y: 80), size: size), styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = NSHostingView(rootView: view)
+        window.makeKeyAndOrderFront(nil)
+        defer { window.close() }
+        func click(fromTop: CGFloat) async {
+            let point = NSPoint(x: size.width / 2, y: size.height - fromTop)
+            for kind in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+                if let event = NSEvent.mouseEvent(
+                    with: kind, location: point, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                    windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: kind == .leftMouseDown ? 1 : 0
+                ) { window.sendEvent(event) }
+                await settle(0.08)
+            }
+            await settle(0.7)
+        }
+        await settle(0.4)
+        await click(fromTop: 200)
+        guard !seen.open else { return .fail("a click below the row opened it") }
+        await click(fromTop: 20)
+        guard seen.open else { return .fail("a click in the middle of the row did nothing") }
+        await click(fromTop: 20)
+        guard !seen.open else { return .fail("a second click did not close it") }
+        return .pass("opened and closed by clicks in the empty middle of the row")
     }
 
     private func wordModes() async -> Outcome {
