@@ -624,7 +624,8 @@ struct TopBarWords: View {
     /// Which window the log line names.
     var label = "top bar"
 
-    @State private var fraction: Double
+    /// How many words are lit: the only thing that changes what is drawn, so nothing is redrawn in between.
+    @State private var lit: Int
     // Kept in State so a redraw of the bar doesn't swap in a new timer and restart its wait.
     @State private var ticker = Timer.publish(every: 0.05, tolerance: 0.01, on: .main, in: .common).autoconnect()
 
@@ -634,7 +635,7 @@ struct TopBarWords: View {
         self.mode = mode
         self.progress = progress
         self.label = label
-        _fraction = State(initialValue: progress.fraction())
+        _lit = State(initialValue: LineMeter.of(text).lit(progress.fraction()))
     }
 
     var body: some View {
@@ -647,15 +648,14 @@ struct TopBarWords: View {
             }
             .onReceive(ticker) { _ in
                 guard progress.isPlaying else { return }
-                let now = progress.fraction()
-                if now != fraction { fraction = now }
+                let now = LineMeter.of(text).lit(progress.fraction())
+                if now != lit { lit = now }
             }
-            .onChange(of: progress.isPlaying) { _ in fraction = progress.fraction() }
+            .onChange(of: progress.isPlaying) { _ in lit = LineMeter.of(text).lit(progress.fraction()) }
     }
 
     private var content: Text {
-        let tokens = LineProgress.tokens(text)
-        let lit = LineProgress.litCount(tokens: tokens, fraction: fraction)
+        let tokens = LineMeter.of(text).tokens
         let unsung = mode == .reveal ? Color.clear : color.opacity(0.4)
         var result = Text("")
         for (i, token) in tokens.enumerated() {

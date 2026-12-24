@@ -507,22 +507,23 @@ struct LyricLineView: View {
     private func composed() -> Text {
         let shown = text.isEmpty ? "♪" : text
         guard isActive, wordEffect != .plain else { return Text(shown).foregroundColor(Color.white) }
-        let tokens = LineProgress.tokens(shown)
+        let meter = LineMeter.of(shown)
+        let tokens = meter.tokens
         let dim = Color.white.opacity(0.4)
         var result = Text("")
         switch wordEffect {
         case .lightUp, .plain:
-            let lit = LineProgress.litCount(tokens: tokens, fraction: fraction)
+            let lit = meter.lit(fraction)
             for (i, token) in tokens.enumerated() {
                 result = result + Text(token).foregroundColor(i < lit ? Color.white : dim)
             }
         case .fill:
-            let progress = LineProgress.tokenProgress(tokens: tokens, fraction: fraction)
+            let progress = meter.progress(fraction)
             for (i, token) in tokens.enumerated() {
                 result = result + Text(token).foregroundColor(Color.white.opacity(0.4 + 0.6 * progress[i]))
             }
         case .colour:
-            let lit = LineProgress.litCount(tokens: tokens, fraction: fraction)
+            let lit = meter.lit(fraction)
             let last = Double(max(tokens.count - 1, 1))
             for (i, token) in tokens.enumerated() {
                 result = result + Text(token).foregroundColor(i < lit ? wordTint(Double(i) / last) : dim)

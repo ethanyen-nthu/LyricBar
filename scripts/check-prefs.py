@@ -13,6 +13,7 @@ start = prefs.index("struct Preferences")
 body = prefs[start:]
 end = body.index("init(from")
 names = re.findall(r"^    var (\w+)\b", body[:end], re.M)
+names.remove("defaultsGiven")  # bookkeeping for the decoder in Preferences.swift, not a setting
 
 sources = [p for p in (root / "Sources").rglob("*.swift") if p.name != "Preferences.swift"]
 texts = {p: p.read_text() for p in sources}

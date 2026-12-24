@@ -26,7 +26,10 @@ final class LyricsController: ObservableObject {
         didSet { statusChanged() }
     }
     @Published private(set) var lines: [LyricLine] = [] {
-        didSet { itemsKey = nil }
+        didSet {
+            itemsKey = nil
+            paceTicking()
+        }
     }
     /// The lines as the lyrics source timed them, before this song's own stretch (if any).
     private var rawLines: [LyricLine] = []
@@ -36,7 +39,9 @@ final class LyricsController: ObservableObject {
     /// line" before it comes instead of an empty place.
     @Published private(set) var items: [LyricItem] = []
     @Published private(set) var itemIndex: Int?
-    @Published private(set) var snapshot: PlaybackSnapshot?
+    @Published private(set) var snapshot: PlaybackSnapshot? {
+        didSet { paceTicking() }
+    }
     @Published private(set) var artwork: NSImage?
     /// Translated lines of the current song by line number, once translation is switched on
     /// and the translations have been made.
@@ -220,12 +225,24 @@ final class LyricsController: ObservableObject {
         }
         pathMonitor.start(queue: DispatchQueue(label: "app.lyricbar.network"))
 
-        let timer = Timer(timeInterval: 0.05, target: self, selector: #selector(tick), userInfo: nil, repeats: true)
-        timer.tolerance = 0.01
-        RunLoop.main.add(timer, forMode: .common)
-        tickTimer = timer
-
+        paceTicking()
         monitor.start()
+    }
+
+    /// Lyrics are followed twenty times a second, but only while they move. Paused, or with nothing to follow, looking
+    /// twice a second is plenty and lets the Mac rest. Anything new is looked at right away.
+    private func paceTicking() {
+        let wanted: TimeInterval = snapshot?.isPlaying == true && !lines.isEmpty ? 0.05 : 0.5
+        if let timer = tickTimer, timer.timeInterval == wanted {
+            if wanted > 0.05 { timer.fireDate = Date(timeIntervalSinceNow: 0.02) }
+            return
+        }
+        tickTimer?.invalidate()
+        let timer = Timer(timeInterval: wanted, target: self, selector: #selector(tick), userInfo: nil, repeats: true)
+        timer.tolerance = wanted / 5
+        RunLoop.main.add(timer, forMode: .common)
+        timer.fireDate = Date(timeIntervalSinceNow: 0.02)
+        tickTimer = timer
     }
 
     // MARK: Sources
@@ -293,6 +310,7 @@ final class LyricsController: ObservableObject {
         let lines = self.lines
         let offset = effectiveOffset(for: snap.trackID)
         let lineTime = lines[index].time
+        let clock = LineClock(index: index, in: lines)
         let position = { snap.position(at: ProcessInfo.processInfo.systemUptime) - offset }
         // A word lights a hair before it is sung: the bar takes a moment to draw, and a word
         // that lights late looks like the whole line is late.
@@ -300,7 +318,7 @@ final class LyricsController: ObservableObject {
         return TopBarProgress(
             isPlaying: snap.isPlaying,
             lineNumber: index + 1,
-            fraction: { LineProgress.fraction(index: index, in: lines, at: position() + drawLead) },
+            fraction: { clock?.fraction(at: position() + drawLead) ?? 0 },
             secondsIn: { position() - lineTime }
         )
     }

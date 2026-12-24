@@ -301,21 +301,51 @@ struct LyricsCanvas: View {
     }
 }
 
-/// A line whose words brighten one after another as they are sung.
+/// A line whose words brighten one after another as they are sung, each over the first part of its own time.
 private struct SungWords: View {
     let text: String
     let progress: TopBarProgress
     let color: Color
 
+    private static let steps = 6.0
+    /// Words sung times `steps`, plus how bright the current one is: nothing is redrawn until this changes.
+    @State private var reached: Int
+    // A plain timer, like the top bar's: this window is never the one in front, and there it keeps a steadier pace.
+    @State private var ticker = Timer.publish(every: 0.04, tolerance: 0.01, on: .main, in: .common).autoconnect()
+
+    init(text: String, progress: TopBarProgress, color: Color) {
+        self.text = text
+        self.progress = progress
+        self.color = color
+        _reached = State(initialValue: Self.reached(text, progress))
+    }
+
+    private static func reached(_ text: String, _ progress: TopBarProgress) -> Int {
+        let fraction = progress.fraction()
+        let meter = LineMeter.of(text)
+        let lit = meter.lit(fraction)
+        guard lit > 0 else { return 0 }
+        let share = min(meter.progress(fraction)[lit - 1] * 2, 1)
+        return (lit - 1) * Int(steps) + max(1, Int((share * steps).rounded(.up)))
+    }
+
     var body: some View {
-        // Twenty-four times a second is as smooth as a fade of one word needs, and nothing is drawn while paused.
-        TimelineView(.animation(minimumInterval: 1 / 24, paused: !progress.isPlaying)) { _ in
-            let tokens = LineProgress.tokens(text)
-            let sung = LineProgress.tokenProgress(tokens: tokens, fraction: progress.fraction())
-            zip(tokens, sung).reduce(Text("")) { line, word in
-                line + Text(word.0).foregroundColor(color.opacity(0.42 + 0.58 * word.1))
+        line
+            .onReceive(ticker) { _ in
+                guard progress.isPlaying else { return }
+                let now = Self.reached(text, progress)
+                if now != reached { reached = now }
             }
+            .onChange(of: progress.isPlaying) { _ in reached = Self.reached(text, progress) }
+    }
+
+    private var line: Text {
+        var out = Text("")
+        for (i, token) in LineMeter.of(text).tokens.enumerated() {
+            let bright = min(max(Double(reached) / Self.steps - Double(i), 0), 1)
+            out = out + Text(token).foregroundColor(color.opacity(0.42 + 0.58 * bright))
         }
+        return out
     }
 }
 

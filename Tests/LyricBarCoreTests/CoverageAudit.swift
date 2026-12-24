@@ -7,7 +7,7 @@ import XCTest
 /// Looks up a sample of songs that were on Apple Music's charts (`scripts/coverage/charts.tsv`: country, title, artist,
 /// album, seconds) the way the app does, and counts how many get lyrics, and how many the time of every word.
 /// Only runs when `LYRICBAR_COVERAGE=1` (the Coverage workflow), so an ordinary `swift test` stays offline.
-/// Prints times and counts, never the lyrics.
+/// Prints times and counts, never the lyrics themselves.
 final class CoverageAudit: XCTestCase {
     private struct Row {
         var name: String

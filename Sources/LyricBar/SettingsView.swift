@@ -850,145 +850,145 @@ private struct TopBarPage: View {
                         )
                     }
                 }
-            }
 
-            SettingsSection(tr("Lines")) {
-                ToggleRow(
-                    title: tr("Show the next line"),
-                    detail: tr("On a Mac with a notch it goes on the other side of the notch, so the two lines read across it."),
-                    isOn: $store.prefs.topBarShowNext
-                )
-                if p.topBarShowNext {
+                SettingsSection(tr("Lines")) {
                     ToggleRow(
-                        title: tr("Keep each line on its side"),
-                        detail: tr("Lines stay where they are and only the white highlight swings left and right, so your eyes don't have to find a new line."),
-                        isOn: $store.prefs.topBarAlternate
+                        title: tr("Show the next line"),
+                        detail: tr("On a Mac with a notch it goes on the other side of the notch, so the two lines read across it."),
+                        isOn: $store.prefs.topBarShowNext
                     )
-                }
-                if p.topBarShowNext || Self.screenHasNotch {
-                    Row(tr("Lines sit"), detail: tr("Next to the notch, or out toward the screen edges.")) {
-                        SegmentedPicker(
-                            selection: $store.prefs.topBarHugNotch,
-                            options: [(value: true, title: tr("Next to the notch")), (value: false, title: tr("At the edges"))]
+                    if p.topBarShowNext {
+                        ToggleRow(
+                            title: tr("Keep each line on its side"),
+                            detail: tr("Lines stay where they are and only the white highlight swings left and right, so your eyes don't have to find a new line."),
+                            isOn: $store.prefs.topBarAlternate
                         )
                     }
-                } else {
-                    Row(tr("Text position")) {
-                        SegmentedPicker(
-                            selection: $store.prefs.topBarAlign,
-                            options: TextAlignChoice.allCases.map { (value: $0, title: $0.title) }
-                        )
-                    }
-                }
-                ToggleRow(
-                    title: tr("Show ♪ in instrumental breaks"),
-                    detail: tr("Shared with the floating window."),
-                    isOn: $store.prefs.showNoteForGaps
-                )
-                ToggleRow(
-                    title: tr("Romanization"),
-                    detail: tr("A small Latin line under non-Latin lyrics. Needs a bar about 32 pt tall. Shared with the floating window."),
-                    isOn: $store.prefs.showRomanization
-                )
-            }
-
-            case .text:
-            SettingsSection(tr("Text")) {
-                StepperRow(title: tr("Size"), value: $store.prefs.topBarFontSize, range: 9...32, unit: tr(" pt"))
-                ToggleRow(
-                    title: tr("Use a different font here"),
-                    detail: p.topBarOwnFont ? nil : tr("The top bar uses the floating window's font."),
-                    isOn: $store.prefs.topBarOwnFont
-                )
-                if p.topBarOwnFont {
-                    Row(tr("Font")) {
-                        MenuPicker(selection: $store.prefs.topBarFontFamily, options: Self.fontOptions, width: 200)
-                    }
-                    if p.topBarFontFamily == "System" {
-                        Row(tr("Style")) {
+                    if p.topBarShowNext || Self.screenHasNotch {
+                        Row(tr("Lines sit"), detail: tr("Next to the notch, or out toward the screen edges.")) {
                             SegmentedPicker(
-                                selection: $store.prefs.topBarFontDesign,
-                                options: FontDesignChoice.allCases.map { (value: $0, title: $0.title) }
+                                selection: $store.prefs.topBarHugNotch,
+                                options: [(value: true, title: tr("Next to the notch")), (value: false, title: tr("At the edges"))]
+                            )
+                        }
+                    } else {
+                        Row(tr("Text position")) {
+                            SegmentedPicker(
+                                selection: $store.prefs.topBarAlign,
+                                options: TextAlignChoice.allCases.map { (value: $0, title: $0.title) }
                             )
                         }
                     }
-                    Row(tr("Weight")) {
+                    ToggleRow(
+                        title: tr("Show ♪ in instrumental breaks"),
+                        detail: tr("Shared with the floating window."),
+                        isOn: $store.prefs.showNoteForGaps
+                    )
+                    ToggleRow(
+                        title: tr("Romanization"),
+                        detail: tr("A small Latin line under non-Latin lyrics. Needs a bar about 32 pt tall. Shared with the floating window."),
+                        isOn: $store.prefs.showRomanization
+                    )
+                }
+
+                case .text:
+                SettingsSection(tr("Text")) {
+                    StepperRow(title: tr("Size"), value: $store.prefs.topBarFontSize, range: 9...32, unit: tr(" pt"))
+                    ToggleRow(
+                        title: tr("Use a different font here"),
+                        detail: p.topBarOwnFont ? nil : tr("The top bar uses the floating window's font."),
+                        isOn: $store.prefs.topBarOwnFont
+                    )
+                    if p.topBarOwnFont {
+                        Row(tr("Font")) {
+                            MenuPicker(selection: $store.prefs.topBarFontFamily, options: Self.fontOptions, width: 200)
+                        }
+                        if p.topBarFontFamily == "System" {
+                            Row(tr("Style")) {
+                                SegmentedPicker(
+                                    selection: $store.prefs.topBarFontDesign,
+                                    options: FontDesignChoice.allCases.map { (value: $0, title: $0.title) }
+                                )
+                            }
+                        }
+                        Row(tr("Weight")) {
+                            MenuPicker(
+                                selection: $store.prefs.topBarFontWeight,
+                                options: FontWeightChoice.allCases.map { (value: $0, title: $0.title) },
+                                width: 140
+                            )
+                        }
+                    }
+                    ToggleRow(
+                        title: tr("Text shadow"),
+                        detail: tr("Only used when the bar has no solid color. Shared with the floating window."),
+                        isOn: $store.prefs.textShadow
+                    )
+                    ToggleRow(title: tr("Fade between lines"), isOn: $store.prefs.topBarAnimate)
+                    Row(
+                        tr("Word by word"),
+                        detail: tr("Light up brightens each word as it is sung. Reveal shows each word only when it is sung. Needs timed lyrics: lyrics with word timing are followed exactly, others at the pace the song is sung.")
+                    ) {
                         MenuPicker(
-                            selection: $store.prefs.topBarFontWeight,
-                            options: FontWeightChoice.allCases.map { (value: $0, title: $0.title) },
+                            selection: $store.prefs.topBarWordMode,
+                            options: TopBarWordMode.allCases.map { (value: $0, title: $0.title) },
                             width: 140
                         )
                     }
                 }
-                ToggleRow(
-                    title: tr("Text shadow"),
-                    detail: tr("Only used when the bar has no solid color. Shared with the floating window."),
-                    isOn: $store.prefs.textShadow
-                )
-                ToggleRow(title: tr("Fade between lines"), isOn: $store.prefs.topBarAnimate)
-                Row(
-                    tr("Word by word"),
-                    detail: tr("Light up brightens each word as it is sung. Reveal shows each word only when it is sung. Needs timed lyrics: lyrics with word timing are followed exactly, others at the pace the song is sung.")
-                ) {
-                    MenuPicker(
-                        selection: $store.prefs.topBarWordMode,
-                        options: TopBarWordMode.allCases.map { (value: $0, title: $0.title) },
-                        width: 140
-                    )
-                }
-            }
 
-            case .colors:
-            SettingsSection(tr("Colors")) {
-                ToggleRow(
-                    title: tr("Solid bar across the top"),
-                    detail: tr("Pure black by default, so it blends with the notch."),
-                    isOn: $store.prefs.topBarShowBackground
-                )
-                if p.topBarShowBackground {
-                    ColorRow(title: tr("Bar color"), selection: store.colorBinding(\.topBarBackgroundColor))
-                }
-                ColorRow(title: tr("Current line"), selection: store.colorBinding(\.topBarTextColor), opacity: false)
-                if p.topBarShowNext {
-                    ColorRow(title: tr("Next line"), selection: store.colorBinding(\.topBarNextColor))
-                }
-                SliderRow(title: tr("Opacity"), value: $store.prefs.topBarOpacity, range: 0.2...1, step: 0.05, suffix: "%", scaled: true)
-                Row(tr("Colors")) {
-                    Button(tr("Reset to black and white")) {
-                        store.prefs.topBarBackgroundColor = RGBAColor(hex: 0x000000)
-                        store.prefs.topBarTextColor = RGBAColor(hex: 0xFFFFFF)
-                        store.prefs.topBarNextColor = RGBAColor(hex: 0xFFFFFF, alpha: 0.45)
-                        store.prefs.topBarOpacity = 1
-                    }
-                    .buttonStyle(PillButtonStyle())
-                }
-            }
-
-            case .size:
-            SettingsSection(tr("Size and position")) {
-                Row(tr("Bar height")) {
-                    SegmentedPicker(
-                        selection: $store.prefs.topBarAutoHeight,
-                        options: [(value: true, title: tr("Match the menu bar")), (value: false, title: tr("Custom"))]
+                case .colors:
+                SettingsSection(tr("Colors")) {
+                    ToggleRow(
+                        title: tr("Solid bar across the top"),
+                        detail: tr("Pure black by default, so it blends with the notch."),
+                        isOn: $store.prefs.topBarShowBackground
                     )
-                }
-                if !p.topBarAutoHeight {
-                    SliderRow(title: tr("Height"), value: $store.prefs.topBarHeight, range: 14...60, suffix: " pt")
-                }
-                SliderRow(title: tr("Text height"), detail: tr("Moves the text up or down inside the bar."), value: $store.prefs.topBarTextOffset, range: -12...12, format: "%+.0f", suffix: " pt")
-                SliderRow(title: tr("Distance from the notch and edges"), value: $store.prefs.topBarSideInset, range: 0...80, suffix: " pt")
-                Row(tr("Layout")) {
-                    Button(tr("Reset size and position")) {
-                        store.prefs.topBarAutoHeight = true
-                        store.prefs.topBarHeight = 32
-                        store.prefs.topBarTextOffset = 0
-                        store.prefs.topBarSideInset = 14
-                        store.prefs.topBarAlign = .center
-                        store.prefs.topBarHugNotch = true
+                    if p.topBarShowBackground {
+                        ColorRow(title: tr("Bar color"), selection: store.colorBinding(\.topBarBackgroundColor))
                     }
-                    .buttonStyle(PillButtonStyle())
+                    ColorRow(title: tr("Current line"), selection: store.colorBinding(\.topBarTextColor), opacity: false)
+                    if p.topBarShowNext {
+                        ColorRow(title: tr("Next line"), selection: store.colorBinding(\.topBarNextColor))
+                    }
+                    SliderRow(title: tr("Opacity"), value: $store.prefs.topBarOpacity, range: 0.2...1, step: 0.05, suffix: "%", scaled: true)
+                    Row(tr("Colors")) {
+                        Button(tr("Reset to black and white")) {
+                            store.prefs.topBarBackgroundColor = RGBAColor(hex: 0x000000)
+                            store.prefs.topBarTextColor = RGBAColor(hex: 0xFFFFFF)
+                            store.prefs.topBarNextColor = RGBAColor(hex: 0xFFFFFF, alpha: 0.45)
+                            store.prefs.topBarOpacity = 1
+                        }
+                        .buttonStyle(PillButtonStyle())
+                    }
                 }
-            }
+
+                case .size:
+                SettingsSection(tr("Size and position")) {
+                    Row(tr("Bar height")) {
+                        SegmentedPicker(
+                            selection: $store.prefs.topBarAutoHeight,
+                            options: [(value: true, title: tr("Match the menu bar")), (value: false, title: tr("Custom"))]
+                        )
+                    }
+                    if !p.topBarAutoHeight {
+                        SliderRow(title: tr("Height"), value: $store.prefs.topBarHeight, range: 14...60, suffix: " pt")
+                    }
+                    SliderRow(title: tr("Text height"), detail: tr("Moves the text up or down inside the bar."), value: $store.prefs.topBarTextOffset, range: -12...12, format: "%+.0f", suffix: " pt")
+                    SliderRow(title: tr("Distance from the notch and edges"), value: $store.prefs.topBarSideInset, range: 0...80, suffix: " pt")
+                    Row(tr("Layout")) {
+                        Button(tr("Reset size and position")) {
+                            store.prefs.topBarAutoHeight = true
+                            store.prefs.topBarHeight = 32
+                            store.prefs.topBarTextOffset = 0
+                            store.prefs.topBarSideInset = 14
+                            store.prefs.topBarAlign = .center
+                            store.prefs.topBarHugNotch = true
+                        }
+                        .buttonStyle(PillButtonStyle())
+                    }
+                }
+                }
             }
         }
     }
@@ -1219,126 +1219,126 @@ private struct FullScreenPage: View {
                         )
                     }
                 }
-            }
 
-            case .text:
-            SettingsSection(tr("Text and background")) {
-                SliderRow(
-                    title: tr("Text size"),
-                    value: $store.prefs.fullScreenTextScale, range: 0.6...1.6, step: 0.05, format: "%.0f", suffix: "%", scaled: true
-                )
-                Row(tr("Font")) {
-                    MenuPicker(
-                        selection: $store.prefs.fullScreenFont,
-                        options: FontDesignChoice.allCases.map { (value: $0, title: $0.title) },
-                        width: 170
+                case .text:
+                SettingsSection(tr("Text and background")) {
+                    SliderRow(
+                        title: tr("Text size"),
+                        value: $store.prefs.fullScreenTextScale, range: 0.6...1.6, step: 0.05, format: "%.0f", suffix: "%", scaled: true
+                    )
+                    Row(tr("Font")) {
+                        MenuPicker(
+                            selection: $store.prefs.fullScreenFont,
+                            options: FontDesignChoice.allCases.map { (value: $0, title: $0.title) },
+                            width: 170
+                        )
+                    }
+                    SliderRow(
+                        title: tr("Darken the background"),
+                        detail: tr("Makes the lyrics easier to read over a bright cover."),
+                        value: $store.prefs.fullScreenDim, range: 0...0.7, step: 0.05, format: "%.0f", suffix: "%", scaled: true
                     )
                 }
-                SliderRow(
-                    title: tr("Darken the background"),
-                    detail: tr("Makes the lyrics easier to read over a bright cover."),
-                    value: $store.prefs.fullScreenDim, range: 0...0.7, step: 0.05, format: "%.0f", suffix: "%", scaled: true
-                )
-            }
 
-            case .show:
-            SettingsSection(
-                tr("Arrange"),
-                footnote: tr("Drag the lyrics, cover, song, time and clock wherever you like, such as the lyrics on the left and the cover on the far right. The same arrangement is used for every look.")
-            ) {
-                Row(tr("Arrange the parts"), detail: tr("Opens full screen with each part outlined, ready to drag.")) {
-                    Button(tr("Arrange…"), action: arrange)
-                        .buttonStyle(PillButtonStyle())
-                }
-                Row(tr("Lyrics line up")) {
-                    MenuPicker(
-                        selection: $store.prefs.fullScreenLyricsAlign,
-                        options: FullScreenAlign.allCases.map { (value: $0, title: $0.title) },
-                        width: 170
+                case .show:
+                SettingsSection(
+                    tr("Arrange"),
+                    footnote: tr("Drag the lyrics, cover, song, time and clock wherever you like, such as the lyrics on the left and the cover on the far right. The same arrangement is used for every look.")
+                ) {
+                    Row(tr("Arrange the parts"), detail: tr("Opens full screen with each part outlined, ready to drag.")) {
+                        Button(tr("Arrange…"), action: arrange)
+                            .buttonStyle(PillButtonStyle())
+                    }
+                    Row(tr("Lyrics line up")) {
+                        MenuPicker(
+                            selection: $store.prefs.fullScreenLyricsAlign,
+                            options: FullScreenAlign.allCases.map { (value: $0, title: $0.title) },
+                            width: 170
+                        )
+                    }
+                    Row(tr("Sound bars"), detail: tr("Bars that rise and fall at the bottom, like a level meter.")) {
+                        MenuPicker(
+                            selection: $store.prefs.soundBars,
+                            options: SoundBarsMode.allCases.map { (value: $0, title: $0.title) },
+                            width: 170
+                        )
+                    }
+                    if store.prefs.soundBars == .live {
+                        SoundBarsStatusRow()
+                    }
+                    SliderRow(
+                        title: tr("Cover size"),
+                        value: $store.prefs.fullScreenLayout.cover.scale, range: 0.5...2, step: 0.05, format: "%.0f", suffix: "%", scaled: true
                     )
+                    Row(tr("Put every part back")) {
+                        Button(tr("Reset")) { store.prefs.fullScreenLayout = StageLayout() }
+                            .buttonStyle(PillButtonStyle())
+                            .disabled(store.prefs.fullScreenLayout.isDefault)
+                    }
                 }
-                Row(tr("Sound bars"), detail: tr("Bars that rise and fall at the bottom, like a level meter.")) {
-                    MenuPicker(
-                        selection: $store.prefs.soundBars,
-                        options: SoundBarsMode.allCases.map { (value: $0, title: $0.title) },
-                        width: 170
-                    )
-                }
-                if store.prefs.soundBars == .live {
-                    SoundBarsStatusRow()
-                }
-                SliderRow(
-                    title: tr("Cover size"),
-                    value: $store.prefs.fullScreenLayout.cover.scale, range: 0.5...2, step: 0.05, format: "%.0f", suffix: "%", scaled: true
-                )
-                Row(tr("Put every part back")) {
-                    Button(tr("Reset")) { store.prefs.fullScreenLayout = StageLayout() }
-                        .buttonStyle(PillButtonStyle())
-                        .disabled(store.prefs.fullScreenLayout.isDefault)
-                }
-            }
 
-            SettingsSection(tr("On screen")) {
-                ToggleRow(title: tr("Song and artist"), detail: tr("Small, in a corner."), isOn: $store.prefs.fullScreenShowInfo)
-                ToggleRow(
-                    title: tr("Album cover"),
-                    detail: tr("A small cover beside the song name. The Cover stage look already shows it large."),
-                    isOn: $store.prefs.fullScreenShowCover
-                )
-                ToggleRow(title: tr("Progress bar"), detail: tr("A thin line along the bottom edge."), isOn: $store.prefs.fullScreenShowProgress)
-                ToggleRow(
-                    title: tr("Time played and left"),
-                    detail: tr("In the bottom corner, such as 1:23 and the time left."),
-                    isOn: $store.prefs.fullScreenShowTimes
-                )
-                ToggleRow(title: tr("Clock"), detail: tr("The time, in the top corner."), isOn: $store.prefs.fullScreenShowClock)
-                ToggleRow(
-                    title: tr("Translation"),
-                    detail: tr("A translated line under each lyric, when lyric translation is on."),
-                    isOn: $store.prefs.fullScreenShowTranslation
-                )
-                ToggleRow(
-                    title: tr("Dots in breaks"),
-                    detail: tr("Three dots fill up while nobody is singing, so you can see when the next line comes."),
-                    isOn: $store.prefs.fullScreenShowBreaks
-                )
-            }
-
-            case .display:
-            SettingsSection(tr("Display"), footnote: tr("The song, clock and bar shift a little over time, to be gentle on OLED screens.")) {
-                Row(tr("Show on")) {
-                    MenuPicker(
-                        selection: $store.prefs.fullScreenDisplayName,
-                        options: [(value: "", title: tr("Where the pointer is"))] + screenNames.map { (value: $0, title: $0) },
-                        width: 200
-                    )
-                }
-                ToggleRow(title: tr("Keep the screen awake"), detail: tr("While full-screen lyrics are open."), isOn: $store.prefs.fullScreenKeepAwake)
-                ToggleRow(
-                    title: tr("Use the cover"),
-                    detail: tr("Colours and the cover come from the album art. For Spotify, LyricBar downloads the cover from Spotify's servers while this is open."),
-                    isOn: $store.prefs.fullScreenUsesCover
-                )
-            }
-
-            SettingsSection(
-                tr("When you're away"),
-                footnote: tr("Pick a time shorter than your Mac's display sleep time, or the screen is already off by then.")
-            ) {
-                ToggleRow(
-                    title: tr("Open full screen when idle"),
-                    detail: tr("When the Mac has been left alone with music playing."),
-                    isOn: $store.prefs.fullScreenWhenIdle
-                )
-                if store.prefs.fullScreenWhenIdle {
-                    StepperRow(title: tr("After"), value: $store.prefs.fullScreenIdleMinutes, range: 1...60, unit: tr(" min"))
+                SettingsSection(tr("On screen")) {
+                    ToggleRow(title: tr("Song and artist"), detail: tr("Small, in a corner."), isOn: $store.prefs.fullScreenShowInfo)
                     ToggleRow(
-                        title: tr("Close the moment anything moves"),
-                        detail: tr("The pointer moving or a key pressed closes it straight away and brings back what you were doing. Off: only a key, a click or a scroll closes it."),
-                        isOn: $store.prefs.fullScreenIdleExitOnMove
+                        title: tr("Album cover"),
+                        detail: tr("A small cover beside the song name. The Cover stage look already shows it large."),
+                        isOn: $store.prefs.fullScreenShowCover
+                    )
+                    ToggleRow(title: tr("Progress bar"), detail: tr("A thin line along the bottom edge."), isOn: $store.prefs.fullScreenShowProgress)
+                    ToggleRow(
+                        title: tr("Time played and left"),
+                        detail: tr("In the bottom corner, such as 1:23 and the time left."),
+                        isOn: $store.prefs.fullScreenShowTimes
+                    )
+                    ToggleRow(title: tr("Clock"), detail: tr("The time, in the top corner."), isOn: $store.prefs.fullScreenShowClock)
+                    ToggleRow(
+                        title: tr("Translation"),
+                        detail: tr("A translated line under each lyric, when lyric translation is on."),
+                        isOn: $store.prefs.fullScreenShowTranslation
+                    )
+                    ToggleRow(
+                        title: tr("Dots in breaks"),
+                        detail: tr("Three dots fill up while nobody is singing, so you can see when the next line comes."),
+                        isOn: $store.prefs.fullScreenShowBreaks
                     )
                 }
-            }
+
+                case .display:
+                SettingsSection(tr("Display"), footnote: tr("The song, clock and bar shift a little over time, to be gentle on OLED screens.")) {
+                    Row(tr("Show on")) {
+                        MenuPicker(
+                            selection: $store.prefs.fullScreenDisplayName,
+                            options: [(value: "", title: tr("Where the pointer is"))] + screenNames.map { (value: $0, title: $0) },
+                            width: 200
+                        )
+                    }
+                    ToggleRow(title: tr("Keep the screen awake"), detail: tr("While full-screen lyrics are open."), isOn: $store.prefs.fullScreenKeepAwake)
+                    ToggleRow(
+                        title: tr("Use the cover"),
+                        detail: tr("Colours and the cover come from the album art. For Spotify, LyricBar downloads the cover from Spotify's servers while this is open."),
+                        isOn: $store.prefs.fullScreenUsesCover
+                    )
+                }
+
+                SettingsSection(
+                    tr("When you're away"),
+                    footnote: tr("Pick a time shorter than your Mac's display sleep time, or the screen is already off by then.")
+                ) {
+                    ToggleRow(
+                        title: tr("Open full screen when idle"),
+                        detail: tr("When the Mac has been left alone with music playing."),
+                        isOn: $store.prefs.fullScreenWhenIdle
+                    )
+                    if store.prefs.fullScreenWhenIdle {
+                        StepperRow(title: tr("After"), value: $store.prefs.fullScreenIdleMinutes, range: 1...60, unit: tr(" min"))
+                        ToggleRow(
+                            title: tr("Close the moment anything moves"),
+                            detail: tr("The pointer moving or a key pressed closes it straight away and brings back what you were doing. Off: only a key, a click or a scroll closes it."),
+                            isOn: $store.prefs.fullScreenIdleExitOnMove
+                        )
+                    }
+                }
+                }
             }
         }
     }

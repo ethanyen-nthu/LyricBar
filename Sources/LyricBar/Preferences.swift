@@ -431,7 +431,7 @@ struct Preferences: Codable, Equatable {
     /// The colour of the lines on the lock screen.
     var lockScreenColor = RGBAColor(hex: 0xFFFFFF)
     /// Whether the line being sung lights up (or appears) word by word.
-    var lockScreenWordMode = TopBarWordMode.off
+    var lockScreenWordMode = TopBarWordMode.highlight
     /// How wide the lyrics' space is, as a share of the screen's width.
     var lockScreenWidth = 0.55
     /// How tall the lyrics' space is, in points.
@@ -479,7 +479,7 @@ struct Preferences: Codable, Equatable {
     var topBarFontDesign = FontDesignChoice.standard
     var topBarFontWeight = FontWeightChoice.semibold
     var topBarAnimate = true
-    var topBarWordMode = TopBarWordMode.off
+    var topBarWordMode = TopBarWordMode.highlight
     /// Keep the floating window out of the way while the top bar shows. Off by default:
     /// turning on a way of showing lyrics should show them.
     var hideFloatingBehindTopBar = false
@@ -559,6 +559,9 @@ struct Preferences: Codable, Equatable {
     var useAppleNames = true
     /// The floating window lights up the words of the current line as they are sung.
     var overlayWordByWord = true
+    /// Which set of defaults this copy has been given. Raised when a default is changed that people should also get
+    /// when they already have the app.
+    var defaultsGiven = 2
     /// Also use AMLL TTML DB, a public-domain library of word-by-word lyrics timed by hand. On for
     /// everyone, old settings included: the whole index is downloaded and searched on the Mac, so
     /// only the one lyric file that is wanted names a song, and it is asked of GitHub.
@@ -710,6 +713,13 @@ extension Preferences {
         lockScreenPrevious = c.value(.lockScreenPrevious, lockScreenPrevious)
         lockScreenColor = c.value(.lockScreenColor, lockScreenColor)
         lockScreenWordMode = c.value(.lockScreenWordMode, lockScreenWordMode)
+        defaultsGiven = c.value(.defaultsGiven, 1)
+        if defaultsGiven < 2 {
+            // Until 0.7.57 lines were lit whole unless this was found in Settings. After this the choice stands.
+            if topBarWordMode == .off { topBarWordMode = .highlight }
+            if lockScreenWordMode == .off { lockScreenWordMode = .highlight }
+            defaultsGiven = 2
+        }
         lockScreenWidth = c.value(.lockScreenWidth, lockScreenWidth)
         lockScreenBlockHeight = c.value(.lockScreenBlockHeight, lockScreenBlockHeight)
         lockScreenCoverPlace = c.value(.lockScreenCoverPlace, lockScreenCoverPlace)

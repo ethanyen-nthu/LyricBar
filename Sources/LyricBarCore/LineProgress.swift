@@ -71,58 +71,14 @@ public enum LineProgress {
 
     /// 0 to 1: how much of line `index` has been sung at `position`.
     public static func fraction(index: Int, in lines: [LyricLine], at position: TimeInterval) -> Double {
-        guard lines.indices.contains(index) else { return 0 }
-        if lines[index].words.count >= 2 { return wordFraction(lines[index].words, at: position) }
-        if lines[index].pace.count >= 2 { return wordFraction(lines[index].pace, at: position) }
-        let start = lines[index].time
-        let slot = lines.indices.contains(index + 1) ? max(0.3, lines[index + 1].time - start) : 6
-        let sung = singingSeconds(for: lines[index].text, slot: slot)
-        return min(max((position - start) / sung, 0), 1)
-    }
-
-    /// For a line with word timing: the share of the line's text sung so far. It enters a word exactly when the
-    /// word's time comes, moves through it until the next one starts (at most a second and a half, for a word that is
-    /// followed by a rest), and stays just short of the next until then, so `litCount` lights each word on time.
-    static func wordFraction(_ words: [LyricWord], at position: TimeInterval) -> Double {
-        let total = words.reduce(0.0) { $0 + weight($1.text) }
-        guard total > 0, let first = words.first, position >= first.time else { return 0 }
-        var before = 0.0
-        for (i, word) in words.enumerated() {
-            let own = weight(word.text)
-            if i + 1 < words.count, words[i + 1].time <= position {
-                before += own
-                continue
-            }
-            let room = i + 1 < words.count ? words[i + 1].time - word.time : 0.6
-            let share = (position - word.time) / min(max(room, 0.05), 1.5)
-            if i + 1 == words.count, share >= 1 { return 1 }
-            return (before + own * min(max(share, 0.01), 0.999)) / total
-        }
-        return 1
+        LineClock(index: index, in: lines)?.fraction(at: position) ?? 0
     }
 
     /// For each word, 0 to 1: how far into its own turn the line has got. Words before the
     /// current one are 1, the one being sung is partway, the ones after it are 0. Lets a word
     /// fade in smoothly instead of switching on.
     public static func tokenProgress(tokens: [String], fraction: Double) -> [Double] {
-        guard !tokens.isEmpty else { return [] }
-        if fraction >= 1 { return tokens.map { _ in 1 } }
-        if fraction <= 0 { return tokens.map { _ in 0 } }
-        let weights = tokens.map { weight($0) }
-        let total = weights.reduce(0, +)
-        guard total > 0 else { return tokens.map { _ in 1 } }
-        let position = fraction * total
-        var before = 0.0
-        var result: [Double] = []
-        for w in weights {
-            if w <= 0 {
-                result.append(position >= before ? 1 : 0)
-            } else {
-                result.append(min(max((position - before) / w, 0), 1))
-            }
-            before += w
-        }
-        return result
+        LineMeter(tokens: tokens).progress(fraction)
     }
 
     /// A stretch of the song with nothing being sung, long enough to be worth showing.
@@ -177,19 +133,109 @@ public enum LineProgress {
 
     /// How many of the line's words are lit at this point: a word lights up when its turn begins.
     public static func litCount(tokens: [String], fraction: Double) -> Int {
-        guard !tokens.isEmpty else { return 0 }
-        if fraction >= 1 { return tokens.count }
-        if fraction <= 0 { return 0 }
-        let weights = tokens.map { weight($0) }
+        LineMeter(tokens: tokens).lit(fraction)
+    }
+}
+
+/// A line of lyrics cut into words and weighed once, to be asked about for every frame that is drawn.
+public final class LineMeter: Sendable {
+    public let tokens: [String]
+    /// Where each word begins, as a share of the line, and last where the line ends (1).
+    private let edges: [Double]
+
+    public init(tokens: [String]) {
+        self.tokens = tokens
+        let weights = tokens.map(LineProgress.weight)
         let total = weights.reduce(0, +)
-        guard total > 0 else { return tokens.count }
         var before = 0.0
-        var count = 0
-        for w in weights {
-            guard before < fraction * total else { break }
-            count += 1
-            before += w
+        var edges = [0.0]
+        for weight in weights {
+            before += weight
+            edges.append(total > 0 ? before / total : 0)
         }
+        self.edges = edges
+    }
+
+    /// How many words are lit: a word lights up when its turn begins.
+    public func lit(_ fraction: Double) -> Int {
+        if tokens.isEmpty || fraction <= 0 { return 0 }
+        if fraction >= 1 { return tokens.count }
+        var count = 0
+        while count < tokens.count, edges[count] < fraction { count += 1 }
         return count
+    }
+
+    /// For each word, 0 to 1: how far into its own turn the line has got.
+    public func progress(_ fraction: Double) -> [Double] {
+        tokens.indices.map { i in
+            if fraction <= 0 { return 0 }
+            if fraction >= 1 { return 1 }
+            let room = edges[i + 1] - edges[i]
+            return room > 0 ? min(max((fraction - edges[i]) / room, 0), 1) : (fraction >= edges[i] ? 1 : 0)
+        }
+    }
+
+    /// The meter of a line, kept for as long as the few lines on the screen are the same.
+    public static func of(_ text: String) -> LineMeter { cache.meter(for: text) }
+
+    private static let cache = Cache()
+
+    private final class Cache: @unchecked Sendable {
+        private let lock = NSLock()
+        private var kept: [String: LineMeter] = [:]
+
+        func meter(for text: String) -> LineMeter {
+            lock.lock()
+            defer { lock.unlock() }
+            if let meter = kept[text] { return meter }
+            if kept.count >= 32 { kept.removeAll(keepingCapacity: true) }
+            let meter = LineMeter(tokens: LineProgress.tokens(text))
+            kept[text] = meter
+            return meter
+        }
+    }
+}
+
+/// How far one line has been sung, worked out from a table made once instead of from the text for every frame.
+public struct LineClock: Sendable {
+    private let start: TimeInterval
+    /// Seconds the line is lit for when nothing says when its words are sung.
+    private let seconds: TimeInterval
+    private let times: [TimeInterval]
+    private let shares: [Double]
+
+    public init?(index: Int, in lines: [LyricLine]) {
+        guard lines.indices.contains(index) else { return nil }
+        let line = lines[index]
+        let timed = line.words.count >= 2 ? line.words : line.pace
+        let words = timed.count >= 2 ? timed : []
+        let slot = lines.indices.contains(index + 1) ? max(0.3, lines[index + 1].time - line.time) : 6
+        start = line.time
+        seconds = LineProgress.singingSeconds(for: line.text, slot: slot)
+        times = words.map(\.time)
+        let weights = words.map { LineProgress.weight($0.text) }
+        let total = weights.reduce(0, +)
+        shares = weights.map { total > 0 ? $0 / total : 0 }
+    }
+
+    /// 0 to 1. With word times it enters a word exactly when the word's time comes, moves through it until the next one
+    /// starts (at most a second and a half, for a word that is followed by a rest), and stays just short of the next
+    /// until then, so each word lights on time.
+    public func fraction(at position: TimeInterval) -> Double {
+        guard let first = times.first else { return min(max((position - start) / seconds, 0), 1) }
+        guard position >= first, shares.contains(where: { $0 > 0 }) else { return 0 }
+        var before = 0.0
+        for i in times.indices {
+            let last = i + 1 == times.count
+            if !last, times[i + 1] <= position {
+                before += shares[i]
+                continue
+            }
+            let room = last ? 0.6 : times[i + 1] - times[i]
+            let share = (position - times[i]) / min(max(room, 0.05), 1.5)
+            if last, share >= 1 { return 1 }
+            return before + shares[i] * min(max(share, 0.01), 0.999)
+        }
+        return 1
     }
 }

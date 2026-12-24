@@ -99,6 +99,33 @@ final class WordPaceTests: XCTestCase {
         XCTAssertEqual(lit(second + 0.03), 2)
     }
 
+    /// What every frame of the word lighting costs. The numbers are for reading; the check is that nothing changed.
+    func testTheLineIsWeighedOnceAndSaysTheSame() throws {
+        let lines = WordPace.filled(LRC.parse("[00:10.00]nobody told the river where the paper boats were going\n[00:16.00]next line here"))
+        let clock = try XCTUnwrap(LineClock(index: 0, in: lines))
+        let meter = LineMeter.of(lines[0].text)
+        XCTAssertEqual(meter.tokens, LineProgress.tokens(lines[0].text))
+        XCTAssertTrue(meter === LineMeter.of(lines[0].text))
+        for step in 0..<140 {
+            let time = 9.5 + Double(step) * 0.05
+            let share = LineProgress.fraction(index: 0, in: lines, at: time)
+            XCTAssertEqual(clock.fraction(at: time), share, accuracy: 1e-9)
+            // The words lit are the ones whose time has come.
+            XCTAssertEqual(meter.lit(share), lines[0].pace.filter { $0.time <= time }.count, "at \(time)")
+        }
+        XCTAssertEqual(meter.lit(1), meter.tokens.count)
+        XCTAssertEqual(meter.progress(1), meter.tokens.map { _ in 1 })
+        func time(_ work: () -> Void) -> Double {
+            let from = Date()
+            for _ in 0..<5000 { work() }
+            return Date().timeIntervalSince(from) / 5000 * 1_000_000
+        }
+        var kept = 0
+        let before = time { kept += LineProgress.litCount(tokens: LineProgress.tokens(lines[0].text), fraction: LineProgress.fraction(index: 0, in: lines, at: 13)) }
+        let after = time { kept += LineMeter.of(lines[0].text).lit(clock.fraction(at: 13)) }
+        print(String(format: "FRAME COST: %.1f µs weighing the line every time, %.2f µs weighed once (%ld)", before, after, kept))
+    }
+
     func testSyllables() {
         for (word, count) in ["window": 2, "time": 1, "table": 2, "walked": 1, "wanted": 2, "beautiful": 3, "sky": 1, "123": 0] {
             XCTAssertEqual(WordPace.syllables(word), count, word)
