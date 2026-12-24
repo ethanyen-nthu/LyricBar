@@ -16,3 +16,9 @@
 "Sure" is 0.95 or more from a formula fitted on the same 79 songs, always scored on songs it was not fitted on. The answers were typically 0.12 s off. Lyrics that already fitted were moved more than 1.5 s by mistake in 0.6% of the tries. With a video, whose lyrics may be up to a minute late, it needs longer: sure for 35% after three minutes, and right every time in this test.
 
 The songs are free-licensed European pop, rock, hip-hop and electronic music. Other kinds, and songs with a lot of wordless singing, may do worse.
+
+## A part cut out, and single lines
+
+`breaks.py` moves all lines after a random place in the middle of each song by 1.5 to 9 seconds, as happens with another edit, on top of the usual errors. A break is taken only when both halves are sure of their own answer and each fits clearly worse with the other's. It was found in 37% of the 316 cases, and in those the lines within 0.8 s went from 53% to 91%. Of 158 tries with nothing cut, one was split. The limits were chosen on the same songs, so expect somewhat less elsewhere.
+
+`single-lines.py` moves single lines. Only 37% of all lines follow a pause of half a second or more; the start of those is heard within 0.08 s, the others cannot be placed by singing alone. With a rule strict enough to leave right lines alone (1 in 1,000 moved), about one in sixteen lines that are more than half a second off is corrected. That is little, and most wrong lines stay as they were.

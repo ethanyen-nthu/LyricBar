@@ -1635,7 +1635,10 @@ private struct LyricsPage: View {
                         detail: tr("LyricBar hears the song and moves the lyrics to when the words are really sung. It happens on this Mac: nothing is recorded or sent."),
                         isOn: $store.prefs.listenToAlign
                     )
-                    if store.prefs.listenToAlign { ListeningLanguagesRow() }
+                    if store.prefs.listenToAlign {
+                        ListeningLanguagesRow()
+                        RememberedTimingRow(controller: controller, timings: controller.songTimings)
+                    }
                 }
                 if controller.currentTrackOffset != 0 {
                     Row(tr("This song")) {
@@ -1750,6 +1753,34 @@ private struct LyricsPage: View {
                     }
                     .buttonStyle(PillButtonStyle())
                 }
+            }
+        }
+    }
+}
+
+/// How many songs LyricBar has lined up by listening and remembers, and taking that back.
+private struct RememberedTimingRow: View {
+    @ObservedObject var controller: LyricsController
+    @ObservedObject var timings: SongTimingStore
+
+    var body: some View {
+        Row(
+            tr("Remembered timing"),
+            detail: timings.count == 0
+                ? tr("Once a song has been lined up by listening, it is right from the first second the next time.")
+                : String(format: tr("Songs lined up by listening and right from the first second now: %ld. Only numbers are kept, on this Mac."), timings.count)
+        ) {
+            HStack(spacing: 8) {
+                if controller.songIsPutRight {
+                    Button(tr("Forget this song")) { controller.forgetSongTiming() }
+                        .buttonStyle(PillButtonStyle())
+                }
+                Button(tr("Forget all")) {
+                    timings.forgetAll()
+                    controller.forgetSongTiming()
+                }
+                .buttonStyle(PillButtonStyle())
+                .disabled(timings.count == 0)
             }
         }
     }

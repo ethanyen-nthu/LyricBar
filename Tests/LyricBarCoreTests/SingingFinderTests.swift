@@ -50,7 +50,7 @@ final class SingingFinderTests: XCTestCase {
         for i in 0..<min(1700, end) { chances[i] = source[i] }
         let heard = (0..<1700).map { $0 >= 100 && $0 < 1650 }
         for i in heard.indices where !heard[i] { chances[i] = 0 }
-        let found = try XCTUnwrap(SingingFinder.measure(chances: chances, heard: heard, template: SingingFinder.template(lines), range: -12...12))
+        let found = try XCTUnwrap(SingingFinder.fits(chances: chances, heard: heard, template: SingingFinder.template(lines), range: -12...12))
         XCTAssertEqual(found.shift, 2.4, accuracy: 0.001)
         for (sign, wanted) in zip(found.signs, [0.99869, 0.61130, 0.70187, 4.12713, 0.62140, 1.01520, 1]) { XCTAssertEqual(sign, wanted, accuracy: 0.002) }
     }
@@ -103,6 +103,7 @@ final class SingingFinderTests: XCTestCase {
         guard let folder = ProcessInfo.processInfo.environment["LYRICBAR_SONGS"] else { throw XCTSkip("set LYRICBAR_SONGS to a folder of songs") }
         let files = try FileManager.default.contentsOfDirectory(atPath: folder).filter { $0.hasSuffix(".f32") }.sorted()
         var sure = 0, right = 0, tried = 0
+        var cutSongs = 0, found = 0, linesBefore = 0.0, linesAfter = 0.0, split = 0, whole = 0, strays = 0, harmed = 0
         for file in files {
             let base = folder + "/" + String(file.dropLast(4))
             let lines = try String(contentsOfFile: base + ".csv", encoding: .utf8).split(whereSeparator: \.isNewline).dropFirst().compactMap { row -> (time: Double, text: String)? in
@@ -126,7 +127,54 @@ final class SingingFinderTests: XCTestCase {
                 print(String(format: "SINGING %@ off %+.1f: said %+.2f, %.0f%% sure%@ (%.1f s to hear, %.1f s to answer)", file, off, answer.shift, answer.sureness * 100,
                              isSure ? (abs(answer.shift - off) < 0.8 ? " RIGHT" : " WRONG") : "", heardIn, Date().timeIntervalSince(began) - heardIn))
             }
+            // The same recording with six seconds taken out of its middle, as a radio edit has, and the full song's lyrics.
+            func lyric(_ rows: [(time: Double, text: String)]) -> [LyricLine] { rows.enumerated().map { LyricLine(id: $0.offset, time: $0.element.time, text: $0.element.text) } }
+            func judge(_ sound: [Float]) -> (timing: SongTiming?, shift: Double, seconds: Double) {
+                var finder = SingingFinder(sampleRate: 48_000)
+                finder.begin(at: 0)
+                for from in stride(from: 0, to: min(sound.count, 48_000 * 420), by: 24_000) { finder.add(Array(sound[from..<min(from + 24_000, sound.count)])) }
+                let began = Date()
+                let answer = finder.answer(lines: lines, range: -12...12)
+                return (finder.timing(for: lyric(lines), answer: answer, range: -12...12), answer?.shift ?? 0, Date().timeIntervalSince(began))
+            }
+            let length = Double(samples.count) / 48_000
+            guard length > 100 else { continue }
+            let at = (length * 0.5).rounded(), gone = 6.0
+            let edited = Array(samples[0..<Int(at * 48_000)]) + Array(samples[Int((at + gone) * 48_000)...])
+            func share(_ shown: [LyricLine], shift: Double) -> Double {
+                var good = 0, all = 0
+                for line in lines where line.time < at || line.time >= at + gone {
+                    all += 1
+                    let real = line.time < at ? line.time : line.time - gone
+                    if shown.contains(where: { $0.text == line.text && abs($0.time + shift - real) < 0.8 }) { good += 1 }
+                }
+                return Double(good) / Double(max(all, 1))
+            }
+            let one = judge(edited)
+            cutSongs += 1
+            if let timing = one.timing, timing.part != nil {
+                found += 1
+                linesBefore += share(lyric(lines), shift: one.shift)
+                linesAfter += share(timing.repaired(lyric(lines)), shift: timing.shift)
+            }
+            // And as it is: nothing should be taken apart.
+            let as_is = judge(samples)
+            whole += 1
+            if as_is.timing?.part != nil { split += 1 }
+            if let timing = as_is.timing {
+                for (line, by) in timing.moves {
+                    strays += 1
+                    if abs(by + timing.shift) > 0.5 { harmed += 1 }
+                }
+            }
+            print(String(format: "SINGING CUT %@: %@ (%.1f s to work out); whole: %@, %ld single lines moved", file,
+                         one.timing?.part.map { String(format: "break at line %ld, %+.2f s", $0.resume + 1, $0.later) } ?? "no break found", one.seconds,
+                         as_is.timing?.part == nil ? "left whole" : "SPLIT", as_is.timing?.moves.count ?? 0))
         }
+        print(String(format: "SINGING TOTAL CUT: %ld songs cut, break found in %ld, lines right in those %.0f%% before, %.0f%% after; %ld of %ld whole songs split; %ld right lines moved, %ld by more than half a second",
+                     cutSongs, found, 100 * linesBefore / Double(max(found, 1)), 100 * linesAfter / Double(max(found, 1)), split, whole, strays, harmed))
+        XCTAssertLessThanOrEqual(split, 1)
+        if found > 0 { XCTAssertGreaterThan(linesAfter, linesBefore) }
         print("SINGING TOTAL: \(tried) tries, sure \(sure), right \(right)")
         XCTAssertGreaterThan(sure, tried / 3)
         XCTAssertGreaterThanOrEqual(Double(right), Double(sure) * 0.95)

@@ -971,5 +971,10 @@ enum KoreanStrings {
         ("Noise cancelling on your AirPods", "AirPods의 노이즈 캔슬링"),
         ("Your AirPods can really cancel noise, which does far more than covering it. macOS lets only System Settings switch it on: click your AirPods in the sidebar there and choose Noise Cancellation.", "사용 중인 AirPods는 소음을 실제로 없앨 수 있어서 소리로 덮는 것보다 훨씬 효과적이에요. macOS에서는 시스템 설정에서만 켤 수 있어요. 사이드바에서 AirPods를 클릭하고 소음 제거를 고르세요."),
         ("Open System Settings", "시스템 설정 열기"),
+        ("Remembered timing", "기억한 타이밍"),
+        ("Once a song has been lined up by listening, it is right from the first second the next time.", "한 번 듣고 맞춘 곡은 다음부터 첫 순간부터 맞아요."),
+        ("Songs lined up by listening and right from the first second now: %ld. Only numbers are kept, on this Mac.", "듣고 맞춰서 이제 첫 순간부터 맞는 곡: %ld곡. 이 Mac에 숫자만 저장해요."),
+        ("Forget this song", "이 곡 잊기"),
+        ("Forget all", "모두 잊기"),
     ]
 }

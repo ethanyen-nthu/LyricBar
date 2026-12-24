@@ -106,6 +106,7 @@ final class SelfTestRunner {
         await check("Real song", "a lyric line can be copied as a picture") { await self.lyricCard() }
         await check("Real song", "the menu bar panel: its buttons act on the song at once, it draws, and the icon opens the panel or the menu as set") { await self.menuBarPanel() }
         await check("Real song", "every song is moved to the key picked, and its own key is remembered") { await self.songKeys() }
+        await check("Real song", "a song's timing, found by listening, is there from the first second the next time, and can be forgotten") { await self.rememberedTiming() }
         await check("Real song", "hide when paused hides the window and the menu says why") { await self.pausedHides() }
         await check("Real song", "Time-the-lyrics window opens") { await self.syncEditorReal() }
         await check("Real song", "per-song timing nudges, resets and follows lyricbar://offset") { await self.offsets() }
@@ -1764,6 +1765,40 @@ final class SelfTestRunner {
     // MARK: A real song, played through the app without a music app
 
     /// Picks a key for every song and says what two songs are in, as the pitch card does. No sound is touched.
+    private func rememberedTiming() async -> Outcome {
+        let before = app.store.prefs
+        defer {
+            app.store.prefs = before
+            controller.songTimings.forgetAll()
+        }
+        app.store.prefs.listenToAlign = true
+        app.store.prefs.trackOffsets = [:]
+        let lrc = (0..<12).map { String(format: "[%02d:%02d.00]remembered line number %d", (10 + $0 * 10) / 60, (10 + $0 * 10) % 60, $0 + 1) }.joined(separator: "\n")
+        play("Second Hearing", "Lantern Hours", seconds: 200, at: 1, playing: false)
+        await settle(0.5)
+        guard controller.importLyrics(fileText: lrc), controller.lines.count == 12, let id = controller.snapshot?.trackID else { return .fail("the test lyrics did not load") }
+        let plain = controller.lines
+        let usual = controller.effectiveOffset(for: id)
+        // Two seconds late, one line wrong by itself, and a part cut out that held the seventh line.
+        controller.songTimings.keep(SongTiming(
+            fingerprint: SongTiming.fingerprint(of: plain), shift: 2, sureness: 0.99, part: .init(skipFrom: 6, resume: 7, later: -8), moves: [2: 0.7]), for: id)
+        play("Something Else", "Lantern Hours", seconds: 180, at: 1, playing: false)
+        await settle(0.5)
+        play("Second Hearing", "Lantern Hours", seconds: 200, at: 1, playing: false)
+        guard await waitForLyrics(8) else { return .fail("the song's lyrics did not come back") }
+        await settle(0.3)
+        guard abs(controller.effectiveOffset(for: id) - usual - 2) < 0.01 else { return .fail("the shift was not put back (\(controller.effectiveOffset(for: id) - usual))") }
+        guard controller.lines.count == 11, abs(controller.lines[2].time - 30.7) < 0.01, abs(controller.lines[6].time - 72) < 0.01, controller.lines[6].text.hasSuffix("8") else {
+            return .fail("the break or the single line was not put right: \(controller.lines.map(\.time))")
+        }
+        controller.forgetSongTiming()
+        await settle(0.2)
+        guard controller.lines.map(\.time) == plain.map(\.time), abs(controller.effectiveOffset(for: id) - usual) < 0.01, controller.songTimings.count == 0 else {
+            return .fail("forgetting it did not put the lines back")
+        }
+        return .pass("shift, break and single line back at once; forgotten when asked")
+    }
+
     private func songKeys() async -> Outcome {
         let effects = SoundEffects.shared
         let before = app.store.prefs

@@ -1,6 +1,6 @@
 import torch,numpy as np,base64,json
 from train import Net
-from final import *
+from align import *
 sd=torch.load('full.pt'); order=['c1','c2','c3','p']+[f'{a}.{i}' for i in range(4) for a in ('dw','pw')]+['o']
 buf=[];scales=[]
 for n in order:

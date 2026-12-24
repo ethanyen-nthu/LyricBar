@@ -43,18 +43,27 @@ final class SingingListener {
         func answer(lines: [(time: Double, text: String)], range: ClosedRange<Double>) -> SingingFinder.Answer? {
             finder.answer(lines: lines, range: range)
         }
+        func timing(for lines: [LyricLine], answer: SingingFinder.Answer?, range: ClosedRange<Double>) -> SongTiming? {
+            finder.timing(for: lines, answer: answer, range: range)
+        }
     }
 
     private var turn = 0
 
     /// Listens until the song has been heard long enough. `heard` gets every answer, sure or not, and says whether
-    /// to go on; the return value is why it ended.
+    /// to go on; `settled` gets what the whole song says, from when most of it was heard, and again as more is; the
+    /// return value is why it ended.
     func follow(
-        lines: [(time: Double, text: String)],
+        lyrics: [LyricLine],
+        duration: Double,
         range: ClosedRange<Double>,
         reading: @escaping @MainActor () -> AudioListener.Reading?,
-        heard: @escaping @MainActor (SingingFinder.Answer) -> Bool
+        heard: @escaping @MainActor (SingingFinder.Answer) -> Bool,
+        settled: @escaping @MainActor (SongTiming) -> Void
     ) async -> String {
+        let lines = lyrics.map { (time: $0.time, text: $0.text) }
+        // Three quarters of the song: before that a break in the middle cannot be told from a wrong guess.
+        let most = max(SingingFinder.shortest, min(duration * 0.75, SingingFinder.longest * 0.75))
         // One song at a time: a new one takes over from the one before.
         turn += 1
         let mine = turn
@@ -97,9 +106,13 @@ final class SingingListener {
                 if silent > 45 { return "it heard only silence" }
                 let seconds = await worker.add(samples)
                 guard seconds >= next else { continue }
-                next = seconds + 10
-                if let answer = await worker.answer(lines: lines, range: range), turn == mine, !Task.isCancelled {
-                    guard heard(answer) else { return "done" }
+                next = seconds + (seconds > 240 ? 15 : 10)
+                let answer = await worker.answer(lines: lines, range: range)
+                guard turn == mine, !Task.isCancelled else { return "stopped" }
+                if let answer { guard heard(answer) else { return "done" } }
+                if duration > 0, seconds >= most, let timing = await worker.timing(for: lyrics, answer: answer, range: range),
+                   turn == mine, !Task.isCancelled {
+                    settled(timing)
                 }
                 if seconds >= SingingFinder.longest { return "heard enough" }
             }

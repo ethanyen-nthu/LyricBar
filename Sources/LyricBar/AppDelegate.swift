@@ -11,7 +11,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     let store = PreferencesStore.shared
     let monitor = PlayerMonitor()
     let layoutEditor = LayoutEditor()
-    private(set) lazy var controller = LyricsController(monitor: monitor, store: store)
+    private(set) lazy var controller = LyricsController(
+        monitor: monitor, store: store,
+        songTimings: Self.screenshotFolder() == nil && Self.selfTestReport() == nil ? nil : SongTimingStore(file: nil)
+    )
 
     private(set) var overlay: OverlayWindowController?
     private var topBar: TopBarController?

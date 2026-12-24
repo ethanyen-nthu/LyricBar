@@ -26,8 +26,8 @@ public struct SingingFinder: Sendable {
     public static let shortest = 60.0
     /// A video, whose intro can be any length, has far more places to choose from, so it needs longer.
     public static let shortestWide = 90.0
-    /// Nothing is learnt from hearing more than this.
-    public static let longest = 240.0
+    /// Long enough for whole songs, so that a part cut out near the end is noticed too.
+    public static let longest = 420.0
     /// Shifts smaller than this are left alone: the answer is not finer than that for every song.
     public static let smallestShift = 0.5
 
@@ -222,10 +222,10 @@ public struct SingingFinder: Sendable {
     // MARK: Laying one over the other
 
     /// Steps looked at on either side to say that singing starts or stops here.
-    private static let reach = 8
+    static let reach = 8
 
     /// The change at every step: how much more there is just after it than just before.
-    private static func edges(_ x: [Double]) -> [Double] {
+    static func edges(_ x: [Double]) -> [Double] {
         var sums = [0.0]
         sums.reserveCapacity(x.count + 1)
         for value in x { sums.append(sums[sums.count - 1] + value) }
@@ -236,12 +236,29 @@ public struct SingingFinder: Sendable {
     }
 
     static func match(chances: [Double], heard: [Bool], template: [Double], range: ClosedRange<Double>) -> Answer? {
-        guard let measured = measure(chances: chances, heard: heard, template: template, range: range) else { return nil }
+        guard let measured = Self.fits(chances: chances, heard: heard, template: template, range: range) else { return nil }
         return Answer(shift: measured.shift, sureness: sureness(measured.signs, wide: range.upperBound - range.lowerBound > 30), heard: measured.heard)
     }
 
-    /// The best shift, and the signs that say how far it can be trusted.
-    static func measure(chances: [Double], heard: [Bool], template: [Double], range: ClosedRange<Double>) -> (shift: Double, signs: [Double], heard: Double)? {
+    /// How well the lyrics fit at every shift, the best one, and the signs that say how far it can be trusted.
+    struct Fits {
+        var lowest: Int
+        var values: [Double]
+        var shift: Double
+        var signs: [Double]
+        var heard: Double
+
+        var best: Double { signs[0] }
+
+        /// The best fit within a third of a second of a shift.
+        func value(near shift: Double) -> Double {
+            let middle = Int((shift * Double(SingingFinder.stepsPerSecond)).rounded()) - lowest
+            let from = max(0, middle - SingingFinder.reach), to = min(values.count - 1, middle + SingingFinder.reach)
+            return from <= to ? values[from...to].max() ?? -1 : -1
+        }
+    }
+
+    static func fits(chances: [Double], heard: [Bool], template: [Double], range: ClosedRange<Double>) -> Fits? {
         let rate = Double(stepsPerSecond)
         let places = heard.indices.filter { heard[$0] }
         guard places.count > 100, template.count > 100 else { return nil }
@@ -295,9 +312,9 @@ public struct SingingFinder: Sendable {
         let shift = Double(lowest + best) / rate
         let margin = fits[best] - (runnerUp > -1 ? runnerUp : 0)
         let length = (seconds / 60).squareRoot()
-        return (shift, [
+        return Fits(lowest: lowest, values: fits, shift: shift, signs: [
             fits[best], margin, fits[best] - (near > -1 ? near : 0), log(seconds), margin * length, fits[best] * length, abs(shift) > 1.5 ? 1 : 0,
-        ], seconds)
+        ], heard: seconds)
     }
 
     /// Fitted on the 79 songs, for a song (a few seconds either way) and for a video (up to a minute and more).

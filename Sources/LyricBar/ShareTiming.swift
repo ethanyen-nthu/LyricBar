@@ -12,7 +12,9 @@ extension LyricsController {
     /// by a real amount.
     var timingFix: (payload: LRCLIBPublish.Payload, shift: Double, key: String)? {
         guard !demoMode, status == .synced, let record = currentRecord, let trackID = snapshot?.trackID else { return nil }
-        let shift = store.prefs.trackOffsets[trackID] ?? 0
+        // Lines this app put somewhere else for one cut of the song are not for everybody.
+        guard !linesAreRepaired else { return nil }
+        let shift = (store.prefs.trackOffsets[trackID] ?? 0) == 0 ? 0 : wholeShift(for: trackID)
         guard let payload = LRCLIBPublish.payload(record: record, lines: lines, shift: shift) else { return nil }
         let key = "\(record.id)|\(shift)|\(store.prefs.trackScales[trackID] ?? 1)"
         if Self.sharedTimings().contains(key) { return nil }

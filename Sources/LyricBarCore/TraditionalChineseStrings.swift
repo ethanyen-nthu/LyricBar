@@ -971,5 +971,10 @@ enum TraditionalChineseStrings {
         ("Noise cancelling on your AirPods", "AirPods 的主動式降噪"),
         ("Your AirPods can really cancel noise, which does far more than covering it. macOS lets only System Settings switch it on: click your AirPods in the sidebar there and choose Noise Cancellation.", "你的 AirPods 能真正抵消噪音，效果遠勝於用聲音掩蓋。macOS 只允許在「系統設定」中開啟：在側邊欄點一下你的 AirPods，再選擇「降噪」。"),
         ("Open System Settings", "打開系統設定"),
+        ("Remembered timing", "記住的時間"),
+        ("Once a song has been lined up by listening, it is right from the first second the next time.", "歌曲經聆聽對齊一次後，下次播放從第一秒起就會準確。"),
+        ("Songs lined up by listening and right from the first second now: %ld. Only numbers are kept, on this Mac.", "已透過聆聽對齊、現在從第一秒起就準確的歌曲：%ld 首。只在這台 Mac 上儲存數字。"),
+        ("Forget this song", "忘記這首歌"),
+        ("Forget all", "全部忘記"),
     ]
 }

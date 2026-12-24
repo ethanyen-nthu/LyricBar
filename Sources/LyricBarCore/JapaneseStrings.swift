@@ -971,5 +971,10 @@ enum JapaneseStrings {
         ("Noise cancelling on your AirPods", "AirPodsのノイズキャンセリング"),
         ("Your AirPods can really cancel noise, which does far more than covering it. macOS lets only System Settings switch it on: click your AirPods in the sidebar there and choose Noise Cancellation.", "お使いのAirPodsは騒音を本当に打ち消せます。音で隠すよりずっと効果的です。macOSでオンにできるのは「システム設定」だけです。サイドバーでAirPodsをクリックし、「ノイズキャンセリング」を選んでください。"),
         ("Open System Settings", "システム設定を開く"),
+        ("Remembered timing", "記憶したタイミング"),
+        ("Once a song has been lined up by listening, it is right from the first second the next time.", "一度聞き取りで合わせた曲は、次からは最初の1秒から合います。"),
+        ("Songs lined up by listening and right from the first second now: %ld. Only numbers are kept, on this Mac.", "聞き取りで合わせ、最初の1秒から合う曲：%ld曲。このMacに数値だけを保存します。"),
+        ("Forget this song", "この曲を忘れる"),
+        ("Forget all", "すべて忘れる"),
     ]
 }

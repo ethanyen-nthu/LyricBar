@@ -6,6 +6,7 @@ on:
   push:
     paths:
       - Sources/LyricBarCore/Singing*.swift
+      - Sources/LyricBarCore/SongTiming.swift
       - Tests/LyricBarCoreTests/SingingFinderTests.swift
       - .github/workflows/singing.yml
 jobs:
