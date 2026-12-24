@@ -152,7 +152,7 @@ struct SoundPage: View {
             SoundCard(
                 symbol: "tuningfork",
                 title: tr("Pitch"),
-                detail: tr("Lower or raise the key of everything your Mac plays, at the same speed. Down 2 turns E into D."),
+                detail: tr("Lower or raise everything your Mac plays, at the same speed, or have every song played in the key you pick."),
                 isOn: settings.pitchOn
             ) {
                 PitchControls(settings: settings)
@@ -570,60 +570,89 @@ private struct BlockNoiseControls: View {
     }
 }
 
-/// The pitch card: how many semitones, and what that does to a song's key.
+private extension SongKey {
+    /// "A minor"
+    var title: String {
+        String(format: minor ? tr("%@ minor") : tr("%@ major"), MusicalKey.name(tonic))
+    }
+}
+
+/// The pitch card: a number of steps, or a key that every song is moved to.
 private struct PitchControls: View {
     @Binding var settings: AudioEffectSettings
-    /// The song's key as a note from 0 (C), or -1 when the person has not said.
-    @State private var songKey = -1
+    @ObservedObject private var effects = SoundEffects.shared
 
     private var steps: Int { Int(settings.pitchSemitones.rounded()) }
 
-    private var keyOptions: [(value: Int, title: String)] {
-        [(value: -1, title: tr("Not set"))] + MusicalKey.names.enumerated().map { (value: $0.offset, title: $0.element) }
+    private var songNote: String {
+        guard let key = effects.songKey else {
+            return effects.findingKey
+                ? tr("Listening for this song's key. It usually takes about ten seconds, and until then nothing is moved to a key.")
+                : tr("Play a song and LyricBar works out its key by listening.")
+        }
+        let move = effects.semitones
+        let now = key.shifted(by: move)
+        var text = move == 0
+            ? String(format: tr("This song: %@, played as it is."), key.title)
+            : String(format: tr("This song: %1$@, now played in %2$@ (%3$@)."), key.title, now.title, MusicalKey.signed(move))
+        if settings.pitchToKey, key.minor {
+            text += " " + String(format: tr("A minor song stays minor: %1$@ has the same notes as %2$@."), now.title, SongKey(tonic: now.scale, minor: false).title)
+        }
+        return text
     }
 
-    private var targetOptions: [(value: Int, title: String)] {
-        MusicalKey.names.enumerated().map { (value: $0.offset, title: $0.element) }
+    private var keyOptions: [(value: Int, title: String)] {
+        [(value: -1, title: tr("Found by listening"))]
+            + (0..<12).map { (value: $0, title: SongKey(tonic: $0, minor: false).title) }
+            + (0..<12).map { (value: $0 + 12, title: SongKey(tonic: $0, minor: true).title) }
+    }
+
+    private var chosenKey: Binding<Int> {
+        Binding(
+            get: { effects.songKey.map { $0.byHand ? $0.tonic + ($0.minor ? 12 : 0) : -1 } ?? -1 },
+            set: { effects.setSongKey($0 < 0 ? nil : SongKey(tonic: $0 % 12, minor: $0 >= 12, byHand: true)) }
+        )
     }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            WrapLayout(spacing: 7) {
-                ForEach([-4, -3, -2, -1, 1, 2], id: \.self) { n in
-                    ChipButton(title: MusicalKey.signed(n), selected: steps == n) {
-                        withAnimation(.lbOut(0.2)) { settings.pitchSemitones = Double(n) }
-                    }
-                }
-            }
-            LabeledSlider(title: tr("Semitones"), text: MusicalKey.signed(steps)) {
-                LBSlider(value: $settings.pitchSemitones, range: AudioEffectSettings.semitonesRange, step: 1)
-            }
-            Text(steps == 0 ? tr("The original key.") : String(format: tr("Every note moves: %@"), MusicalKey.examples(shiftedBy: steps)))
-                .font(.system(size: 11.5))
-                .foregroundStyle(UI.textTertiary)
-                .fixedSize(horizontal: false, vertical: true)
-            HStack(spacing: 10) {
-                Text(tr("This song is in"))
+            SegmentedPicker(
+                selection: $settings.pitchToKey,
+                options: [(value: false, title: tr("By steps")), (value: true, title: tr("To a key"))]
+            )
+            if settings.pitchToKey {
+                Text(tr("Play every song in"))
                     .font(.system(size: 12.5))
                     .foregroundStyle(UI.textPrimary)
-                MenuPicker(selection: $songKey, options: keyOptions, width: 130)
-                if songKey >= 0 {
-                    Text(tr("Play it in"))
-                        .font(.system(size: 12.5))
-                        .foregroundStyle(UI.textPrimary)
-                    MenuPicker(
-                        selection: Binding(
-                            get: { MusicalKey.names.firstIndex(of: MusicalKey.name(songKey, shiftedBy: steps)) ?? songKey },
-                            set: { target in
-                                withAnimation(.lbOut(0.2)) {
-                                    settings.pitchSemitones = Double(MusicalKey.semitones(from: songKey, to: target))
-                                }
-                            }
-                        ),
-                        options: targetOptions,
-                        width: 130
-                    )
+                WrapLayout(spacing: 7) {
+                    ForEach(0..<12, id: \.self) { note in
+                        ChipButton(title: SongKey(tonic: note, minor: false).title, selected: settings.pitchKey == note) {
+                            withAnimation(.lbOut(0.2)) { settings.pitchKey = note }
+                        }
+                    }
                 }
+            } else {
+                WrapLayout(spacing: 7) {
+                    ForEach([-4, -3, -2, -1, 1, 2], id: \.self) { n in
+                        ChipButton(title: MusicalKey.signed(n), selected: steps == n) {
+                            withAnimation(.lbOut(0.2)) { settings.pitchSemitones = Double(n) }
+                        }
+                    }
+                }
+                LabeledSlider(title: tr("Semitones"), text: MusicalKey.signed(steps)) {
+                    LBSlider(value: $settings.pitchSemitones, range: AudioEffectSettings.semitonesRange, step: 1)
+                }
+            }
+            Text(songNote)
+                .font(.system(size: 11.5))
+                .foregroundStyle(UI.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+            HStack(spacing: 10) {
+                Text(tr("Wrong key? This song is in"))
+                    .font(.system(size: 12.5))
+                    .foregroundStyle(UI.textPrimary)
+                MenuPicker(selection: chosenKey, options: keyOptions, width: 170)
+                    .disabled(effects.songKey == nil && !effects.findingKey)
                 Spacer(minLength: 0)
             }
         }

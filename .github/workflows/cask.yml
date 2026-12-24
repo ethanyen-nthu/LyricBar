@@ -2,8 +2,12 @@ name: Update Homebrew cask
 
 # Keeps Casks/lyricbar.rb on the latest release. The release's files are swapped for the
 # signed ones a few minutes after it is published, so this waits until the release is
-# twenty minutes old and its zip matches its published checksum before writing anything.
+# twenty minutes old (or its Release run has finished) and its zip matches its published checksum before writing anything.
 on:
+  # Straight after the release's files are ready; the schedule is for when that run is missed.
+  workflow_run:
+    workflows: [Release]
+    types: [completed]
   schedule:
     - cron: "17 * * * *"
   workflow_dispatch:
@@ -13,6 +17,7 @@ permissions:
 
 jobs:
   cask:
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -27,7 +32,7 @@ jobs:
           version="${tag#v}"
           published="$(jq -r .published_at <<<"$release")"
           age=$(( $(date +%s) - $(date -d "$published" +%s) ))
-          if [ "$age" -lt 1200 ]; then
+          if [ "$age" -lt 1200 ] && [ "$GITHUB_EVENT_NAME" = schedule ]; then
             echo "$tag is only ${age}s old; waiting for the signed files."
             exit 0
           fi

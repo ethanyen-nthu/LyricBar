@@ -201,8 +201,4 @@ final class PitchShifterTests: XCTestCase {
         XCTAssertEqual(MusicalKey.signed(3), "+3")
         XCTAssertEqual(MusicalKey.signed(0), "0")
     }
-
-    func testTheExamplesLine() {
-        XCTAssertTrue(MusicalKey.examples(shiftedBy: -2).contains("E → D"))
-    }
 }

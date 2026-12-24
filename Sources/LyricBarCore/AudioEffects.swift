@@ -47,6 +47,10 @@ public struct AudioEffectSettings: Equatable, Codable, Sendable {
     /// Pitch: the key of the sound lowered (negative) or raised by this many semitones, at the same speed.
     public var pitchOn = false
     public var pitchSemitones = -2.0
+    /// Instead of a fixed number of steps, every song is moved to the major key `pitchKey` (0 is C). The app
+    /// works out how far that is for the song playing and hands the sound `resolvingPitch(to:)`.
+    public var pitchToKey = false
+    public var pitchKey = 0
     /// Covers up the noise around the listener (`NoiseBlocker`).
     public var blockNoiseOn = false
     /// How much the quiet parts of the music are lifted, 0 to 1.
@@ -64,7 +68,7 @@ public struct AudioEffectSettings: Equatable, Codable, Sendable {
         case equalizerOn, gains, eightDOn, eightDSeconds, eightDDepth, eightDRoom
         case reverbOn, reverbAmount, reverbSize
         case lofiOn, lofiAmount, muffleOn, muffleAmount, vocalCutOn, vocalCutAmount, wideOn, wideAmount
-        case pitchOn, pitchSemitones, blockNoiseOn, quietLift, background, backgroundLevel
+        case pitchOn, pitchSemitones, pitchToKey, pitchKey, blockNoiseOn, quietLift, background, backgroundLevel
         case keepVolume
     }
 
@@ -89,6 +93,8 @@ public struct AudioEffectSettings: Equatable, Codable, Sendable {
         wideAmount = try c.decodeIfPresent(Double.self, forKey: .wideAmount) ?? 0.5
         pitchOn = try c.decodeIfPresent(Bool.self, forKey: .pitchOn) ?? false
         pitchSemitones = try c.decodeIfPresent(Double.self, forKey: .pitchSemitones) ?? -2
+        pitchToKey = try c.decodeIfPresent(Bool.self, forKey: .pitchToKey) ?? false
+        pitchKey = try c.decodeIfPresent(Int.self, forKey: .pitchKey) ?? 0
         blockNoiseOn = try c.decodeIfPresent(Bool.self, forKey: .blockNoiseOn) ?? false
         quietLift = try c.decodeIfPresent(Double.self, forKey: .quietLift) ?? 0.6
         // By name, so a sound this version does not know is only that and not an unreadable file.
@@ -117,6 +123,7 @@ public struct AudioEffectSettings: Equatable, Codable, Sendable {
         out.muffleAmount = clean(muffleAmount, 0...1, 0.6)
         out.vocalCutAmount = clean(vocalCutAmount, 0...1, 1)
         out.wideAmount = clean(wideAmount, 0...1, 0.5)
+        out.pitchKey = min(max(pitchKey, 0), 11)
         out.quietLift = clean(quietLift, 0...1, 0.6)
         out.backgroundLevel = clean(backgroundLevel, 0...1, 0.4)
         out.pitchSemitones = clean(pitchSemitones, Self.semitonesRange, -2)
@@ -134,6 +141,14 @@ public struct AudioEffectSettings: Equatable, Codable, Sendable {
         wideOn = false
         pitchOn = false
         blockNoiseOn = false
+    }
+
+    /// These settings with the pitch moved by exactly `semitones`, for a song whose key has been worked out.
+    public func resolvingPitch(to semitones: Int) -> AudioEffectSettings {
+        var out = self
+        out.pitchToKey = false
+        out.pitchSemitones = Double(semitones)
+        return out
     }
 
     /// Whether the noise cover changes anything.

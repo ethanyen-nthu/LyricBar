@@ -144,9 +144,4 @@ public enum MusicalKey {
     public static func signed(_ semitones: Int) -> String {
         semitones > 0 ? "+\(semitones)" : semitones < 0 ? "−\(-semitones)" : "0"
     }
-
-    /// Four notes and what they become, for the line under the slider: "C → A♯/B♭ · E → D · G → F · A → G".
-    public static func examples(shiftedBy semitones: Int) -> String {
-        [0, 4, 7, 9].map { "\(name($0)) → \(name($0, shiftedBy: semitones))" }.joined(separator: " · ")
-    }
 }

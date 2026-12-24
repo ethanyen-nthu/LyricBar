@@ -117,7 +117,7 @@ enum SettingsIndex {
             row("Muffled", "next room low pass underwater club"),
             row("Vocal remover", "karaoke instrumental remove singer voice sing along 伴奏 去人聲"),
             row("Wider sound", "stereo width wide spacious"),
-            row("Pitch", "key tone semitone transpose lower raise higher deeper major minor nightcore 升降調 變調"),
+            row("Pitch", "key tone semitone transpose lower raise higher deeper c major d major minor scale sing nightcore 升降調 變調"),
             row("Block out noise", "noise cancelling cancellation anc brown pink white rain sleep focus study background mask quiet parts 降噪 白噪音 雨聲"),
             row("Keep the volume steady", "loudness quiet normalize level louder 音量"),
             row("Video speed", "slow slowed fast sped up tempo rate youtube playback 速度"),

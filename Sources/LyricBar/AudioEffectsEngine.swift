@@ -45,6 +45,20 @@ final class AudioEffectsEngine {
     private var audible: Int64 = 0
     private var meter = LevelMeter()
     private var matchSeen = 0.0
+    /// The music as it comes in, one channel, kept for a moment for whoever works out its key.
+    private var heard: [Float] = []
+    private var heardCount = 0
+    private var keepsHeard = false
+
+    /// The sound since this was last asked, before the effects, while `on`. It is mixed to one channel.
+    func takeHeard(_ on: Bool) -> [Float] {
+        statsLock.lock(); defer { statsLock.unlock() }
+        // Room for three seconds, made here so that the audio thread never has to.
+        if on && heard.isEmpty { heard = [Float](repeating: 0, count: Int(processor.sampleRate * 3)) }
+        keepsHeard = on
+        defer { heardCount = 0 }
+        return heardCount > 0 ? Array(heard[0..<heardCount]) : []
+    }
 
     private var tapID = AudioObjectID(kAudioObjectUnknown)
     private var aggregateID = AudioObjectID(kAudioObjectUnknown)
@@ -220,6 +234,15 @@ final class AudioEffectsEngine {
         guard frames > 0 else { return }
 
         let before = LevelMeter.measure(scratch, count: frames * 2)
+        statsLock.lock()
+        if keepsHeard {
+            let count = min(frames, heard.count - heardCount)
+            if count > 0 {
+                for f in 0..<count { heard[heardCount + f] = (scratch[f * 2] + scratch[f * 2 + 1]) * 0.5 }
+                heardCount += count
+            }
+        }
+        statsLock.unlock()
         processor.process(scratch, frames: frames, channels: 2)
         let after = LevelMeter.measure(scratch, count: frames * 2)
 

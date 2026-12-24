@@ -31,6 +31,13 @@ final class SoundEffects: ObservableObject {
     /// is playing or the effects are off), and how much the volume match is giving back.
     @Published private(set) var level: LevelMeter.Reading?
     @Published private(set) var givingBack = 0.0
+    /// The key of the song playing, once it is known; the pitch card shows it.
+    @Published private(set) var songKey: SongKey?
+    /// Whether a song is playing whose key is still being worked out.
+    @Published private(set) var findingKey = false
+    private var songID: String?
+    private var finder: KeyFinder?
+    private var songSince = Date.distantPast
     private var recentLevels: [LevelMeter.Reading] = []
     private var quietPolls = 0
 
@@ -65,6 +72,13 @@ final class SoundEffects: ObservableObject {
             .removeDuplicates()
             .sink { [weak self] value in DispatchQueue.main.async { self?.playing = value } }
             .store(in: &cancellables)
+        controller.$snapshot
+            .map(\.?.trackID)
+            .combineLatest(store.$prefs.map { Self.speedSuffix($0) }.removeDuplicates())
+            .map { [weak self] id, suffix in self?.songKeyID(id, suffix) }
+            .removeDuplicates()
+            .sink { [weak self] id in DispatchQueue.main.async { self?.songChanged(to: id) } }
+            .store(in: &cancellables)
         // The sound path made before the Mac slept is not to be trusted after it: make it again.
         wakeObserver = NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { [weak self] _ in
             Task { @MainActor in
@@ -78,6 +92,89 @@ final class SoundEffects: ObservableObject {
     func stop() {
         shutDown()
         status = .off
+    }
+
+    // MARK: The song's key
+
+    /// A video whose pitch follows its speed is in another key at each speed.
+    private static func speedSuffix(_ prefs: Preferences) -> String {
+        prefs.browserSpeedOn && prefs.browserSpeedPitch && abs(prefs.browserSpeed - 1) > 0.011
+            ? String(format: "@%.2f", prefs.browserSpeed) : ""
+    }
+
+    private func songKeyID(_ id: String?, _ suffix: String) -> String? {
+        guard let id else { return nil }
+        let inBrowser = id.hasPrefix("youtube:") || id.hasPrefix("ytchapter:") || id.hasPrefix("web:")
+        return inBrowser ? id + suffix : id
+    }
+
+    private func songChanged(to id: String?) {
+        songID = id
+        finder = nil
+        songSince = Date()
+        songKey = id.flatMap { store?.prefs.songKeys[$0] }
+        findingKey = false
+        reconfigure()
+    }
+
+    /// The person says what key the song is in, or (nil) leaves it to listening again.
+    func setSongKey(_ key: SongKey?) {
+        guard let id = songID else { return }
+        store?.prefs.songKeys[id] = key
+        finder = nil
+        songKey = key
+        reconfigure()
+    }
+
+    /// How far the pitch is moved for the song playing.
+    var semitones: Int {
+        guard let s = store?.prefs.audioEffects, s.pitchOn else { return 0 }
+        guard s.pitchToKey else { return Int(s.pitchSemitones.rounded()) }
+        // Until its key is known a song plays as it is.
+        return songKey?.semitones(toMajor: s.pitchKey) ?? 0
+    }
+
+    /// The settings as the sound needs them: with a key to move to, the number of steps for this song.
+    private func resolved(_ settings: AudioEffectSettings) -> AudioEffectSettings {
+        settings.pitchOn && settings.pitchToKey ? settings.resolvingPitch(to: semitones) : settings
+    }
+
+    private func reconfigure() {
+        guard #available(macOS 14.2, *), let settings = store?.prefs.audioEffects,
+              let running = engine as? AudioEffectsEngine, running.isRunning else { return }
+        running.configure(resolved(settings))
+    }
+
+    /// Hands the last second of music to the key finder while the pitch card is on and the song's key is not known.
+    @available(macOS 14.2, *)
+    private func listenForKey(_ running: AudioEffectsEngine) {
+        guard let store, store.prefs.audioEffects.pitchOn, playing, let id = songID,
+              store.prefs.songKeys[id] == nil, finder?.isDone != true else {
+            if findingKey { findingKey = false }
+            _ = running.takeHeard(false)
+            return
+        }
+        let sound = running.takeHeard(true)
+        if songKey == nil, !findingKey { findingKey = true }
+        // The end of the song before may still be in the first moment.
+        guard Date().timeIntervalSince(songSince) > 2, !sound.isEmpty else { return }
+        let rate = running.processor.sampleRate
+        var working = finder.flatMap { $0.sampleRate == rate ? $0 : nil } ?? KeyFinder(sampleRate: rate)
+        working.add(sound)
+        finder = working
+        if let found = working.key, found != songKey {
+            songKey = found
+            findingKey = false
+            EventLog.shared.note("song key: \(MusicalKey.name(found.tonic)) \(found.minor ? "minor" : "major") after \(Int(working.seconds)) s, pitch moved by \(semitones)")
+            reconfigure()
+        }
+        // Only an answer it has stopped doubting is kept for the next time.
+        if working.isDone, let found = working.key {
+            if store.prefs.songKeys.count >= 1_000, let old = store.prefs.songKeys.first(where: { !$0.value.byHand })?.key {
+                store.prefs.songKeys[old] = nil
+            }
+            store.prefs.songKeys[id] = found
+        }
     }
 
     // MARK: Starting and stopping
@@ -105,7 +202,7 @@ final class SoundEffects: ObservableObject {
             return
         }
         if let running = engine as? AudioEffectsEngine, running.isRunning {
-            running.configure(settings)
+            running.configure(resolved(settings))
             return
         }
         if failedFor == settings { return }
@@ -116,10 +213,11 @@ final class SoundEffects: ObservableObject {
 
     @available(macOS 14.2, *)
     private func begin(_ settings: AudioEffectSettings) {
-        let new = AudioEffectsEngine(settings: settings)
+        let ready = resolved(settings)
+        let new = AudioEffectsEngine(settings: ready)
         watchHardware()
         do {
-            try new.start(settings: settings)
+            try new.start(settings: ready)
             engine = new
             failedFor = nil
             status = .running(new.included.count)
@@ -272,6 +370,7 @@ final class SoundEffects: ObservableObject {
                 if seconds == 30 { self.attempts = 0 }
                 let counts = running.counts
                 self.noteLevel(running.takeLevel())
+                self.listenForKey(running)
                 if self.playing {
                     if playingSince == nil {
                         playingSince = Date()

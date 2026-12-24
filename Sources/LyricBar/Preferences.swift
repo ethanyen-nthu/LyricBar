@@ -533,6 +533,8 @@ struct Preferences: Codable, Equatable {
     /// Per song, how much its lyrics are stretched to stop them drifting: player seconds per lyric
     /// second, set by lining up one line early and one late in the song.
     var trackScales: [String: Double] = [:]
+    /// The keys of songs, found by listening or set by hand (`SoundEffects.songKeyID`).
+    var songKeys: [String: SongKey] = [:]
     var linesBefore = 1
     var linesAfter = 1
     var showRomanization = false
@@ -750,6 +752,7 @@ extension Preferences {
         lyricLead = c.value(.lyricLead, lyricLead)
         trackOffsets = c.value(.trackOffsets, trackOffsets)
         trackScales = c.value(.trackScales, trackScales)
+        songKeys = c.value(.songKeys, songKeys)
         linesBefore = c.value(.linesBefore, linesBefore)
         linesAfter = c.value(.linesAfter, linesAfter)
         showRomanization = c.value(.showRomanization, showRomanization)
