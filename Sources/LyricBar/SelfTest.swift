@@ -104,6 +104,7 @@ final class SelfTestRunner {
         await check("Real song", "menu: every item has an action that exists") { await self.menuItems() }
         await check("Real song", "a lyric line can be copied as a picture") { await self.lyricCard() }
         await check("Real song", "the menu bar panel: its buttons act on the song at once, it draws, and the icon opens the panel or the menu as set") { await self.menuBarPanel() }
+        await check("Real song", "every song is moved to the key picked, and its own key is remembered") { await self.songKeys() }
         await check("Real song", "hide when paused hides the window and the menu says why") { await self.pausedHides() }
         await check("Real song", "Time-the-lyrics window opens") { await self.syncEditorReal() }
         await check("Real song", "per-song timing nudges, resets and follows lyricbar://offset") { await self.offsets() }
@@ -1723,6 +1724,32 @@ final class SelfTestRunner {
     }
 
     // MARK: A real song, played through the app without a music app
+
+    /// Picks a key for every song and says what two songs are in, as the pitch card does. No sound is touched.
+    private func songKeys() async -> Outcome {
+        let effects = SoundEffects.shared
+        let before = app.store.prefs
+        defer { app.store.prefs = before }
+        app.store.prefs.audioEffects.pitchOn = true
+        app.store.prefs.audioEffects.pitchToKey = true
+        app.store.prefs.audioEffects.pitchKey = 2   // D major
+        play("Night Ferry", "Lantern Hours", seconds: 200, at: 30)
+        await settle(0.4)
+        guard effects.songKey == nil, effects.semitones == 0 else { return .fail("a song whose key is not known was moved") }
+        effects.setSongKey(SongKey(tonic: 4, minor: false, byHand: true))   // E major
+        guard effects.semitones == -2 else { return .fail("E major to D major moved by \(effects.semitones), not -2") }
+        play("Paper Harbour", "Lantern Hours", seconds: 180, at: 10)
+        await settle(0.4)
+        guard effects.songKey == nil, effects.semitones == 0 else { return .fail("the next song kept the last one's key") }
+        effects.setSongKey(SongKey(tonic: 9, minor: true, byHand: true))   // A minor, the notes of C major
+        guard effects.semitones == 2 else { return .fail("A minor to D major's notes moved by \(effects.semitones), not 2") }
+        play("Night Ferry", "Lantern Hours", seconds: 200, at: 0)
+        await settle(0.4)
+        guard effects.semitones == -2 else { return .fail("the first song's key was not remembered") }
+        effects.setSongKey(nil)
+        guard effects.songKey == nil, app.store.prefs.songKeys.count == before.songKeys.count + 1 else { return .fail("a key set by hand could not be taken back") }
+        return .pass("E major down 2, A minor up 2, remembered when the song comes back")
+    }
 
     /// Hands the app a song as if Spotify were playing it. Polling is switched off, because a poll
     /// finding no music app would clear it.

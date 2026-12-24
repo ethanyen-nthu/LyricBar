@@ -179,6 +179,29 @@ final class ScreenshotRunner {
         store.prefs.audioEffects = AudioEffectSettings()
         store.prefs.musicApp = savedMusicApp
 
+        // The pitch card on a key, and the noise card with a sound picked.
+        store.prefs.audioEffects.pitchOn = true
+        store.prefs.audioEffects.pitchToKey = true
+        store.prefs.audioEffects.pitchKey = 2
+        store.prefs.audioEffects.blockNoiseOn = true
+        store.prefs.audioEffects.background = .rain
+        SoundEffects.shared.setSongKey(SongKey(tonic: 9, minor: true))
+        for language in [UILanguage.english, UILanguage.traditionalChinese, UILanguage.japanese] {
+            store.prefs.language = language
+            await settle(0.4)
+            let window = AuxWindow(title: tr("LyricBar Settings"), size: CGSize(width: 840, height: 1500)) {
+                SettingsView(store: store, controller: controller, router: router)
+            }
+            window.show()
+            router.tab = .sound
+            await settle(0.7)
+            if let w = window.nsWindow { snapshot(w, name: "\(language.rawValue)-settings-sound-key") }
+            window.close()
+        }
+        SoundEffects.shared.setSongKey(nil)
+        store.prefs.language = .english
+        store.prefs.audioEffects = AudioEffectSettings()
+
         // The top bar's word-by-word modes, in the live preview (a sample line that fills and restarts).
         for mode in [TopBarWordMode.highlight, TopBarWordMode.reveal] {
             store.prefs.topBarWordMode = mode

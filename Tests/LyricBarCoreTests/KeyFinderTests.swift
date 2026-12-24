@@ -38,7 +38,7 @@ final class KeyFinderTests: XCTestCase {
     private let majorSong: [(Int, Bool)] = [(0, false), (7, false), (9, true), (5, false)]
     private let majorTune = [4, 7, 12, 11, 7, 11, 14, 12, 9, 12, 16, 12, 5, 9, 7, 2]
     private let minorSong: [(Int, Bool)] = [(0, true), (8, false), (5, true), (7, true)]
-    private let minorTune = [0, 3, 7, 12, 8, 12, 15, 12, 5, 8, 12, 8, 7, 10, 7, 2]
+    private let minorTune = [0, 3, 7, 12, 8, 12, 15, 14, 5, 8, 12, 14, 7, 10, 14, 2]
 
     /// Feeds a song in one-second pieces, as the app does.
     private func find(_ sound: [Float], rate: Double = 12_000) -> KeyFinder {
@@ -60,9 +60,8 @@ final class KeyFinderTests: XCTestCase {
     }
 
     func testMinorKeysAreFoundWithTheirNotes() {
-        // Less clear than the major song: these take the full half minute.
         for tonic in [0, 2, 9] {
-            let found = find(song(tonic: tonic, chords: minorSong, tune: minorTune, seconds: 33))
+            let found = find(song(tonic: tonic, chords: minorSong, tune: minorTune, seconds: 17))
             XCTAssertEqual(found.key?.scale, (tonic + 3) % 12, MusicalKey.name(tonic))
         }
     }

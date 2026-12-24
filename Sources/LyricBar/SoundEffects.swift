@@ -60,8 +60,20 @@ final class SoundEffects: ObservableObject {
     private var attempts = 0
     private var wakeObserver: NSObjectProtocol?
 
-    func attach(store: PreferencesStore, controller: LyricsController) {
+    /// Follows which song is playing, for its key. Touches no sound, so test runs do this much too.
+    func followSongs(store: PreferencesStore, controller: LyricsController) {
         self.store = store
+        controller.$snapshot
+            .map(\.?.trackID)
+            .combineLatest(store.$prefs.map { Self.speedSuffix($0) }.removeDuplicates())
+            .map { [weak self] id, suffix in self?.songKeyID(id, suffix) }
+            .removeDuplicates()
+            .sink { [weak self] id in DispatchQueue.main.async { self?.songChanged(to: id) } }
+            .store(in: &cancellables)
+    }
+
+    func attach(store: PreferencesStore, controller: LyricsController) {
+        followSongs(store: store, controller: controller)
         store.$prefs
             .map(\.audioEffects)
             .removeDuplicates()
@@ -71,13 +83,6 @@ final class SoundEffects: ObservableObject {
             .map { $0?.isPlaying == true }
             .removeDuplicates()
             .sink { [weak self] value in DispatchQueue.main.async { self?.playing = value } }
-            .store(in: &cancellables)
-        controller.$snapshot
-            .map(\.?.trackID)
-            .combineLatest(store.$prefs.map { Self.speedSuffix($0) }.removeDuplicates())
-            .map { [weak self] id, suffix in self?.songKeyID(id, suffix) }
-            .removeDuplicates()
-            .sink { [weak self] id in DispatchQueue.main.async { self?.songChanged(to: id) } }
             .store(in: &cancellables)
         // The sound path made before the Mac slept is not to be trusted after it: make it again.
         wakeObserver = NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { [weak self] _ in
