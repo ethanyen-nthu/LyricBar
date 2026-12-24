@@ -549,6 +549,7 @@ final class LyricsController: ObservableObject {
         }
         if let id = snapshot?.trackID {
             out.append("Listening to the music to line the lyrics up: \(store.prefs.listenToAlign ? (listenNotes[id] ?? "not started yet") : "off in Settings")")
+            if let note = singingNotes[id] { out.append("Following the singing: \(note)") }
         }
         if let id = snapshot?.trackID, id.hasPrefix("youtube:") {
             out.append("Lyrics alignment with the video: \(store.prefs.youTubeAlign ? (alignNotes[id] ?? "not checked yet") : "off in Settings")")
@@ -1109,6 +1110,11 @@ final class LyricsController: ObservableObject {
     private var listenAttempted = Set<String>()
     private var listenNotes: [String: String] = [:]
     private var listenTask: Task<Void, Never>?
+    /// Following when somebody sings, which goes on beside listening for words.
+    private var singingTask: Task<Void, Never>?
+    /// What following the singing makes of each song so far, sure or not.
+    private var singingAnswers: [String: SingingFinder.Answer] = [:]
+    private var singingNotes: [String: String] = [:]
     private var listenFailures: [String: String] = [:]
     /// The languages the person has been told this Mac cannot listen in.
     private var toldToAdd = Set<String>()
@@ -1136,6 +1142,7 @@ final class LyricsController: ObservableObject {
     func cancelListening() {
         listenTask?.cancel()
         listenTask = nil
+        singingTask?.cancel()
         listeningTrack = nil
         if let id = snapshot?.trackID {
             listenNotes[id] = "stopped"
@@ -1152,7 +1159,10 @@ final class LyricsController: ObservableObject {
         listenFailures[id] = nil
         listenAttempted.remove(id)
         holdingFirstLine.remove(id)
+        singingAnswers[id] = nil
+        singingNotes[id] = nil
         if loadedTrackID == id {
+            singingTask?.cancel()
             listenTask?.cancel()
             listenTask = nil
             if listeningTrack == id { listeningTrack = nil }
@@ -1163,6 +1173,9 @@ final class LyricsController: ObservableObject {
     private func stopListening() {
         listenTask?.cancel()
         listenTask = nil
+        singingTask?.cancel()
+        singingAnswers.removeAll()
+        singingNotes.removeAll()
         heardOffsets.removeAll()
         heardRecord.removeAll()
         holdingFirstLine.removeAll()
@@ -1194,9 +1207,13 @@ final class LyricsController: ObservableObject {
             return
         }
         let source = lines.map { (time: $0.time, text: $0.text) }
-        guard let language = AudioListening.language(of: source.map(\.text)) else { return }
         listenAttempted.insert(id)
         heardRecord[id] = recordID
+        followSinging(for: id, source: source, force: force)
+        guard let language = AudioListening.language(of: source.map(\.text)) else {
+            listenNotes[id] = "speech recognition is not used for this language, only the singing"
+            return
+        }
         let video = id.hasPrefix("youtube:")
         let performance = video && YouTubeTitle.isPerformance(browser.videoText(for: String(id.dropFirst("youtube:".count)))?.title ?? "")
         // A video can start with an intro, a song does not: the range of shifts tried follows from that.
@@ -1273,9 +1290,78 @@ final class LyricsController: ObservableObject {
         }
     }
 
+    /// Follows when somebody sings, in any language, and moves the lyrics once it is sure where they belong. It goes on
+    /// after that: with more of the song heard the answer gets finer.
+    private func followSinging(for id: String, source: [(time: Double, text: String)], force: Bool) {
+        guard #available(macOS 14.2, *) else { return }
+        singingTask?.cancel()
+        singingAnswers[id] = nil
+        singingNotes[id] = nil
+        let video = id.hasPrefix("youtube:")
+        let performance = video && YouTubeTitle.isPerformance(browser.videoText(for: String(id.dropFirst("youtube:".count)))?.title ?? "")
+        let range = ShiftCheck.allowed(
+            performance ? -60...90 : video ? LyricAlignment.range : AudioListening.songRange, lines: source, duration: snapshot?.duration ?? 0)
+        singingTask = Task { [weak self] in
+            if video {
+                await self?.alignTask?.value
+                guard let self, !Task.isCancelled, self.loadedTrackID == id else { return }
+                if !force, self.alignNotes[id]?.hasPrefix("lined up with the video's captions") == true { return }
+            }
+            var taken: Double?
+            let why = await SingingListener.shared.follow(
+                lines: source, range: range,
+                reading: { [weak self] in
+                    guard let self, self.loadedTrackID == id, let snap = self.snapshot, snap.trackID == id else { return nil }
+                    return AudioListener.Reading(
+                        position: snap.position(at: ProcessInfo.processInfo.systemUptime), playing: snap.isPlaying, rate: snap.rate)
+                },
+                heard: { [weak self] answer in
+                    guard let self, !Task.isCancelled, self.loadedTrackID == id else { return false }
+                    self.singingAnswers[id] = answer
+                    self.singingNotes[id] = String(format: "%+.2f s, %.0f%% sure after %.0f s of the song", answer.shift, answer.sureness * 100, answer.heard)
+                    guard SingingFinder.isSure(answer, range: range) else { return true }
+                    // Moved again only when the finer answer is really another one.
+                    if let last = taken, abs(last - answer.shift) < 0.35 { return true }
+                    taken = answer.shift
+                    self.takeSinging(answer, for: id)
+                    return true
+                }
+            )
+            guard let self, !Task.isCancelled, self.loadedTrackID == id else { return }
+            self.singingNotes[id] = (self.singingNotes[id].map { $0 + "; " } ?? "") + "ended: " + why
+        }
+    }
+
+    private func takeSinging(_ answer: SingingFinder.Answer, for id: String) {
+        // This settles it: what words could still be made out would say no better.
+        listenTask?.cancel()
+        listenTask = nil
+        holdingFirstLine.remove(id)
+        if listeningTrack == id { listeningTrack = nil }
+        dropLengthGuess(for: id)
+        listenFailures[id] = nil
+        // Whatever else already moves this song is not counted twice.
+        let already = (store.prefs.trackOffsets[id] ?? 0) + (store.prefs.youTubeAlign ? (autoOffsets[id] ?? 0) : 0)
+        let shift = abs(answer.shift) < SingingFinder.smallestShift ? 0 : answer.shift
+        let changed = abs((heardOffsets[id] ?? 0) - (shift - already)) > 0.05
+        heardOffsets[id] = abs(shift - already) < 0.01 ? nil : shift - already
+        listenNotes[id] = String(format: "lined up by following the singing: %+.2f s, %.0f%% sure after %.0f s", answer.shift, answer.sureness * 100, answer.heard)
+        if changed || shift == 0 {
+            EventLog.shared.note(String(format: "lyrics lined up by following the singing: %+.2f s (%.0f%% sure after %.0f s)%@", answer.shift, answer.sureness * 100, answer.heard, shift == 0 ? ", left as they are" : ""))
+            showToast(shift == 0 ? tr("Checked by listening: the lyrics already fit") : tr("Lined up by listening"))
+        }
+        objectWillChange.send()
+        tick()
+    }
+
     /// Takes what listening found: moves the lyrics, says they already fit, or says why it could not tell.
     private func finishListening(_ outcome: AudioListener.Outcome, for id: String, firstLine: Bool) {
         holdingFirstLine.remove(id)
+        var outcome = outcome
+        // Words that say one thing while the singing itself points somewhere else were misheard.
+        if case .move(let found) = outcome, let sung = singingAnswers[id], sung.sureness > 0.6, abs(sung.shift - found.offset) > 1.5 {
+            outcome = .nothing(String(format: "the words heard say %+.1f s, but the singing says %+.1f s", found.offset, sung.shift))
+        }
         switch outcome {
         case .move(let found):
             let shift = String(format: "%+.1f s", found.offset)
@@ -1737,6 +1823,7 @@ final class LyricsController: ObservableObject {
               (store.prefs.trackOffsets[snap.trackID] ?? 0) == 0,
               autoOffsets[snap.trackID] == nil, heardOffsets[snap.trackID] == nil,
               !(listenNotes[snap.trackID]?.hasPrefix("already lined up") ?? false),
+              !(listenNotes[snap.trackID]?.hasPrefix("lined up by following") ?? false),
               !(alignNotes[snap.trackID]?.hasPrefix("already lined up") ?? false) else { return nil }
         // The recording's length, when it is known, says how much longer the video is; the lyrics' end only guesses.
         if let guess = studioGuesses[snap.trackID] {

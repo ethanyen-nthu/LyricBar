@@ -60,19 +60,23 @@ final class AudioEffectsEngine {
         return heardCount > 0 ? Array(heard[0..<heardCount]) : []
     }
 
-    /// The same for speech recognition, which reads at its own pace.
-    private var listening: [Float] = []
-    private var listeningCount = 0
-    private var keepsListening = false
+    /// The same for the two that line lyrics up (speech recognition, and the one that follows the singing), each of
+    /// which reads at its own pace.
+    private struct Kept {
+        var samples: [Float] = []
+        var count = 0
+        var on = false
+    }
+    private var kept = [Kept(), Kept()]
 
     /// The sound since this was last asked, before the effects, while `on`, for lining the lyrics up by ear.
-    func takeForListening(_ on: Bool) -> [Float] {
+    func takeForListening(_ on: Bool, slot: Int) -> [Float] {
         statsLock.lock(); defer { statsLock.unlock() }
-        if on && listening.isEmpty { listening = [Float](repeating: 0, count: Int(processor.sampleRate * 2)) }
-        let kept = keepsListening && listeningCount > 0 ? Array(listening[0..<listeningCount]) : []
-        keepsListening = on
-        listeningCount = 0
-        return kept
+        if on && kept[slot].samples.isEmpty { kept[slot].samples = [Float](repeating: 0, count: Int(processor.sampleRate * 2)) }
+        let out = kept[slot].on && kept[slot].count > 0 ? Array(kept[slot].samples[0..<kept[slot].count]) : []
+        kept[slot].on = on
+        kept[slot].count = 0
+        return out
     }
 
     private var tapID = AudioObjectID(kAudioObjectUnknown)
@@ -257,11 +261,12 @@ final class AudioEffectsEngine {
                 heardCount += count
             }
         }
-        if keepsListening {
-            let count = min(frames, listening.count - listeningCount)
+        for slot in 0..<2 where kept[slot].on {
+            let at = kept[slot].count
+            let count = min(frames, kept[slot].samples.count - at)
             if count > 0 {
-                for f in 0..<count { listening[listeningCount + f] = (scratch[f * 2] + scratch[f * 2 + 1]) * 0.5 }
-                listeningCount += count
+                for f in 0..<count { kept[slot].samples[at + f] = (scratch[f * 2] + scratch[f * 2 + 1]) * 0.5 }
+                kept[slot].count = at + count
             }
         }
         statsLock.unlock()

@@ -142,7 +142,15 @@ private final class ListeningWindow: @unchecked Sendable {
 /// done to it, and without effects from the other apps only.
 @available(macOS 14.2, *)
 @MainActor
-private final class MusicEar {
+final class MusicEar {
+    /// Which of the engine's two readers this is.
+    private let slot: Int
+
+    init(slot: Int = 0) { self.slot = slot }
+
+    /// False once the effects were switched on or off, or started again, since the sound was last asked for.
+    var isCurrent: Bool { opened && SoundEffects.shared.runningEngine === engine }
+
     private var tap: SystemAudioTap?
     private var engine: AudioEffectsEngine?
     private var sink: (@Sendable ([Float]) -> Void)?
@@ -173,7 +181,7 @@ private final class MusicEar {
             tap?.setSink(next)
             return
         }
-        let rest = engine.takeForListening(next != nil)
+        let rest = engine.takeForListening(next != nil, slot: slot)
         if let sink, !rest.isEmpty { sink(rest) }
         sink = next
         pump?.cancel()
@@ -182,7 +190,7 @@ private final class MusicEar {
             while !Task.isCancelled {
                 try? await Task.sleep(nanoseconds: 150_000_000)
                 guard !Task.isCancelled, let self, let engine = self.engine else { return }
-                let sound = engine.takeForListening(true)
+                let sound = engine.takeForListening(true, slot: slot)
                 if !sound.isEmpty { self.sink?(sound) }
             }
         }
@@ -192,7 +200,7 @@ private final class MusicEar {
         pump?.cancel()
         pump = nil
         sink = nil
-        _ = engine?.takeForListening(false)
+        _ = engine?.takeForListening(false, slot: slot)
         engine = nil
         tap?.setSink(nil)
         tap?.stop()

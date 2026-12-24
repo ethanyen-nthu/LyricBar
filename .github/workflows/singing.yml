@@ -1,0 +1,39 @@
+name: Singing
+# Lines up real songs with lyrics that were moved on purpose, with the same code the app runs. The songs are from
+# JamendoLyrics (free licences), fetched for the run and not kept.
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - Sources/LyricBarCore/Singing*.swift
+      - Tests/LyricBarCoreTests/SingingFinderTests.swift
+      - .github/workflows/singing.yml
+jobs:
+  songs:
+    runs-on: macos-15
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fetch songs
+        run: |
+          mkdir -p songs && which ffmpeg || brew install -q ffmpeg
+          python3 - <<'PY'
+          import json, time, urllib.parse, urllib.request, subprocess
+          base = "https://huggingface.co/datasets/jamendolyrics/jamendolyrics/resolve/main/"
+          names = json.load(urllib.request.urlopen("https://huggingface.co/api/datasets/jamendolyrics/jamendolyrics"))
+          songs = sorted(x["rfilename"] for x in names["siblings"] if x["rfilename"].startswith("subsets/") and x["rfilename"].endswith(".mp3"))[::5]
+          for i, song in enumerate(songs):
+              name = song.split("/")[-1][:-4]
+              try:
+                  open("a.mp3", "wb").write(urllib.request.urlopen(base + urllib.parse.quote(song)).read())
+                  open(f"songs/{i:02d}.csv", "wb").write(urllib.request.urlopen(base + urllib.parse.quote(f"annotations/lines/{name}.csv")).read())
+              except Exception as problem:
+                  print("left out", name, problem)
+                  time.sleep(30)
+                  continue
+              subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", "a.mp3", "-ac", "1", "-ar", "48000", "-f", "f32le", f"songs/{i:02d}.f32"], check=True)
+              time.sleep(2)
+          PY
+          ls songs | wc -l
+      - name: Line them up
+        run: LYRICBAR_SONGS="$PWD/songs" swift test -c release -Xswiftc -enable-testing --filter SingingFinderTests/testRealSongs 2>&1 | tee out.txt | grep -E "SINGING|error|Executed" ; grep -q "0 failures" out.txt
