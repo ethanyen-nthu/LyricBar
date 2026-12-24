@@ -27,6 +27,59 @@ extension Animation {
     }
 }
 
+extension AnyTransition {
+    /// One page giving way to another: the old one is gone at once, so the two are never read on top of each other,
+    /// and the new one settles up into place.
+    static var lbPage: AnyTransition {
+        if Animation.lbReduceMotion { return .opacity }
+        return .asymmetric(
+            insertion: .opacity.combined(with: .offset(y: 10)).animation(.lbOut(0.34).delay(0.05)),
+            removal: .opacity.animation(.linear(duration: 0.08))
+        )
+    }
+}
+
+/// Something that slides open under a row and closes again. The room it takes grows smoothly, pushing what is below
+/// it down, and the contents come down with it from behind the row instead of appearing over what is there.
+struct Reveal<Content: View>: View {
+    let isOpen: Bool
+    @ViewBuilder let content: () -> Content
+
+    var body: some View {
+        VStack(spacing: 0) {
+            if isOpen {
+                content()
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .transition(Animation.lbReduceMotion ? .opacity : .opacity.combined(with: .offset(y: -10)))
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .top)
+        .clipShape(OpenSides())
+    }
+
+    /// Cuts off above and below only: rows light up a little past their sides.
+    private struct OpenSides: Shape {
+        func path(in rect: CGRect) -> Path { Path(rect.insetBy(dx: -40, dy: 0)) }
+    }
+}
+
+/// The contents of one of a page's tabs, turning like the pages do.
+struct TurningPart<Part: Hashable, Content: View>: View {
+    let part: Part
+    @ViewBuilder let content: () -> Content
+
+    var body: some View {
+        // On top of each other, so the one leaving does not push the one arriving down.
+        ZStack(alignment: .topLeading) {
+            VStack(alignment: .leading, spacing: 34) { content() }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .id(part)
+                .transition(.lbPage)
+        }
+        .animation(.lbOut(0.34), value: part)
+    }
+}
+
 extension UI {
     /// One press value for every button.
     static let pressScale: CGFloat = 0.97

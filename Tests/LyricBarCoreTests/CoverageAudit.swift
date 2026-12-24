@@ -19,6 +19,63 @@ final class CoverageAudit: XCTestCase {
         var seconds = 0.0
     }
 
+    /// Every word of a copy and when it begins, as letters that can be laid beside another copy's.
+    private func letters(of record: LRCLIBRecord) -> (letters: [UInt32], starts: [Double?]) {
+        var letters: [UInt32] = [], starts: [Double?] = []
+        for line in WordPace.filled(LRC.parse(record.syncedLyrics ?? "")) {
+            let words = line.words.count > 1 ? line.words : line.pace.count > 1 ? line.pace : [LyricWord(time: line.time, text: line.text)]
+            for word in words {
+                for (i, scalar) in ChineseScript.matchKey(word.text).unicodeScalars.enumerated() {
+                    letters.append(scalar.value)
+                    starts.append(i == 0 ? word.time : nil)
+                }
+            }
+        }
+        return (letters, starts)
+    }
+
+    /// Songs somebody timed word by word by hand, looked up as if that copy did not exist: how far off each word is.
+    func testWordsAgainstHandTimedCopies() async throws {
+        guard ProcessInfo.processInfo.environment["LYRICBAR_COVERAGE"] == "1" else {
+            throw XCTSkip("set LYRICBAR_COVERAGE=1 to measure the words")
+        }
+        let amll = AMLLSource(store: AMLLIndexStore())
+        var off: [String: [Double]] = [:]
+        var songs: [String: Int] = [:]
+        for fields in try Self.songs() {
+            let query = TrackQuery(title: fields[1], artist: fields[2], album: fields[3], duration: Double(fields[4]) ?? 0)
+            guard let truth = await amll.find(query), WordTimingUpgrade.hasWords(truth) else { continue }
+            let found = try? await LyricsProvider().lookup(
+                query, extra: FallbackChain([KugouSource(), NetEaseSource()]), words: KugouSource(), moreWords: [BetterLyricsSource()], names: AppleSongNames()
+            )
+            guard let record = found?.record, record.hasSynced else { songs["none", default: 0] += 1; continue }
+            let kind = WordTimingUpgrade.hasWords(record) ? "words" : "lines"
+            let a = letters(of: truth), b = letters(of: record)
+            guard let partner = WordWeave.align(a.letters, b.letters) else { continue }
+            let gaps = partner.enumerated().compactMap { i, j -> Double? in
+                guard j >= 0, let real = a.starts[i], let guess = b.starts[j] else { return nil }
+                return guess - real
+            }
+            guard gaps.count >= 20 else { songs["other words", default: 0] += 1; continue }
+            songs[kind, default: 0] += 1
+            let far = gaps.map(abs).sorted()
+            off[kind, default: []] += far
+            print("COV WORDS [\(kind)] \(fields[1]) / \(fields[2]): middle \(String(format: "%.2f", far[far.count / 2])) s, nine in ten \(String(format: "%.2f", far[far.count * 9 / 10])) s, \(LyricSourceName.name(forRecordID: record.id))")
+        }
+        for (kind, all) in off {
+            let far = all.sorted()
+            let near = Double(far.filter { $0 <= 0.3 }.count) / Double(far.count)
+            print("COV TOTAL WORDS [\(kind)]: \(far.count) words, middle \(String(format: "%.2f", far[far.count / 2])) s, nine in ten \(String(format: "%.2f", far[far.count * 9 / 10])) s, within 0.3 s \(Int(near * 100))%")
+        }
+        print("COV TOTAL WORDS songs: \(songs)")
+    }
+
+    private static func songs() throws -> [[String]] {
+        let file = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("scripts/coverage/charts.tsv")
+        return try String(contentsOf: file, encoding: .utf8).split(separator: "\n").map { $0.components(separatedBy: "\t") }.filter { $0.count == 5 }
+    }
+
     private func look(_ fields: [String], _ sources: [any FallbackLyricsSource], amll: any FallbackLyricsSource, video: Bool) async -> Row {
         var row = Row(name: "\(fields[1]) / \(fields[2]) (\(fields[4]) s)", country: fields[0])
         let started = Date()
@@ -28,7 +85,8 @@ final class CoverageAudit: XCTestCase {
         let words = sources.filter(\.givesWordTiming)
         do {
             let result = try await LyricsProvider().lookup(
-                query, first: amll, extra: FallbackChain(sources), words: words.first, moreWords: Array(words.dropFirst()), isVideo: video
+                query, first: amll, extra: FallbackChain(sources), words: words.first, moreWords: Array(words.dropFirst()),
+                names: AppleSongNames(), isVideo: video
             )
             row.trace = result.trace + (result.failure.map { ["failed: \($0)"] } ?? [])
             if let record = result.record {
@@ -51,9 +109,7 @@ final class CoverageAudit: XCTestCase {
         guard ProcessInfo.processInfo.environment["LYRICBAR_COVERAGE"] == "1" else {
             throw XCTSkip("set LYRICBAR_COVERAGE=1 to look the chart songs up")
         }
-        let file = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-            .appendingPathComponent("scripts/coverage/charts.tsv")
-        let songs = try String(contentsOf: file, encoding: .utf8).split(separator: "\n").map { $0.components(separatedBy: "\t") }.filter { $0.count == 5 }
+        let songs = try Self.songs()
         let amll = AMLLSource(store: AMLLIndexStore())
         let sources: [any FallbackLyricsSource] = [amll, KugouSource(), BetterLyricsSource(), NetEaseSource()]
         _ = await amll.find(TrackQuery(title: "晴天", artist: "周杰伦", album: "", duration: 269))
@@ -63,12 +119,14 @@ final class CoverageAudit: XCTestCase {
             var rows: [Row] = []
             var next = 0
             while next < wanted.count {
-                let batch = Array(wanted[next..<min(next + 4, wanted.count)])
+                let batch = Array(wanted[next..<min(next + 3, wanted.count)])
                 next += batch.count
                 await withTaskGroup(of: Row.self) { group in
                     for fields in batch { group.addTask { await self.look(fields, sources, amll: amll, video: video) } }
                     for await row in group { rows.append(row) }
                 }
+                // The app asks about one song at a time; LRCLIB turns away anyone asking about many at once.
+                try await Task.sleep(nanoseconds: 1_500_000_000)
             }
             let label = video ? "AS VIDEO" : "AS SONG"
             for row in rows.sorted(by: { $0.kind < $1.kind }) {

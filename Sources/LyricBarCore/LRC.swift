@@ -22,6 +22,10 @@ public struct LyricLine: Equatable, Codable, Sendable, Identifiable {
     /// When the lyrics say when each word starts (an enhanced `.lrc` with `<mm:ss.xx>` tags),
     /// those times; empty for the usual lyrics that are timed by line only.
     public let words: [LyricWord]
+    /// Where there are no word times: when each word is probably sung (`WordPace`). Worked out again each time, never saved.
+    public var pace: [LyricWord] = []
+
+    private enum CodingKeys: String, CodingKey { case id, time, text, words }
 
     public init(id: Int, time: TimeInterval, text: String, words: [LyricWord] = []) {
         self.id = id

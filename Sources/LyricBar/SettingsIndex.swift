@@ -149,6 +149,7 @@ enum SettingsIndex {
             row("Fade the whole window", "opacity transparency transparent dim 透明"),
         ]),
         on(.floating, "look", "Effects", [
+            row("Word by word", "karaoke highlight sung follow"),
             row("Text shadow", "drop shadow readable glow"),
             row("Soft fade at top and bottom", "edge gradient mask"),
             row("Album art", "cover artwork picture image 封面"),
@@ -308,6 +309,7 @@ enum SettingsIndex {
             row("Hand-timed word-by-word lyrics from AMLL TTML DB", "karaoke source"),
             row("Word-by-word lyrics from Kugou", "karaoke source chinese 酷狗"),
             row("Apple Music's word-by-word lyrics from Better Lyrics", "karaoke source"),
+            row("Look songs up by their names on Apple Music", "korean english artist alias itunes search not found missing"),
             row("Lyrics folder", "lrc files own local import"),
             row("Save the lyrics I find into it", "export download lrc file backup", or: "Lyrics folder"),
             row("Also search NetEase Cloud Music", "source chinese 網易雲"),

@@ -83,6 +83,8 @@ struct LyricsCanvas: View {
     /// The real window uses behind-window blur; the in-app preview can't, so it
     /// swaps in a SwiftUI material.
     var systemBlur = true
+    /// How far the current line has been sung, to light up its words one by one; nil draws it whole.
+    var progress: TopBarProgress?
 
     static let spaceName = "lyricsCanvas"
 
@@ -248,12 +250,20 @@ struct LyricsCanvas: View {
             let shown = isNote ? "♪" : (line.text.isEmpty ? (p.showNoteForGaps ? "♪" : " ") : line.text)
 
             VStack(alignment: p.textAlign.horizontal, spacing: 3) {
-                Text(shown)
-                    .font(makeFont(p, size: size))
-                    .tracking(isActive && size >= 24 ? -size * 0.01 : 0)
-                    .foregroundStyle(isActive ? p.activeColor.color : p.inactiveColor.color)
-                    .lineLimit(isActive ? 2 : 1)
-                    .minimumScaleFactor(0.7)
+                if isActive, !isNote, !line.text.isEmpty, let progress {
+                    SungWords(text: shown, progress: progress, color: p.activeColor.color)
+                        .font(makeFont(p, size: size))
+                        .tracking(size >= 24 ? -size * 0.01 : 0)
+                        .lineLimit(2)
+                        .minimumScaleFactor(0.7)
+                } else {
+                    Text(shown)
+                        .font(makeFont(p, size: size))
+                        .tracking(isActive && size >= 24 ? -size * 0.01 : 0)
+                        .foregroundStyle(isActive ? p.activeColor.color : p.inactiveColor.color)
+                        .lineLimit(isActive ? 2 : 1)
+                        .minimumScaleFactor(0.7)
+                }
                 if p.showRomanization, !isNote, let romanized = Romanizer.romanize(line.text) {
                     Text(romanized)
                         .font(makeFont(p, size: size * 0.58, weight: .regular))
@@ -291,6 +301,24 @@ struct LyricsCanvas: View {
     }
 }
 
+/// A line whose words brighten one after another as they are sung.
+private struct SungWords: View {
+    let text: String
+    let progress: TopBarProgress
+    let color: Color
+
+    var body: some View {
+        // Twenty-four times a second is as smooth as a fade of one word needs, and nothing is drawn while paused.
+        TimelineView(.animation(minimumInterval: 1 / 24, paused: !progress.isPlaying)) { _ in
+            let tokens = LineProgress.tokens(text)
+            let sung = LineProgress.tokenProgress(tokens: tokens, fraction: progress.fraction())
+            zip(tokens, sung).reduce(Text("")) { line, word in
+                line + Text(word.0).foregroundColor(color.opacity(0.42 + 0.58 * word.1))
+            }
+        }
+    }
+}
+
 /// The real floating window's content.
 struct OverlayView: View {
     @ObservedObject var controller: LyricsController
@@ -310,7 +338,8 @@ struct OverlayView: View {
                 artwork: controller.artwork,
                 toast: controller.toast,
                 translations: store.prefs.translateLyrics && store.prefs.translationInOverlay ? controller.translations : [:],
-                inNote: controller.inWorkedOutNote
+                inNote: controller.inWorkedOutNote,
+                progress: store.prefs.overlayWordByWord ? controller.topBarProgress() : nil
             )
             .coordinateSpace(name: LyricsCanvas.spaceName)
             .onPreferenceChange(LineFramesKey.self) { hitMap?.frames = $0 }

@@ -1,0 +1,174 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// Copyright (C) 2026 Ethanyen-nthu
+
+import XCTest
+@testable import LyricBarCore
+
+final class WordWeaveTests: XCTestCase {
+    // Made-up lines, sung a word every half second.
+    private let said = [
+        "paper boats are leaving now", "seven lanterns on the hill", "nobody told the river",
+        "carry all my letters home", "winter kitchens smell of rain", "open every window wide",
+        "copper bells are ringing low", "follow me across the bridge",
+    ]
+
+    private func record(_ lrc: String) -> LRCLIBRecord {
+        LRCLIBRecord(id: 1, trackName: "Song", artistName: "Band", albumName: nil, duration: 200, instrumental: false, plainLyrics: nil, syncedLyrics: lrc)
+    }
+
+    private func stamp(_ t: Double) -> String { String(format: "%02d:%05.2f", Int(t) / 60, t.truncatingRemainder(dividingBy: 60)) }
+
+    /// Each line ten seconds after the last, words half a second apart.
+    private func lineTimed(from start: Double = 10) -> String {
+        said.enumerated().map { "[\(stamp(start + Double($0.offset) * 10))]\($0.element)" }.joined(separator: "\n")
+    }
+
+    private func wordTimed(from start: Double = 10, perLine: Int) -> String {
+        let words = said.enumerated().flatMap { i, line in
+            line.split(separator: " ").enumerated().map { j, word in (time: start + Double(i) * 10 + Double(j) * 0.5, text: String(word)) }
+        }
+        return stride(from: 0, to: words.count, by: perLine).map { from in
+            let row = words[from..<min(from + perLine, words.count)]
+            return "[\(stamp(row.first!.time))]" + row.map { "<\(stamp($0.time))>\($0.text) " }.joined()
+        }.joined(separator: "\n")
+    }
+
+    func testCopiesSplitIntoOtherLinesStillGiveEveryWordItsTime() throws {
+        // Seven words to a line: no line of the one is a line of the other.
+        let woven = try XCTUnwrap(WordWeave.woven(record(lineTimed()), with: record(wordTimed(perLine: 7))))
+        let lines = LRC.parse(woven.syncedLyrics ?? "")
+        XCTAssertEqual(lines.map(\.text), said)
+        for (i, line) in lines.enumerated() {
+            XCTAssertEqual(line.time, 10 + Double(i) * 10, accuracy: 0.05)
+            for (j, word) in line.words.enumerated() { XCTAssertEqual(word.time, line.time + Double(j) * 0.5, accuracy: 0.05, "line \(i) word \(j)") }
+        }
+    }
+
+    func testACopyWithALongerIntroIsMovedOntoTheseLines() throws {
+        let woven = try XCTUnwrap(WordWeave.woven(record(lineTimed(from: 24)), with: record(wordTimed(from: 10, perLine: 7))))
+        let line = try XCTUnwrap(LRC.parse(woven.syncedLyrics ?? "").first)
+        XCTAssertEqual(line.words[2].time, 25, accuracy: 0.05)
+    }
+
+    func testAnotherSongIsNotWoven() {
+        let other = (0..<8).map { "[\(stamp(10 + Double($0) * 10))]<\(stamp(10 + Double($0) * 10))>quick <\(stamp(10.5 + Double($0) * 10))>foxes <\(stamp(11 + Double($0) * 10))>jump" }
+        XCTAssertNil(WordWeave.woven(record(lineTimed()), with: record(other.joined(separator: "\n"))))
+        XCTAssertNil(WordWeave.woven(record(lineTimed()), with: record(lineTimed())), "nothing to take from a copy without word times")
+    }
+
+    func testARomanizedCopyIsKnownByWhenItsLinesBegin() {
+        // Lines at uneven moments, so that they cannot meet by chance.
+        let starts = (0..<16).map { 8 + Double($0) * 5 + Double($0 * $0 % 7) * 0.61 }
+        let latin = starts.map { "[\(stamp($0))]kaze no uta ga kikoeru" }.joined(separator: "\n")
+        let kana = starts.map { "[\(stamp($0 + 0.1))]<\(stamp($0 + 0.1))>かぜの<\(stamp($0 + 0.9))>うたが<\(stamp($0 + 1.6))>きこえる" }.joined(separator: "\n")
+        XCTAssertEqual(WordWeave.respelled(record(latin), with: record(kana))?.syncedLyrics, kana)
+        let later = starts.map { "[\(stamp($0 * 1.21))]<\(stamp($0 * 1.21))>かぜの<\(stamp($0 * 1.21 + 0.9))>うたが" }.joined(separator: "\n")
+        XCTAssertNil(WordWeave.respelled(record(latin), with: record(later)))
+    }
+
+    func testAWordNobodyTimedGoesBetweenItsNeighbours() throws {
+        let filled = try XCTUnwrap(WordWeave.fill([nil, 4, nil, 6, nil], tokens: ["a", "b", "c", "d", "e"]))
+        XCTAssertEqual(filled[2], 5, accuracy: 0.001)
+        XCTAssertLessThan(filled[0], 4)
+        XCTAssertGreaterThan(filled[4], 6)
+        XCTAssertNil(WordWeave.fill([nil, nil], tokens: ["a", "b"]))
+    }
+}
+
+final class WordPaceTests: XCTestCase {
+    func testLinesWithoutWordTimesGetAPaceAndOthersAreLeftAlone() throws {
+        let lines = LRC.parse("[00:10.00]one extraordinarily long word\n[00:14.00]<00:14.00>timed <00:15.00>already\n[00:18.00]and a short one\n[00:40.00]")
+        let filled = WordPace.filled(lines)
+        XCTAssertEqual(filled[0].pace.count, 4)
+        XCTAssertTrue(filled[1].pace.isEmpty)
+        XCTAssertEqual(filled[0].pace[0].time, 10, accuracy: 0.001)
+        // A long word is given longer than a short one.
+        XCTAssertGreaterThan(filled[0].pace[2].time - filled[0].pace[1].time, 2 * (filled[0].pace[1].time - filled[0].pace[0].time))
+        XCTAssertLessThan(try XCTUnwrap(filled[0].pace.last).time, 14)
+        // The rest before the next line is not sung through.
+        XCTAssertLessThan(try XCTUnwrap(filled[2].pace.last).time, 24)
+    }
+
+    func testALineWithAPaceIsLitByIt() {
+        let lines = WordPace.filled(LRC.parse("[00:10.00]one extraordinarily long word\n[00:14.00]next line here"))
+        let second = lines[0].pace[1].time
+        let tokens = LineProgress.tokens(lines[0].text)
+        func lit(_ time: Double) -> Int { LineProgress.litCount(tokens: tokens, fraction: LineProgress.fraction(index: 0, in: lines, at: time)) }
+        XCTAssertEqual(lit(9.9), 0)
+        XCTAssertEqual(lit(second - 0.03), 1)
+        XCTAssertEqual(lit(second + 0.03), 2)
+    }
+
+    func testSyllables() {
+        for (word, count) in ["window": 2, "time": 1, "table": 2, "walked": 1, "wanted": 2, "beautiful": 3, "sky": 1, "123": 0] {
+            XCTAssertEqual(WordPace.syllables(word), count, word)
+        }
+    }
+}
+
+final class SongNamesTests: XCTestCase {
+    private func answer(_ songs: [(String, String, Double)]) -> Data {
+        try! JSONSerialization.data(withJSONObject: ["results": songs.map { ["trackName": $0.0, "artistName": $0.1, "trackTimeMillis": $0.2 * 1000] as [String: Any] }])
+    }
+
+    func testANameUsedAbroadIsFoundByTheLength() {
+        let query = TrackQuery(title: "하늘 종이", artist: "가짜밴드", album: "", duration: 181)
+        let names = AppleSongNames.pick(from: answer([("Paper Sky", "FAKE BAND", 181.4), ("Another", "FAKE BAND", 181.2)]), for: query, isVideo: false)
+        XCTAssertEqual(names.map(\.title), ["Paper Sky"])
+        XCTAssertEqual(names.first?.duration, 181)
+    }
+
+    func testAnotherLengthOrTheSameNameIsNotANewName() {
+        let query = TrackQuery(title: "Paper Sky", artist: "가짜밴드", album: "", duration: 181)
+        XCTAssertTrue(AppleSongNames.pick(from: answer([("Other", "Someone", 240)]), for: query, isVideo: false).isEmpty)
+        XCTAssertTrue(AppleSongNames.pick(from: answer([("Paper Sky", "가짜밴드", 181)]), for: query, isVideo: false).isEmpty)
+        // For a video the title has to be the same: its length says little.
+        XCTAssertTrue(AppleSongNames.pick(from: answer([("Other", "Someone", 181)]), for: query, isVideo: true).isEmpty)
+        XCTAssertEqual(AppleSongNames.pick(from: answer([("Paper Sky", "FAKE BAND", 170)]), for: query, isVideo: true).map(\.artist), ["FAKE BAND"])
+        XCTAssertTrue(AppleSongNames.pick(from: Data("nonsense".utf8), for: query, isVideo: false).isEmpty)
+    }
+
+    func testOnlyTheTitleAndArtistAreSent() throws {
+        let query = TrackQuery(title: "Paper Sky (feat. Nobody)", artist: "Fake Band", album: "Secret Album", duration: 181, spotifyID: "abc")
+        let url = try XCTUnwrap(AppleSongNames.request(for: query).url?.absoluteString.removingPercentEncoding)
+        XCTAssertTrue(url.hasPrefix("https://itunes.apple.com/search?term=Fake Band Paper Sky&"), url)
+        XCTAssertFalse(url.contains("Secret") || url.contains("abc") || url.contains("181"), url)
+    }
+}
+
+final class WiderSearchTests: XCTestCase {
+    func testKugouIsAlsoAskedForTheFirstArtistAndThePlainTitle() {
+        let query = TrackQuery(title: "Paper Sky (feat. Nobody)", artist: "Ann & Ben", album: "", duration: 200)
+        let words = KugouSource.keywords(for: query)
+        XCTAssertEqual(words.first, "Ann & Ben - Paper Sky (feat. Nobody)")
+        XCTAssertTrue(words.contains { $0.hasSuffix(" - Paper Sky") }, "\(words)")
+    }
+
+    func testACopyThatDoesNotSayItsLengthComesAfterOnesThatDo() {
+        let found = Data("""
+        {"status":200,"candidates":[{"id":"1","accesskey":"K","singer":"Band","song":"Night Song","duration":0,"score":90},
+        {"id":"2","accesskey":"K","singer":"Band","song":"Night Song","duration":201000,"score":10}]}
+        """.utf8)
+        let picked = KugouSource.pick(KugouSource.parseSearch(found), for: TrackQuery(title: "Night Song", artist: "Band", album: "", duration: 200))
+        XCTAssertEqual(picked.map(\.id), ["2", "1"])
+    }
+
+    func testBetterLyricsIsAskedWithoutTheAlbumFirst() async {
+        let urls = Recorder()
+        let source = BetterLyricsSource(fetch: { request in
+            urls.add(request.url?.absoluteString ?? "")
+            throw LyricsError.invalidResponse
+        })
+        _ = await source.find(TrackQuery(title: "Night Song", artist: "Band", album: "Moon", duration: 200))
+        XCTAssertEqual(urls.all.count, 2)
+        XCTAssertFalse(urls.all[0].contains("Moon"))
+        XCTAssertTrue(urls.all[1].contains("Moon"))
+    }
+}
+
+private final class Recorder: @unchecked Sendable {
+    private let lock = NSLock()
+    private var urls: [String] = []
+    func add(_ url: String) { lock.lock(); urls.append(url); lock.unlock() }
+    var all: [String] { lock.lock(); defer { lock.unlock() }; return urls }
+}

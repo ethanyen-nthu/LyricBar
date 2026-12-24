@@ -389,6 +389,9 @@ public extension WordTimingUpgrade {
         if let same = upgraded(base, with: candidate) { return same }
         guard allowShift else { return nil }
         if let moved = WordRetiming.retimed(base, with: candidate) { return moved }
+        // Lines split differently, or some of them missing: word by word. Then the same song written in Latin letters.
+        if let woven = WordWeave.woven(base, with: candidate) { return woven }
+        if let respelled = WordWeave.respelled(base, with: candidate) { return respelled }
         // Not at a steady distance: the words are still the song's, so they go on the lines one by one.
         return WordRetiming.followed(base, with: candidate)
     }
@@ -418,6 +421,52 @@ extension WordRetiming {
 }
 
 public extension LyricsProvider {
+    /// The lines of `base` with the time of every word, from the first source that has the song: asked by the name it is
+    /// playing under, by the name its lyrics are filed under, by the names it has on Apple Music, and last by the other
+    /// lengths the song is known to have.
+    func wordTimedCopy(
+        for base: LRCLIBRecord,
+        query: TrackQuery,
+        seen: [LRCLIBRecord]? = nil,
+        sources: [any FallbackLyricsSource],
+        names: (any SongNameSource)? = nil,
+        isVideo: Bool
+    ) async -> (record: LRCLIBRecord?, trace: [String]) {
+        guard !sources.isEmpty, base.hasSynced, !WordTimingUpgrade.hasWords(base) else { return (nil, []) }
+        var trace: [String] = []
+        func ask(_ q: TrackQuery, _ note: String) async -> LRCLIBRecord? {
+            for source in sources {
+                if Task.isCancelled { return nil }
+                guard let other = await source.find(q) else {
+                    trace.append("\(source.name): nothing with word timing\(note)")
+                    continue
+                }
+                if let better = WordTimingUpgrade.upgraded(base, with: other, allowShift: true) {
+                    trace.append("\(source.name): a word-timed copy that agrees with these lyrics\(note), using it")
+                    return better
+                }
+                trace.append("\(source.name): \(WordTimingUpgrade.hasWords(other) ? "a word-timed copy, but it does not agree with these lyrics" : "a copy without word timing")\(note)")
+            }
+            return nil
+        }
+        if let found = await ask(query, "") { return (found, trace) }
+        var others: [TrackQuery] = []
+        if let named = Self.queryNamedBy(base, like: query) { others.append(named) }
+        // Only a name in another script gains from Apple's: the sources already know the others.
+        if let names, (query.title + query.artist).unicodeScalars.contains(where: { LineProgress.isWide($0) }) {
+            others += await names.names(for: query, isVideo: isVideo)
+        }
+        var asked = [query]
+        for other in others.prefix(3) where !asked.contains(other) {
+            asked.append(other)
+            if let found = await ask(other, " as \"\(other.title)\" by \"\(other.artist)\"") { return (found, trace) }
+        }
+        // A video is the studio recording behind an intro, and an album or a single version is the same singing cut
+        // differently, so the copy for the song's usual length is put on these lines.
+        let moved = await shiftedWordCopy(for: base, query: query, seen: seen, sources: sources)
+        return (moved.record, trace + moved.trace)
+    }
+
     /// A word-timed copy of the song, moved onto the timing of `base` (lines timed against the video
     /// that is playing). The word-timed sources only know the studio recording, so they are asked
     /// about it by its own length, and what they give is used only where `WordRetiming` finds the
@@ -467,7 +516,7 @@ public extension LyricsProvider {
                     trace.append("\(source.name): word-timed lyrics for the \(Int(length)) s recording, lined up with these lyrics; using them")
                     return (moved, trace)
                 }
-                if let followed = WordRetiming.followed(base, with: other) {
+                if let followed = WordWeave.woven(base, with: other) ?? WordRetiming.followed(base, with: other) {
                     trace.append("\(source.name): word-timed lyrics for the \(Int(length)) s recording, put on these lyrics line by line; using them")
                     return (followed, trace)
                 }

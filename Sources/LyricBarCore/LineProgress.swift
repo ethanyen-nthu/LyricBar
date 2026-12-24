@@ -5,10 +5,8 @@ import Foundation
 
 /// How far through a line of lyrics playback is, for lighting up its words one by one.
 ///
-/// LRCLIB's timing is per line, not per word, so this is an estimate: the line is treated as
-/// sung at an even pace, a little shorter for short lines. It is meant to look right, not to
-/// claim a word was sung at an exact moment. Lyrics that do carry word timing (an enhanced
-/// `.lrc`) use it instead.
+/// Lyrics that carry the time of every word use it. For the rest, timed per line, it is an
+/// estimate (`WordPace`), meant to look right and not to claim a word was sung at an exact moment.
 public enum LineProgress {
     /// Characters that are one syllable each and carry no spaces: kana, Han and Hangul.
     public static func isWide(_ scalar: Unicode.Scalar) -> Bool {
@@ -75,21 +73,32 @@ public enum LineProgress {
     public static func fraction(index: Int, in lines: [LyricLine], at position: TimeInterval) -> Double {
         guard lines.indices.contains(index) else { return 0 }
         if lines[index].words.count >= 2 { return wordFraction(lines[index].words, at: position) }
+        if lines[index].pace.count >= 2 { return wordFraction(lines[index].pace, at: position) }
         let start = lines[index].time
         let slot = lines.indices.contains(index + 1) ? max(0.3, lines[index + 1].time - start) : 6
         let sung = singingSeconds(for: lines[index].text, slot: slot)
         return min(max((position - start) / sung, 0), 1)
     }
 
-    /// For a line with word timing: the share of the line's text whose words have started, just
-    /// short of the next word so `litCount` lights a word exactly when its time comes.
+    /// For a line with word timing: the share of the line's text sung so far. It enters a word exactly when the
+    /// word's time comes, moves through it until the next one starts (at most a second and a half, for a word that is
+    /// followed by a rest), and stays just short of the next until then, so `litCount` lights each word on time.
     static func wordFraction(_ words: [LyricWord], at position: TimeInterval) -> Double {
         let total = words.reduce(0.0) { $0 + weight($1.text) }
         guard total > 0, let first = words.first, position >= first.time else { return 0 }
-        var started = 0.0
-        for word in words where word.time <= position { started += weight(word.text) }
-        if started >= total { return 1 }
-        return max(0, (started - 0.001) / total)
+        var before = 0.0
+        for (i, word) in words.enumerated() {
+            let own = weight(word.text)
+            if i + 1 < words.count, words[i + 1].time <= position {
+                before += own
+                continue
+            }
+            let room = i + 1 < words.count ? words[i + 1].time - word.time : 0.6
+            let share = (position - word.time) / min(max(room, 0.05), 1.5)
+            if i + 1 == words.count, share >= 1 { return 1 }
+            return (before + own * min(max(share, 0.01), 0.999)) / total
+        }
+        return 1
     }
 
     /// For each word, 0 to 1: how far into its own turn the line has got. Words before the

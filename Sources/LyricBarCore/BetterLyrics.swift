@@ -161,8 +161,18 @@ public struct BetterLyricsSource: FallbackLyricsSource {
 
     public func find(_ query: TrackQuery) async -> LRCLIBRecord? {
         guard query.duration > 0, !query.title.isEmpty else { return nil }
-        var tries = [query.cleaned()]
-        if let head = query.cjkHead() { tries.append(head.cleaned()) }
+        // It answers for the songs it already knows, each under the very words it was asked with, and almost always
+        // without the album. So the plain name goes first, then the full one, and the album last.
+        var tries: [TrackQuery] = []
+        func add(_ q: TrackQuery, album: String = "") {
+            var one = q
+            one.album = album
+            if !tries.contains(one) { tries.append(one) }
+        }
+        add(query.cleaned())
+        add(query)
+        if let head = query.cjkHead() { add(head.cleaned()) }
+        if !query.album.isEmpty { add(query.cleaned(), album: query.album) }
         for attempt in tries {
             guard let data = try? await fetch(Self.request(for: attempt)),
                   let record = Self.record(from: data, for: attempt, original: query)

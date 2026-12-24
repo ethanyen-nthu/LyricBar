@@ -555,6 +555,10 @@ struct Preferences: Codable, Equatable {
     /// Also ask Better Lyrics for Apple Music's word-by-word lyrics. On for a new install, like
     /// Kugou: it sends the song's name, artist, album and length to api.betterlyrics.org.
     var useBetterLyrics = true
+    /// Ask Apple's public search what a song is called abroad when its lyrics are not found under the name it plays as.
+    var useAppleNames = true
+    /// The floating window lights up the words of the current line as they are sung.
+    var overlayWordByWord = true
     /// Also use AMLL TTML DB, a public-domain library of word-by-word lyrics timed by hand. On for
     /// everyone, old settings included: the whole index is downloaded and searched on the Mac, so
     /// only the one lyric file that is wanted names a song, and it is asked of GitHub.
@@ -623,6 +627,9 @@ extension Preferences {
         useNetEase = c.value(.useNetEase, false)
         useKugou = c.value(.useKugou, false)
         useBetterLyrics = c.value(.useBetterLyrics, false)
+        // New in 0.7.57. Someone who switched the other sources off wanted less asked about their songs, so it starts off for them.
+        useAppleNames = c.value(.useAppleNames, useKugou || useBetterLyrics)
+        overlayWordByWord = c.value(.overlayWordByWord, overlayWordByWord)
         useAMLL = c.value(.useAMLL, useAMLL)
         lyricsFolder = c.value(.lyricsFolder, lyricsFolder)
         saveLyricsToFolder = c.value(.saveLyricsToFolder, saveLyricsToFolder)

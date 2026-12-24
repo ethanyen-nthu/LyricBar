@@ -33,6 +33,15 @@ struct SoundPage: View {
                 TableLabel(tr("Effects"))
                 VStack(spacing: 0) {
             SoundCard(
+                symbol: "ear",
+                title: tr("Block out noise"),
+                detail: tr("Makes the noise around you harder to hear, on any headphones: it lifts the quiet parts of your music and plays a soft sound underneath. Real noise cancelling needs a microphone in the headphones; if yours have it, use both."),
+                isOn: settings.blockNoiseOn
+            ) {
+                BlockNoiseControls(settings: settings)
+            }
+
+            SoundCard(
                 symbol: "slider.vertical.3",
                 title: tr("Equalizer"),
                 detail: tr("Ten bands, from deep bass to air."),
@@ -156,15 +165,6 @@ struct SoundPage: View {
                 isOn: settings.pitchOn
             ) {
                 PitchControls(settings: settings)
-            }
-
-            SoundCard(
-                symbol: "ear",
-                title: tr("Block out noise"),
-                detail: tr("Covers up the noise around you, on any headphones. It hides noise and does not cancel it, so it works best together with noise cancelling if your headphones have it."),
-                isOn: settings.blockNoiseOn
-            ) {
-                BlockNoiseControls(settings: settings)
             }
 
             SoundCard(
@@ -475,17 +475,15 @@ private struct SoundCard<Content: View>: View {
                     .labelsHidden()
             }
             .padding(.vertical, 13)
-            if isOn {
+            Reveal(isOpen: isOn) {
                 content
                     .padding(.leading, 34)
                     .padding(.top, 2)
                     .padding(.bottom, 18)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .transition(.opacity)
             }
         }
         .overlay(alignment: .bottom) { UI.line.frame(height: 1) }
-        .animation(.lbOut(0.25), value: isOn)
+        .animation(.lbOut(0.32), value: isOn)
         .settingsAnchor(title)
     }
 }

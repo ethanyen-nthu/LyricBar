@@ -56,8 +56,10 @@ public struct AudioEffectSettings: Equatable, Codable, Sendable {
     /// How much the quiet parts of the music are lifted, 0 to 1.
     public var quietLift = 0.6
     /// The soft sound played underneath, if any, and how loud it is, 0 to 1.
-    public var background = BackgroundSound.off
-    public var backgroundLevel = 0.4
+    public var background = BackgroundSound.brown
+    public var backgroundLevel = 0.6
+    /// Raised when the defaults above change, so that a card never switched on gets the new ones.
+    private var noiseDefaults = 2
     /// Gives back the loudness the effects take away (by up to 6 decibels, and never past what the
     /// music's own peaks allow), so switching an effect on does not just make everything quieter.
     public var keepVolume = true
@@ -68,7 +70,7 @@ public struct AudioEffectSettings: Equatable, Codable, Sendable {
         case equalizerOn, gains, eightDOn, eightDSeconds, eightDDepth, eightDRoom
         case reverbOn, reverbAmount, reverbSize
         case lofiOn, lofiAmount, muffleOn, muffleAmount, vocalCutOn, vocalCutAmount, wideOn, wideAmount
-        case pitchOn, pitchSemitones, pitchToKey, pitchKey, blockNoiseOn, quietLift, background, backgroundLevel
+        case pitchOn, pitchSemitones, pitchToKey, pitchKey, blockNoiseOn, quietLift, background, backgroundLevel, noiseDefaults
         case keepVolume
     }
 
@@ -98,8 +100,13 @@ public struct AudioEffectSettings: Equatable, Codable, Sendable {
         blockNoiseOn = try c.decodeIfPresent(Bool.self, forKey: .blockNoiseOn) ?? false
         quietLift = try c.decodeIfPresent(Double.self, forKey: .quietLift) ?? 0.6
         // By name, so a sound this version does not know is only that and not an unreadable file.
-        background = (try c.decodeIfPresent(String.self, forKey: .background)).flatMap(BackgroundSound.init(rawValue:)) ?? .off
-        backgroundLevel = try c.decodeIfPresent(Double.self, forKey: .backgroundLevel) ?? 0.4
+        background = (try c.decodeIfPresent(String.self, forKey: .background)).map { BackgroundSound(rawValue: $0) ?? .off } ?? .brown
+        backgroundLevel = try c.decodeIfPresent(Double.self, forKey: .backgroundLevel) ?? 0.6
+        // Saved by 0.7.55 or 0.7.56, where switching it on played nothing underneath and was easy to miss.
+        if !blockNoiseOn, try c.decodeIfPresent(Int.self, forKey: .noiseDefaults) == nil {
+            background = .brown
+            backgroundLevel = 0.6
+        }
         keepVolume = try c.decodeIfPresent(Bool.self, forKey: .keepVolume) ?? true
         self = clamped()
     }
@@ -125,7 +132,7 @@ public struct AudioEffectSettings: Equatable, Codable, Sendable {
         out.wideAmount = clean(wideAmount, 0...1, 0.5)
         out.pitchKey = min(max(pitchKey, 0), 11)
         out.quietLift = clean(quietLift, 0...1, 0.6)
-        out.backgroundLevel = clean(backgroundLevel, 0...1, 0.4)
+        out.backgroundLevel = clean(backgroundLevel, 0...1, 0.6)
         out.pitchSemitones = clean(pitchSemitones, Self.semitonesRange, -2)
         return out
     }

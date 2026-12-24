@@ -354,13 +354,14 @@ public struct LyricsProvider: Sendable {
         extra: (any FallbackLyricsSource)? = nil,
         words: (any FallbackLyricsSource)? = nil,
         moreWords: [any FallbackLyricsSource] = [],
+        names: (any SongNameSource)? = nil,
         isVideo: Bool = false
     ) async throws -> LookupResult {
         var result: LookupResult
         if let first, let found = await first.find(query), found.hasSynced {
             result = LookupResult(record: found, failure: nil, trace: ["\(first.name): timed by hand against this recording, used before the other sources"])
         } else {
-            result = try await lookupRecord(query, extra: extra, words: words, moreWords: moreWords, isVideo: isVideo)
+            result = try await lookupRecord(query, extra: extra, words: words, moreWords: moreWords, names: names, isVideo: isVideo)
         }
         // An instrumental recording is as long as the song, and the lookup drops "(Instrumental)" when it cleans the
         // title, so the song's sung lyrics would fit it. They are not its lyrics.
@@ -373,6 +374,7 @@ public struct LyricsProvider: Sendable {
         extra: (any FallbackLyricsSource)?,
         words: (any FallbackLyricsSource)?,
         moreWords: [any FallbackLyricsSource],
+        names: (any SongNameSource)?,
         isVideo: Bool
     ) async throws -> LookupResult {
         var run = LookupRun(source: client)
@@ -385,26 +387,11 @@ public struct LyricsProvider: Sendable {
         if var primary {
             var timingBase: LRCLIBRecord?
             if primary.hasSynced, !WordTimingUpgrade.hasWords(primary) {
-                // Each word-timed source in turn; the first whose copy plainly agrees wins.
-                for source in ([words].compactMap { $0 } + moreWords) {
-                    if let other = await source.find(query), let better = WordTimingUpgrade.upgraded(primary, with: other, allowShift: true) {
-                        run.trace.append("\(source.name): a word-timed copy that agrees with these lyrics, using it")
-                        timingBase = primary
-                        primary = better
-                        break
-                    } else {
-                        run.trace.append("\(source.name): no word-timed copy that agrees with these lyrics")
-                    }
-                }
-                // A video is the studio recording behind an intro, so the word-timed copy (which only
-                // exists for the studio recording) is asked for by that length and moved onto the video.
-                if isVideo, !WordTimingUpgrade.hasWords(primary) {
-                    let moved = await shiftedWordCopy(for: primary, query: query, seen: run.seen, sources: [words].compactMap { $0 } + moreWords)
-                    run.trace += moved.trace
-                    if let better = moved.record {
-                        timingBase = primary
-                        primary = better
-                    }
+                let timed = await wordTimedCopy(for: primary, query: query, seen: run.seen, sources: [words].compactMap { $0 } + moreWords, names: names, isVideo: isVideo)
+                run.trace += timed.trace
+                if let better = timed.record {
+                    timingBase = primary
+                    primary = better
                 }
             }
             var found = LookupResult(record: primary, failure: nil, trace: run.trace, candidates: run.seen)
@@ -419,6 +406,23 @@ public struct LyricsProvider: Sendable {
                 return LookupResult(record: found, failure: nil, trace: run.trace, candidates: run.seen)
             }
             run.trace.append("\(extra.name): nothing for this song")
+        }
+        // Nothing under this name: ask again under the ones the song has elsewhere.
+        if run.fallback?.hasPlainText != true, let names {
+            for other in await names.names(for: query, isVideo: isVideo) {
+                run.trace.append("also known as \"\(other.title)\" by \"\(other.artist)\":")
+                if let found = try? await run.find(other), found.hasSynced {
+                    let timed = await wordTimedCopy(for: found, query: other, seen: run.seen, sources: [words].compactMap { $0 } + moreWords, names: nil, isVideo: isVideo)
+                    run.trace += timed.trace
+                    var result = LookupResult(record: timed.record ?? found, failure: nil, trace: run.trace, candidates: run.seen)
+                    if timed.record != nil { result.timingBase = found }
+                    return result
+                }
+                if let extra, let found = await extra.find(other), found.hasSynced {
+                    run.trace.append("\(extra.name): found timed lyrics")
+                    return LookupResult(record: found, failure: nil, trace: run.trace, candidates: run.seen)
+                }
+            }
         }
         // A sped-up or slowed version: no copy is timed to it, but the studio recording's is, and the speed is the
         // difference in length.

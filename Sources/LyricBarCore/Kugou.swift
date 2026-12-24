@@ -186,6 +186,10 @@ public struct KugouSource: FallbackLyricsSource {
                 for candidate in Self.pick(found, for: query).prefix(2) {
                     let data = try await fetch(Self.downloadRequest(id: candidate.id, accessKey: candidate.accessKey))
                     guard let lrc = Self.parseDownload(data, title: query.title, artist: query.artist) else { continue }
+                    if candidate.seconds == 0 {
+                        // Its own last line has to do for the length: inside the song, and past the middle of it.
+                        guard let last = LRC.parse(lrc).last(where: { !$0.text.isEmpty })?.time, last < query.duration, last > query.duration * 0.55 else { continue }
+                    }
                     return LRCLIBRecord(
                         id: LyricSourceName.kugouBase - (Int(candidate.id) ?? 0),
                         trackName: candidate.title,
@@ -209,9 +213,14 @@ public struct KugouSource: FallbackLyricsSource {
     /// Simplified characters too. Kugou's search finds "周杰伦 - 告白气球" but nothing at all for "周杰倫 - 告白氣球",
     /// and a Traditional spelling is what Spotify and Apple Music give in Taiwan and Hong Kong.
     static func keywords(for query: TrackQuery) -> [String] {
-        let keyword = [query.artist, query.title].filter { !$0.isEmpty }.joined(separator: " - ")
-        let simplified = ChineseScript.convert(keyword, .toSimplified)
-        return simplified == keyword ? [keyword] : [keyword, simplified]
+        var out: [String] = []
+        // Then the same without what is in brackets and with the first artist only: "Sam Fender & Olivia Dean" and
+        // "(feat. …)" find nothing there.
+        for q in [query, query.cleaned()] {
+            let keyword = [q.artist, q.title].filter { !$0.isEmpty }.joined(separator: " - ")
+            for one in [keyword, ChineseScript.convert(keyword, .toSimplified)] where !out.contains(one) { out.append(one) }
+        }
+        return out
     }
 
     // MARK: Requests
@@ -278,7 +287,8 @@ public struct KugouSource: FallbackLyricsSource {
     public static func parseSearch(_ data: Data) -> [Candidate] {
         guard let answer = try? JSONDecoder().decode(SearchAnswer.self, from: data) else { return [] }
         return (answer.candidates ?? []).compactMap { item in
-            guard let ms = item.duration, ms > 0, let song = item.song, !song.isEmpty, !item.accesskey.isEmpty else { return nil }
+            // Some copies do not say how long the song is (0).
+            guard let ms = item.duration, ms >= 0, let song = item.song, !song.isEmpty, !item.accesskey.isEmpty else { return nil }
             return Candidate(
                 id: item.id.text, accessKey: item.accesskey, title: song,
                 artist: item.singer ?? "", seconds: Double(ms) / 1000, score: item.score ?? 0
@@ -314,13 +324,14 @@ public struct KugouSource: FallbackLyricsSource {
                 guard ChineseScript.matchKey(candidate.title) == wantTitle else { return false }
                 // "Night Song (EDM Remix)" is not "Night Song", though the key ignores brackets.
                 guard qualifiers(in: candidate.title).isSubset(of: wantQualifiers) else { return false }
-                guard abs(candidate.seconds - q.duration) <= allowance else { return false }
+                guard candidate.seconds == 0 || abs(candidate.seconds - q.duration) <= allowance else { return false }
                 if wantArtist.isEmpty { return true }
                 let have = ChineseScript.matchKey(candidate.artist)
                 return !have.isEmpty && (have.contains(wantArtist) || wantArtist.contains(have))
             }
             .sorted {
-                let a = abs($0.seconds - q.duration), b = abs($1.seconds - q.duration)
+                // A copy of unknown length goes after every one whose length fits.
+                let a = $0.seconds == 0 ? 100 : abs($0.seconds - q.duration), b = $1.seconds == 0 ? 100 : abs($1.seconds - q.duration)
                 return abs(a - b) > 0.5 ? a < b : $0.score > $1.score
             }
     }

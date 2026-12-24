@@ -271,12 +271,13 @@ enum SettingsDisclosure {
 }
 
 /// A group of options that starts folded away, for the ones most people never touch. Tapping its
-/// title opens it. Nothing in it is removed: it is the same rows as in `SettingsSection`.
+/// row opens it. Nothing in it is removed: it is the same rows as in `SettingsSection`.
 struct CollapsibleSection<Content: View>: View {
     let title: String
     let footnote: String?
     let content: Content
     @State private var isOpen: Bool
+    @State private var hovering = false
 
     init(_ title: String, footnote: String? = nil, open: Bool = false, @ViewBuilder content: () -> Content) {
         self.title = title
@@ -286,55 +287,49 @@ struct CollapsibleSection<Content: View>: View {
     }
 
     private func toggle() {
-        withAnimation(.lbOut(0.16)) { isOpen.toggle() }
+        withAnimation(.lbOut(0.32)) { isOpen.toggle() }
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 9) {
-            if isOpen {
-                // Open: the group's own title, which closes it again, then the rows.
-                Button(action: toggle) {
-                    HStack(spacing: 6) {
-                        Image(systemName: "minus")
-                            .font(.system(size: 9.5, weight: .bold))
+        VStack(alignment: .leading, spacing: 0) {
+            // One row that stays put: clicking anywhere on it opens and closes the group.
+            Button(action: toggle) {
+                Row(title) {
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 10.5, weight: .semibold))
+                        .foregroundStyle(hovering ? UI.textPrimary : UI.textTertiary)
+                        .rotationEffect(.degrees(isOpen ? 90 : 0))
+                        .accessibilityHidden(true)
+                }
+                .background {
+                    RoundedRectangle(cornerRadius: UI.radius + 2, style: .continuous)
+                        .fill(UI.ink.opacity(hovering ? 0.05 : 0))
+                        .padding(.horizontal, -10)
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .onHover { hovering = $0 }
+            .animation(.lbOut(0.12), value: hovering)
+            .accessibilityValue(isOpen ? tr("Open") : tr("Closed"))
+
+            Reveal(isOpen: isOpen) {
+                VStack(alignment: .leading, spacing: 9) {
+                    VStack(spacing: 0) { content }
+                    if let footnote {
+                        Text(footnote)
+                            .font(.system(size: 11.5))
                             .foregroundStyle(UI.textTertiary)
-                            .frame(width: 10)
-                        Text(title)
-                            .font(.system(size: 12, weight: .semibold))
-                            .foregroundStyle(UI.textSecondary)
-                        Spacer(minLength: 0)
-                    }
-                    .padding(.vertical, 3)
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityValue(tr("Open"))
-                .settingsAnchor(title)
-                SettingsCard { content }
-                if let footnote {
-                    Text(footnote)
-                        .font(.system(size: 11.5))
-                        .foregroundStyle(UI.textTertiary)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-            } else {
-                // Closed: one quiet row to tap.
-                Button(action: toggle) {
-                    SettingsCard {
-                        Row(title) {
-                            Image(systemName: "plus")
-                                .font(.system(size: 10.5, weight: .semibold))
-                                .foregroundStyle(UI.textTertiary)
-                        }
+                            .fixedSize(horizontal: false, vertical: true)
                     }
                 }
-                .buttonStyle(.plain)
-                .accessibilityValue(tr("Closed"))
+                .padding(.bottom, 6)
             }
         }
+        .overlay(alignment: .top) { UI.rule.frame(height: 1) }
         // The search is going to something in here: open up.
         .onReceive(SettingsRouter.shared.$target) { target in
-            if let section = target?.item.section, tr(section) == title, !isOpen { isOpen = true }
+            if let section = target?.item.section, tr(section) == title, !isOpen { withAnimation(.lbOut(0.2)) { isOpen = true } }
         }
     }
 }

@@ -693,6 +693,7 @@ final class LyricsController: ObservableObject {
         let wordSources: [any FallbackLyricsSource] = others.filter(\.givesWordTiming)
         let words: (any FallbackLyricsSource)? = wordSources.first
         let moreWords = Array(wordSources.dropFirst())
+        let names: (any SongNameSource)? = store.prefs.useAppleNames ? AppleSongNames() : nil
         let folderPath: String? = store.prefs.lyricsFolder.isEmpty ? nil : store.prefs.lyricsFolder
         let saveToFolder = store.prefs.saveLyricsToFolder && folderPath != nil
         let canSave = id.hasPrefix("spotify:track:") || id.hasPrefix("applemusic:")
@@ -837,12 +838,12 @@ final class LyricsController: ObservableObject {
                    cache.load(key: Self.wordsCheckedKey(id, sources: wordSources)) == nil {
                     // A copy saved before word timing was turned on: ask once whether a word-timed copy agrees with it.
                     cache.save(cached, key: Self.wordsCheckedKey(id, sources: wordSources))
-                    for source in wordSources {
-                        if let other = await source.find(query), let better = WordTimingUpgrade.upgraded(cached, with: other, allowShift: true),
-                           !Task.isCancelled, self?.loadedTrackID == id {
+                    let timed = await provider.wordTimedCopy(for: cached, query: query, sources: wordSources, names: names, isVideo: isYouTube)
+                    if !Task.isCancelled, self?.loadedTrackID == id {
+                        self?.lookupTrace += timed.trace
+                        if let better = timed.record {
                             cache.save(better, key: id)
-                            self?.lookupTrace.append("\(source.name): a word-timed copy that agrees with these lyrics, using it")
-                            EventLog.shared.note("lyrics: swapped in word-timed lyrics from \(source.name)")
+                            EventLog.shared.note("lyrics: swapped in word-timed lyrics from \(LyricSourceName.name(forRecordID: better.id))")
                             self?.apply(record: better, trackID: id)
                             return
                         }
@@ -868,7 +869,7 @@ final class LyricsController: ObservableObject {
             }
             let started = ProcessInfo.processInfo.systemUptime
             do {
-                var result = try await provider.lookup(query, first: handTimed, extra: extra, words: words, moreWords: moreWords, isVideo: isYouTube)
+                var result = try await provider.lookup(query, first: handTimed, extra: extra, words: words, moreWords: moreWords, names: names, isVideo: isYouTube)
                 // Also when the first answer is text only: a timed copy may exist under the other reading.
                 if isYouTube, result.record?.hasSynced != true, result.failure == nil {
                     // The title may not have been read as a song and an artist the right way (or
@@ -1007,7 +1008,7 @@ final class LyricsController: ObservableObject {
             } else {
                 rawLines = lyrics.lines
                 lines = lyrics.kind == .synced
-                    ? LyricSync.stretched(lyrics.lines, by: store.prefs.trackScales[trackID] ?? 1)
+                    ? WordPace.filled(LyricSync.stretched(lyrics.lines, by: store.prefs.trackScales[trackID] ?? 1))
                     : lyrics.lines
                 status = lyrics.kind == .synced ? .synced : .estimated
             }
@@ -1457,7 +1458,7 @@ final class LyricsController: ObservableObject {
     /// a song was "already checked" carry it, so a song saved and checked by an older version is checked
     /// once more by this one (before this, such a song kept the answer of the version that first saw it:
     /// line timing only, or a guess, for good).
-    private static let checksVersion = "v5"
+    private static let checksVersion = "v6"
 
     /// Where the note that a song's copies were compared on timing is kept.
     private static func timingCheckedKey(_ trackID: String) -> String { "timing-checked-" + checksVersion + "-" + trackID }
@@ -1474,7 +1475,8 @@ final class LyricsController: ObservableObject {
     /// Where "no lyrics found" is remembered. A YouTube video's title is read more ways since 0.7.9, so a miss
     /// saved by an older version is not trusted: the video is looked up again once.
     static func missKey(_ id: String) -> String {
-        id.hasPrefix("youtube:") ? id + "#titles3" : id
+        // "names1": since 0.7.57 a song is also looked for under its names on Apple Music.
+        id.hasPrefix("youtube:") ? id + "#titles4" : id + "#names1"
     }
 
     private static func handPickedKey(_ trackID: String) -> String { "hand-picked-" + trackID }
@@ -1748,7 +1750,7 @@ final class LyricsController: ObservableObject {
     /// Puts the lines back from the lyrics source's own timing with this song's stretch on them.
     private func restretchLines() {
         guard status == .synced, !rawLines.isEmpty, let id = snapshot?.trackID else { return }
-        lines = LyricSync.stretched(rawLines, by: store.prefs.trackScales[id] ?? 1)
+        lines = WordPace.filled(LyricSync.stretched(rawLines, by: store.prefs.trackScales[id] ?? 1))
         currentIndex = nil
         clearItems()
         tick()

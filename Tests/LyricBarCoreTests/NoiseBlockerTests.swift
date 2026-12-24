@@ -162,7 +162,16 @@ final class NoiseBlockerTests: XCTestCase {
     func testSettingsAreReadHeldAndSwitchedOff() throws {
         let old = try JSONDecoder().decode(AudioEffectSettings.self, from: Data(#"{"reverbOn":true}"#.utf8))
         XCTAssertFalse(old.blockNoiseOn)
-        XCTAssertEqual(old.background, .off)
+        XCTAssertEqual(old.background, .brown)
+        // Switched off in 0.7.56 with nothing underneath: the next time it is switched on something plays.
+        let before = try JSONDecoder().decode(AudioEffectSettings.self, from: Data(#"{"blockNoiseOn":false,"background":"off","backgroundLevel":0.4}"#.utf8))
+        XCTAssertEqual(before.background, .brown)
+        // In use, or switched off since: left as it is.
+        let inUse = try JSONDecoder().decode(AudioEffectSettings.self, from: Data(#"{"blockNoiseOn":true,"background":"off"}"#.utf8))
+        XCTAssertEqual(inUse.background, .off)
+        var none = AudioEffectSettings()
+        none.background = .off
+        XCTAssertEqual(try JSONDecoder().decode(AudioEffectSettings.self, from: JSONEncoder().encode(none)).background, .off)
         let newer = try JSONDecoder().decode(AudioEffectSettings.self, from: Data(#"{"blockNoiseOn":true,"background":"thunder","quietLift":9}"#.utf8))
         XCTAssertEqual(newer.background, .off)
         XCTAssertEqual(newer.quietLift, 1)
