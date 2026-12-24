@@ -56,15 +56,22 @@ final class NoiseBlocker {
     /// True while either part is on or still fading out.
     var isRunning: Bool { liftGoal > 0 || lift > 0 || gain != 1 || levelGoal > 0 || level > 0 }
 
-    /// How loud the background sound is for a slider position: from about -52 to -22 decibels.
-    static func loudness(_ amount: Double) -> Double {
-        amount <= 0 ? 0 : pow(10, (-52 + 30 * amount) / 20)
+    /// How loud the background sound is for a slider position. The ear hears little of a deep sound, so brown noise is
+    /// played louder than rain to seem as loud: at the usual setting it sits just under the music instead of far below.
+    static func loudness(_ amount: Double, _ sound: BackgroundSound = .rain) -> Double {
+        let trim: Double
+        switch sound {
+        case .brown: trim = 5
+        case .pink: trim = 2
+        case .rain, .off: trim = 0
+        }
+        return amount <= 0 ? 0 : pow(10, (-50 + 30 * amount + trim) / 20)
     }
 
     func apply(_ s: AudioEffectSettings) {
         liftGoal = s.blockNoiseOn ? s.quietLift : 0
         wanted = s.blockNoiseOn && s.backgroundLevel > 0 ? s.background : .off
-        levelGoal = wanted == .off ? 0 : Self.loudness(s.backgroundLevel)
+        levelGoal = wanted == .off ? 0 : Self.loudness(s.backgroundLevel, wanted)
     }
 
     /// One small step of the controls, `chunk` frames before the next.
@@ -101,7 +108,7 @@ final class NoiseBlocker {
         }
         let target = playing == wanted ? levelGoal : 0
         if level != target {
-            let most = Self.loudness(1) * seconds / 0.4
+            let most = Self.loudness(1, .brown) * seconds / 0.4
             let gap = target - level
             levelStep = max(-most, min(most, gap)) / Double(chunk)
             if abs(gap) < 1e-9 { level = target; levelStep = 0 }
@@ -161,7 +168,7 @@ final class NoiseBlocker {
             func pole(_ f: Double) -> Double { 1 - exp(-2 * Double.pi * min(f, sampleRate * 0.4) / sampleRate) }
             // White noise spreads over the whole band, so a faster rate leaves less of it in any part of it.
             scale = (sampleRate / 48_000).squareRoot()
-            brownLow = pole(110)
+            brownLow = pole(200)
             bassCut = pole(30)
             rainLow = pole(500)
             rainHigh = pole(5_500)
@@ -195,7 +202,7 @@ final class NoiseBlocker {
             case .brown:
                 low += brownLow * (x - low)
                 high += bassCut * (low - high)
-                return (low - high) / 0.0435
+                return (low - high) / 0.0614
             case .pink:
                 p.0 += pink.0 * (x - p.0)
                 p.1 += pink.1 * (x - p.1)

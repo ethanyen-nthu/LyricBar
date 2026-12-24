@@ -197,6 +197,12 @@ final class SoundEffects: ObservableObject {
         }
     }
 
+    /// The engine changing the sound right now, for whoever wants the music as it was before that.
+    @available(macOS 14.2, *)
+    var runningEngine: AudioEffectsEngine? {
+        (engine as? AudioEffectsEngine).flatMap { $0.isRunning ? $0 : nil }
+    }
+
     // MARK: Starting and stopping
 
     private func apply() {

@@ -355,14 +355,18 @@ public struct LyricsProvider: Sendable {
         words: (any FallbackLyricsSource)? = nil,
         moreWords: [any FallbackLyricsSource] = [],
         names: (any SongNameSource)? = nil,
-        isVideo: Bool = false
+        isVideo: Bool = false,
+        early: (@Sendable (LRCLIBRecord) async -> Void)? = nil
     ) async throws -> LookupResult {
         var result: LookupResult
-        if let first, let found = await first.find(query), found.hasSynced {
-            result = LookupResult(record: found, failure: nil, trace: ["\(first.name): timed by hand against this recording, used before the other sources"])
-        } else {
-            result = try await lookupRecord(query, extra: extra, words: words, moreWords: moreWords, names: names, isVideo: isVideo)
-        }
+        // The hand-timed source is asked at the same time as the database, not before it, so a slow answer from one
+        // does not hold up the other.
+        let hand = first.map { first in Task { await first.find(query) } }
+        defer { hand?.cancel() }
+        result = try await withTaskCancellationHandler {
+            try await lookupRecord(query, hand: hand, handName: first?.name ?? "", extra: extra, words: words, moreWords: moreWords,
+                                   names: names, isVideo: isVideo, early: SongVersion.isInstrumental(query.title) ? nil : early)
+        } onCancel: { hand?.cancel() }
         // An instrumental recording is as long as the song, and the lookup drops "(Instrumental)" when it cleans the
         // title, so the song's sung lyrics would fit it. They are not its lyrics.
         if SongVersion.isInstrumental(query.title), result.failure == nil { SongVersion.settle(&result, for: query) }
@@ -371,12 +375,16 @@ public struct LyricsProvider: Sendable {
 
     private func lookupRecord(
         _ query: TrackQuery,
+        hand: Task<LRCLIBRecord?, Never>?,
+        handName: String,
         extra: (any FallbackLyricsSource)?,
         words: (any FallbackLyricsSource)?,
         moreWords: [any FallbackLyricsSource],
         names: (any SongNameSource)?,
-        isVideo: Bool
+        isVideo: Bool,
+        early: (@Sendable (LRCLIBRecord) async -> Void)?
     ) async throws -> LookupResult {
+        let started = Date()
         var run = LookupRun(source: client)
         var primary: LRCLIBRecord?
         do {
@@ -384,6 +392,12 @@ public struct LyricsProvider: Sendable {
         } catch is TooManyFailures {
             // Fall through with whatever was found so far.
         }
+        // Lines that fit are worth showing now; the time of every word can follow.
+        if let early, let primary, primary.hasSynced, Self.lengthFits(primary, query) { await early(primary) }
+        if let found = await hand?.value, found.hasSynced {
+            return LookupResult(record: found, failure: nil, trace: ["\(handName): timed by hand against this recording, used before the other sources"])
+        }
+        run.trace.append(String(format: "  %.1f s so far", Date().timeIntervalSince(started)))
         if var primary {
             var timingBase: LRCLIBRecord?
             if primary.hasSynced, !WordTimingUpgrade.hasWords(primary) {

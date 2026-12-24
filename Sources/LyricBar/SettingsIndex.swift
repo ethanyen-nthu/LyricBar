@@ -110,6 +110,10 @@ enum SettingsIndex {
         on(.sound, nil, nil, [
             row("Quick looks", "preset dreamy slowed reverb karaoke concert effect one tap 效果"),
             row("Play the sound on", "output device airpods bluetooth speaker headphones earphones airplay display export audio 輸出 耳機 喇叭 藍牙"),
+            row("Tune for your headphones", "quality better sound airpods sony bose beats sennheiser autoeq correction harman headphone 耳機 音質"),
+            row("Clearest sound", "quality better detail clean lossless hifi 音質"),
+            row("What limits it now", "quality bluetooth aac lossless spotify very high normalize call microphone 音質"),
+            row("Noise cancelling on your AirPods", "anc active noise cancellation transparency 降噪", or: "Block out noise"),
             row("Equalizer", "eq bass treble boost bands frequency preset rock pop loudness 低音 高音"),
             row("8D audio", "surround spatial rotate circle headphones 3d 環繞"),
             row("Reverb", "echo hall room cathedral space 混響 迴音"),

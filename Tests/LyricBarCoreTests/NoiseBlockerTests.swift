@@ -100,10 +100,11 @@ final class NoiseBlockerTests: XCTestCase {
     }
 
     func testEachSoundPlaysByItselfAtTheLoudnessSet() {
-        for sound in [BackgroundSound.brown, .pink, .rain] {
+        // Deep sounds are played louder, to seem as loud.
+        for (sound, wanted) in [(BackgroundSound.brown, -30.0), (.pink, -33), (.rain, -35)] {
             let out = processed(settings(lift: 0, sound, level: 0.5), tone([(6, 0)]))
-            XCTAssertEqual(db(out, 1, 5.9), -37, accuracy: 1.5, "\(sound)")
-            XCTAssertEqual(db(out, channel: 1, 1, 5.9), -37, accuracy: 1.5, "\(sound)")
+            XCTAssertEqual(db(out, 1, 5.9), wanted, accuracy: 1.5, "\(sound)")
+            XCTAssertEqual(db(out, channel: 1, 1, 5.9), wanted, accuracy: 1.5, "\(sound)")
             // The two ears hear different noise, so it surrounds rather than sitting in the middle.
             var both = 0.0, l = 0.0, r = 0.0
             for i in 48_000..<280_000 {

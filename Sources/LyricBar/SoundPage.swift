@@ -30,8 +30,18 @@ struct SoundPage: View {
             }
 
             VStack(alignment: .leading, spacing: 10) {
+                TableLabel(tr("Sound quality"))
+                VStack(spacing: 0) {
+                    QualityRows(settings: settings)
+                }
+                .overlay(alignment: .top) { UI.rule.frame(height: 1) }
+            }
+
+            VStack(alignment: .leading, spacing: 10) {
                 TableLabel(tr("Effects"))
                 VStack(spacing: 0) {
+            RealNoiseCancellingRow()
+
             SoundCard(
                 symbol: "ear",
                 title: tr("Block out noise"),
@@ -518,6 +528,112 @@ private struct OutputPicker: View {
     }
 }
 
+/// What makes the music sound better, and what stands in the way of it right now.
+private struct QualityRows: View {
+    @Binding var settings: AudioEffectSettings
+    @ObservedObject private var list = OutputDeviceList.shared
+
+    private var device: OutputDevice? { list.devices.first { $0.id == list.current } }
+    private var suggested: HeadphoneTuning? { device.flatMap { HeadphoneTuning.suggestion(for: $0.name) } }
+
+    private var tuning: Binding<String> {
+        Binding(
+            get: { settings.equalizerOn ? (HeadphoneTuning.matching(settings.gains)?.name ?? "") : "" },
+            set: { name in
+                withAnimation(.lbOut(0.28)) {
+                    if let picked = HeadphoneTuning.all.first(where: { $0.name == name }) {
+                        settings.gains = picked.gains
+                        settings.equalizerOn = true
+                    } else {
+                        settings.gains = EQPreset.flat.gains
+                    }
+                }
+            }
+        )
+    }
+
+    private var tunings: [(value: String, title: String)] {
+        let first = suggested.map { [(value: $0.name, title: String(format: tr("%@ (yours)"), $0.name))] } ?? []
+        return [(value: "", title: tr("None"))] + first + HeadphoneTuning.all.filter { $0 != suggested }.map { (value: $0.name, title: $0.name) }
+    }
+
+    /// The effects that change the music on purpose, and so cover some of its detail.
+    private var covering: [String] {
+        [
+            settings.eightDOn ? tr("8D audio") : nil, settings.reverbOn ? tr("Reverb") : nil, settings.lofiOn ? tr("Lo-fi") : nil,
+            settings.muffleOn ? tr("Muffled") : nil, settings.vocalCutOn ? tr("Vocal remover") : nil,
+            settings.wideOn ? tr("Wider sound") : nil, settings.pitchOn ? tr("Pitch") : nil,
+        ].compactMap { $0 }
+    }
+
+    private var limit: String {
+        guard let device else { return tr("No output was found.") }
+        let bluetooth = device.transport == "Bluetooth"
+        let rate = OutputDevices.sampleRate(device.id)
+        if bluetooth, rate > 0, rate <= 24_000 {
+            return tr("An app is using this headphone's microphone, so the Mac has switched it to phone-call quality. Close that app, or pick another microphone in System Settings, Sound.")
+        }
+        if bluetooth {
+            return tr("Bluetooth squeezes the music on its way. In Spotify, set the streaming quality to Very high and switch off Normalize volume. Lossless only makes a difference with a cable.")
+        }
+        return tr("This output can play everything your music app sends. In Spotify, choose Lossless or Very high and switch off Normalize volume.")
+    }
+
+    var body: some View {
+        Row(
+            tr("Tune for your headphones"),
+            detail: tr("Sets the equalizer to even out what your headphones add or leave out, from open measurements of each model.")
+        ) {
+            MenuPicker(selection: tuning, options: tunings, width: 230)
+        }
+        Row(
+            tr("Clearest sound"),
+            detail: covering.isEmpty
+                ? tr("Nothing is covering the detail: the music plays as it was mixed.")
+                : String(format: tr("On now: %@. These change the music on purpose and cover some of its detail."), covering.joined(separator: ", "))
+        ) {
+            Button(tr("Turn these off")) {
+                withAnimation(.lbOut(0.28)) {
+                    settings.eightDOn = false
+                    settings.reverbOn = false
+                    settings.lofiOn = false
+                    settings.muffleOn = false
+                    settings.vocalCutOn = false
+                    settings.wideOn = false
+                    settings.pitchOn = false
+                }
+            }
+            .buttonStyle(PillButtonStyle())
+            .disabled(covering.isEmpty)
+        }
+        Row(tr("What limits it now"), detail: limit) { EmptyView() }
+    }
+}
+
+/// For AirPods that cancel noise themselves: that is the real thing, and it is switched on in System Settings.
+private struct RealNoiseCancellingRow: View {
+    @ObservedObject private var list = OutputDeviceList.shared
+
+    private var canCancel: Bool {
+        guard let name = list.devices.first(where: { $0.id == list.current })?.name.lowercased() else { return false }
+        return name.contains("airpods pro") || name.contains("airpods max")
+    }
+
+    var body: some View {
+        if canCancel {
+            Row(
+                tr("Noise cancelling on your AirPods"),
+                detail: tr("Your AirPods can really cancel noise, which does far more than covering it. macOS lets only System Settings switch it on: click your AirPods in the sidebar there and choose Noise Cancellation.")
+            ) {
+                Button(tr("Open System Settings")) {
+                    if let url = URL(string: "x-apple.systempreferences:") { NSWorkspace.shared.open(url) }
+                }
+                .buttonStyle(PillButtonStyle())
+            }
+        }
+    }
+}
+
 /// The noise card: how far the quiet parts are lifted, and the sound underneath.
 private struct BlockNoiseControls: View {
     @Binding var settings: AudioEffectSettings
@@ -714,7 +830,7 @@ private struct PresetChips: View {
                 }
             }
             if current == nil {
-                chip(tr("Custom"), selected: true) {}
+                chip(HeadphoneTuning.matching(settings.gains)?.name ?? tr("Custom"), selected: true) {}
                     .allowsHitTesting(false)
             }
         }

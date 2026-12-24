@@ -220,8 +220,8 @@ final class LyricsController: ObservableObject {
 
         // A lookup that failed because the network was down is tried again the moment it is back.
         pathMonitor.pathUpdateHandler = { @Sendable [weak self] path in
-            guard path.status == .satisfied else { return }
-            Task { @MainActor [weak self] in self?.networkCameBack() }
+            let up = path.status == .satisfied
+            Task { @MainActor [weak self] in self?.networkChanged(up: up) }
         }
         pathMonitor.start(queue: DispatchQueue(label: "app.lyricbar.network"))
 
@@ -596,13 +596,17 @@ final class LyricsController: ObservableObject {
     /// The network is reachable. A lookup that failed is repeated at once. One that is still
     /// running may be stuck on a connection that was lost while the Mac slept or switched
     /// networks, so after a few seconds it is started again on the working one.
-    private func networkCameBack() {
-        guard !demoMode, let snap = snapshot else { return }
+    private func networkChanged(up: Bool) {
+        let wasDown = networkDown
+        networkDown = !up
+        // macOS also reports a network that was there all along (AirDrop, a VPN, another access point). A lookup that is
+        // getting on is not started over for that.
+        guard up, !demoMode, let snap = snapshot else { return }
         let age = ProcessInfo.processInfo.systemUptime - lastLoadAttempt
         switch status {
         case .error:
             EventLog.shared.note("network is back; looking for the lyrics again")
-        case .loading where age > 3:
+        case .loading where wasDown && age > 3:
             EventLog.shared.note("network is back while the lookup was waiting (\(Int(age)) s); starting it again")
         default:
             return
@@ -643,6 +647,8 @@ final class LyricsController: ObservableObject {
         lookupFailures = 0
         loadLyrics(for: snap)
     }
+
+    private var networkDown = false
 
     private func resetLyrics() {
         fetchTask?.cancel()
@@ -887,7 +893,9 @@ final class LyricsController: ObservableObject {
             }
             let started = ProcessInfo.processInfo.systemUptime
             do {
-                var result = try await provider.lookup(query, first: handTimed, extra: extra, words: words, moreWords: moreWords, names: names, isVideo: isYouTube)
+                var result = try await provider.lookup(query, first: handTimed, extra: extra, words: words, moreWords: moreWords, names: names, isVideo: isYouTube, early: { [weak self] record in
+                    await self?.showEarly(record, trackID: id, after: ProcessInfo.processInfo.systemUptime - started)
+                })
                 // Also when the first answer is text only: a timed copy may exist under the other reading.
                 if isYouTube, result.record?.hasSynced != true, result.failure == nil {
                     // The title may not have been read as a song and an artist the right way (or
@@ -1007,8 +1015,30 @@ final class LyricsController: ObservableObject {
         }
     }
 
-    private func apply(record: LRCLIBRecord, trackID: String) {
+    private var shownEarly: LRCLIBRecord?
+
+    /// The lines, as soon as they are known; the time of every word is still being looked for.
+    private func showEarly(_ record: LRCLIBRecord, trackID: String, after seconds: Double) {
+        guard trackID == loadedTrackID, status == .loading else { return }
+        EventLog.shared.note(String(format: "lyrics: lines after %.1f s, looking for the time of every word", seconds))
+        apply(record: record, trackID: trackID, settled: false)
+        shownEarly = record
+    }
+
+    /// `settled`: nothing more is coming, so it is worth lining these up.
+    private func apply(record: LRCLIBRecord, trackID: String, settled: Bool = true) {
         guard trackID == loadedTrackID else { return }
+        let already = settled && shownEarly == record && currentRecord == record && status == .synced
+        shownEarly = nil
+        if !already { show(record, trackID: trackID) }
+        guard settled else { return }
+        // What listening found belongs to the copy of the lyrics that was listened against.
+        if let measured = heardRecord[trackID], measured != record.id { forgetListening(for: trackID) }
+        if trackID.hasPrefix("youtube:"), status == .synced { startAlignment(for: trackID) }
+        startListening(for: trackID)
+    }
+
+    private func show(_ record: LRCLIBRecord, trackID: String) {
         currentRecord = record
         let duration = snapshot?.duration ?? (record.duration ?? 0)
         if let lyrics = Lyrics.make(from: record, duration: duration, allowUnsynced: store.prefs.fallbackUnsynced) {
@@ -1029,10 +1059,6 @@ final class LyricsController: ObservableObject {
         currentIndex = nil
         clearItems()
         tick()
-        // What listening found belongs to the copy of the lyrics that was listened against.
-        if let measured = heardRecord[trackID], measured != record.id { forgetListening(for: trackID) }
-        if trackID.hasPrefix("youtube:"), status == .synced { startAlignment(for: trackID) }
-        startListening(for: trackID)
     }
 
     /// The line being sung, on a card in the cover's colours, copied to the clipboard as a picture.
@@ -1174,16 +1200,22 @@ final class LyricsController: ObservableObject {
         let video = id.hasPrefix("youtube:")
         let performance = video && YouTubeTitle.isPerformance(browser.videoText(for: String(id.dropFirst("youtube:".count)))?.title ?? "")
         // A video can start with an intro, a song does not: the range of shifts tried follows from that.
-        let range = video ? (performance ? LyricAlignment.performanceRange : LyricAlignment.range) : AudioListening.songRange
+        // No line can be sung before the song begins or after it ends.
+        let length = snapshot?.duration ?? 0
+        let range = ShiftCheck.allowed(
+            video ? (performance ? LyricAlignment.performanceRange : LyricAlignment.range) : AudioListening.songRange, lines: source, duration: length)
+        let firstRange = ShiftCheck.allowed(video ? FirstLineListening.range : AudioListening.songRange, lines: source, duration: length)
         // A song that has only just begun is listened to from its start, until its first line is heard.
         let atStart = !force && (snapshot?.position(at: ProcessInfo.processInfo.systemUptime) ?? .infinity) <= Self.firstLineStartWindow
         listenTask?.cancel()
         listenNotes[id] = atStart ? "waiting for the first line" : "waiting for the song to get going"
         listenFailures[id] = nil
         listeningTrack = id
-        if atStart {
+        // Only a video whose lyrics are timed to another recording waits for the first line to be heard, and only for a
+        // little: holding back lyrics that are right does more harm than showing ones that are a little off.
+        if atStart, video, studioGuesses[id] != nil {
             let expected = max(0, (source.first?.time ?? 0) + effectiveOffset(for: id))
-            holdLimits[id] = max(40, expected + 25)
+            holdLimits[id] = expected + 8
             holdingFirstLine.insert(id)
             showToast(tr("Listening for the first line…"), seconds: 3)
         }
@@ -1220,13 +1252,18 @@ final class LyricsController: ObservableObject {
                 // The first line can come late in a video with an intro of its own.
                 let deadline = min(240, max(90, (source.first?.time ?? 0) + 70, self.holdLimits[id] ?? 0))
                 let outcome = await AudioListener.shared.listenForFirstLine(
-                    lines: source, language: language, deadline: deadline, reading: reading, progress: progress
+                    lines: source, language: language, deadline: deadline, range: firstRange, reading: reading, progress: progress
                 )
                 guard !Task.isCancelled, self.loadedTrackID == id else { return }
-                self.finishListening(outcome, for: id, firstLine: true)
-                return
+                guard outcome.isWorthMore else {
+                    self.finishListening(outcome, for: id, firstLine: true)
+                    return
+                }
+                // The first lines were not made out. The rest of the song has many more to go by.
+                self.listenNotes[id] = "did not hear the first line, listening to the rest of the song"
+                if self.holdingFirstLine.remove(id) != nil { self.tick() }
             }
-            try? await Task.sleep(nanoseconds: 3_000_000_000)
+            try? await Task.sleep(nanoseconds: atStart ? 200_000_000 : 3_000_000_000)
             guard !Task.isCancelled, self.loadedTrackID == id else { return }
             let outcome = await AudioListener.shared.listen(
                 lines: source, language: language, range: range, reading: reading, progress: progress

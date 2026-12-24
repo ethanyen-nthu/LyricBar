@@ -53,6 +53,19 @@ enum OutputDevices {
         return status == noErr
     }
 
+    /// How many samples a second a device is playing at. Bluetooth headphones drop to 24,000 or less while an app uses
+    /// their microphone.
+    static func sampleRate(_ device: AudioObjectID) -> Double {
+        var address = AudioObjectPropertyAddress(
+            mSelector: kAudioDevicePropertyNominalSampleRate,
+            mScope: kAudioObjectPropertyScopeGlobal,
+            mElement: kAudioObjectPropertyElementMain
+        )
+        var rate = 0.0
+        var size = UInt32(MemoryLayout<Double>.size)
+        return AudioObjectGetPropertyData(device, &address, 0, nil, &size, &rate) == noErr ? rate : 0
+    }
+
     /// How many channels a device can play.
     private static func outputChannels(_ device: AudioObjectID) -> Int {
         var address = AudioObjectPropertyAddress(

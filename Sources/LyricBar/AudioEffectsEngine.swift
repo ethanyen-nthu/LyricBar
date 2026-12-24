@@ -60,6 +60,21 @@ final class AudioEffectsEngine {
         return heardCount > 0 ? Array(heard[0..<heardCount]) : []
     }
 
+    /// The same for speech recognition, which reads at its own pace.
+    private var listening: [Float] = []
+    private var listeningCount = 0
+    private var keepsListening = false
+
+    /// The sound since this was last asked, before the effects, while `on`, for lining the lyrics up by ear.
+    func takeForListening(_ on: Bool) -> [Float] {
+        statsLock.lock(); defer { statsLock.unlock() }
+        if on && listening.isEmpty { listening = [Float](repeating: 0, count: Int(processor.sampleRate * 2)) }
+        let kept = keepsListening && listeningCount > 0 ? Array(listening[0..<listeningCount]) : []
+        keepsListening = on
+        listeningCount = 0
+        return kept
+    }
+
     private var tapID = AudioObjectID(kAudioObjectUnknown)
     private var aggregateID = AudioObjectID(kAudioObjectUnknown)
     private var procID: AudioDeviceIOProcID?
@@ -240,6 +255,13 @@ final class AudioEffectsEngine {
             if count > 0 {
                 for f in 0..<count { heard[heardCount + f] = (scratch[f * 2] + scratch[f * 2 + 1]) * 0.5 }
                 heardCount += count
+            }
+        }
+        if keepsListening {
+            let count = min(frames, listening.count - listeningCount)
+            if count > 0 {
+                for f in 0..<count { listening[listeningCount + f] = (scratch[f * 2] + scratch[f * 2 + 1]) * 0.5 }
+                listeningCount += count
             }
         }
         statsLock.unlock()

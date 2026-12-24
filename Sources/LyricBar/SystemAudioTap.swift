@@ -57,9 +57,10 @@ final class SystemAudioTap {
 
     // MARK: Start and stop
 
-    func start() throws {
+    /// `withoutLyricBar`: only the other apps, not what LyricBar itself plays (its changed copy of their sound).
+    func start(withoutLyricBar: Bool = false) throws {
         guard !isRunning else { return }
-        let description = CATapDescription(stereoGlobalTapButExcludeProcesses: [])
+        let description = CATapDescription(stereoGlobalTapButExcludeProcesses: withoutLyricBar ? Self.ownProcess() : [])
         description.name = "LyricBar sound bars"
         description.uuid = UUID()
         description.muteBehavior = .unmuted
@@ -217,6 +218,21 @@ final class SystemAudioTap {
     }
 
     // MARK: Devices
+
+    private static func ownProcess() -> [AudioObjectID] {
+        var address = AudioObjectPropertyAddress(
+            mSelector: kAudioHardwarePropertyTranslatePIDToProcessObject,
+            mScope: kAudioObjectPropertyScopeGlobal,
+            mElement: kAudioObjectPropertyElementMain
+        )
+        var pid = getpid()
+        var object = AudioObjectID(kAudioObjectUnknown)
+        var size = UInt32(MemoryLayout<AudioObjectID>.size)
+        let status = AudioObjectGetPropertyData(
+            AudioObjectID(kAudioObjectSystemObject), &address, UInt32(MemoryLayout<pid_t>.size), &pid, &size, &object
+        )
+        return status == noErr && object != kAudioObjectUnknown ? [object] : []
+    }
 
     private static func defaultOutputDevice() throws -> AudioDeviceID {
         guard let device = DefaultOutput.device() else { throw Failure.step("finding the output device", OSStatus(kAudioHardwareBadDeviceError)) }

@@ -91,10 +91,25 @@ public enum AudioListening {
                 listened.spans.contains { line.time >= $0.lowerBound - before && line.time <= $0.upperBound - after }
             }
         }
-        return LyricAlignment.estimate(
+        guard let found = LyricAlignment.estimate(
             lines: tried, words: listened.words, range: range,
             minimumAgreeing: minimumAgreeing, minimumShare: 0.08
-        )
+        ), ShiftCheck.believable(found.offset, lines: lines, heard: listened.words) else { return nil }
+        return found
+    }
+
+    /// Words of the lyrics that say the most about where in the song they are, for speech recognition to look out
+    /// for: long ones and rare ones first.
+    public static func hints(from lines: [String], limit: Int = 80) -> [String] {
+        var count: [String: Int] = [:]
+        var order: [String] = []
+        for line in lines {
+            for word in Set(line.split { !$0.isLetter && $0 != "'" && $0 != "\u{2019}" }.map(String.init)) where word.count >= 4 {
+                if count[word, default: 0] == 0 { order.append(word) }
+                count[word, default: 0] += 1
+            }
+        }
+        return Array(order.sorted { (count[$0]!, -$0.count, $0) < (count[$1]!, -$1.count, $1) }.prefix(limit))
     }
 
     public enum Verdict: Equatable, Sendable {

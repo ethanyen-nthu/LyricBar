@@ -43,7 +43,12 @@ public enum FirstLineListening {
     }
 
     /// The shift that what was heard says, or nil when the first lines have not turned up (yet).
-    public static func find(lines: [(time: Double, text: String)], heard: [CaptionWord]) -> Found? {
+    /// `range` is what the first line can be late or early by here (`ShiftCheck.allowed`).
+    public static func find(lines: [(time: Double, text: String)], heard: [CaptionWord], range: ClosedRange<Double> = FirstLineListening.range) -> Found? {
+        search(lines: lines, heard: heard, range: range).flatMap { ShiftCheck.believable($0.offset, lines: lines, heard: heard) ? $0 : nil }
+    }
+
+    private static func search(lines: [(time: Double, text: String)], heard: [CaptionWord], range: ClosedRange<Double>) -> Found? {
         var tokens: [(time: Double, token: String)] = []
         for word in heard {
             for token in LyricAlignment.tokens(word.text) { tokens.append((word.time, token)) }

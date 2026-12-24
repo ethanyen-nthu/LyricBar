@@ -33,7 +33,7 @@ private final class ListeningWindow: @unchecked Sendable {
     private var frameCount = 0
     private var loudCount = 0
 
-    init?(recognizer: SFSpeechRecognizer, sampleRate: Double) {
+    init?(recognizer: SFSpeechRecognizer, sampleRate: Double, hints: [String] = []) {
         guard let format = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: sampleRate, channels: 1, interleaved: false) else {
             return nil
         }
@@ -41,6 +41,8 @@ private final class ListeningWindow: @unchecked Sendable {
         // Nothing leaves the Mac: recognition is done by the model on this machine, or not at all.
         request.requiresOnDeviceRecognition = true
         request.shouldReportPartialResults = false
+        // The words the lyrics have, so that sung ones are recognized more often.
+        request.contextualStrings = hints
         task = recognizer.recognitionTask(with: request) { [weak self] result, error in
             self?.received(result, error)
         }
@@ -134,6 +136,71 @@ private final class ListeningWindow: @unchecked Sendable {
     }
 }
 
+/// The music as the player makes it, for speech recognition. While LyricBar's sound effects are on, what comes out of
+/// the Mac is LyricBar's own changed copy; listening to that (or to both at once, as it did until 0.7.57) gave speech
+/// recognition a song with an echo on top. So the sound is taken from where the effects get it, before anything is
+/// done to it, and without effects from the other apps only.
+@available(macOS 14.2, *)
+@MainActor
+private final class MusicEar {
+    private var tap: SystemAudioTap?
+    private var engine: AudioEffectsEngine?
+    private var sink: (@Sendable ([Float]) -> Void)?
+    private var pump: Task<Void, Never>?
+    private(set) var sampleRate = 48_000.0
+    private var opened = false
+
+    /// Gets ready for the next stretch: the effects may have been switched on or off, or started again, since the last.
+    func prepare() throws {
+        let running = SoundEffects.shared.runningEngine
+        if opened, running === engine, running != nil || tap != nil { return }
+        stop()
+        if let running {
+            engine = running
+            sampleRate = running.processor.sampleRate
+        } else {
+            let new = SystemAudioTap()
+            try new.start(withoutLyricBar: true)
+            tap = new
+            sampleRate = new.sampleRate
+        }
+        opened = true
+    }
+
+    /// Sends the sound from now on to `next`; what is left of the stretch before still goes to the one before.
+    func setSink(_ next: (@Sendable ([Float]) -> Void)?) {
+        guard let engine else {
+            tap?.setSink(next)
+            return
+        }
+        let rest = engine.takeForListening(next != nil)
+        if let sink, !rest.isEmpty { sink(rest) }
+        sink = next
+        pump?.cancel()
+        guard next != nil else { return }
+        pump = Task { [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(nanoseconds: 150_000_000)
+                guard !Task.isCancelled, let self, let engine = self.engine else { return }
+                let sound = engine.takeForListening(true)
+                if !sound.isEmpty { self.sink?(sound) }
+            }
+        }
+    }
+
+    func stop() {
+        pump?.cancel()
+        pump = nil
+        sink = nil
+        _ = engine?.takeForListening(false)
+        engine = nil
+        tap?.setSink(nil)
+        tap?.stop()
+        tap = nil
+        opened = false
+    }
+}
+
 /// Listens to the music that is playing, for a little while, and works out when the words in it are
 /// really sung, so that lyrics timed against another recording, or a player that reports its position
 /// a little off, can be lined up with what is actually heard.
@@ -163,6 +230,12 @@ final class AudioListener {
         case fits(AlignmentEstimate)
         /// Nothing was learned, and why.
         case nothing(String)
+
+        /// Whether listening to more of the song could still settle it: the sound came through, only the words did not.
+        var isWorthMore: Bool {
+            guard case .nothing(let why) = self else { return false }
+            return why.hasPrefix("heard ") || why.hasPrefix("speech recognition heard no words")
+        }
     }
 
     /// The languages listening is for, and whether this Mac can hear each without sending the sound anywhere.
@@ -209,12 +282,10 @@ final class AudioListener {
         guard let recognizer = prepared.recognizer else { return .nothing(prepared.failure ?? "speech recognition is not available") }
         if let used = prepared.language, used != language { progress("listening in \(used): this Mac has no speech recognition of its own for \(language)") }
 
-        let tap = SystemAudioTap()
-        do { try tap.start() } catch { return .nothing("could not listen to the sound: \(error)") }
-        defer {
-            tap.setSink(nil)
-            tap.stop()
-        }
+        let tap = MusicEar()
+        do { try tap.prepare() } catch { return .nothing("could not listen to the sound: \(error)") }
+        defer { tap.stop() }
+        let hints = AudioListening.hints(from: lines.map(\.text))
 
         var listened = ListenedWords()
         var previous: AlignmentEstimate?
@@ -228,7 +299,8 @@ final class AudioListener {
             }
             guard Self.speedCanBeFollowed(first.rate) else { return .nothing("it is playing at a speed that cannot be followed (\(String(format: "%.2f", first.rate))x)") }
             let rate = first.rate
-            guard let window = ListeningWindow(recognizer: recognizer, sampleRate: tap.sampleRate) else {
+            do { try tap.prepare() } catch { return .nothing("could not listen to the sound: \(error)") }
+            guard let window = ListeningWindow(recognizer: recognizer, sampleRate: tap.sampleRate, hints: hints) else {
                 return .nothing("speech recognition could not be set up")
             }
             tap.setSink { [window] samples in window.append(samples) }
@@ -321,13 +393,15 @@ final class AudioListener {
         var window: ListeningWindow
         var began: Double
         var start: Double
+        var sampleRate: Double
     }
 
     @available(macOS 14.2, *)
-    private func openWindow(recognizer: SFSpeechRecognizer, tap: SystemAudioTap, at position: Double) -> OpenWindow? {
-        guard let window = ListeningWindow(recognizer: recognizer, sampleRate: tap.sampleRate) else { return nil }
+    private func openWindow(recognizer: SFSpeechRecognizer, tap: MusicEar, hints: [String], at position: Double) -> OpenWindow? {
+        guard (try? tap.prepare()) != nil,
+              let window = ListeningWindow(recognizer: recognizer, sampleRate: tap.sampleRate, hints: hints) else { return nil }
         tap.setSink { [window] samples in window.append(samples) }
-        return OpenWindow(window: window, began: ProcessInfo.processInfo.systemUptime, start: position)
+        return OpenWindow(window: window, began: ProcessInfo.processInfo.systemUptime, start: position, sampleRate: tap.sampleRate)
     }
 
     /// Listens from the start of a song until the first line of the lyrics is heard, or until the song
@@ -338,6 +412,7 @@ final class AudioListener {
         lines: [(time: Double, text: String)],
         language: String,
         deadline: Double,
+        range: ClosedRange<Double>,
         reading: @escaping @MainActor () -> Reading?,
         progress: @escaping @MainActor (String) -> Void
     ) async -> Outcome {
@@ -345,7 +420,7 @@ final class AudioListener {
         busy = true
         defer { busy = false }
         guard #available(macOS 14.2, *) else { return .nothing("needs macOS 14.2 or later") }
-        return await runFirstLine(lines: lines, language: language, deadline: deadline, reading: reading, progress: progress)
+        return await runFirstLine(lines: lines, language: language, deadline: deadline, range: range, reading: reading, progress: progress)
     }
 
     @available(macOS 14.2, *)
@@ -353,24 +428,23 @@ final class AudioListener {
         lines: [(time: Double, text: String)],
         language: String,
         deadline: Double,
+        range: ClosedRange<Double>,
         reading: @escaping @MainActor () -> Reading?,
         progress: @escaping @MainActor (String) -> Void
     ) async -> Outcome {
         let prepared = await recognizerReady(for: language)
         guard let recognizer = prepared.recognizer else { return .nothing(prepared.failure ?? "speech recognition is not available") }
         if let used = prepared.language, used != language { progress("listening in \(used): this Mac has no speech recognition of its own for \(language)") }
-        let tap = SystemAudioTap()
-        do { try tap.start() } catch { return .nothing("could not listen to the sound: \(error)") }
-        defer {
-            tap.setSink(nil)
-            tap.stop()
-        }
+        let tap = MusicEar()
+        do { try tap.prepare() } catch { return .nothing("could not listen to the sound: \(error)") }
+        defer { tap.stop() }
+        let hints = AudioListening.hints(from: lines.map(\.text))
 
         guard let first = await playing(reading) else { return .nothing("the song stopped or changed before the first line was heard") }
         guard Self.speedCanBeFollowed(first.rate) else { return .nothing("it is playing at a speed that cannot be followed (\(String(format: "%.2f", first.rate))x)") }
         var rate = first.rate
         guard first.position <= deadline else { return .nothing("the song was already past where the first line could be heard") }
-        guard var live = openWindow(recognizer: recognizer, tap: tap, at: reading()?.position ?? first.position) else {
+        guard var live = openWindow(recognizer: recognizer, tap: tap, hints: hints, at: reading()?.position ?? first.position) else {
             return .nothing("speech recognition could not be set up")
         }
 
@@ -401,7 +475,7 @@ final class AudioListener {
                 guard again.position <= deadline else { return .nothing("the song was moved past where the first line could be heard") }
                 guard Self.speedCanBeFollowed(again.rate) else { return .nothing("it is playing at a speed that cannot be followed (\(String(format: "%.2f", again.rate))x)") }
                 rate = again.rate
-                guard let reopened = openWindow(recognizer: recognizer, tap: tap, at: reading()?.position ?? again.position) else {
+                guard let reopened = openWindow(recognizer: recognizer, tap: tap, hints: hints, at: reading()?.position ?? again.position) else {
                     return .nothing("speech recognition could not be set up")
                 }
                 live = reopened
@@ -412,7 +486,7 @@ final class AudioListener {
             let done = live
             let wall = ProcessInfo.processInfo.systemUptime - done.began
             guard let position = reading()?.position,
-                  let next = openWindow(recognizer: recognizer, tap: tap, at: position)
+                  let next = openWindow(recognizer: recognizer, tap: tap, hints: hints, at: position)
             else {
                 done.window.cancel()
                 return .nothing("the song stopped or changed before the first line was heard")
@@ -420,7 +494,7 @@ final class AudioListener {
             live = next
             let heard = await done.window.finish()
             let counts = done.window.counts
-            let audio = Double(counts.frames) / tap.sampleRate
+            let audio = Double(counts.frames) / done.sampleRate
             if counts.loudShare >= 0.02 {
                 anyLoud = true
                 silent = 0
@@ -430,7 +504,7 @@ final class AudioListener {
             if abs(audio - wall) < 2.5 {
                 if let why = heard.failure, heard.segments.isEmpty { failure = why }
                 listened.add(start: done.start, length: min(audio, wall), rate: rate, segments: heard.segments)
-                if let found = FirstLineListening.find(lines: lines, heard: listened.words) {
+                if let found = FirstLineListening.find(lines: lines, heard: listened.words, range: range) {
                     live.window.cancel()
                     let estimate = AlignmentEstimate(offset: found.offset, agreeing: found.agreeing, tested: found.tested)
                     return abs(found.offset) >= AudioListening.minimumShift ? .move(estimate) : .fits(estimate)
