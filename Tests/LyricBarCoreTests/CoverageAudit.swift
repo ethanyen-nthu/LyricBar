@@ -84,10 +84,24 @@ final class CoverageAudit: XCTestCase {
         let query = TrackQuery(title: fields[1], artist: fields[2], album: video ? "" : fields[3], duration: duration)
         let words = sources.filter(\.givesWordTiming)
         do {
-            let result = try await LyricsProvider().lookup(
+            var result = try await LyricsProvider().lookup(
                 query, first: amll, extra: FallbackChain(sources), words: words.first, moreWords: Array(words.dropFirst()),
                 names: AppleSongNames(), isVideo: video
             )
+            if video, result.record?.hasSynced != true, result.failure == nil {
+                // The app then reads the video's own title, and takes the studio recording's lyrics to move them onto it.
+                let text = YouTubeTitle.VideoText(title: "\(fields[2]) - \(fields[1]) (Official Music Video)", channel: fields[2])
+                let again = try await LyricsProvider().lookupVideo(text, duration: duration, tried: [query, query.cleaned()])
+                result.trace += again.trace
+                if var found = again.record {
+                    if found.hasSynced, !WordTimingUpgrade.hasWords(found) {
+                        let moved = await LyricsProvider().shiftedWordCopy(for: found, query: query, seen: again.candidates, sources: words, alsoAsPlaying: true)
+                        result.trace += moved.trace
+                        found = moved.record ?? found
+                    }
+                    result.record = found
+                }
+            }
             row.trace = result.trace + (result.failure.map { ["failed: \($0)"] } ?? [])
             if let record = result.record {
                 row.source = LyricSourceName.name(forRecordID: record.id)
@@ -131,7 +145,7 @@ final class CoverageAudit: XCTestCase {
             let label = video ? "AS VIDEO" : "AS SONG"
             for row in rows.sorted(by: { $0.kind < $1.kind }) {
                 print("COV \(label) [\(row.kind)] \(row.country) \(row.name): \(row.source) \(Int(row.share * 100))% of lines, \(String(format: "%.1f", row.seconds)) s")
-                if row.kind != "words" { for step in row.trace.suffix(12) { print("COV     \(step)") } }
+                if row.kind != "words" { for step in row.trace.suffix(16) { print("COV     \(step)") } }
             }
             var counts: [String: Int] = [:]
             for row in rows { counts[row.kind, default: 0] += 1 }

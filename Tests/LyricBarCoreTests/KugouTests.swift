@@ -344,7 +344,7 @@ final class WordTimingLookupTests: XCTestCase {
         let other = wordTimed(text: ["Totally other words", "Nothing alike here", "Another line again", "Somewhere else", "Far away now", "Not the same"])
         let result = try await provider.lookup(query, words: KgStubWords(record: sample(other, id: -5)))
         XCTAssertEqual(result.record?.id, 7)
-        XCTAssertTrue(result.trace.contains { $0.contains("Stub: no word-timed copy") })
+        XCTAssertTrue(result.trace.contains { $0.contains("Stub: a word-timed copy, but it does not agree") })
     }
 
     func testACopyThreeSecondsAwayHasItsWordsMovedOntoLRCLIBsLines() async throws {

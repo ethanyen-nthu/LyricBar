@@ -471,10 +471,25 @@ public struct LyricsProvider: Sendable {
                 && (haveArtist.contains(wantArtist) || wantArtist.contains(haveArtist))
             let diff = abs(duration - q.duration)
             guard diff <= (sameArtist ? 4 : 1.5) else { continue }
+            if !sameArtist, plainlySomeoneElse(record.artistName ?? "", q.artist), q.title.split(separator: " ").count < 4 { continue }
             let score = diff + record.lyricsRank + (sameArtist ? 0 : 2)
             if best == nil || score < best!.score { best = (record, score) }
         }
         return best?.record
+    }
+
+    /// Two artists both written in Latin letters with no word in common. An artist can be spelled in another script
+    /// ("Eric Chou" and 周興哲), but these two are different people, and a short title such as "Broken Halo" is the
+    /// name of many songs. (A long one is most likely a cover, which is sung to the same words.)
+    static func plainlySomeoneElse(_ a: String, _ b: String) -> Bool {
+        func words(_ name: String) -> Set<String>? {
+            let plain = name.folding(options: [.diacriticInsensitive, .caseInsensitive, .widthInsensitive], locale: nil).lowercased()
+            let letters = plain.unicodeScalars.filter { $0.properties.isAlphabetic }
+            guard letters.count >= 3, letters.allSatisfy({ $0.isASCII }) else { return nil }
+            return Set(plain.split { !$0.isLetter && !$0.isNumber }.map(String.init)).subtracting(["the", "and", "feat", "ft", "with", "dj", "mc"])
+        }
+        guard let one = words(a), let other = words(b), !one.isEmpty, !other.isEmpty else { return false }
+        return one.isDisjoint(with: other)
     }
 
     /// The same song by the same artist whose length is a few seconds off. Services cut

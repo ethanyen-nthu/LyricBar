@@ -270,12 +270,12 @@ final class VideoWordTimingLookupTests: XCTestCase {
         XCTAssertEqual(result.timingBase?.id, 1, "the studio recording is judged from the copy that was replaced")
     }
 
-    func testASongThatIsNotAVideoIsLeftAlone() async throws {
+    func testALongerCutOfASongGetsTheUsualOnesWordsOnItsOwnLines() async throws {
         let studio = StudioWordSource(record: makeRecord(wordTimed(), id: -5, duration: 200))
         let result = try await provider().lookup(video, words: studio, isVideo: false)
-        XCTAssertEqual(result.record?.id, 1)
-        XCTAssertFalse(WordTimingUpgrade.hasWords(try XCTUnwrap(result.record)))
-        XCTAssertNil(result.timingBase, "nothing was replaced")
+        let found = try XCTUnwrap(result.record)
+        XCTAssertTrue(WordTimingUpgrade.hasWords(found))
+        XCTAssertEqual(LRC.parse(try XCTUnwrap(found.syncedLyrics))[0].time, 42.0, accuracy: 0.011)
     }
 
     func testASongWhoseWordTimedCopyIsCutAnotherWayGetsItsWordsMovedOntoTheLines() async throws {

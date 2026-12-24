@@ -115,8 +115,15 @@ final class LyricsProviderTests: XCTestCase {
         let otherTitle = record(id: 4, duration: 200, synced: "[00:01.00]x", title: "Different", artist: "Main")
 
         XCTAssertEqual(LyricsProvider.pickSameRecording([otherTitle, sameArtist], for: q)?.id, 1)
-        // A different artist is only trusted when the length agrees almost exactly.
-        XCTAssertEqual(LyricsProvider.pickSameRecording([otherArtistClose], for: q)?.id, 2)
+        // An artist spelled in another script is only trusted when the length agrees almost exactly.
+        let otherScript = record(id: 5, duration: 200.5, synced: "[00:01.00]x", title: "Song", artist: "周興哲")
+        XCTAssertEqual(LyricsProvider.pickSameRecording([otherScript], for: q)?.id, 5)
+        // Another name in the same letters is another person's song, unless the title is too long to be a coincidence.
+        XCTAssertNil(LyricsProvider.pickSameRecording([otherArtistClose], for: q))
+        let cover = record(id: 6, duration: 200.5, synced: "[00:01.00]x", title: "Paper boats on the river", artist: "Someone Else")
+        XCTAssertEqual(LyricsProvider.pickSameRecording([cover], for: TrackQuery(title: "Paper boats on the river", artist: "Main", album: "", duration: 200))?.id, 6)
+        XCTAssertFalse(LyricsProvider.plainlySomeoneElse("The Main Band", "Main"))
+        XCTAssertFalse(LyricsProvider.plainlySomeoneElse("Beyoncé", "BEYONCE"))
         XCTAssertNil(LyricsProvider.pickSameRecording([otherArtistFar, otherTitle], for: q))
         XCTAssertNil(LyricsProvider.pickSameRecording([sameArtist], for: TrackQuery(title: "Song", artist: "Main", album: "", duration: 0)))
     }
