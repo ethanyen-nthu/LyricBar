@@ -81,6 +81,40 @@ extension LyricsProvider {
         return LookupResult(record: nil, failure: run.firstFailure, trace: run.trace, candidates: run.seen)
     }
 
+    /// A video whose lyrics were not found under `query`: looked for by what its title says, then by the names the
+    /// song has on Apple Music (키키 is KiiiKiii abroad), and what is found gets its word timing moved onto the video.
+    public func lookupVideo(
+        _ video: YouTubeTitle.VideoText,
+        query: TrackQuery,
+        words: [any FallbackLyricsSource],
+        names: (any SongNameSource)?
+    ) async throws -> LookupResult {
+        var asked = query
+        var result = try await lookupVideo(video, duration: query.duration, tried: [query, query.cleaned()])
+        if result.record == nil, result.failure == nil, let names {
+            for other in await names.names(for: query, isVideo: true) {
+                result.trace.append("also known as \"\(other.title)\" by \"\(other.artist)\":")
+                let text = YouTubeTitle.VideoText(title: "\(other.artist) - \(other.title)", channel: other.artist)
+                let again = try await lookupVideo(text, duration: query.duration)
+                result.trace += again.trace
+                guard again.record != nil else { continue }
+                let trace = result.trace
+                result = again
+                result.trace = trace
+                asked = other
+                break
+            }
+        }
+        guard let found = result.record, found.hasSynced, !WordTimingUpgrade.hasWords(found), !words.isEmpty else { return result }
+        let moved = await shiftedWordCopy(for: found, query: asked, seen: result.candidates, sources: words, alsoAsPlaying: true)
+        result.trace += moved.trace
+        if let better = moved.record {
+            result.timingBase = found
+            result.record = better
+        }
+        return result
+    }
+
     private static func pairKey(_ title: String, _ artist: String) -> String {
         YouTubeTitle.key(title) + "|" + YouTubeTitle.key(artist)
     }

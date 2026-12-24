@@ -91,16 +91,10 @@ final class CoverageAudit: XCTestCase {
             if video, result.record?.hasSynced != true, result.failure == nil {
                 // The app then reads the video's own title, and takes the studio recording's lyrics to move them onto it.
                 let text = YouTubeTitle.VideoText(title: "\(fields[2]) - \(fields[1]) (Official Music Video)", channel: fields[2])
-                let again = try await LyricsProvider().lookupVideo(text, duration: duration, tried: [query, query.cleaned()])
+                let again = try await LyricsProvider().lookupVideo(text, query: query, words: words, names: AppleSongNames())
                 result.trace += again.trace
-                if var found = again.record {
-                    if found.hasSynced, !WordTimingUpgrade.hasWords(found) {
-                        let moved = await LyricsProvider().shiftedWordCopy(for: found, query: query, seen: again.candidates, sources: words, alsoAsPlaying: true)
-                        result.trace += moved.trace
-                        found = moved.record ?? found
-                    }
-                    result.record = found
-                }
+                result.record = again.record ?? result.record
+                result.failure = again.failure
             }
             row.trace = result.trace + (result.failure.map { ["failed: \($0)"] } ?? [])
             if let record = result.record {
@@ -140,7 +134,7 @@ final class CoverageAudit: XCTestCase {
                     for await row in group { rows.append(row) }
                 }
                 // The app asks about one song at a time; LRCLIB turns away anyone asking about many at once.
-                try await Task.sleep(nanoseconds: 1_500_000_000)
+                try await Task.sleep(nanoseconds: 2_500_000_000)
             }
             let label = video ? "AS VIDEO" : "AS SONG"
             for row in rows.sorted(by: { $0.kind < $1.kind }) {

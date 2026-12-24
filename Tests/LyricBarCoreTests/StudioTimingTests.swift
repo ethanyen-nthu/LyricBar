@@ -137,6 +137,29 @@ final class StudioTimingTests: XCTestCase {
         XCTAssertFalse(result.studioOnly)
     }
 
+    /// Kept under the name the singer has abroad only.
+    private struct Abroad: LyricsSource, SongNameSource {
+        let copies: [LRCLIBRecord]
+        func get(_ q: TrackQuery) async throws -> LRCLIBRecord? { nil }
+        func search(title: String?, artist: String?, query: String?) async throws -> [LRCLIBRecord] {
+            [title, artist, query].compactMap { $0 }.joined(separator: " ").contains("FAKE BAND") ? copies : []
+        }
+        func names(for query: TrackQuery, isVideo: Bool) async -> [TrackQuery] {
+            [TrackQuery(title: "Paper Sky", artist: "FAKE BAND", album: "", duration: query.duration)]
+        }
+    }
+
+    func testAVideoIsLookedForByTheNameTheSongHasAbroad() async throws {
+        let source = Abroad(copies: (0..<3).map { studioCopy($0, name: "Paper Sky", artist: "FAKE BAND", length: 260 + Double($0)) })
+        let video = YouTubeTitle.VideoText(title: "가짜밴드 - Paper Sky MV", channel: "가짜밴드")
+        let query = TrackQuery(title: "Paper Sky", artist: "가짜밴드", album: "", duration: 303)
+        let found = try await LyricsProvider(client: source).lookupVideo(video, query: query, words: [], names: source)
+        XCTAssertNotNil(found.record, found.trace.joined(separator: "\n"))
+        XCTAssertTrue(found.studioOnly)
+        let without = try await LyricsProvider(client: source).lookupVideo(video, query: query, words: [], names: nil)
+        XCTAssertNil(without.record)
+    }
+
     func testNothingIsInventedWhenNoCopyIsTheSong() async throws {
         let source = Copies(all: [studioCopy(1, name: "Another Song", length: 261)])
         let result = try await LyricsProvider(client: source).lookupVideo(mv, duration: 303)

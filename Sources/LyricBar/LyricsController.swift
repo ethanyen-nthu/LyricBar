@@ -896,7 +896,7 @@ final class LyricsController: ObservableObject {
                     let videoID = String(id.dropFirst("youtube:".count))
                     let text = await MainActor.run { browser.videoText(for: videoID) }
                     if let text, !Task.isCancelled {
-                        let again = try await provider.lookupVideo(text, duration: query.duration, tried: [query, query.cleaned()])
+                        let again = try await provider.lookupVideo(text, query: query, words: wordSources, names: names)
                         result.trace += ["looked at the video's title again, not only as \"\(query.title)\" by \"\(query.artist)\":"] + again.trace
                         if let found = again.record {
                             result.record = found
@@ -904,15 +904,7 @@ final class LyricsController: ObservableObject {
                             result.speed = again.speed
                             let known = Set(result.candidates.map(\.id))
                             result.candidates += again.candidates.filter { !known.contains($0.id) }
-                            result.timingBase = nil
-                            if found.hasSynced, !WordTimingUpgrade.hasWords(found), !wordSources.isEmpty {
-                                let moved = await provider.shiftedWordCopy(for: found, query: query, seen: result.candidates, sources: wordSources, alsoAsPlaying: true)
-                                result.trace += moved.trace
-                                if let better = moved.record {
-                                    result.timingBase = found
-                                    result.record = better
-                                }
-                            }
+                            result.timingBase = again.timingBase
                         } else if result.record == nil {
                             result.failure = again.failure
                         }
