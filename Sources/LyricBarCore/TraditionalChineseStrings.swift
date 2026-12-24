@@ -941,7 +941,6 @@ enum TraditionalChineseStrings {
         ("Lower or raise everything your Mac plays, at the same speed, or have every song played in the key you pick.", "降低或升高 Mac 播放的所有聲音，速度不變；也可以讓每首歌都用你選的調播放。"),
         ("%@ minor", "%@ 小調"),
         ("%@ major", "%@ 大調"),
-        ("Listening for this song's key. It usually takes about ten seconds, and until then nothing is moved to a key.", "正在聽這首歌的調，通常約需十秒，在那之前不會移調。"),
         ("Play a song and LyricBar works out its key by listening.", "播放一首歌，LyricBar 會聽出它的調。"),
         ("This song: %@, played as it is.", "這首歌：%@，以原調播放。"),
         ("This song: %1$@, now played in %2$@ (%3$@).", "這首歌：%1$@，現在以 %2$@ 播放（%3$@）。"),
@@ -950,6 +949,8 @@ enum TraditionalChineseStrings {
         ("By steps", "依半音"),
         ("To a key", "到指定的調"),
         ("Play every song in", "每首歌都用這個調播放"),
-        ("Wrong key? This song is in", "調不對？這首歌是"),
+        ("Listening for this song's key. It usually takes a few seconds, and until then the song plays as it is.", "正在聽這首歌的調，通常只需幾秒，在那之前會以原調播放。"),
+        ("Sounds wrong? It could also be", "聽起來不對？也可能是"),
+        ("This song is in", "這首歌是"),
     ]
 }

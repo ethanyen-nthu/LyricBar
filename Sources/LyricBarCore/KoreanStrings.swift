@@ -941,7 +941,6 @@ enum KoreanStrings {
         ("Lower or raise everything your Mac plays, at the same speed, or have every song played in the key you pick.", "Mac에서 재생되는 모든 소리를 속도는 그대로 두고 낮추거나 높여요. 모든 노래를 고른 키로 들을 수도 있어요."),
         ("%@ minor", "%@ 단조"),
         ("%@ major", "%@ 장조"),
-        ("Listening for this song's key. It usually takes about ten seconds, and until then nothing is moved to a key.", "이 곡의 키를 듣고 있어요. 보통 10초쯤 걸리고, 그전에는 키를 맞추지 않아요."),
         ("Play a song and LyricBar works out its key by listening.", "노래를 재생하면 LyricBar가 듣고 키를 알아내요."),
         ("This song: %@, played as it is.", "이 곡: %@, 원래대로 재생 중이에요."),
         ("This song: %1$@, now played in %2$@ (%3$@).", "이 곡: %1$@, 지금은 %2$@(으)로 재생 중이에요(%3$@)."),
@@ -950,6 +949,8 @@ enum KoreanStrings {
         ("By steps", "반음 단위로"),
         ("To a key", "키에 맞추기"),
         ("Play every song in", "모든 노래를 이 키로 재생"),
-        ("Wrong key? This song is in", "키가 틀렸나요? 이 곡은"),
+        ("Listening for this song's key. It usually takes a few seconds, and until then the song plays as it is.", "이 곡의 키를 듣고 있어요. 보통 몇 초면 되고, 그전에는 원래대로 재생돼요."),
+        ("Sounds wrong? It could also be", "이상하게 들리나요? 다른 후보"),
+        ("This song is in", "이 곡의 키"),
     ]
 }

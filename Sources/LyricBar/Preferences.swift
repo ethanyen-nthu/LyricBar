@@ -752,7 +752,7 @@ extension Preferences {
         lyricLead = c.value(.lyricLead, lyricLead)
         trackOffsets = c.value(.trackOffsets, trackOffsets)
         trackScales = c.value(.trackScales, trackScales)
-        songKeys = c.value(.songKeys, songKeys)
+        songKeys = c.value(.songKeys, songKeys).filter(\.value.isTrusted)
         linesBefore = c.value(.linesBefore, linesBefore)
         linesAfter = c.value(.linesAfter, linesAfter)
         showRomanization = c.value(.showRomanization, showRomanization)

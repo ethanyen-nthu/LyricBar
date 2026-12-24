@@ -35,6 +35,9 @@ final class SoundEffects: ObservableObject {
     @Published private(set) var songKey: SongKey?
     /// Whether a song is playing whose key is still being worked out.
     @Published private(set) var findingKey = false
+    /// The other keys it could be, likeliest first, for when the answer is wrong.
+    @Published private(set) var otherKeys: [SongKey] = []
+    private var keptKey = false
     private var songID: String?
     private var finder: KeyFinder?
     private var songSince = Date.distantPast
@@ -119,6 +122,8 @@ final class SoundEffects: ObservableObject {
         songSince = Date()
         songKey = id.flatMap { store?.prefs.songKeys[$0] }
         findingKey = false
+        otherKeys = []
+        keptKey = false
         reconfigure()
     }
 
@@ -127,6 +132,8 @@ final class SoundEffects: ObservableObject {
         guard let id = songID else { return }
         store?.prefs.songKeys[id] = key
         finder = nil
+        otherKeys = []
+        keptKey = false
         songKey = key
         reconfigure()
     }
@@ -150,11 +157,12 @@ final class SoundEffects: ObservableObject {
         running.configure(resolved(settings))
     }
 
-    /// Hands the last second of music to the key finder while the pitch card is on and the song's key is not known.
+    /// Hands the music heard since the last time to the key finder. It listens whenever the effects are on, so
+    /// the key is usually known by the time the pitch card is opened, and goes on through the song, because a mix
+    /// or a mashup changes key on the way.
     @available(macOS 14.2, *)
     private func listenForKey(_ running: AudioEffectsEngine) {
-        guard let store, store.prefs.audioEffects.pitchOn, playing, let id = songID,
-              store.prefs.songKeys[id] == nil, finder?.isDone != true else {
+        guard let store, playing, let id = songID, store.prefs.songKeys[id]?.byHand != true else {
             if findingKey { findingKey = false }
             _ = running.takeHeard(false)
             return
@@ -162,23 +170,30 @@ final class SoundEffects: ObservableObject {
         let sound = running.takeHeard(true)
         if songKey == nil, !findingKey { findingKey = true }
         // The end of the song before may still be in the first moment.
-        guard Date().timeIntervalSince(songSince) > 2, !sound.isEmpty else { return }
+        guard Date().timeIntervalSince(songSince) > 0.9, !sound.isEmpty else { return }
         let rate = running.processor.sampleRate
-        var working = finder.flatMap { $0.sampleRate == rate ? $0 : nil } ?? KeyFinder(sampleRate: rate)
+        var working = finder.flatMap { $0.sampleRate == rate ? $0 : nil } ?? KeyFinder(sampleRate: rate, hint: songKey)
         working.add(sound)
         finder = working
-        if let found = working.key, found != songKey {
+        if working.others != otherKeys { otherKeys = working.others }
+        guard let found = working.key else { return }
+        if found != songKey {
+            let moved = found.scale != songKey?.scale
             songKey = found
             findingKey = false
-            EventLog.shared.note("song key: \(MusicalKey.name(found.tonic)) \(found.minor ? "minor" : "major") after \(Int(working.seconds)) s, pitch moved by \(semitones)")
-            reconfigure()
+            if moved {
+                EventLog.shared.note(String(format: "song key: %@ %@ after %.0f s (%.0f%% sure), pitch moved by %ld",
+                                            MusicalKey.name(found.tonic), found.minor ? "minor" : "major", working.seconds, working.confidence * 100, semitones))
+                reconfigure()
+            }
         }
-        // Only an answer it has stopped doubting is kept for the next time.
-        if working.isDone, let found = working.key {
+        // Kept for the next time once, while it is about the beginning, where the next time starts.
+        if working.seconds >= 25, !keptKey {
+            keptKey = true
             if store.prefs.songKeys.count >= 1_000, let old = store.prefs.songKeys.first(where: { !$0.value.byHand })?.key {
                 store.prefs.songKeys[old] = nil
             }
-            store.prefs.songKeys[id] = found
+            if store.prefs.songKeys[id] != found { store.prefs.songKeys[id] = found }
         }
     }
 
@@ -369,7 +384,10 @@ final class SoundEffects: ObservableObject {
             var audibleThen: Int64 = 0
             var seconds = 0
             while !Task.isCancelled {
-                try? await Task.sleep(nanoseconds: 1_000_000_000)
+                try? await Task.sleep(nanoseconds: 500_000_000)
+                guard !Task.isCancelled else { return }
+                self.listenForKey(running)
+                try? await Task.sleep(nanoseconds: 500_000_000)
                 guard !Task.isCancelled else { return }
                 seconds += 1
                 if seconds == 30 { self.attempts = 0 }

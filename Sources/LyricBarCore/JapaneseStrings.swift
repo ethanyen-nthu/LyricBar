@@ -941,7 +941,6 @@ enum JapaneseStrings {
         ("Lower or raise everything your Mac plays, at the same speed, or have every song played in the key you pick.", "Macで再生される音を、速さを変えずに下げたり上げたりします。選んだキーですべての曲を流すこともできます。"),
         ("%@ minor", "%@マイナー"),
         ("%@ major", "%@メジャー"),
-        ("Listening for this song's key. It usually takes about ten seconds, and until then nothing is moved to a key.", "この曲のキーを聞き取っています。ふつう10秒ほどかかり、それまではキーを合わせません。"),
         ("Play a song and LyricBar works out its key by listening.", "曲を再生すると、LyricBarが聞き取ってキーを調べます。"),
         ("This song: %@, played as it is.", "この曲：%@、そのまま再生中です。"),
         ("This song: %1$@, now played in %2$@ (%3$@).", "この曲：%1$@、今は%2$@で再生中です（%3$@）。"),
@@ -950,6 +949,8 @@ enum JapaneseStrings {
         ("By steps", "半音ごと"),
         ("To a key", "キーに合わせる"),
         ("Play every song in", "すべての曲をこのキーで再生"),
-        ("Wrong key? This song is in", "キーが違うときは、この曲は"),
+        ("Listening for this song's key. It usually takes a few seconds, and until then the song plays as it is.", "この曲のキーを聞き取っています。ふつう数秒で終わり、それまでは元のまま再生します。"),
+        ("Sounds wrong? It could also be", "違って聞こえますか？ほかの候補"),
+        ("This song is in", "この曲のキー"),
     ]
 }

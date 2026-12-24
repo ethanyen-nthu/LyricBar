@@ -587,7 +587,7 @@ private struct PitchControls: View {
     private var songNote: String {
         guard let key = effects.songKey else {
             return effects.findingKey
-                ? tr("Listening for this song's key. It usually takes about ten seconds, and until then nothing is moved to a key.")
+                ? tr("Listening for this song's key. It usually takes a few seconds, and until then the song plays as it is.")
                 : tr("Play a song and LyricBar works out its key by listening.")
         }
         let move = effects.semitones
@@ -647,8 +647,22 @@ private struct PitchControls: View {
                 .font(.system(size: 11.5))
                 .foregroundStyle(UI.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)
+            if !effects.otherKeys.isEmpty, effects.songKey?.byHand != true {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text(tr("Sounds wrong? It could also be"))
+                        .font(.system(size: 12.5))
+                        .foregroundStyle(UI.textPrimary)
+                    WrapLayout(spacing: 7) {
+                        ForEach(effects.otherKeys, id: \.scale) { key in
+                            ChipButton(title: key.title, selected: false) {
+                                effects.setSongKey(SongKey(tonic: key.tonic, minor: key.minor, byHand: true))
+                            }
+                        }
+                    }
+                }
+            }
             HStack(spacing: 10) {
-                Text(tr("Wrong key? This song is in"))
+                Text(tr("This song is in"))
                     .font(.system(size: 12.5))
                     .foregroundStyle(UI.textPrimary)
                 MenuPicker(selection: chosenKey, options: keyOptions, width: 170)

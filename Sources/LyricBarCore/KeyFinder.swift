@@ -10,18 +10,24 @@ public struct SongKey: Equatable, Codable, Sendable {
     public var minor: Bool
     /// The person said so, so listening never changes it.
     public var byHand: Bool
+    /// Which version of the listening found it (nil: by hand, or before 0.7.56, whose answers were too often wrong).
+    public var heardBy: Int?
 
-    public init(tonic: Int, minor: Bool, byHand: Bool = false) {
+    public init(tonic: Int, minor: Bool, byHand: Bool = false, heardBy: Int? = nil) {
         self.tonic = ((tonic % 12) + 12) % 12
         self.minor = minor
         self.byHand = byHand
+        self.heardBy = heardBy
     }
 
     /// The major key with the same notes: the key itself, or for A minor, C.
     public var scale: Int { minor ? (tonic + 3) % 12 : tonic }
 
+    /// Whether a saved answer can still be believed.
+    public var isTrusted: Bool { byHand || heardBy == KeyFinder.version }
+
     public func shifted(by semitones: Int) -> SongKey {
-        SongKey(tonic: tonic + semitones, minor: minor, byHand: byHand)
+        SongKey(tonic: tonic + semitones, minor: minor, byHand: byHand, heardBy: heardBy)
     }
 
     /// The smallest move that gives the song the notes of the major key `target`. A minor song stays minor,
@@ -31,78 +37,111 @@ public struct SongKey: Equatable, Codable, Sendable {
     }
 }
 
-/// Works out the key of a song from its sound.
+/// Works out the key of a song from its sound, and keeps listening in case it changes.
 ///
-/// Every third of a second it finds the notes sounding (peaks of a long spectrum, each also counted a little
-/// for the lower notes it could be an overtone of, after allowing for a recording that is tuned a bit sharp or
-/// flat), adds them up over the song, and compares the total with how often each note is used in each key.
-///
-/// Tried on 606 pop songs from the POP909 set, played by a synthesizer with drums and up to a quarter of a
-/// semitone out of tune: the first answer, usually after 9 seconds, had the right notes for 92 to 94 in a
-/// hundred, and the one after a minute for 96. Real recordings with singing may do less well.
+/// Every third of a second it finds the notes sounding: the peaks of a long spectrum that stand out from what is
+/// around them, after allowing for a recording tuned a bit sharp or flat. A small network (`KeyModel`), shown the
+/// notes of about a second and a half at a time as seen from each of the twelve home notes, says how much they
+/// sound like home. It learnt that from real songs whose keys were written down by people; how, and how well it
+/// does on songs it never heard, is in `scripts/key-model`.
 public struct KeyFinder: Sendable {
+    /// Raised when the listening changes so much that keys found before should be found again.
+    public static let version = 2
+
     static let window = 8192
     static let hop = 4096
-    /// The spectrum is taken at about 12 kHz: the notes that tell the key are all well below 6 kHz.
     static let workingRate = 12_000.0
-    private static let lowest = 60.0
-    private static let highest = 1_500.0
-    /// An answer is given when it stands out this much, or after `latest` seconds whatever it does.
-    private static let clear = 0.15
-    private static let earliest = 8.0
-    private static let latest = 30.0
-    /// The answer is looked at once more here, and then it stands.
-    private static let final = 60.0
-    private static let clearEnoughToChange = 0.08
+    /// The notes looked at: six octaves from the A at 55 Hz.
+    static let firstNote = 33
+    static let noteCount = 72
+    /// Stretches of the spectrum shown to the network at a time.
+    static let framesPerLook = 4
+    /// How many looks back are remembered, about 45 seconds, so that a song that changes key is followed.
+    static let memory = 33
 
     public let sampleRate: Double
     /// The answer so far.
     public private(set) var key: SongKey?
-    /// Whether it has heard all it needs.
-    public private(set) var isDone = false
+    /// How sure it is that the song has the notes of `key`, from 0 to 1.
+    public private(set) var confidence = 0.0
+    /// The other keys it could be, likeliest first.
+    public private(set) var others: [SongKey] = []
     /// Seconds of music heard (silence not counted).
     public private(set) var seconds = 0.0
+    /// How likely each key is by what has been heard lately: the major keys from C, then the minor ones.
+    public private(set) var chances: [Double] = []
 
     private let factor: Int
     private let rate: Double
     private let hann: [Float]
-    private var partial: Float = 0
-    private var partialCount = 0
+    /// The filter in front of the lower rate, and the last samples it needs.
+    private let lowPass: [Float]
+    private var tail: [Float]
+    private var untilNext: Int
     private var buffer: [Float] = []
-    private var notes = [Double](repeating: 0, count: 12)
     private var tuneX = 0.0
     private var tuneY = 0.0
+    private var look = [Float](repeating: 0, count: KeyFinder.noteCount)
+    private var lookFrames = 0
+    private var looks: [KeyModel.Look] = []
+    /// A different answer, and how many looks in a row it has been ahead.
+    private var rival: (scale: Int, times: Int) = (-1, 0)
 
-    public init(sampleRate: Double) {
+    /// `hint` is the key this song had the last time: it is the answer until what is heard clearly says otherwise.
+    public init(sampleRate: Double, hint: SongKey? = nil) {
         self.sampleRate = sampleRate
         factor = max(1, Int((sampleRate / Self.workingRate).rounded()))
         rate = sampleRate / Double(factor)
         let n = Self.window
         hann = (0..<n).map { Float(0.5 - 0.5 * cos(2 * Double.pi * Double($0) / Double(n - 1))) }
+        // A windowed sinc that lets through what is below 4.5 kHz or so.
+        let taps = factor * 16 + 1
+        let cut = 0.42 / Double(factor)
+        var filter = (0..<taps).map { i -> Double in
+            let x = Double(i) - Double(taps - 1) / 2
+            let sinc = x == 0 ? 2 * cut : sin(2 * Double.pi * cut * x) / (Double.pi * x)
+            return sinc * (0.5 - 0.5 * cos(2 * Double.pi * (Double(i) + 0.5) / Double(taps)))
+        }
+        let sum = filter.reduce(0, +)
+        filter = filter.map { $0 / sum }
+        lowPass = factor == 1 ? [1] : filter.map(Float.init)
+        tail = [Float](repeating: 0, count: lowPass.count - 1)
+        untilNext = 0
+        key = hint
+        hinted = hint != nil
         buffer.reserveCapacity(n * 2)
     }
 
+    private var hinted: Bool
+
     /// Takes the next stretch of the song, mixed to one channel.
     public mutating func add(_ samples: [Float]) {
-        guard !isDone else { return }
-        for sample in samples {
-            partial += sample
-            partialCount += 1
-            if partialCount == factor {
-                buffer.append(partial / Float(factor))
-                partial = 0
-                partialCount = 0
+        guard !samples.isEmpty else { return }
+        let taps = lowPass.count
+        let line = tail + samples
+        var at = untilNext
+        line.withUnsafeBufferPointer { l in
+            lowPass.withUnsafeBufferPointer { f in
+                while at + taps <= l.count {
+                    var sum: Float = 0
+                    for i in 0..<taps { sum += l[at + i] * f[i] }
+                    buffer.append(sum)
+                    at += factor
+                }
             }
         }
+        untilNext = at - (line.count - (taps - 1))
+        tail = Array(line.suffix(taps - 1))
+
         var start = 0
-        while !isDone, buffer.count - start >= Self.window {
-            analyze(from: start)
+        while buffer.count - start >= Self.window {
+            hear(from: start)
             start += Self.hop
         }
         if start > 0 { buffer.removeFirst(min(start, buffer.count)) }
     }
 
-    private mutating func analyze(from start: Int) {
+    private mutating func hear(from start: Int) {
         let n = Self.window
         var re = [Float](repeating: 0, count: n)
         var im = [Float](repeating: 0, count: n)
@@ -114,90 +153,89 @@ public struct KeyFinder: Sendable {
         }
         guard (energy / Float(n)).squareRoot() > 0.001 else { return }
         SpectrumAnalyzer.fft(&re, &im)
-
-        let low = max(2, Int(Self.lowest * Double(n) / rate))
-        let high = min(n / 2 - 2, Int(Self.highest * Double(n) / rate))
-        var size = [Double](repeating: 0, count: high + 2)
-        var loudest = 0.0
-        for bin in (low - 1)...(high + 1) {
-            size[bin] = Double(re[bin] * re[bin] + im[bin] * im[bin]).squareRoot()
-            if bin >= low, bin < high { loudest = max(loudest, size[bin]) }
-        }
-        guard loudest > 0 else { return }
-
-        var peaks: [(pitch: Double, weight: Double)] = []
-        for bin in low..<high where size[bin] > size[bin - 1] && size[bin] >= size[bin + 1] && size[bin] > loudest * 0.01 {
-            // Where between the bins the peak really is.
-            let a = log(size[bin - 1] + 1e-12), b = log(size[bin] + 1e-12), c = log(size[bin + 1] + 1e-12)
-            let bend = a - 2 * b + c
-            let offset = abs(bend) > 1e-12 ? 0.5 * (a - c) / bend : 0
-            let frequency = (Double(bin) + offset) * rate / Double(n)
-            peaks.append((69 + 12 * log2(frequency / 440), size[bin]))
-        }
-        for peak in peaks {
-            tuneX += peak.weight * cos(2 * Double.pi * peak.pitch)
-            tuneY += peak.weight * sin(2 * Double.pi * peak.pitch)
-        }
-        let tuning = atan2(tuneY, tuneX) / (2 * Double.pi)
-
-        var now = [Double](repeating: 0, count: 12)
-        for peak in peaks {
-            var share = 1.0
-            for harmonic in 1...4 {
-                let pitch = peak.pitch - 12 * log2(Double(harmonic)) - tuning
-                let nearest = pitch.rounded()
-                let fit = cos(Double.pi * (pitch - nearest))
-                now[((Int(nearest) % 12) + 12) % 12] += peak.weight * share * fit * fit
-                share *= 0.6
-            }
-        }
-        // Every stretch counts the same, however loud it is.
-        let most = now.max() ?? 0
-        guard most > 0 else { return }
-        for i in 0..<12 { notes[i] += now[i] / most }
+        var size = [Double](repeating: 0, count: n / 2 + 1)
+        for bin in 0...(n / 2) { size[bin] = Double(re[bin] * re[bin] + im[bin] * im[bin]).squareRoot() }
+        guard let notes = Self.notes(in: size, rate: rate, tuneX: &tuneX, tuneY: &tuneY) else { return }
+        for i in 0..<Self.noteCount { look[i] += notes[i] / Float(Self.framesPerLook) }
+        lookFrames += 1
         seconds += Double(seconds == 0 ? n : Self.hop) / rate
+        guard lookFrames == Self.framesPerLook else { return }
+        looks.append(KeyModel.shared.look(look))
+        if looks.count > Self.memory { looks.removeFirst() }
+        look = [Float](repeating: 0, count: Self.noteCount)
+        lookFrames = 0
+        chances = KeyModel.shared.chances(looks)
         decide()
     }
 
+    /// How strongly each of the 72 notes sounds, at a length of one, or nil when nothing does.
+    static func notes(in size: [Double], rate: Double, tuneX: inout Double, tuneY: inout Double) -> [Float]? {
+        let n = Double(window)
+        let low = max(2, Int(50 * n / rate))
+        let high = min(size.count - 2, Int(3_500 * n / rate))
+        var loudest = 0.0
+        for bin in low..<high { loudest = max(loudest, size[bin]) }
+        guard loudest > 0 else { return nil }
+        var running = [Double](repeating: 0, count: size.count + 1)
+        for bin in 0..<size.count { running[bin + 1] = running[bin] + size[bin] }
+
+        var peaks: [(pitch: Double, weight: Double)] = []
+        for bin in low..<high where size[bin] > size[bin - 1] && size[bin] >= size[bin + 1] && size[bin] > loudest * 0.002 {
+            // Where between the bins the peak really is.
+            let a = log(size[bin - 1] + 1e-12), b = log(size[bin] + 1e-12), c = log(size[bin + 1] + 1e-12)
+            let offset = min(0.5, max(-0.5, 0.5 * (a - c) / (a - 2 * b + c - 1e-12)))
+            let pitch = 69 + 12 * log2((Double(bin) + offset) * rate / n / 440)
+            tuneX += size[bin] * cos(2 * Double.pi * pitch)
+            tuneY += size[bin] * sin(2 * Double.pi * pitch)
+            // A note stands out from what is around it; a drum does not.
+            let reach = max(6, bin / 10)
+            let from = max(0, bin - reach), to = min(size.count, bin + reach + 1)
+            let around = (running[to] - running[from]) / Double(to - from)
+            peaks.append((pitch, size[bin].squareRoot() * log(max(1, size[bin] / around))))
+        }
+        let tuning = atan2(tuneY, tuneX) / (2 * Double.pi)
+        var out = [Double](repeating: 0, count: noteCount)
+        for peak in peaks {
+            let nearest = (peak.pitch - tuning).rounded()
+            let index = Int(nearest) - firstNote
+            guard index >= 0, index < noteCount else { continue }
+            let fit = cos(Double.pi * (peak.pitch - tuning - nearest))
+            out[index] = max(out[index], peak.weight * fit * fit)
+        }
+        let length = out.reduce(0) { $0 + $1 * $1 }.squareRoot() + 1e-9
+        return out.map { Float($0 / length) }
+    }
+
     private mutating func decide() {
-        guard seconds >= Self.earliest else { return }
-        let (best, margin) = Self.match(notes)
-        if let current = key {
-            guard seconds >= Self.final else { return }
-            if best.scale != current.scale, margin >= Self.clearEnoughToChange { key = best }
-            isDone = true
-        } else if margin >= Self.clear || seconds >= Self.latest {
-            key = best
-        }
-    }
-
-    /// How much each of the twelve notes, from the home note up, is used in major and in minor songs.
-    private static let majorUse = [5, 0.6, 3.6, 0.6, 4.4, 3.2, 0.7, 4.8, 0.7, 3.9, 1.0, 2.6]
-    private static let minorUse = [5, 0.6, 3.4, 4.4, 0.6, 3.4, 0.6, 4.6, 3.2, 0.8, 3.6, 1.0]
-
-    /// The key that fits best, and how far ahead it is of the best one with different notes.
-    static func match(_ notes: [Double]) -> (key: SongKey, margin: Double) {
-        var byScale = [(score: Double, key: SongKey)]()
-        for scale in 0..<12 {
+        // Major and minor keys with the same notes need the same move, so they are weighed together.
+        let scales = (0..<12).map { chances[$0] + chances[12 + ($0 + 9) % 12] }
+        func named(_ scale: Int) -> SongKey {
             let relative = (scale + 9) % 12
-            let major = likeness(notes, majorUse, scale)
-            let minor = likeness(notes, minorUse, relative)
-            byScale.append((score: max(major, minor), key: major >= minor ? SongKey(tonic: scale, minor: false) : SongKey(tonic: relative, minor: true)))
+            return chances[scale] >= chances[12 + relative]
+                ? SongKey(tonic: scale, minor: false, heardBy: Self.version)
+                : SongKey(tonic: relative, minor: true, heardBy: Self.version)
         }
-        byScale.sort { $0.score > $1.score }
-        return (byScale[0].key, byScale[0].score - byScale[1].score)
-    }
-
-    /// The correlation between the notes heard and a key's, from -1 to 1.
-    private static func likeness(_ notes: [Double], _ use: [Double], _ tonic: Int) -> Double {
-        let meanA = notes.reduce(0, +) / 12, meanB = use.reduce(0, +) / 12
-        var ab = 0.0, aa = 0.0, bb = 0.0
-        for i in 0..<12 {
-            let a = notes[(tonic + i) % 12] - meanA, b = use[i] - meanB
-            ab += a * b
-            aa += a * a
-            bb += b * b
+        let order = (0..<12).sorted { scales[$0] > scales[$1] }
+        defer {
+            confidence = key.map { scales[$0.scale] } ?? 0
+            others = order.filter { $0 != key?.scale }.prefix(3).map(named)
         }
-        return aa > 0 ? ab / (aa * bb).squareRoot() : 0
+        let best = order[0]
+        guard let current = key else {
+            if KeyPolicy.answers(chance: scales[best], after: seconds) { key = named(best) }
+            return
+        }
+        guard best != current.scale else {
+            rival = (-1, 0)
+            // The same notes, but now it sounds more like the other of the two keys that have them.
+            if !hinted { key = named(best) }
+            return
+        }
+        rival = rival.scale == best ? (best, rival.times + 1) : (best, 1)
+        if KeyPolicy.changes(to: scales[best], from: scales[current.scale], times: rival.times, after: seconds, hinted: hinted) {
+            key = named(best)
+            hinted = false
+            rival = (-1, 0)
+        }
     }
 }

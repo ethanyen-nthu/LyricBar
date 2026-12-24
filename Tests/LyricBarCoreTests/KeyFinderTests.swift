@@ -73,19 +73,75 @@ final class KeyFinderTests: XCTestCase {
         XCTAssertEqual(find(song(tonic: 5, chords: majorSong, tune: majorTune, seconds: 17, rate: 44_100), rate: 44_100).key?.scale, 5)
     }
 
-    func testItWaitsForEnoughMusicAndStopsAfterAMinute() {
-        let sound = song(tonic: 4, chords: majorSong, tune: majorTune, seconds: 66)
-        XCTAssertNil(find(Array(sound[0..<(6 * 12_000)])).key)
-        let half = find(Array(sound[0..<(32 * 12_000)]))
-        XCTAssertNotNil(half.key)
-        XCTAssertFalse(half.isDone)
-        XCTAssertTrue(find(sound).isDone)
+    /// The same sound, features and network in `scripts/key-model` gave these numbers.
+    func testItAgreesWithTheTraining() {
+        for (tonic, expected) in [(0, 0.763), (5, 0.703), (11, 0.776)] {
+            let found = find(song(tonic: tonic, chords: majorSong, tune: majorTune, seconds: 17))
+            XCTAssertEqual(found.chances[tonic], expected, accuracy: 0.03, MusicalKey.name(tonic))
+        }
+        let minor = find(song(tonic: 9, chords: minorSong, tune: minorTune, seconds: 17))
+        XCTAssertEqual(minor.chances[12 + 9], 0.738, accuracy: 0.03)
+        XCTAssertEqual(minor.chances.reduce(0, +), 1, accuracy: 1e-6)
+    }
+
+    func testItAnswersWithinSeconds() {
+        let sound = song(tonic: 4, chords: majorSong, tune: majorTune, seconds: 9)
+        XCTAssertNil(find(Array(sound[0..<12_000])).key)
+        let found = find(sound)
+        XCTAssertNotNil(found.key)
+        XCTAssertEqual(found.others.count, 3)
+        XCTAssertFalse(found.others.contains { $0.scale == found.key?.scale })
+    }
+
+    func testAMashupThatChangesKeyIsFollowed() {
+        let first = song(tonic: 0, chords: majorSong, tune: majorTune, seconds: 30)
+        let second = song(tonic: 6, chords: majorSong, tune: majorTune, seconds: 40)
+        XCTAssertEqual(find(first).key?.scale, 0)
+        XCTAssertEqual(find(first + second).key?.scale, 6)
+    }
+
+    func testAKeyFromTheLastTimeIsTheAnswerAtOnceUnlessItIsPlainlyWrong() {
+        let sound = song(tonic: 2, chords: majorSong, tune: majorTune, seconds: 30)
+        for (hint, end) in [(2, 2), (8, 2)] {
+            var finder = KeyFinder(sampleRate: 12_000, hint: SongKey(tonic: hint, minor: false, heardBy: KeyFinder.version))
+            XCTAssertEqual(finder.key?.scale, hint)
+            var at = 0
+            while at < sound.count {
+                finder.add(Array(sound[at..<min(at + 6_000, sound.count)]))
+                at += 6_000
+            }
+            XCTAssertEqual(finder.key?.scale, end)
+        }
+    }
+
+    func testTheSizeOfThePiecesDoesNotMatter() {
+        let sound = song(tonic: 7, chords: majorSong, tune: majorTune, seconds: 6, rate: 48_000)
+        var whole = KeyFinder(sampleRate: 48_000)
+        whole.add(sound)
+        var pieces = KeyFinder(sampleRate: 48_000)
+        var at = 0
+        var size = 1
+        while at < sound.count {
+            let end = min(at + size, sound.count)
+            pieces.add(Array(sound[at..<end]))
+            at = end
+            size = size % 977 * 3 + 5
+        }
+        XCTAssertEqual(whole.seconds, pieces.seconds)
+        for i in 0..<24 { XCTAssertEqual(whole.chances[i], pieces.chances[i], accuracy: 1e-4) }
     }
 
     func testSilenceSaysNothing() {
         let quiet = find([Float](repeating: 0, count: 40 * 12_000))
         XCTAssertNil(quiet.key)
         XCTAssertEqual(quiet.seconds, 0)
+    }
+
+    func testKeysFoundByTheOldListeningAreNotBelieved() throws {
+        let old = try JSONDecoder().decode(SongKey.self, from: Data(#"{"tonic":11,"minor":true,"byHand":false}"#.utf8))
+        XCTAssertFalse(old.isTrusted)
+        XCTAssertTrue(SongKey(tonic: 11, minor: true, byHand: true).isTrusted)
+        XCTAssertTrue(SongKey(tonic: 11, minor: true, heardBy: KeyFinder.version).isTrusted)
     }
 
     func testMovingASongToAKey() {
