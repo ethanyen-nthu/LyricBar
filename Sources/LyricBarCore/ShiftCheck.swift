@@ -20,35 +20,32 @@ public enum ShiftCheck {
         return lower <= upper ? lower...upper : 0...0
     }
 
-    /// How much of what was heard falls on a line that has the word, with the lyrics moved by `shift`. A word in many
-    /// lines counts for less: it is heard on one of them whatever the shift is.
-    static func support(_ shift: Double, lines: [(time: Double, words: Set<String>)], heard: [(time: Double, token: String)], common: [String: Int]) -> Double {
-        var total = 0.0
-        for word in heard {
-            guard let count = common[word.token] else { continue }
-            let at = word.time - shift
-            for (i, line) in lines.enumerated() {
-                if line.time - 1.2 > at { break }
-                let end = i + 1 < lines.count ? min(lines[i + 1].time, line.time + 12) : line.time + 8
-                if at <= end + 1.2, line.words.contains(word.token) {
-                    total += 1 / Double(count).squareRoot()
-                    break
-                }
-            }
+    /// How much of what was heard comes when the lyrics say it does, with them moved by `shift`: a word at its moment
+    /// counts in full, one two seconds off not at all. A word in many lines counts for less, because it is heard near
+    /// one of them whatever the shift is.
+    static func support(_ shift: Double, places: [String: [Double]], heard: [(time: Double, token: String)]) -> Double {
+        heard.reduce(0) { total, word in
+            guard let times = places[word.token], let off = times.map({ abs(word.time - shift - $0) }).min() else { return total }
+            return total + max(0, 1 - off / 2) / Double(times.count).squareRoot()
         }
-        return total
     }
 
     /// True when the words heard fit the lyrics clearly better moved by `shift` than left alone.
     public static func believable(_ shift: Double, lines: [(time: Double, text: String)], heard: [CaptionWord]) -> Bool {
         guard abs(shift) > 1.5 else { return true }
-        let rows = lines.map { (time: $0.time, words: Set(LyricAlignment.tokens($0.text)).subtracting(LyricAlignment.stop)) }
-        var common: [String: Int] = [:]
-        for row in rows { for word in row.words { common[word, default: 0] += 1 } }
+        // When each word should be sung: its line's start, then an even pace.
+        var places: [String: [Double]] = [:]
+        for (i, line) in lines.enumerated() {
+            let words = LyricAlignment.tokens(line.text)
+            let length = min(8, max(2, (i + 1 < lines.count ? lines[i + 1].time : line.time + 6) - line.time))
+            let step = min(0.8, max(0.15, length * 0.7 / Double(max(words.count, 1))))
+            for (j, word) in words.enumerated() where !LyricAlignment.stop.contains(word) {
+                places[word, default: []].append(line.time + Double(j) * step)
+            }
+        }
         var words: [(time: Double, token: String)] = []
         for word in heard { for token in LyricAlignment.tokens(word.text) { words.append((word.time, token)) } }
-        let moved = support(shift, lines: rows, heard: words, common: common)
-        let left = support(0, lines: rows, heard: words, common: common)
-        return moved >= left * 1.4 + 0.8
+        let moved = support(shift, places: places, heard: words), left = support(0, places: places, heard: words)
+        return moved >= left * 1.4 + 0.6
     }
 }

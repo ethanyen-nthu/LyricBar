@@ -34,9 +34,11 @@ final class ShiftCheckTests: XCTestCase {
     func testTheSecondVerseIsNotTakenForTheFirst() {
         // Only the fourth and fifth line were made out, and not whole.
         let words = heard("carry me slowly over", at: 48.1) + heard("carry me gently under", at: 53.1)
-        XCTAssertNil(FirstLineListening.find(lines: song, heard: words, range: -15...240))
+        for range in [-15.0...240, ShiftCheck.allowed(-12...12, lines: song, duration: 226)] {
+            let found = FirstLineListening.find(lines: song, heard: words, range: range)
+            XCTAssertLessThan(abs(found?.offset ?? 0), 1.5, "it hears the second verse, where the lyrics have it")
+        }
         XCTAssertFalse(ShiftCheck.believable(17, lines: song, heard: words))
-        XCTAssertNil(FirstLineListening.find(lines: song, heard: words, range: ShiftCheck.allowed(-12...12, lines: song, duration: 226)))
     }
 
     func testARealShiftIsStillBelieved() throws {
