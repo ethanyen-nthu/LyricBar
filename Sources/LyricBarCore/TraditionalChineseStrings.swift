@@ -931,5 +931,18 @@ enum TraditionalChineseStrings {
         ("Korean", "韓文"),
         ("Your Mac can't listen in %@ yet. Settings, Lyrics shows how to add it.", "你的 Mac 還聽不懂%@。「設定」的「歌詞」會說明如何加入。"),
         ("AirPods, a Bluetooth speaker, your Mac: pick any that is connected. The whole Mac switches to it, effects included.", "AirPods、藍牙喇叭或 Mac 本身，選擇任何已連接的裝置。整台 Mac 都會切換過去，包括音效。"),
+        ("Block out noise", "遮蓋噪音"),
+        ("Covers up the noise around you, on any headphones. It hides noise and does not cancel it, so it works best together with noise cancelling if your headphones have it.", "用任何耳機都能遮蓋周圍的噪音。它是蓋過噪音而不是消除噪音，如果你的耳機有降噪功能，一起使用效果最好。"),
+        ("None", "無"),
+        ("Brown noise", "棕噪音"),
+        ("Pink noise", "粉紅噪音"),
+        ("Rain", "雨聲"),
+        ("Pick a sound to play under your music. It hides voices and hum better than the lift alone.", "選一種聲音在音樂底下播放，比只提高小聲部分更能蓋過人聲和嗡嗡聲。"),
+        ("Deep and soft, like a plane cabin. Good against hum and traffic. It keeps playing when the music stops.", "低沉柔和，像飛機客艙。適合蓋過嗡嗡聲和車聲。音樂停止時仍會繼續播放。"),
+        ("Even and airy, like a waterfall. Good against voices. It keeps playing when the music stops.", "均勻輕盈，像瀑布。適合蓋過人聲。音樂停止時仍會繼續播放。"),
+        ("Steady light rain. Good against voices and typing. It keeps playing when the music stops.", "持續的小雨聲。適合蓋過人聲和打字聲。音樂停止時仍會繼續播放。"),
+        ("Lift the quiet parts", "提高小聲的部分"),
+        ("Background sound", "背景聲音"),
+        ("How loud", "音量大小"),
     ]
 }

@@ -159,6 +159,15 @@ struct SoundPage: View {
             }
 
             SoundCard(
+                symbol: "ear",
+                title: tr("Block out noise"),
+                detail: tr("Covers up the noise around you, on any headphones. It hides noise and does not cancel it, so it works best together with noise cancelling if your headphones have it."),
+                isOn: settings.blockNoiseOn
+            ) {
+                BlockNoiseControls(settings: settings)
+            }
+
+            SoundCard(
                 symbol: "speaker.wave.2",
                 title: tr("Keep the volume steady"),
                 detail: tr("Gives back the loudness the effects take away, up to 6 dB and never past what the music's peaks allow. Turn it off to hear exactly what the effects do."),
@@ -508,6 +517,56 @@ private struct OutputPicker: View {
             )
         }
         .onAppear { list.start() }
+    }
+}
+
+/// The noise card: how far the quiet parts are lifted, and the sound underneath.
+private struct BlockNoiseControls: View {
+    @Binding var settings: AudioEffectSettings
+
+    private func title(_ sound: BackgroundSound) -> String {
+        switch sound {
+        case .off: return tr("None")
+        case .brown: return tr("Brown noise")
+        case .pink: return tr("Pink noise")
+        case .rain: return tr("Rain")
+        }
+    }
+
+    private var note: String {
+        switch settings.background {
+        case .off: return tr("Pick a sound to play under your music. It hides voices and hum better than the lift alone.")
+        case .brown: return tr("Deep and soft, like a plane cabin. Good against hum and traffic. It keeps playing when the music stops.")
+        case .pink: return tr("Even and airy, like a waterfall. Good against voices. It keeps playing when the music stops.")
+        case .rain: return tr("Steady light rain. Good against voices and typing. It keeps playing when the music stops.")
+        }
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            LabeledSlider(title: tr("Lift the quiet parts"), text: String(format: "%.0f%%", settings.quietLift * 100)) {
+                LBSlider(value: $settings.quietLift, range: 0...1, step: 0.05)
+            }
+            Text(tr("Background sound"))
+                .font(.system(size: 12.5))
+                .foregroundStyle(UI.textPrimary)
+            WrapLayout(spacing: 7) {
+                ForEach(BackgroundSound.allCases, id: \.self) { sound in
+                    ChipButton(title: title(sound), selected: settings.background == sound) {
+                        withAnimation(.lbOut(0.2)) { settings.background = sound }
+                    }
+                }
+            }
+            if settings.background != .off {
+                LabeledSlider(title: tr("How loud"), text: String(format: "%.0f%%", settings.backgroundLevel * 100)) {
+                    LBSlider(value: $settings.backgroundLevel, range: 0...1, step: 0.05)
+                }
+            }
+            Text(note)
+                .font(.system(size: 11.5))
+                .foregroundStyle(UI.textTertiary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
     }
 }
 

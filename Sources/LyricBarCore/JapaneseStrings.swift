@@ -931,5 +931,18 @@ enum JapaneseStrings {
         ("Korean", "韓国語"),
         ("Your Mac can't listen in %@ yet. Settings, Lyrics shows how to add it.", "このMacはまだ%@を聞き取れません。追加方法は「設定」の「歌詞」にあります。"),
         ("AirPods, a Bluetooth speaker, your Mac: pick any that is connected. The whole Mac switches to it, effects included.", "AirPods、Bluetoothスピーカー、Mac本体など、接続中のものから選べます。エフェクトも含め、Mac全体の出力が切り替わります。"),
+        ("Block out noise", "周りの騒音を隠す"),
+        ("Covers up the noise around you, on any headphones. It hides noise and does not cancel it, so it works best together with noise cancelling if your headphones have it.", "どのヘッドフォンでも周りの騒音を目立たなくします。騒音を打ち消すのではなく覆い隠すので、ヘッドフォンにノイズキャンセリングがあれば併用が効果的です。"),
+        ("None", "なし"),
+        ("Brown noise", "ブラウンノイズ"),
+        ("Pink noise", "ピンクノイズ"),
+        ("Rain", "雨音"),
+        ("Pick a sound to play under your music. It hides voices and hum better than the lift alone.", "音楽の下で流す音を選べます。小さい音を持ち上げるだけより、話し声や低いうなりをよく隠します。"),
+        ("Deep and soft, like a plane cabin. Good against hum and traffic. It keeps playing when the music stops.", "飛行機の客室のような低く柔らかい音。うなりや車の音に向いています。音楽が止まっても流れ続けます。"),
+        ("Even and airy, like a waterfall. Good against voices. It keeps playing when the music stops.", "滝のような均一で軽い音。話し声に向いています。音楽が止まっても流れ続けます。"),
+        ("Steady light rain. Good against voices and typing. It keeps playing when the music stops.", "降り続く小雨の音。話し声やタイピング音に向いています。音楽が止まっても流れ続けます。"),
+        ("Lift the quiet parts", "小さい音を持ち上げる"),
+        ("Background sound", "背景の音"),
+        ("How loud", "音の大きさ"),
     ]
 }

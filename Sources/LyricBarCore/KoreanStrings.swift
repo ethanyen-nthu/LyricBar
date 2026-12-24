@@ -931,5 +931,18 @@ enum KoreanStrings {
         ("Korean", "한국어"),
         ("Your Mac can't listen in %@ yet. Settings, Lyrics shows how to add it.", "이 Mac은 아직 %@를 들을 수 없어요. 추가 방법은 설정의 가사에 있어요."),
         ("AirPods, a Bluetooth speaker, your Mac: pick any that is connected. The whole Mac switches to it, effects included.", "AirPods, 블루투스 스피커, Mac 본체 등 연결된 장치 중에서 고르세요. 효과를 포함해 Mac 전체가 그 장치로 바뀌어요."),
+        ("Block out noise", "주변 소음 가리기"),
+        ("Covers up the noise around you, on any headphones. It hides noise and does not cancel it, so it works best together with noise cancelling if your headphones have it.", "어떤 헤드폰에서든 주변 소음을 가려요. 소음을 없애는 게 아니라 덮는 방식이라, 헤드폰에 노이즈 캔슬링이 있다면 함께 쓰는 게 가장 좋아요."),
+        ("None", "없음"),
+        ("Brown noise", "브라운 노이즈"),
+        ("Pink noise", "핑크 노이즈"),
+        ("Rain", "빗소리"),
+        ("Pick a sound to play under your music. It hides voices and hum better than the lift alone.", "음악 아래에 깔 소리를 고르세요. 작은 소리를 키우기만 하는 것보다 말소리와 웅웅거림을 더 잘 가려요."),
+        ("Deep and soft, like a plane cabin. Good against hum and traffic. It keeps playing when the music stops.", "비행기 객실처럼 낮고 부드러워요. 웅웅거림과 차 소리에 좋아요. 음악이 멈춰도 계속 재생돼요."),
+        ("Even and airy, like a waterfall. Good against voices. It keeps playing when the music stops.", "폭포처럼 고르고 가벼워요. 말소리에 좋아요. 음악이 멈춰도 계속 재생돼요."),
+        ("Steady light rain. Good against voices and typing. It keeps playing when the music stops.", "꾸준히 내리는 가랑비 소리예요. 말소리와 타자 소리에 좋아요. 음악이 멈춰도 계속 재생돼요."),
+        ("Lift the quiet parts", "작은 소리 키우기"),
+        ("Background sound", "배경 소리"),
+        ("How loud", "소리 크기"),
     ]
 }
