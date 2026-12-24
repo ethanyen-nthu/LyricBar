@@ -1530,6 +1530,10 @@ final class LyricsController: ObservableObject {
             alignNotes[id] = "not checked: you set a time for this video yourself"
             return
         }
+        guard !remembered.contains(id) else {
+            alignNotes[id] = "not checked: its timing is remembered from hearing it before"
+            return
+        }
         alignAttempted.insert(id)
         let videoID = String(id.dropFirst("youtube:".count))
         alignTask?.cancel()

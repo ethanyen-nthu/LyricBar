@@ -783,7 +783,11 @@ final class SelfTestRunner {
         playYouTube("selftestblindinglights", "Blinding Lights", "The Weeknd", seconds: 200, at: 60, captions: .unavailable("self-test: no captions"))
         defer { controller.browser.setForTesting(snapshot: nil) }
         guard await waitForLyrics(25) else { return .fail("no lyrics were found for the video. " + lookupSummary()) }
-        guard controller.diagnosticLines().contains(where: { $0.contains("the video's own captions were not used: self-test: no captions") }) else {
+        // The lines are shown before the lookup is over, and the report is written when it is.
+        func said() -> Bool { controller.diagnosticLines().contains { $0.contains("the video's own captions were not used: self-test: no captions") } }
+        let end = Date().addingTimeInterval(30)
+        while Date() < end, !said() { await settle(0.25) }
+        guard said() else {
             return .fail("the report does not say why the captions were not used. " + lookupSummary())
         }
         return .pass("found by name, with the reason the captions were skipped in the report")
