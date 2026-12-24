@@ -1,0 +1,29 @@
+name: Coverage
+
+# Looks up a sample of chart songs the way the app does and counts how many get lyrics and word timing.
+on:
+  push:
+    branches: [main]
+    paths: ["scripts/coverage/**", "Tests/LyricBarCoreTests/CoverageAudit.swift", ".github/workflows/coverage.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  coverage:
+    runs-on: macos-15
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: Look the chart songs up
+        env:
+          LYRICBAR_COVERAGE: "1"
+        run: |
+          set -o pipefail
+          swift test --filter CoverageAudit 2>&1 | tee coverage.txt | grep -v "^COV    "
+          grep "COV TOTAL" coverage.txt >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: coverage
+          path: coverage.txt
