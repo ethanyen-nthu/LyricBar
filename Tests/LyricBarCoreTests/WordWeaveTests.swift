@@ -18,19 +18,35 @@ final class WordWeaveTests: XCTestCase {
 
     private func stamp(_ t: Double) -> String { String(format: "%02d:%05.2f", Int(t) / 60, t.truncatingRemainder(dividingBy: 60)) }
 
+    /// The same words at each of these moments, `gap` seconds apart.
+    private func timed(_ starts: [Double], _ words: [String], gap: Double) -> String {
+        var rows: [String] = []
+        for start in starts {
+            var row = "[" + stamp(start) + "]"
+            for (i, word) in words.enumerated() { row += "<" + stamp(start + Double(i) * gap) + ">" + word }
+            rows.append(row)
+        }
+        return rows.joined(separator: "\n")
+    }
+
     /// Each line ten seconds after the last, words half a second apart.
     private func lineTimed(from start: Double = 10) -> String {
         said.enumerated().map { "[\(stamp(start + Double($0.offset) * 10))]\($0.element)" }.joined(separator: "\n")
     }
 
     private func wordTimed(from start: Double = 10, perLine: Int) -> String {
-        let words = said.enumerated().flatMap { i, line in
-            line.split(separator: " ").enumerated().map { j, word in (time: start + Double(i) * 10 + Double(j) * 0.5, text: String(word)) }
+        var words: [(time: Double, text: String)] = []
+        for (i, line) in said.enumerated() {
+            for (j, word) in line.split(separator: " ").enumerated() {
+                words.append((time: start + Double(i) * 10 + Double(j) * 0.5, text: String(word)))
+            }
         }
-        return stride(from: 0, to: words.count, by: perLine).map { from in
+        var rows: [String] = []
+        for from in stride(from: 0, to: words.count, by: perLine) {
             let row = words[from..<min(from + perLine, words.count)]
-            return "[\(stamp(row.first!.time))]" + row.map { "<\(stamp($0.time))>\($0.text) " }.joined()
-        }.joined(separator: "\n")
+            rows.append("[" + stamp(words[from].time) + "]" + row.map { "<" + stamp($0.time) + ">" + $0.text + " " }.joined())
+        }
+        return rows.joined(separator: "\n")
     }
 
     func testCopiesSplitIntoOtherLinesStillGiveEveryWordItsTime() throws {
@@ -51,18 +67,21 @@ final class WordWeaveTests: XCTestCase {
     }
 
     func testAnotherSongIsNotWoven() {
-        let other = (0..<8).map { "[\(stamp(10 + Double($0) * 10))]<\(stamp(10 + Double($0) * 10))>quick <\(stamp(10.5 + Double($0) * 10))>foxes <\(stamp(11 + Double($0) * 10))>jump" }
-        XCTAssertNil(WordWeave.woven(record(lineTimed()), with: record(other.joined(separator: "\n"))))
+        let other = timed((0..<8).map { 10 + Double($0) * 10 }, ["quick ", "foxes ", "jump"], gap: 0.5)
+        XCTAssertNil(WordWeave.woven(record(lineTimed()), with: record(other)))
         XCTAssertNil(WordWeave.woven(record(lineTimed()), with: record(lineTimed())), "nothing to take from a copy without word times")
     }
 
     func testARomanizedCopyIsKnownByWhenItsLinesBegin() {
         // Lines at uneven moments, so that they cannot meet by chance.
-        let starts = (0..<16).map { 8 + Double($0) * 5 + Double($0 * $0 % 7) * 0.61 }
-        let latin = starts.map { "[\(stamp($0))]kaze no uta ga kikoeru" }.joined(separator: "\n")
-        let kana = starts.map { "[\(stamp($0 + 0.1))]<\(stamp($0 + 0.1))>かぜの<\(stamp($0 + 0.9))>うたが<\(stamp($0 + 1.6))>きこえる" }.joined(separator: "\n")
+        let starts: [Double] = (0..<16).map { n in
+            let uneven = Double(n * n % 7) * 0.61
+            return 8 + Double(n) * 5 + uneven
+        }
+        let latin = starts.map { "[" + stamp($0) + "]kaze no uta ga kikoeru" }.joined(separator: "\n")
+        let kana = timed(starts.map { $0 + 0.1 }, ["かぜの", "うたが", "きこえる"], gap: 0.8)
         XCTAssertEqual(WordWeave.respelled(record(latin), with: record(kana))?.syncedLyrics, kana)
-        let later = starts.map { "[\(stamp($0 * 1.21))]<\(stamp($0 * 1.21))>かぜの<\(stamp($0 * 1.21 + 0.9))>うたが" }.joined(separator: "\n")
+        let later = timed(starts.map { $0 * 1.21 }, ["かぜの", "うたが"], gap: 0.9)
         XCTAssertNil(WordWeave.respelled(record(latin), with: record(later)))
     }
 
