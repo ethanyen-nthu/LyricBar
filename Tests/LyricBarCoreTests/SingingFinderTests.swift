@@ -32,7 +32,7 @@ final class SingingFinderTests: XCTestCase {
 
     func testTheTemplateIsTheSame() {
         XCTAssertEqual(texts.map(SingingFinder.units), [7, 7, 7, 7, 7, 8, 7, 7])
-        XCTAssertEqual(SingingFinder.units("小紙船 going"), 5)
+        XCTAssertEqual(SingingFinder.units("小紙船 window"), 5)
         let template = SingingFinder.template(lines)
         XCTAssertEqual(template.count, 1725)
         XCTAssertEqual(template.reduce(0, +), 830.58, accuracy: 0.01)

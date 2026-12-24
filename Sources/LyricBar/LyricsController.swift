@@ -1348,7 +1348,8 @@ final class LyricsController: ObservableObject {
         listenNotes[id] = String(format: "lined up by following the singing: %+.2f s, %.0f%% sure after %.0f s", answer.shift, answer.sureness * 100, answer.heard)
         if changed || shift == 0 {
             EventLog.shared.note(String(format: "lyrics lined up by following the singing: %+.2f s (%.0f%% sure after %.0f s)%@", answer.shift, answer.sureness * 100, answer.heard, shift == 0 ? ", left as they are" : ""))
-            showToast(shift == 0 ? tr("Checked by listening: the lyrics already fit") : tr("Lined up by listening"))
+            // Most songs already fit, and saying so on each of them would only be in the way.
+            if shift != 0 { showToast(tr("Lined up by listening")) }
         }
         objectWillChange.send()
         tick()
