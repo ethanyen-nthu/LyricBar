@@ -60,7 +60,7 @@ extension LyricsProvider {
         // they find is looked at in the order above, so asking sooner does not change which one is taken.
         var next = 0
         while next < steps.count, run.failures < 2 {
-            let batch = Array(steps[next..<min(next + (next == 0 ? 1 : 3), steps.count)])
+            let batch = Array(steps[next..<min(next + (next == 0 || run.failures > 0 ? 1 : 3), steps.count)])
             next += batch.count
             let source = client
             let answers = await withTaskGroup(of: (Int, Result<[LRCLIBRecord], Error>).self) { group in
