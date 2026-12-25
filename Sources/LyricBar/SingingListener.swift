@@ -69,7 +69,7 @@ final class SingingListener {
             guard let ear, times.count == sounds.count else { return [:] }
             let sung = times.indices.filter { times[$0] != nil }
             let when = sung.map { times[$0] ?? 0 }
-            let found = WordEar.believed(ear.place(sung.map { sounds[$0] }, times: when, pace: sung.map { pace.indices.contains($0) ? pace[$0] : [] }), times: when)
+            let found = ear.believed(sung.map { sounds[$0] }, times: when, pace: sung.map { pace.indices.contains($0) ? pace[$0] : [] })
             return WordEar.punctual(Dictionary(uniqueKeysWithValues: found.map { (sung[$0.key], $0.value) }), lateness)
         }
         func answer(lines: [(time: Double, text: String)], range: ClosedRange<Double>) -> SingingFinder.Answer? {

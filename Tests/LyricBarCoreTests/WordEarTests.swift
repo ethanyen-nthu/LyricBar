@@ -144,12 +144,14 @@ final class WordEarTests: XCTestCase {
         mixed[5] = WordEar.Line(starts: [times[5] + 2.4], score: -5)
         XCTAssertNil(WordEar.believed(mixed, times: times)[5], "hardly heard, and not where the others are")
         XCTAssertNotNil(WordEar.believed(mixed, times: times)[7])
-        // Where the song fits as a whole, a line that hardly does is still better heard than guessed.
-        var clear = heard({ _ in -2.5 }, late: 0)
-        clear[5] = WordEar.Line(starts: [times[5] + 1], score: -7)
-        clear[6] = WordEar.Line(starts: [times[6] + 1], score: -11)
-        XCTAssertNotNil(WordEar.believed(clear, times: times)[5])
-        XCTAssertNil(WordEar.believed(clear, times: times)[6])
+    }
+
+    func testWordsHaveToFitBetterThanInAnotherOrder() {
+        func heard(_ score: Double) -> [Int: WordEar.Line] { Dictionary(uniqueKeysWithValues: (0..<10).map { ($0, WordEar.Line(starts: [Double($0)], score: score)) }) }
+        XCTAssertTrue(WordEar.isSung(heard(-6), better: 0.9, clear: -3), "a hard voice, but the right words")
+        XCTAssertFalse(WordEar.isSung(heard(-4), better: 0.1, clear: -3), "a clear voice, and the words of another song")
+        XCTAssertTrue(WordEar.isSung(heard(-2), better: 0, clear: -3), "the same line all through")
+        XCTAssertFalse(WordEar.isSung([:], better: 1, clear: -3))
     }
 
     func testWhatIsAlwaysHeardLateIsMovedBack() {
@@ -167,6 +169,7 @@ final class WordEarTests: XCTestCase {
         guard let folder = ProcessInfo.processInfo.environment["LYRICBAR_SONGS"] else { throw XCTSkip("set LYRICBAR_SONGS to a folder of songs") }
         let net = try XCTUnwrap(Self.model)
         var heardErrors: [Double] = [], guessErrors: [Double] = [], mixedErrors: [Double] = [], lineErrors: [Double] = [], givenErrors: [Double] = [], freeErrors: [Double] = []
+        var before: [[[Int]]]?, fooled = 0
         var seed: UInt64 = 7
         func chance() -> Double { seed = seed &* 6_364_136_223_846_793_005 &+ 1_442_695_040_888_963_407; return Double(seed >> 40) / Double(1 << 24) }
         func share(_ errors: [Double], _ within: Double) -> Double { Double(errors.filter { abs($0) < within }.count) / Double(max(errors.count, 1)) }
@@ -204,7 +207,7 @@ final class WordEarTests: XCTestCase {
             let times = lines.map(\.time)
             let guess = WordPace.filled(lines)
             let sounds = WordSounds.sounds(of: lines.map(\.text), lexicon: Self.lexicon)
-            let believed = WordEar.believed(ear.place(sounds, times: times, pace: WordPace.offsets(guess)), times: times)
+            let believed = ear.believed(sounds, times: times, pace: WordPace.offsets(guess))
             if let free = ear.placeFreely(sounds, duration: Double(samples.count) / 48_000) {
                 var errors: [Double] = []
                 for (i, row) in rows.enumerated() { if let starts = free[i]?.starts, starts.count == row.words.count { errors += zip(starts, row.words).map { $0 - $1 } } }
@@ -214,6 +217,14 @@ final class WordEarTests: XCTestCase {
                 print("WORDS \(file) with no times at all: no answer")
             }
             let placed = Date().timeIntervalSince(began) - listened
+            // The words of the song before, at this one's times.
+            if let other = before {
+                let mixed = sounds.indices.map { other[$0 % other.count] }
+                let wrong = ear.believed(mixed, times: times).count, anywhere = ear.placeFreely(mixed, duration: Double(samples.count) / 48_000)?.count ?? 0
+                print("WORDS \(file) with another song's lyrics: \(wrong) lines believed, \(anywhere) with no times")
+                fooled += (wrong > 0 ? 1 : 0) + (anywhere > 0 ? 1 : 0)
+            }
+            before = sounds
             var here: [Double] = [], hereGuess: [Double] = []
             for (i, row) in rows.enumerated() {
                 let guessed = guess[i].pace.count == row.words.count ? guess[i].pace.map(\.time) : [Double](repeating: times[i], count: row.words.count)
@@ -236,7 +247,8 @@ final class WordEarTests: XCTestCase {
             print(String(format: "WORDS %@ (%ld): within 0.1 s %.1f%%, 0.2 s %.1f%%, 0.3 s %.1f%%, 0.5 s %.1f%%; more than a second off %.1f%%", name, errors.count,
                          share(errors, 0.1) * 100, share(errors, 0.2) * 100, share(errors, 0.3) * 100, share(errors, 0.5) * 100, (1 - share(errors, 1)) * 100))
         }
-        XCTAssertGreaterThan(share(mixedErrors, 0.3), 0.88)
+        XCTAssertLessThanOrEqual(fooled, 1, "another song's lyrics were taken for this one's")
+        XCTAssertGreaterThan(share(mixedErrors, 0.3), 0.89)
         XCTAssertGreaterThan(share(mixedErrors, 0.3), share(guessErrors, 0.3) + 0.1)
     }
 }
