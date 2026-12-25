@@ -211,7 +211,12 @@ public final class WordEar {
     public struct Whole: Equatable, Sendable {
         public var lines: [Int: Line]
         /// The lines nobody sings in this version, as on television, where a verse is often left out.
-        public var absent: Set<Int> = []
+        public var absent: Set<Int>
+
+        public init(lines: [Int: Line], absent: Set<Int> = []) {
+            self.lines = lines
+            self.absent = absent
+        }
     }
 
     /// Where the words are with nothing known about when they come: lyrics that are text only, or timed to quite another
