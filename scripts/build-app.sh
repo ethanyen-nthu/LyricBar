@@ -21,6 +21,9 @@ cp "$BIN_DIR/LyricBar" "$APP/Contents/MacOS/LyricBar"
 sed "s/__VERSION__/${VERSION}/g" Resources/Info.plist > "$APP/Contents/Info.plist"
 printf 'APPL????' > "$APP/Contents/PkgInfo"
 
+# The networks that hear when each word is sung (scripts/word-model).
+cp Resources/words.model "$APP/Contents/Resources/words.model"
+
 # App icon: Resources/AppIcon.png (1024x1024) -> AppIcon.icns
 ICONSET="build/AppIcon.iconset"
 mkdir -p "$ICONSET"

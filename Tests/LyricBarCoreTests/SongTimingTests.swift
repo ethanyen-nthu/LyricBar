@@ -45,8 +45,34 @@ final class SongTimingTests: XCTestCase {
         XCTAssertEqual(timing.repaired(Array(plain.dropLast()))[1].time, 20)
     }
 
+    func testHeardWordsGoWhereTheyWereHeardAndAChorusKeepsItsPace() {
+        let texts = ["one two three", "paper boats", "one two three", "alone", "by hand"]
+        let hand = [LyricWord(time: 50, text: "by "), LyricWord(time: 50.7, text: "hand")]
+        let plain = zip([10.0, 20, 30, 40, 50], texts).enumerated().map { LyricLine(id: $0.offset, time: $0.element.0, text: $0.element.1, words: $0.offset == 4 ? hand : []) }
+        // The song runs two seconds later than the lyrics, and the first line half a second more.
+        let timing = SongTiming(fingerprint: SongTiming.fingerprint(of: plain), shift: 2, sureness: 1, words: [0: [12.5, 13, 14.25], 3: [41.5], 4: [53, 54]])
+        let out = timing.repaired(plain, shownLater: 2)
+        XCTAssertEqual(out.map(\.time), [10.5, 20, 30, 39.5, 50])
+        XCTAssertEqual(out[0].words.map(\.time), [10.5, 11, 12.25])
+        XCTAssertEqual(out[0].words.map(\.text).joined(), "one two three")
+        XCTAssertTrue(out[1].words.isEmpty)
+        XCTAssertEqual(out[2].words.map(\.time), [30, 30.5, 31.75], "the same line later on")
+        XCTAssertEqual(out[4].words, hand)
+        XCTAssertEqual(timing.share(of: plain), 0.6, accuracy: 0.001)
+    }
+
+    func testWhereEveryLineShouldBeSung() {
+        let plain = [10.0, 20, 30].enumerated().map { LyricLine(id: $0.offset, time: $0.element, text: "line") }
+        let timing = SongTiming(fingerprint: SongTiming.fingerprint(of: plain), shift: 1, sureness: 1, part: .init(skipFrom: 1, resume: 2, later: -5), moves: [0: 0.5])
+        XCTAssertEqual(SongTiming.expected(plain, timing: timing, shownLater: 1), [11.5, nil, 26])
+        XCTAssertEqual(SongTiming.expected(plain, timing: nil, shownLater: 3), [13, 23, 33])
+        let heard = Dictionary(uniqueKeysWithValues: (0..<10).map { ($0, WordEar.Line(starts: [Double($0) * 5 + 0.4], score: -2)) })
+        XCTAssertEqual(HeardWords.shift(heard, expected: (0..<10).map { Double($0) * 5 }) ?? 0, 0.4, accuracy: 0.001)
+        XCTAssertNil(HeardWords.shift(heard, expected: (0..<10).map { Double($0) * ($0 % 2 == 0 ? 5 : 6) }), "they do not agree")
+    }
+
     func testItSurvivesBeingSaved() throws {
-        let timing = SongTiming(fingerprint: "a", shift: -1.5, sureness: 0.98, part: .init(skipFrom: 3, resume: 5, later: 4), moves: [2: 0.6, 9: -0.5])
+        let timing = SongTiming(fingerprint: "a", shift: -1.5, sureness: 0.98, part: .init(skipFrom: 3, resume: 5, later: 4), moves: [2: 0.6, 9: -0.5], words: [1: [3.25, 4]])
         let back = try JSONDecoder().decode([String: SongTiming].self, from: JSONEncoder().encode(["x": timing]))
         XCTAssertEqual(back["x"], timing)
     }

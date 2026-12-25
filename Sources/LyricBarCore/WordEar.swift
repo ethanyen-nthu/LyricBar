@@ -253,7 +253,7 @@ struct Resampler {
     init(from: Double, to: Double) {
         ratio = from / to
         let widest = max(1, ratio)
-        half = Int((12 * widest).rounded(.up))
+        let half = Int((12 * widest).rounded(.up))
         let cut = min(1, 0.94 / widest)
         var table: [Float] = []
         table.reserveCapacity((Self.phases + 1) * half * 2)
@@ -270,6 +270,7 @@ struct Resampler {
             table += row.map(Float.init)
         }
         self.table = table
+        self.half = half
         kept = [Float](repeating: 0, count: half - 1)
         at = Double(half - 1)
     }

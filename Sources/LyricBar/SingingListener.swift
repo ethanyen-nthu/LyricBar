@@ -32,13 +32,35 @@ final class SingingListener {
     /// Does the counting away from the main thread, so nothing on the screen waits for it.
     private actor Worker {
         private var finder: SingingFinder
+        private let ear: WordEar?
+        private let sounds: [[[Int]]]
 
-        init(sampleRate: Double) { finder = SingingFinder(sampleRate: sampleRate) }
+        /// `texts` nil: the words need not be heard (again).
+        init(sampleRate: Double, texts: [String]?) {
+            finder = SingingFinder(sampleRate: sampleRate)
+            let net = texts == nil ? nil : WordModel.shared()
+            ear = net.map { WordEar(net: $0, sampleRate: sampleRate) }
+            sounds = net == nil ? [] : WordSounds.sounds(of: texts ?? [])
+        }
 
-        func begin(at position: Double) { finder.begin(at: position) }
-        func add(_ samples: [Float]) -> Double {
+        func begin(at position: Double) {
+            finder.begin(at: position)
+            ear?.begin(at: position)
+        }
+        /// How much of the song was heard, and whether there is more to say about its words.
+        func add(_ samples: [Float]) -> (seconds: Double, moreWords: Bool) {
             finder.add(samples)
-            return finder.heardSeconds
+            return (finder.heardSeconds, ear?.add(samples) ?? false)
+        }
+        /// The song is over, or another one plays: what is left is looked at too.
+        func finishWords() { ear?.finish() }
+        /// The lines whose words were heard. `times` says when each should come; nil for one that is not sung.
+        func words(times: [Double?]) -> [Int: WordEar.Line] {
+            guard let ear, times.count == sounds.count else { return [:] }
+            let sung = times.indices.filter { times[$0] != nil }
+            let when = sung.map { times[$0] ?? 0 }
+            let found = WordEar.believed(ear.place(sung.map { sounds[$0] }, times: when), times: when)
+            return Dictionary(uniqueKeysWithValues: found.map { (sung[$0.key], $0.value) })
         }
         func answer(lines: [(time: Double, text: String)], range: ClosedRange<Double>) -> SingingFinder.Answer? {
             finder.answer(lines: lines, range: range)
@@ -52,14 +74,18 @@ final class SingingListener {
 
     /// Listens until the song has been heard long enough. `heard` gets every answer, sure or not, and says whether
     /// to go on; `settled` gets what the whole song says, from when most of it was heard, and again as more is; the
-    /// return value is why it ended.
+    /// return value is why it ended. With `hearWords`, `words` gets the lines whose words were made out, every twenty
+    /// seconds and once more when the song is over; `expected` says when each line should be sung as far as is known by then.
     func follow(
         lyrics: [LyricLine],
         duration: Double,
         range: ClosedRange<Double>,
         reading: @escaping @MainActor () -> AudioListener.Reading?,
         heard: @escaping @MainActor (SingingFinder.Answer) -> Bool,
-        settled: @escaping @MainActor (SongTiming) -> Void
+        settled: @escaping @MainActor (SongTiming) -> Void,
+        hearWords: Bool = false,
+        expected: @escaping @MainActor () -> [Double?]? = { nil },
+        words: @escaping @MainActor ([Int: WordEar.Line]) -> Void = { _ in }
     ) async -> String {
         let lines = lyrics.map { (time: $0.time, text: $0.text) }
         // Three quarters of the song: before that a break in the middle cannot be told from a wrong guess.
@@ -73,14 +99,25 @@ final class SingingListener {
         var workerRate = 0.0
         var next = 30.0
         var silent = 0.0
+        // Where the lines were taken to be when that was last known: after the song it cannot be asked any more.
+        var places = expected()
+        func placeWords(last: Bool) async {
+            guard hearWords, let worker, let places else { return }
+            if last { await worker.finishWords() }
+            let found = await worker.words(times: places)
+            if !found.isEmpty { words(found) }
+        }
 
         while !Task.isCancelled, turn == mine {
-            guard let start = await playing(reading) else { return "the song stopped or changed" }
+            guard let start = await playing(reading) else {
+                await placeWords(last: true)
+                return "the song stopped or changed"
+            }
             // A song that plays faster or slower has its pattern squeezed, which this does not follow.
             guard abs(start.rate - 1) < 0.01 else { return "it is not playing at its normal speed" }
             do { try ear.prepare() } catch { return "could not listen to the sound: \(error)" }
             if worker == nil || workerRate != ear.sampleRate {
-                worker = Worker(sampleRate: ear.sampleRate)
+                worker = Worker(sampleRate: ear.sampleRate, texts: hearWords ? lyrics.map(\.text) : nil)
                 workerRate = ear.sampleRate
             }
             guard let worker else { return "could not start" }
@@ -93,7 +130,10 @@ final class SingingListener {
 
             while !Task.isCancelled, turn == mine {
                 try? await Task.sleep(nanoseconds: 500_000_000)
-                guard let now = reading() else { return "the song changed" }
+                guard let now = reading() else {
+                    await placeWords(last: true)
+                    return "the song changed"
+                }
                 let waited = ProcessInfo.processInfo.systemUptime - began
                 let samples = basket.take()
                 // Paused or moved: what comes now belongs somewhere else in the song. The same when the effects were
@@ -104,8 +144,13 @@ final class SingingListener {
                 let loud = samples.contains { abs($0) > 0.001 }
                 silent = loud ? 0 : silent + 0.5
                 if silent > 45 { return "it heard only silence" }
-                let seconds = await worker.add(samples)
-                guard seconds >= next else { continue }
+                let (seconds, moreWords) = await worker.add(samples)
+                if moreWords {
+                    places = expected() ?? places
+                    await placeWords(last: false)
+                    guard turn == mine, !Task.isCancelled else { return "stopped" }
+                }
+                guard seconds >= next, seconds < SingingFinder.longest else { continue }
                 next = seconds + (seconds > 240 ? 15 : 10)
                 let answer = await worker.answer(lines: lines, range: range)
                 guard turn == mine, !Task.isCancelled else { return "stopped" }
@@ -114,7 +159,8 @@ final class SingingListener {
                    turn == mine, !Task.isCancelled {
                     settled(timing)
                 }
-                if seconds >= SingingFinder.longest { return "heard enough" }
+                // The words go on to the end of the song.
+                if seconds >= SingingFinder.longest, !hearWords { return "heard enough" }
             }
             ear.setSink(nil)
         }
@@ -129,5 +175,20 @@ final class SingingListener {
             try? await Task.sleep(nanoseconds: 500_000_000)
         }
         return nil
+    }
+}
+
+/// The networks that make out sung words, read from the app's own files when a song needs them and let go afterwards.
+enum WordModel {
+    private static let lock = NSLock()
+    private static weak var loaded: WordNet?
+
+    static func shared() -> WordNet? {
+        lock.lock(); defer { lock.unlock() }
+        if let loaded { return loaded }
+        guard let file = Bundle.main.url(forResource: "words", withExtension: "model"), let data = try? Data(contentsOf: file) else { return nil }
+        let net = WordNet(model: data)
+        loaded = net
+        return net
     }
 }

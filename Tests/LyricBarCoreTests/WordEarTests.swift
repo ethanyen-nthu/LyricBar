@@ -13,6 +13,9 @@ final class WordEarTests: XCTestCase {
     }()
 
     func testTheNetworksSayWhatTheySayWhereTheyWereMade() throws {
+        #if DEBUG
+        throw XCTSkip("takes minutes without optimization; the workflow singing.yml runs it with")
+        #else
         let net = try XCTUnwrap(Self.model)
         let sound = (0..<WordNet.chunk).map { i -> Float in
             let n = Double(i) / 22_050, turn = 2 * Double.pi
@@ -31,6 +34,7 @@ final class WordEarTests: XCTestCase {
         for (step, sound, value) in wanted {
             XCTAssertEqual(out[step * WordNet.sounds + sound], value, accuracy: 0.15, "step \(step), sound \(sound)")
         }
+        #endif
     }
 
     func testABrokenModelFileIsRefused() {

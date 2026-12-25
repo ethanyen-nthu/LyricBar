@@ -551,9 +551,11 @@ final class LyricsController: ObservableObject {
         if let id = snapshot?.trackID {
             out.append("Listening to the music to line the lyrics up: \(store.prefs.listenToAlign ? (listenNotes[id] ?? "not started yet") : "off in Settings")")
             if let note = singingNotes[id] { out.append("Following the singing: \(note)") }
+            if let note = wordNotes[id] { out.append("Hearing the words: \(note)") }
             if let timing = songTimings[id] {
                 out.append(String(format: "Remembered timing: %+.2f s, %@, %ld single lines (%.0f%% sure); %ld songs remembered", timing.shift,
                                   timing.part.map { String(format: "%+.2f s more from line %ld", $0.later, $0.resume + 1) } ?? "no break", timing.moves.count, timing.sureness * 100, songTimings.count))
+                out.append("Words heard in the song: \(timing.words?.count ?? 0) of \(plainLines.count) lines")
             }
         }
         if let id = snapshot?.trackID, id.hasPrefix("youtube:") {
@@ -1077,13 +1079,18 @@ final class LyricsController: ObservableObject {
             }
             if timing.changesLines {
                 repair = timing
-                return WordPace.filled(timing.repaired(plain))
+                return WordPace.filled(timing.repaired(plain, shownLater: movedByFinding(id)))
             }
         } else if remembered.remove(id) != nil {
             // That was for another copy of the lyrics.
             heardOffsets[id] = nil
         }
         return WordPace.filled(plain)
+    }
+
+    /// How much later than their times this song's lines are shown because of what was found out, not because the person said so.
+    private func movedByFinding(_ id: String) -> Double {
+        (heardOffsets[id] ?? 0) + (store.prefs.youTubeAlign ? (autoOffsets[id] ?? 0) : 0)
     }
 
     /// The lines as the source timed them, which is what listening compares with.
@@ -1151,6 +1158,9 @@ final class LyricsController: ObservableObject {
     /// What following the singing makes of each song so far, sure or not.
     private var singingAnswers: [String: SingingFinder.Answer] = [:]
     private var singingNotes: [String: String] = [:]
+    private var wordNotes: [String: String] = [:]
+    /// Songs moved to where their words were heard, which is finer than following the singing alone.
+    private var wordsPlaced = Set<String>()
     private var listenFailures: [String: String] = [:]
     /// The languages the person has been told this Mac cannot listen in.
     private var toldToAdd = Set<String>()
@@ -1197,6 +1207,8 @@ final class LyricsController: ObservableObject {
         holdingFirstLine.remove(id)
         singingAnswers[id] = nil
         singingNotes[id] = nil
+        wordNotes[id] = nil
+        wordsPlaced.remove(id)
         if loadedTrackID == id {
             singingTask?.cancel()
             listenTask?.cancel()
@@ -1212,6 +1224,8 @@ final class LyricsController: ObservableObject {
         singingTask?.cancel()
         singingAnswers.removeAll()
         singingNotes.removeAll()
+        wordNotes.removeAll()
+        wordsPlaced.removeAll()
         heardOffsets.removeAll()
         remembered.removeAll()
         if repair != nil { restretchLines() }
@@ -1344,11 +1358,17 @@ final class LyricsController: ObservableObject {
             lines: plain.map { (time: $0.time, text: $0.text) }, duration: snapshot?.duration ?? 0)
         let duration = snapshot?.duration ?? 0
         let mark = SongTiming.fingerprint(of: plain)
+        // Words that came with the lyrics, or were heard before, need not be heard again.
+        let known = songTimings[id].flatMap { $0.fingerprint == mark ? $0 : nil } ?? SongTiming(fingerprint: mark, shift: 0, sureness: 0)
+        let hearWords = duration > 0 && duration <= 1200 && (force || known.share(of: plain) < 0.85)
         singingTask = Task { [weak self] in
+            // Lined up by captions already: only the words are listened for.
+            var placed = false
             if video {
                 await self?.alignTask?.value
                 guard let self, !Task.isCancelled, self.loadedTrackID == id else { return }
-                if !force, self.alignNotes[id]?.hasPrefix("lined up with the video's captions") == true { return }
+                placed = !force && self.alignNotes[id]?.hasPrefix("lined up with the video's captions") == true
+                if placed, !hearWords { return }
             }
             var taken: Double?
             let why = await SingingListener.shared.follow(
@@ -1361,6 +1381,7 @@ final class LyricsController: ObservableObject {
                 heard: { [weak self] answer in
                     guard let self, !Task.isCancelled, self.loadedTrackID == id else { return false }
                     self.singingAnswers[id] = answer
+                    guard !placed else { return true }
                     self.singingNotes[id] = String(format: "%+.2f s, %.0f%% sure after %.0f s of the song", answer.shift, answer.sureness * 100, answer.heard)
                     guard SingingFinder.isSure(answer, range: range) else { return true }
                     // Moved again only when the finer answer is really another one.
@@ -1371,13 +1392,56 @@ final class LyricsController: ObservableObject {
                     return true
                 },
                 settled: { [weak self] timing in
-                    guard let self, !Task.isCancelled, self.loadedTrackID == id else { return }
+                    guard let self, !Task.isCancelled, self.loadedTrackID == id, !placed else { return }
                     self.takeWholeSong(timing, for: id)
-                }
+                },
+                hearWords: hearWords,
+                expected: { [weak self] in
+                    guard let self, self.loadedTrackID == id, SongTiming.fingerprint(of: self.plainLines) == mark else { return nil }
+                    return SongTiming.expected(plain, timing: self.repair, shownLater: self.effectiveShift(for: id))
+                },
+                words: { [weak self] in self?.takeWords($0, plain: plain, mark: mark, for: id) }
             )
             guard let self, !Task.isCancelled, self.loadedTrackID == id else { return }
             self.singingNotes[id] = (self.singingNotes[id].map { $0 + "; " } ?? "") + "ended: " + why
         }
+    }
+
+    /// How much later than their times this song's lines are shown, apart from the lead that is there for the eye.
+    private func effectiveShift(for id: String) -> Double { movedByFinding(id) + (store.prefs.trackOffsets[id] ?? 0) }
+
+    /// The words of these lines were heard. They are kept for the next time, and lines still to come that are sung again
+    /// get their pace at once. The song may be over by now.
+    private func takeWords(_ found: [Int: WordEar.Line], plain: [LyricLine], mark: String, for id: String) {
+        guard (store.prefs.trackOffsets[id] ?? 0) == 0, store.prefs.listenToAlign || loadedTrackID == id else { return }
+        let playing = loadedTrackID == id && SongTiming.fingerprint(of: plainLines) == mark
+        var timing = songTimings[id].flatMap { $0.fingerprint == mark ? $0 : nil } ?? SongTiming(fingerprint: mark, shift: 0, sureness: 0)
+        if playing {
+            // The shift that is in use, wherever it came from: the next time only this is asked.
+            var shift = movedByFinding(id)
+            let more = HeardWords.shift(found, expected: SongTiming.expected(plain, timing: repair, shownLater: shift))
+            // A guess from the video's length is only taken over once enough lines say so.
+            if more == nil, autoOffsets[id] != nil { return }
+            if let more {
+                if abs(more) > 0.12 {
+                    shift += more
+                    EventLog.shared.note(String(format: "lyrics moved %+.2f s to where the words are heard", more))
+                }
+                dropLengthGuess(for: id)
+                autoOffsets[id] = nil
+                heardOffsets[id] = abs(shift) < 0.01 ? nil : shift
+                wordsPlaced.insert(id)
+            }
+            timing.shift = shift
+        }
+        timing.words = HeardWords.merged(timing.words, with: found)
+        timing.savedAt = Date()
+        songTimings.keep(timing, for: id)
+        guard playing else { return }
+        wordNotes[id] = "words heard in \(timing.words?.count ?? 0) of \(plain.count) lines"
+        let fresh = puttingRight(plain, for: id)
+        // Only the words change, so the line on the screen stays where it is.
+        if fresh.count == lines.count { lines = fresh; itemsKey = nil; tick() } else { restretchLines() }
     }
 
     /// Most of the song was heard: what it says is kept for the next time, and a part that is missing or added is put
@@ -1385,6 +1449,11 @@ final class LyricsController: ObservableObject {
     private func takeWholeSong(_ timing: SongTiming, for id: String) {
         guard (store.prefs.trackOffsets[id] ?? 0) == 0 else { return }
         let before = songTimings[id]
+        var timing = timing
+        if let before, before.fingerprint == timing.fingerprint {
+            timing.words = before.words
+            if wordsPlaced.contains(id), abs(before.shift - timing.shift) < 0.8 { timing.shift = before.shift }
+        }
         // A break found once is not dropped because the song was heard less clearly this time.
         if let before, before.fingerprint == timing.fingerprint, before.part != nil, timing.part == nil, before.sureness >= timing.sureness { return }
         songTimings.keep(timing, for: id)
@@ -1413,6 +1482,8 @@ final class LyricsController: ObservableObject {
         listenFailures[id] = nil
         // Whatever else already moves this song is not counted twice.
         let already = (store.prefs.trackOffsets[id] ?? 0) + (store.prefs.youTubeAlign ? (autoOffsets[id] ?? 0) : 0)
+        // The words say it more exactly.
+        if wordsPlaced.contains(id), abs(answer.shift - already - (heardOffsets[id] ?? 0)) < 0.8 { return }
         let shift = abs(answer.shift) < SingingFinder.smallestShift ? 0 : answer.shift
         let changed = abs((heardOffsets[id] ?? 0) - (shift - already)) > 0.05
         heardOffsets[id] = abs(shift - already) < 0.01 ? nil : shift - already
@@ -1420,10 +1491,14 @@ final class LyricsController: ObservableObject {
         // A shift on top of the person's own is only right together with it, so it is not kept.
         if already == 0 {
             var kept = SongTiming(fingerprint: mark, shift: shift, sureness: answer.sureness)
-            if let old = songTimings[id], old.fingerprint == mark, old.part == nil, abs(old.shift - shift) < 0.35 { kept = old }
+            if let old = songTimings[id], old.fingerprint == mark, old.part == nil {
+                if abs(old.shift - shift) < 0.35 { kept = old } else { kept.words = old.words }
+            }
             songTimings.keep(kept, for: id)
         }
         listenNotes[id] = String(format: "lined up by following the singing: %+.2f s, %.0f%% sure after %.0f s", answer.shift, answer.sureness * 100, answer.heard)
+        // Heard words stay where they are in the song, whatever the shift.
+        if changed, repair?.words?.isEmpty == false { restretchLines() }
         if changed || shift == 0 {
             EventLog.shared.note(String(format: "lyrics lined up by following the singing: %+.2f s (%.0f%% sure after %.0f s)%@", answer.shift, answer.sureness * 100, answer.heard, shift == 0 ? ", left as they are" : ""))
             // Most songs already fit, and saying so on each of them would only be in the way.
@@ -1971,6 +2046,8 @@ final class LyricsController: ObservableObject {
         // What is being heard right now would only find the same again.
         singingTask?.cancel()
         songTimings.forget(id)
+        wordNotes[id] = nil
+        wordsPlaced.remove(id)
         remembered.remove(id)
         heardOffsets[id] = nil
         restretchLines()

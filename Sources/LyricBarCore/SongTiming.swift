@@ -32,19 +32,40 @@ public struct SongTiming: Codable, Equatable, Sendable {
     public var part: Break?
     /// Seconds single lines come later, by their number.
     public var moves: [Int: Double]
+    /// When each piece of a line (`LineProgress.tokens`) was heard to be sung, by the line's number: moments in the song,
+    /// whatever the shift. Nil in files from before 0.7.61.
+    public var words: [Int: [Double]]?
     public var savedAt: Date
 
-    public init(fingerprint: String, shift: Double, sureness: Double, part: Break? = nil, moves: [Int: Double] = [:], savedAt: Date = Date()) {
+    public init(fingerprint: String, shift: Double, sureness: Double, part: Break? = nil, moves: [Int: Double] = [:], words: [Int: [Double]]? = nil, savedAt: Date = Date()) {
         self.fingerprint = fingerprint
         self.shift = shift
         self.sureness = sureness
         self.part = part
         self.moves = moves
+        self.words = words
         self.savedAt = savedAt
     }
 
     /// Whether single lines, and not only all of them together, are put somewhere else.
-    public var changesLines: Bool { part != nil || !moves.isEmpty }
+    public var changesLines: Bool { part != nil || !moves.isEmpty || words?.isEmpty == false }
+
+    /// How many of these lines had their words heard, or came with them, of those that have any.
+    public func share(of lines: [LyricLine]) -> Double {
+        let sung = lines.filter { $0.text.contains { $0.isLetter } }
+        guard !sung.isEmpty else { return 0 }
+        return Double(sung.filter { words?[$0.id] != nil || $0.words.count >= 2 }.count) / Double(sung.count)
+    }
+
+    /// When each line, as the source timed it, should be sung in the song; nil for one that is in a part cut out.
+    public static func expected(_ lines: [LyricLine], timing: SongTiming?, shownLater shift: Double) -> [Double?] {
+        lines.enumerated().map { i, line in
+            guard let timing, timing.fingerprint == fingerprint(of: lines) else { return line.time + shift }
+            var by = shift + (timing.moves[i] ?? 0)
+            if let part = timing.part { if i >= part.resume { by += part.later } else if i >= part.skipFrom { return nil } }
+            return line.time + by
+        }
+    }
 
     /// The same for two copies of the lyrics whose lines come at the same times.
     public static func fingerprint(of lines: [LyricLine]) -> String {
@@ -60,9 +81,17 @@ public struct SongTiming: Codable, Equatable, Sendable {
         return "\(lines.count)-" + String(hash, radix: 16)
     }
 
-    /// The lines with the break and the single moves put right. `shift` is not in it: it is for all of them.
-    public func repaired(_ lines: [LyricLine]) -> [LyricLine] {
+    /// The lines with the break and the single moves put right, and the words where they were heard. `shift` is not in it:
+    /// it is for all of them, and `shownLater` is how much later than their times the lines are shown because of it.
+    public func repaired(_ lines: [LyricLine], shownLater: Double = 0) -> [LyricLine] {
         guard changesLines, Self.fingerprint(of: lines) == fingerprint else { return lines }
+        let known = words ?? [:]
+        // A line sung again, as in a chorus, is sung at the pace it was heard with before.
+        var again: [String: [Double]] = [:]
+        for i in known.keys.sorted() {
+            guard lines.indices.contains(i), let starts = known[i], let first = starts.first, again[lines[i].text] == nil else { continue }
+            again[lines[i].text] = starts.map { $0 - first }
+        }
         var out: [LyricLine] = []
         var last = -Double.infinity
         for (i, line) in lines.enumerated() {
@@ -70,11 +99,47 @@ public struct SongTiming: Codable, Equatable, Sendable {
             if let part {
                 if i >= part.resume { by += part.later } else if i >= part.skipFrom { continue }
             }
+            // Words somebody timed by hand are left alone.
+            let pieces = line.words.count < 2 ? LineProgress.tokens(line.text) : []
+            if let starts = known[i], pieces.count >= 2, starts.count == pieces.count, let first = starts.first {
+                let time = max(last, first - shownLater)
+                last = time
+                out.append(LyricLine(id: out.count, time: time, text: line.text, words: zip(starts, pieces).map { LyricWord(time: max(time, $0 - shownLater), text: $1) }))
+                continue
+            }
+            if let starts = known[i], starts.count == pieces.count, let first = starts.first { by = first - shownLater - line.time }
             let time = max(last, line.time + by)
             last = time
             let moved = time - line.time
-            out.append(LyricLine(id: out.count, time: time, text: line.text, words: line.words.map { LyricWord(time: $0.time + moved, text: $0.text) }))
+            var words = line.words.map { LyricWord(time: $0.time + moved, text: $0.text) }
+            if known[i] == nil, pieces.count >= 2, let pace = again[line.text], pace.count == pieces.count,
+               i + 1 >= lines.count || (pace.last ?? 0) < (lines[i + 1].time - line.time) * 1.05 {
+                words = zip(pace, pieces).map { LyricWord(time: time + $0, text: $1) }
+            }
+            out.append(LyricLine(id: out.count, time: time, text: line.text, words: words))
         }
+        return out
+    }
+}
+
+/// What hearing the words says about all lines together.
+public enum HeardWords {
+    /// How much later than `expected` the lines are really sung, when enough of them agree on it.
+    public static func shift(_ heard: [Int: WordEar.Line], expected: [Double?]) -> Double? {
+        let moves = heard.compactMap { i, line -> Double? in
+            guard line.score > -4, let first = line.starts.first, let time = expected[i] else { return nil }
+            return first - time
+        }.sorted()
+        guard moves.count >= 8 else { return nil }
+        let middle = moves[moves.count / 2]
+        guard Double(moves.filter { abs($0 - middle) < 0.4 }.count) >= 0.7 * Double(moves.count) else { return nil }
+        return middle
+    }
+
+    /// The words to keep: what was heard now, and from before what was not heard this time.
+    public static func merged(_ old: [Int: [Double]]?, with new: [Int: WordEar.Line]) -> [Int: [Double]] {
+        var out = old ?? [:]
+        for (i, line) in new { out[i] = line.starts.map { ($0 * 100).rounded() / 100 } }
         return out
     }
 }
