@@ -1564,7 +1564,7 @@ struct SpeechModelRow: View {
     var body: some View {
         ToggleRow(
             title: tr("Hear words as exactly as possible"),
-            detail: tr("A larger network listens too, about half as many words end up in the wrong place. It takes 190 MB, which LyricBar gets by itself.") + (isOn ? " " + model.words : ""),
+            detail: tr("A larger network listens too, so fewer words end up in the wrong place. It takes 190 MB, which LyricBar gets by itself.") + (isOn ? " " + model.words : ""),
             isOn: $isOn
         )
     }

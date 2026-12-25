@@ -20,7 +20,7 @@ jobs:
       # the screenshots read like a real install instead of "dev".
       - name: Build app bundle
         run: |
-          VERSION="$(git describe --tags --abbrev=0 2>/dev/null | sed 's/^v//')"
+          VERSION="$(git describe --tags --match 'v*' --abbrev=0 2>/dev/null | sed 's/^v//')"
           scripts/build-app.sh "${VERSION:-dev}"
 
       - name: Render screenshots
