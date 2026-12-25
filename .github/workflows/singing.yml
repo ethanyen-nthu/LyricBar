@@ -14,6 +14,10 @@ on:
       - Tests/LyricBarCoreTests/SingingFinderTests.swift
       - Tests/LyricBarCoreTests/WordEarTests.swift
       - .github/workflows/singing.yml
+# Only the newest matters, and it takes an hour.
+concurrency:
+  group: singing
+  cancel-in-progress: true
 jobs:
   songs:
     runs-on: macos-15
