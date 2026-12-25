@@ -5,6 +5,7 @@ on:
   push:
     paths:
       - Sources/LyricBarCore/SpeechNet.swift
+      - Tests/LyricBarCoreTests/SpeechNetTests.swift
       - .github/workflows/speech-speed.yml
 jobs:
   speed:

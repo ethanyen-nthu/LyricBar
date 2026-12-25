@@ -49,6 +49,6 @@ final class SpeechNetTests: XCTestCase {
         time("24 s of sound") { _ = net.hear(sound, chosen: [0, 4]) }
         SpeechNet.clock = [:]
         _ = net.hear(sound, chosen: [0, 4])
-        for (name, spent) in SpeechNet.clock.sorted(by: { $0.value > $1.value }) { print(String(format: "SPEECH   %@ %.2f s", name, spent)) }
+        for (name, spent) in (SpeechNet.clock ?? [:]).sorted(by: { $0.value > $1.value }) { print(String(format: "SPEECH   %@ %.2f s", name, spent)) }
     }
 }
