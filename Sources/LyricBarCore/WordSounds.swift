@@ -26,7 +26,23 @@ public enum WordSounds {
         return lines.map { line in
             let tokens = LineProgress.tokens(line)
             if tongue == .japanese, let read = japanese(line, tokens, lexicon) { return read }
-            return tokens.map { sounds(of: $0, tongue, lexicon) }
+            var pieces = tokens.map { sounds(of: $0, tongue, lexicon) }
+            // Every Korean syllable is a piece, but how it sounds depends on the ones it is written together with.
+            var run: [Int] = []
+            func join() {
+                if run.count > 1 {
+                    for (i, said) in zip(run, koreanSyllables(run.compactMap { tokens[$0].precomposedStringWithCanonicalMapping.unicodeScalars.first })) { pieces[i] = numbers(said) }
+                }
+                run = []
+            }
+            for (i, token) in tokens.enumerated() {
+                let said = token.precomposedStringWithCanonicalMapping.unicodeScalars.filter { $0 != " " }
+                guard said.count == 1, let one = said.first, (0xAC00...0xD7A3).contains(one.value) else { join(); continue }
+                run.append(i)
+                if token.hasSuffix(" ") { join() }
+            }
+            join()
+            return pieces
         }
     }
 
@@ -305,10 +321,15 @@ public enum WordSounds {
     ]
 
     /// Syllables written together, as they are said together.
-    static func korean(_ scalars: [Unicode.Scalar]) -> [String] {
-        let places = scalars.map { Int($0.value) - 0xAC00 }.filter { (0..<11_172).contains($0) }
-        var out: [String] = [], moved: String?
+    static func korean(_ scalars: [Unicode.Scalar]) -> [String] { koreanSyllables(scalars).flatMap { $0 } }
+
+    /// The same for each syllable. All of `scalars` have to be Korean syllables.
+    private static func koreanSyllables(_ scalars: [Unicode.Scalar]) -> [[String]] {
+        let places = scalars.map { min(max(Int($0.value) - 0xAC00, 0), 11_171) }
+        var all: [[String]] = [], moved: String?
         for (i, place) in places.enumerated() {
+            var out: [String] = []
+            defer { all.append(out) }
             let first = moved ?? koreanFirsts[place / 588]
             moved = nil
             if !first.isEmpty { out.append(first) }
@@ -333,7 +354,7 @@ public enum WordSounds {
             }
             out.append(sound)
         }
-        return out
+        return all
     }
 
     // MARK: Japanese

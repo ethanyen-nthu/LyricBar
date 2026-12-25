@@ -15,12 +15,14 @@ Songs with every word timed by hand: [JamendoLyrics](https://huggingface.co/data
 | Words that start within | 0.1 s | 0.2 s | 0.3 s | 0.5 s |
 |---|---|---|---|---|
 | Guessed from the line times (`WordPace.swift`) | 21% | 39% | 55% | 73% |
-| Heard, with the guess where a line was not made out | 73% | 82% | 86% | 90% |
-| Only the lines it trusts (four words in five) | 86% | 94% | 96% | 98% |
-| Lyrics with no times at all, 12 of 16 songs it answered for | 82% | 90% | 92% | 93% |
+| Heard, with the guess where a line was not made out | 79% | 88% | 90% | 93% |
+| Only the lines it trusts (nine words in ten) | 86% | 94% | 97% | 98% |
+| Lyrics with no times at all, 12 of 16 songs it answered for | 84% | 92% | 94% | 95% |
 
-With the original programs on all 79 songs the second row is 80%, 89%, 93% and 96% (a milder disturbance of the lines).
+With the original programs on all 79 songs the second row is 85%, 92%, 95% and 96% (a milder disturbance of the lines).
 
-Chinese, Japanese and Korean were tried on 24 recordings of [GTSinger](https://huggingface.co/datasets/AaronZ345/GTSinger) (a single voice, with music from other songs mixed in as loud as the voice; used for testing only): 96% of the characters within 0.3 seconds in Mandarin, 79% in Korean, 75% in Japanese. Real records in these languages have not been measured.
+What made the difference since the first version (86% then): each song is heard twice, the second time a tenth slower; words are drawn lightly towards the time and the pace of their line; common words are looked up in a pronunciation list; and in a song that fits as a whole, lines that fit less well are used too. A third of what is left comes from four songs with distorted, doubled or rapped voices.
+
+Chinese, Japanese and Korean were tried on 24 recordings of [GTSinger](https://huggingface.co/datasets/AaronZ345/GTSinger) (a single voice, with music from other songs mixed in as loud as the voice; used for testing only): 96% of the characters within 0.3 seconds in Mandarin, 82% in Korean, 77% in Japanese. Real records in these languages have not been measured.
 
 What it cannot do: the first time a song plays, a line is heard only as it is sung, so its words are placed for the next time (a chorus gains at once). Rap, choirs and voices behind heavy effects do worse, and songs that play faster or slower than normal are not listened to.

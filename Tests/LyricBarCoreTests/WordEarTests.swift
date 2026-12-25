@@ -76,6 +76,12 @@ final class WordEarTests: XCTestCase {
         XCTAssertEqual(sounds("글", .korean), [54, 62, 16])
         // A final consonant is said at the start of the next syllable when that starts with none: 음악 is "eumak".
         XCTAssertEqual(WordSounds.korean(Array("음악".unicodeScalars)), ["ʊ", "m", "a", "k"])
+        // In a line each syllable is a piece of its own, and the consonant moves from one to the next.
+        let line = WordSounds.sounds(of: ["음악 악"])[0]
+        XCTAssertEqual(line.count, 3)
+        XCTAssertEqual(line[0].count, 1)
+        XCTAssertEqual(line[1].count, 3)
+        XCTAssertEqual(line[2].count, 2, "a space ends it")
         XCTAssertEqual(WordSounds.korean(Array("값이".unicodeScalars)), ["ɡ", "a", "b", "s", "i"])
         XCTAssertEqual(WordSounds.korean(Array("작년".unicodeScalars)), ["dʒ", "a", "ŋ", "n", "j", "ʌ", "n"])
         XCTAssertEqual("ちいさな".flatMap { sounds(String($0), .japanese) }, [28, 12, 12, 24, 0, 18, 0])
