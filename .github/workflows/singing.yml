@@ -2,6 +2,7 @@ name: Singing
 # Lines up real songs with lyrics that were moved on purpose, with the same code the app runs. The songs are from
 # JamendoLyrics (free licences), fetched for the run and not kept.
 on:
+  # By hand with the large network too, which takes an hour; on a push without it.
   workflow_dispatch:
   push:
     paths:
@@ -52,13 +53,15 @@ jobs:
           path: speech.model
           key: speech-${{ hashFiles('scripts/word-model/big.py') }}
       - name: Pack the large network
-        if: steps.speech.outputs.cache-hit != 'true'
+        if: steps.speech.outputs.cache-hit != 'true' && github.event_name == 'workflow_dispatch'
         run: |
           python3 -m venv v && v/bin/pip install -q onnx numpy
           name=sherpa-onnx-omnilingual-asr-1600-languages-300M-ctc-int8-2025-11-12
           curl -sL "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/$name.tar.bz2" | tar xj
           v/bin/python scripts/word-model/big.py "$name" speech.model 4
       - name: Hear their words
-        run: LYRICBAR_SPEECH="$PWD/speech.model" LYRICBAR_SONGS="$PWD/songs" swift test -c release -Xswiftc -enable-testing --filter WordEarTests 2>&1 | tee words.txt | grep -E "WORDS|error|Executed" ; grep -q "0 failures" words.txt
+        env:
+          LYRICBAR_SPEECH: ${{ github.event_name == 'workflow_dispatch' && format('{0}/speech.model', github.workspace) || '' }}
+        run: LYRICBAR_SONGS="$PWD/songs" swift test -c release -Xswiftc -enable-testing --filter WordEarTests 2>&1 | tee words.txt | grep -E "WORDS|error|Executed" ; grep -q "0 failures" words.txt
       - name: Line them up
         run: LYRICBAR_SONGS="$PWD/songs" swift test -c release -Xswiftc -enable-testing --filter SingingFinderTests/testRealSongs 2>&1 | tee out.txt | grep -E "SINGING|error|Executed" ; grep -q "0 failures" out.txt
