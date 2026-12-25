@@ -169,7 +169,7 @@ final class WordEarTests: XCTestCase {
         guard let folder = ProcessInfo.processInfo.environment["LYRICBAR_SONGS"] else { throw XCTSkip("set LYRICBAR_SONGS to a folder of songs") }
         let net = try XCTUnwrap(Self.model)
         var heardErrors: [Double] = [], guessErrors: [Double] = [], mixedErrors: [Double] = [], lineErrors: [Double] = [], givenErrors: [Double] = [], freeErrors: [Double] = []
-        var before: [[[Int]]]?, fooled = 0
+        var before: [[[Int]]]?, fooled = 0, number = 0, cutErrors: [Double] = []
         var seed: UInt64 = 7
         func chance() -> Double { seed = seed &* 6_364_136_223_846_793_005 &+ 1_442_695_040_888_963_407; return Double(seed >> 40) / Double(1 << 24) }
         func share(_ errors: [Double], _ within: Double) -> Double { Double(errors.filter { abs($0) < within }.count) / Double(max(errors.count, 1)) }
@@ -210,7 +210,7 @@ final class WordEarTests: XCTestCase {
             let believed = ear.believed(sounds, times: times, pace: WordPace.offsets(guess))
             if let free = ear.placeFreely(sounds, duration: Double(samples.count) / 48_000) {
                 var errors: [Double] = []
-                for (i, row) in rows.enumerated() { if let starts = free[i]?.starts, starts.count == row.words.count { errors += zip(starts, row.words).map { $0 - $1 } } }
+                for (i, row) in rows.enumerated() { if let starts = free.lines[i]?.starts, starts.count == row.words.count { errors += zip(starts, row.words).map { $0 - $1 } } }
                 freeErrors += errors
                 print(String(format: "WORDS %@ with no times at all: %.0f%% within 0.3 s", file, share(errors, 0.3) * 100))
             } else {
@@ -220,11 +220,34 @@ final class WordEarTests: XCTestCase {
             // The words of the song before, at this one's times.
             if let other = before {
                 let mixed = sounds.indices.map { other[$0 % other.count] }
-                let wrong = ear.believed(mixed, times: times).count, anywhere = ear.placeFreely(mixed, duration: Double(samples.count) / 48_000)?.count ?? 0
+                let wrong = ear.believed(mixed, times: times).count, anywhere = ear.placeFreely(mixed, duration: Double(samples.count) / 48_000)?.lines.count ?? 0
                 print("WORDS \(file) with another song's lyrics: \(wrong) lines believed, \(anywhere) with no times")
                 fooled += (wrong > 0 ? 1 : 0) + (anywhere > 0 ? 1 : 0)
             }
             before = sounds
+            // As on television: a third of the song is cut away, and nobody says which.
+            if number % 4 == 0, rows.count >= 12 {
+                let a = rows.count / 3, b = a + rows.count / 3
+                let from = rows[a].words[0] - 0.2, to = rows[b].words[0] - 0.2
+                let short = Array(samples[..<Int(from * 48_000)] + samples[Int(to * 48_000)...])
+                let ear = WordEar(net: net, sampleRate: 48_000)
+                ear.begin(at: 0)
+                ear.add(short)
+                ear.finish()
+                if let whole = ear.placeFreely(sounds, duration: Double(short.count) / 48_000) {
+                    var errors: [Double] = []
+                    for (i, row) in rows.enumerated() where !(a..<b).contains(i) {
+                        guard let starts = whole.lines[i]?.starts, starts.count == row.words.count else { continue }
+                        errors += zip(starts, row.words).map { $0 - ($1 - (i >= b ? to - from : 0)) }
+                    }
+                    cutErrors += errors
+                    print(String(format: "WORDS %@ with a third cut away: %.0f%% within 0.3 s, %ld of %ld cut lines left out, %ld others", file, share(errors, 0.3) * 100,
+                                 whole.absent.intersection(a..<b).count, b - a, whole.absent.subtracting(a..<b).count))
+                } else {
+                    print("WORDS \(file) with a third cut away: no answer")
+                }
+            }
+            number += 1
             var here: [Double] = [], hereGuess: [Double] = []
             for (i, row) in rows.enumerated() {
                 let guessed = guess[i].pace.count == row.words.count ? guess[i].pace.map(\.time) : [Double](repeating: times[i], count: row.words.count)
@@ -243,7 +266,7 @@ final class WordEarTests: XCTestCase {
                          share(here, 0.3) * 100, share(hereGuess, 0.3) * 100, believed.count, lines.count, Double(samples.count) / 48_000, listened, placed))
         }
         guard !mixedErrors.isEmpty else { return XCTFail("no songs") }
-        for (name, errors) in [("all words", mixedErrors), ("words of believed lines", heardErrors), ("the guess", guessErrors), ("line starts", lineErrors), ("line starts as given", givenErrors), ("text without times", freeErrors)] {
+        for (name, errors) in [("all words", mixedErrors), ("words of believed lines", heardErrors), ("the guess", guessErrors), ("line starts", lineErrors), ("line starts as given", givenErrors), ("text without times", freeErrors), ("a third cut away", cutErrors)] {
             print(String(format: "WORDS %@ (%ld): within 0.1 s %.1f%%, 0.2 s %.1f%%, 0.3 s %.1f%%, 0.5 s %.1f%%; more than a second off %.1f%%", name, errors.count,
                          share(errors, 0.1) * 100, share(errors, 0.2) * 100, share(errors, 0.3) * 100, share(errors, 0.5) * 100, (1 - share(errors, 1)) * 100))
         }

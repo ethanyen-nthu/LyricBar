@@ -69,6 +69,17 @@ final class SongTimingTests: XCTestCase {
         XCTAssertFalse(SongTiming.agrees(cut, ["paper ", "boats"], heard: [10.9, 12], shownLater: 0))
     }
 
+    func testLinesNobodySingsAreLeftOut() throws {
+        let lines = (0..<6).map { LyricLine(id: $0, time: Double($0) * 10, text: "Made up line \($0)") }
+        var timing = SongTiming(fingerprint: SongTiming.fingerprint(of: lines), shift: 0, sureness: 1)
+        XCTAssertFalse(timing.changesLines)
+        timing.absent = [2, 3]
+        let back = try JSONDecoder().decode(SongTiming.self, from: JSONEncoder().encode(timing))
+        XCTAssertEqual(back.repaired(lines).map(\.text), [0, 1, 4, 5].map { "Made up line \($0)" })
+        XCTAssertEqual(back.repaired(lines).map(\.id), [0, 1, 2, 3])
+        XCTAssertEqual(SongTiming.expected(lines, timing: back, shownLater: 1).map { $0 == nil }, [false, false, true, true, false, false])
+    }
+
     func testWhereEveryLineShouldBeSung() {
         let plain = [10.0, 20, 30].enumerated().map { LyricLine(id: $0.offset, time: $0.element, text: "line") }
         let timing = SongTiming(fingerprint: SongTiming.fingerprint(of: plain), shift: 1, sureness: 1, part: .init(skipFrom: 1, resume: 2, later: -5), moves: [0: 0.5])

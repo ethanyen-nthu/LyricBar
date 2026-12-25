@@ -207,44 +207,145 @@ public final class WordEar {
         return out
     }
 
+    /// A whole song's lyrics, placed by ear alone.
+    public struct Whole: Equatable, Sendable {
+        public var lines: [Int: Line]
+        /// The lines nobody sings in this version, as on television, where a verse is often left out.
+        public var absent: Set<Int> = []
+    }
+
     /// Where the words are with nothing known about when they come: lyrics that are text only, or timed to quite another
-    /// version. The order of the lines has to be right, and most of the song heard. Nil when it cannot be trusted.
-    public func placeFreely(_ sounds: [[[Int]]], duration: Double) -> [Int: Line]? {
+    /// version. The order of the lines has to be right, and most of the song heard; lines may be missing. Nil when it
+    /// cannot be trusted.
+    public func placeFreely(_ sounds: [[[Int]]], duration: Double) -> Whole? {
         guard duration > 45, let first = isHeard.firstIndex(of: true), let last = isHeard.lastIndex(of: true) else { return nil }
         let steps = Int(duration / Self.gridSeconds)
+        let sung = sounds.indices.filter { i in sounds[i].contains { !$0.isEmpty } }
         // What was not heard at the start or the end is mostly music, but not much of it may be missing.
-        guard isHeard.lazy.filter({ $0 }).count * 100 >= steps * 88, first * 100 <= steps * 8, sounds.filter({ $0.contains { !$0.isEmpty } }).count >= 8 else { return nil }
+        guard isHeard.lazy.filter({ $0 }).count * 100 >= steps * 88, first * 100 <= steps * 8, sung.count >= 8 else { return nil }
         var likely = together()
         for at in first...last where !isHeard[at] {
             for s in 0..<WordNet.sounds { likely[at * WordNet.sounds + s] = s == WordSounds.nothing ? 0 : -14 }
         }
-        func anywhere(_ sounds: [[[Int]]]) -> [Int: Line] {
-            var out: [Int: Line] = [:]
-            place(sounds, [Double](repeating: 0, count: sounds.count), nil, nil, likely, in: first...last, into: &out)
-            return out
+        /// The lines as they are, or in another order to compare with: what each is worth, left out or not.
+        func value(_ order: [Int]) -> (mean: Double, lines: [Int: Line]) {
+            let lines = leavingOut(order.map { sounds[$0] }, likely, in: first...last)
+            let sum = order.indices.reduce(0.0) { $0 + max(lines[$1]?.score ?? -Self.leftOut, -Self.leftOut) }
+            return (sum / Double(order.count), lines)
         }
-        let out = anywhere(sounds)
-        guard out.count >= 8, Self.isSung(out, better: margin(out, sounds, anywhere), clear: -2.4) else { return nil }
+        let found = value(sung)
+        let ways = [2, 3, 5, 7].map { max(1, sung.count / $0) }.filter { by in
+            sung.indices.lazy.filter { sounds[sung[$0]] == sounds[sung[($0 + by) % sung.count]] }.count * 5 <= sung.count
+        }
+        let chance = ways.prefix(2).map { by in value(sung.indices.map { sung[($0 + by) % sung.count] }).mean }.max()
+        // Another song's lyrics came to 0.12 at most, a song's own to more than 0.2 in 77 of 79.
+        guard found.lines.count >= 8, chance.map({ found.mean - $0 > 0.2 }) ?? (found.mean > -2.4) else { return nil }
+        var out = Whole(lines: Dictionary(uniqueKeysWithValues: found.lines.map { (sung[$0.key], $0.value) }))
+        // One line alone is more likely sung in a way that was not made out.
+        for n in sung.indices where found.lines[n] == nil {
+            if (n > 0 && found.lines[n - 1] == nil) || (n + 1 < sung.count && found.lines[n + 1] == nil) { out.absent.insert(sung[n]) }
+        }
         return out
     }
 
-    /// `slack` nil: anywhere.
-    private func place(_ sounds: [[[Int]]], _ times: [Double], _ pace: [[Double]]?, _ slack: Double?, _ likely: [Float], in range: ClosedRange<Int>, into out: inout [Int: Line]) {
+    /// What leaving out lines costs, once and for each of their sounds. On songs with a third of the lines cut away it
+    /// left out nine in ten of those, and one line in a hundred of whole songs.
+    private static let leaving: Float = 60, leftOut = 7.0
+
+    /// The lines in their order, anywhere in the song, some perhaps not at all.
+    private func leavingOut(_ sounds: [[[Int]]], _ likely: [Float], in range: ClosedRange<Int>) -> [Int: Line] {
+        var symbols: [Symbol] = [], owners: [(line: Int, piece: Int)] = []
+        var opens: [Bool] = [], closes: [Bool] = [], before: [Float] = [], after: [Float] = []
+        var count: Float = 0
+        for (i, line) in sounds.enumerated() {
+            var begun = false
+            for (j, piece) in line.enumerated() where !piece.isEmpty {
+                if !symbols.isEmpty {
+                    symbols.append(Symbol(sound: WordSounds.gap, low: 0, high: range.count, silence: begun ? Self.silence : 0))
+                    owners.append((i, -1)); opens.append(false); closes.append(false); before.append(count); after.append(count)
+                }
+                for sound in piece {
+                    symbols.append(Symbol(sound: sound, low: 0, high: range.count, silence: Self.silence))
+                    owners.append((i, j)); opens.append(!begun); closes.append(false); before.append(count)
+                    count += 1
+                    after.append(count)
+                    begun = true
+                }
+            }
+            if begun { symbols[symbols.count - 1].silence = 0; closes[closes.count - 1] = true }
+        }
+        guard !symbols.isEmpty else { return [:] }
+        let states = symbols.count * 2 + 1, kinds = WordNet.sounds, never = -Float.greatestFiniteMagnitude / 4, each = Float(Self.leftOut)
+        var old = [Float](repeating: never, count: states + 1), now = old
+        // For every step and state how many states back it came from; more than one byte holds are kept apart.
+        var ways = [UInt8](repeating: 0, count: range.count * states)
+        var leaps: [Int: Int] = [:]
+        likely.withUnsafeBufferPointer { likely in
+            ways.withUnsafeMutableBufferPointer { ways in
+                for t in 0..<range.count {
+                    let at = (range.lowerBound + t) * kinds
+                    // The best end of a line so far, as if every sound up to there had been worth `each`.
+                    var run = old[0], runs = 0
+                    for s in 0..<states {
+                        let n = s / 2, isSound = s & 1 == 1
+                        var best = old[s], way = 0
+                        if t == 0 {
+                            best = s <= 1 ? 0 : never
+                            if isSound, n > 0, opens[n] { best = -Self.leaving - each * before[n]; way = s }
+                        } else {
+                            if s > 0, old[s - 1] > best { best = old[s - 1]; way = 1 }
+                            if isSound, s > 1, symbols[n].sound != symbols[n - 1].sound, old[s - 2] > best { best = old[s - 2]; way = 2 }
+                            if isSound, opens[n] {
+                                let leap = run - Self.leaving - each * before[n]
+                                if leap > best { best = leap; way = s - runs }
+                            }
+                            if isSound, closes[n] {
+                                let end = max(old[s], old[s + 1]) + each * after[n]
+                                if end > run { run = end; runs = old[s] > old[s + 1] ? s : s + 1 }
+                            }
+                        }
+                        if way < 3 { ways[t * states + s] = UInt8(way) } else { ways[t * states + s] = 3; leaps[t * states + s] = way }
+                        let own = max(-14, likely[at + (isSound ? symbols[n].sound : WordSounds.nothing)])
+                        now[s] = best <= never / 2 ? never : best + own - (isSound || n == 0 ? 0 : symbols[n - 1].silence)
+                    }
+                    swap(&old, &now)
+                }
+            }
+        }
+        var s = 0, best = never
+        for n in symbols.indices where closes[n] {
+            let rest = after[n] < count ? Self.leaving + each * (count - after[n]) : 0
+            for end in [2 * n + 1, 2 * n + 2] where old[end] - rest > best { best = old[end] - rest; s = end }
+        }
+        guard best > never / 2 else { return [:] }
+        var firstStep = [Int](repeating: -1, count: symbols.count), lastStep = firstStep
+        for t in Swift.stride(from: range.count - 1, through: 0, by: -1) {
+            if s & 1 == 1 {
+                firstStep[s / 2] = t
+                if lastStep[s / 2] < 0 { lastStep[s / 2] = t }
+            }
+            guard t > 0 else { break }
+            let way = ways[t * states + s]
+            s -= way == 3 ? leaps[t * states + s] ?? 0 : Int(way)
+        }
+        var found: [ClosedRange<Int>?] = []
+        for n in symbols.indices { found.append(firstStep[n] >= 0 ? firstStep[n]...lastStep[n] : nil) }
+        return Self.lines(found, symbols, owners, sounds, likely, from: range.lowerBound)
+    }
+
+    private func place(_ sounds: [[[Int]]], _ times: [Double], _ pace: [[Double]]?, _ slack: Double, _ likely: [Float], in range: ClosedRange<Int>, into out: inout [Int: Line]) {
         let grid = Self.gridSeconds, first = Double(range.lowerBound) * grid, last = Double(range.upperBound) * grid
         guard last - first > 8 else { return }
         var symbols: [Symbol] = []
         // For every symbol the line and the piece it belongs to.
         var owners: [(line: Int, piece: Int)] = []
         for i in sounds.indices where sounds[i].contains(where: { !$0.isEmpty }) {
-            var a = 0, b = range.count
-            if let slack {
-                guard times[i] > first - 0.3 else { continue }
-                let next = times[(i + 1)...].first { $0 > times[i] } ?? times[i] + 12
-                let until = min(next, times[i] + 12)
-                guard min(until, times[i] + 4) < last + 0.3 else { continue }
-                a = Int(((times[i] - slack) / grid).rounded(.down)) - range.lowerBound
-                b = Int(((until + slack) / grid).rounded(.up)) - range.lowerBound
-            }
+            guard times[i] > first - 0.3 else { continue }
+            let next = times[(i + 1)...].first { $0 > times[i] } ?? times[i] + 12
+            let until = min(next, times[i] + 12)
+            guard min(until, times[i] + 4) < last + 0.3 else { continue }
+            let a = Int(((times[i] - slack) / grid).rounded(.down)) - range.lowerBound
+            let b = Int(((until + slack) / grid).rounded(.up)) - range.lowerBound
             var begun = false
             for (j, piece) in sounds[i].enumerated() where !piece.isEmpty {
                 // Chinese and Japanese are written without spaces, but the gap between pieces may be silent anyway.
@@ -276,27 +377,38 @@ public final class WordEar {
         }
         guard let found = Self.fit(likely, from: range.lowerBound, steps: range.count, symbols) else { return }
 
+        for (i, line) in Self.lines(found, symbols, owners, sounds, likely, from: range.lowerBound) {
+            if let old = out[i], old.score >= line.score { continue }
+            out[i] = line
+        }
+    }
+
+    /// When the pieces of each line start and how well they fit, from the steps their sounds take.
+    private static func lines(
+        _ found: [ClosedRange<Int>?], _ symbols: [Symbol], _ owners: [(line: Int, piece: Int)], _ sounds: [[[Int]]], _ likely: [Float], from: Int
+    ) -> [Int: Line] {
         var sums: [Int: (sum: Double, count: Int)] = [:]
         var starts: [Int: [Int: Int]] = [:]
         for (n, owner) in owners.enumerated() where owner.piece >= 0 {
+            guard let steps = found[n] else { continue }
             var best = -Float.infinity
-            for t in found[n] { best = max(best, likely[(range.lowerBound + t) * WordNet.sounds + symbols[n].sound]) }
+            for t in steps { best = max(best, likely[(from + t) * WordNet.sounds + symbols[n].sound]) }
             sums[owner.line, default: (0, 0)].sum += Double(max(best, -14))
             sums[owner.line, default: (0, 0)].count += 1
-            if starts[owner.line]?[owner.piece] == nil { starts[owner.line, default: [:]][owner.piece] = range.lowerBound + found[n].lowerBound }
+            if starts[owner.line]?[owner.piece] == nil { starts[owner.line, default: [:]][owner.piece] = from + steps.lowerBound }
         }
+        var out: [Int: Line] = [:]
         for (i, total) in sums {
             guard let own = starts[i], let begins = own.values.min() else { continue }
             // A piece without a sound (a comma of its own) starts with the one before it.
             var row: [Double] = [], at = begins
             for j in sounds[i].indices {
                 at = own[j] ?? at
-                row.append(Double(at) * grid)
+                row.append(Double(at) * gridSeconds)
             }
-            let line = Line(starts: row, score: total.sum / Double(total.count))
-            if let old = out[i], old.score >= line.score { continue }
-            out[i] = line
+            out[i] = Line(starts: row, score: total.sum / Double(total.count))
         }
+        return out
     }
 
     /// A speech sound that has to come, and when.

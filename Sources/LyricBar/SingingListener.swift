@@ -61,8 +61,8 @@ final class SingingListener {
         /// The song is over, or another one plays: what is left is looked at too.
         func finishWords() { ear?.finish() }
         /// Where the lines are with nothing known about when they come.
-        func wholeSong(duration: Double) -> [Int: WordEar.Line]? {
-            ear?.placeFreely(sounds, duration: duration).map { WordEar.punctual($0, lateness) }
+        func wholeSong(duration: Double) -> WordEar.Whole? {
+            ear?.placeFreely(sounds, duration: duration).map { WordEar.Whole(lines: WordEar.punctual($0.lines, lateness), absent: $0.absent) }
         }
         /// The lines whose words were heard. `times` says when each should come; nil for one that is not sung.
         func words(times: [Double?]) -> [Int: WordEar.Line] {
@@ -98,7 +98,7 @@ final class SingingListener {
         hearWords: Bool = false,
         expected: @escaping @MainActor () -> [Double?]? = { nil },
         words: @escaping @MainActor ([Int: WordEar.Line]) -> Void = { _ in },
-        whole: @escaping @MainActor ([Int: WordEar.Line]) -> Void = { _ in }
+        whole: @escaping @MainActor (WordEar.Whole) -> Void = { _ in }
     ) async -> String {
         let lines = lyrics.map { (time: $0.time, text: $0.text) }
         // Three quarters of the song: before that a break in the middle cannot be told from a wrong guess.
@@ -120,7 +120,10 @@ final class SingingListener {
             var found: [Int: WordEar.Line] = [:]
             if let places { found = await worker.words(times: places) }
             if !found.isEmpty { words(found) }
-            if last, found.count * 5 < lyrics.count * 2, let all = await worker.wholeSong(duration: duration) { whole(all) }
+            // A fifth of the lines not where they should be: perhaps this version leaves some out, or comes at other times.
+            let sung = lyrics.lazy.filter { !$0.text.trimmingCharacters(in: .whitespaces).isEmpty }.count
+            guard last, found.count * 5 < sung * 4, let all = await worker.wholeSong(duration: duration) else { return }
+            if all.lines.count * 10 > found.count * 12 + 20 { whole(all) }
         }
 
         while !Task.isCancelled, turn == mine {

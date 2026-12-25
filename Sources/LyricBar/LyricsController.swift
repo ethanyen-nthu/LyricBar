@@ -1479,13 +1479,16 @@ final class LyricsController: ObservableObject {
                 settled: { _ in },
                 hearWords: true,
                 whole: { [weak self] heard in
-                    guard let self, let timed = TextLyrics.timed(rows, heard: heard) else { return }
+                    // What this version leaves out is left out here too.
+                    let kept = rows.indices.filter { !heard.absent.contains($0) }
+                    let places = Dictionary(uniqueKeysWithValues: kept.enumerated().compactMap { n, i in heard.lines[i].map { (n, $0) } })
+                    guard let self, let timed = TextLyrics.timed(kept.map { rows[$0] }, heard: places) else { return }
                     let better = LRCLIBRecord(id: record.id, trackName: record.trackName, artistName: record.artistName, albumName: record.albumName,
                                               duration: duration, plainLyrics: record.plainLyrics, syncedLyrics: timed)
                     self.cache.save(better, key: id)
                     // Nobody else's timing is asked for in its place: this one follows this very recording.
                     for key in [Self.timingCheckedKey(id), Self.studioCheckedKey(id)] { self.cache.save(better, key: key) }
-                    EventLog.shared.note("lyrics without times were timed by hearing the song (\(heard.count) of \(rows.count) lines)")
+                    EventLog.shared.note("lyrics without times were timed by hearing the song (\(heard.lines.count) of \(rows.count) lines)")
                     guard self.loadedTrackID == id, self.currentRecord?.id == record.id else { return }
                     self.apply(record: better, trackID: id)
                     self.listenNotes[id] = "timed by hearing the song"
@@ -1496,10 +1499,11 @@ final class LyricsController: ObservableObject {
     }
 
     /// Hardly any line was where its time says: another version of the song. They are where they were heard.
-    private func takeWholeWords(_ heard: [Int: WordEar.Line], plain: [LyricLine], mark: String, for id: String) {
-        let clear = heard.filter { $0.value.score > -5.5 }
-        guard (store.prefs.trackOffsets[id] ?? 0) == 0, clear.count * 2 >= plain.count else { return }
+    private func takeWholeWords(_ heard: WordEar.Whole, plain: [LyricLine], mark: String, for id: String) {
+        let clear = heard.lines.filter { $0.value.score > -7 }
+        guard (store.prefs.trackOffsets[id] ?? 0) == 0, clear.count >= 8, clear.count * 2 >= plain.count - heard.absent.count else { return }
         var timing = SongTiming(fingerprint: mark, shift: 0, sureness: 1, words: HeardWords.merged(nil, with: clear))
+        timing.absent = heard.absent.isEmpty ? nil : heard.absent
         // Lines that were not made out follow the ones around them.
         let moves = clear.compactMap { i, line in line.starts.first.map { $0 - plain[i].time } }.sorted()
         timing.shift = moves[moves.count / 2]
@@ -1508,7 +1512,7 @@ final class LyricsController: ObservableObject {
             timing.moves[i] = first - plain[near].time - timing.shift
         }
         songTimings.keep(timing, for: id)
-        EventLog.shared.note("lyrics timed to another version were put where they were heard (\(clear.count) of \(plain.count) lines)")
+        EventLog.shared.note("lyrics timed to another version were put where they were heard (\(clear.count) of \(plain.count) lines, \(heard.absent.count) not sung in this one)")
         guard loadedTrackID == id, SongTiming.fingerprint(of: plainLines) == mark else { return }
         dropLengthGuess(for: id)
         autoOffsets[id] = nil

@@ -35,6 +35,8 @@ public struct SongTiming: Codable, Equatable, Sendable {
     /// When each piece of a line (`LineProgress.tokens`) was heard to be sung, by the line's number: moments in the song,
     /// whatever the shift. Nil in files from before 0.7.61.
     public var words: [Int: [Double]]?
+    /// Lines nobody sings in this version of the song.
+    public var absent: Set<Int>?
     public var savedAt: Date
 
     public init(fingerprint: String, shift: Double, sureness: Double, part: Break? = nil, moves: [Int: Double] = [:], words: [Int: [Double]]? = nil, savedAt: Date = Date()) {
@@ -48,11 +50,11 @@ public struct SongTiming: Codable, Equatable, Sendable {
     }
 
     /// Whether single lines, and not only all of them together, are put somewhere else.
-    public var changesLines: Bool { part != nil || !moves.isEmpty || words?.isEmpty == false }
+    public var changesLines: Bool { part != nil || !moves.isEmpty || absent?.isEmpty == false || words?.isEmpty == false }
 
     /// How many of these lines had their words heard, of those that have any.
     public func share(of lines: [LyricLine]) -> Double {
-        let sung = lines.filter { $0.text.contains { $0.isLetter } }
+        let sung = lines.filter { $0.text.contains { $0.isLetter } && absent?.contains($0.id) != true }
         guard !sung.isEmpty else { return 0 }
         return Double(sung.filter { words?[$0.id] != nil }.count) / Double(sung.count)
     }
@@ -61,6 +63,7 @@ public struct SongTiming: Codable, Equatable, Sendable {
     public static func expected(_ lines: [LyricLine], timing: SongTiming?, shownLater shift: Double) -> [Double?] {
         lines.enumerated().map { i, line in
             guard let timing, timing.fingerprint == fingerprint(of: lines) else { return line.time + shift }
+            if timing.absent?.contains(i) == true { return nil }
             var by = shift + (timing.moves[i] ?? 0)
             if let part = timing.part { if i >= part.resume { by += part.later } else if i >= part.skipFrom { return nil } }
             return line.time + by
@@ -95,6 +98,7 @@ public struct SongTiming: Codable, Equatable, Sendable {
         var out: [LyricLine] = []
         var last = -Double.infinity
         for (i, line) in lines.enumerated() {
+            if absent?.contains(i) == true { continue }
             var by = moves[i] ?? 0
             if let part {
                 if i >= part.resume { by += part.later } else if i >= part.skipFrom { continue }
