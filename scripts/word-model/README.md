@@ -27,3 +27,18 @@ What made the difference since the first version (86% then): each song is heard 
 Chinese, Japanese and Korean were tried on 24 recordings of [GTSinger](https://huggingface.co/datasets/AaronZ345/GTSinger) (a single voice, with music from other songs mixed in as loud as the voice; used for testing only): 96% of the characters within 0.3 seconds in Mandarin, 82% in Korean, 77% in Japanese. Real records in these languages have not been measured.
 
 What it cannot do: the first time a song plays, a line is heard only as it is sung, so its words are placed for the next time (a chorus gains at once). Rap, choirs and voices behind heavy effects do worse, and songs that play faster or slower than normal are not listened to.
+
+## The larger network
+
+`big.py` packs Omnilingual ASR (300M, CTC, Apache License 2.0) for `SpeechNet.swift`. It hears letters and characters, the small one speech sounds, and they make different mistakes: it says where each word probably starts, and the small one's fit is drawn there. All figures are words within 0.3 seconds.
+
+| | Small one | Both |
+| --- | --- | --- |
+| The 16 songs above, the app's own code | 95.0% | 95.5% |
+| The same, lyrics with no times | 95.9% | 96.4% |
+| 28 songs, original programs | 94.3% | 95.9% |
+| Mandarin, 4 recordings of GTSinger | 94.8% | 97.2% |
+| Japanese, 4 recordings | 74.5% | 79.6% |
+| Korean, 4 recordings | 82.0% | 83.7% |
+
+What is left are mostly cries ("oh", "ah", about a quarter of it), rapped or distorted voices, and a few places where the timing by hand is itself open to question. Hearing a song at a second speed did not help the larger network, nor did three or more speeds the small one.
