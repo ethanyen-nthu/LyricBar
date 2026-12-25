@@ -243,19 +243,20 @@ public final class WordEar {
     public static let clearLead = 100.0
 
     /// How much later than their times the lines are sung, by trying all shifts in `range` on what was heard so far (up to
-    /// `until`), and how clearly that beats any other. Nil while there is too little to go by.
-    public func shift(_ sounds: [[[Int]]], times: [Double], range: ClosedRange<Double>, until: Double = .infinity) -> (by: Double, lead: Double)? {
+    /// `until`), and how clearly that beats any other. Nil while there is too little to go by. With `since` only what was
+    /// sung after that counts, and only the lines from `line` on: whether the song has gone another way since then.
+    public func shift(_ sounds: [[[Int]]], times: [Double], range: ClosedRange<Double>, since: Double = 0, line: Int = 0, until: Double = .infinity) -> (by: Double, lead: Double)? {
         guard sounds.count == times.count, isHeard.contains(true) else { return nil }
         let likely = together(), step = 1.5
         let counts = sounds.map { $0.reduce(0) { $0 + $1.count } }
         let ends = times.indices.map { i in times[(i + 1)...].first { $0 > times[i] } ?? times[i] + 4 }
         func wasHeard(_ time: Double) -> Bool {
             let at = Int(time / Self.gridSeconds)
-            return time > 0 && time < until && at < isHeard.count && isHeard[at]
+            return time > since && time < until && at < isHeard.count && isHeard[at]
         }
         var tried: [(value: Double, at: Double, by: Double)] = []
         for at in Swift.stride(from: range.lowerBound, through: range.upperBound, by: step) {
-            let which = times.indices.filter { counts[$0] > 0 && wasHeard(times[$0] + at - 0.5) && wasHeard(min(ends[$0], times[$0] + 12) + at + 0.5) }
+            let which = times.indices.filter { $0 >= line && counts[$0] > 0 && wasHeard(times[$0] + at - 0.5) && wasHeard(min(ends[$0], times[$0] + 12) + at + 0.5) }
             guard which.count >= 3 else { continue }
             let found = placeAll(which.map { sounds[$0] }, which.map { times[$0] + at }, pace: nil, 1.6, likely)
             guard !found.isEmpty else { continue }

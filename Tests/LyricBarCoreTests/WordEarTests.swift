@@ -255,6 +255,15 @@ final class WordEarTests: XCTestCase {
                 print(String(format: "WORDS %@ 37 s late, after %.0f s: %@ (found %+.1f s, lead %.0f, %.2f s to work out)", file, much, isClear ? (isRight ? "right" : "WRONG") : "not sure yet",
                              found?.by ?? 0, found?.lead ?? 0, Date().timeIntervalSince(begun)))
             }
+            // A scene of 15 seconds in the middle that the lyrics know nothing of.
+            if rows.count >= 16 {
+                let m = rows.count / 2
+                let found = ear.shift(sounds, times: times.enumerated().map { $0.offset < m ? $0.element : $0.element - 15 }, range: -40...60,
+                                      since: rows[m].words[0] - 1, line: m, until: rows[m].words[0] + 50)
+                let offs = Array(zip(rows, times)).dropFirst(m).map { $0.words[0] - $1 }.sorted(), right = 15 + offs[offs.count / 2]
+                let isClear = (found?.lead ?? 0) > WordEar.clearLead
+                shifts[-1, default: []].append(isClear ? (abs((found?.by ?? -99) - right) < 0.8 ? 1 : -1) : 0)
+            }
             // The words of the song before, at this one's times.
             if let other = before {
                 let mixed = sounds.indices.map { other[$0 % other.count] }
@@ -321,7 +330,7 @@ final class WordEarTests: XCTestCase {
                          share(errors, 0.1) * 100, share(errors, 0.2) * 100, share(errors, 0.3) * 100, share(errors, 0.5) * 100, (1 - share(errors, 1)) * 100))
         }
         for (much, all) in shifts.sorted(by: { $0.key < $1.key }) {
-            print("WORDS 37 s late, after \(Int(much)) s of singing: \(all.filter { $0 == 1 }.count) of \(all.count) found, \(all.filter { $0 == -1 }.count) wrongly")
+            print("WORDS \(much < 0 ? "a scene of 15 s in the middle, after 50 s" : "37 s late, after \(Int(much)) s") of singing: \(all.filter { $0 == 1 }.count) of \(all.count) found, \(all.filter { $0 == -1 }.count) wrongly")
             XCTAssertFalse(all.contains(-1))
         }
         XCTAssertGreaterThanOrEqual(shifts[60]?.filter { $0 == 1 }.count ?? 0, 13)

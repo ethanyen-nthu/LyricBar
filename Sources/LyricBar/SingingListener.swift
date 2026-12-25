@@ -76,8 +76,17 @@ final class SingingListener {
         func shift(times: [Double], range: ClosedRange<Double>) -> Double? {
             // In less than that one verse can still pass for another.
             guard let ear, times.count == sounds.count, ear.heardSeconds >= 35, let found = ear.shift(sounds, times: times, range: range), found.lead > WordEar.clearLead else { return nil }
-            let late = lateness.filter { $0 > 0 }
-            return found.by - (late.isEmpty ? 0 : late.reduce(0, +) / Double(lateness.count))
+            return found.by - lateness.reduce(0, +) / Double(max(1, lateness.count))
+        }
+        /// How much later the lines from `line` on are sung than taken to be, going by what was sung after `since`.
+        func drift(times: [Double?], line: Int, since: Double) -> Double? {
+            guard let ear, times.count == sounds.count else { return nil }
+            // A line that is not sung in this version has no time, and no sounds then either.
+            let there = times.indices.map { times[$0] == nil ? [] : sounds[$0] }
+            var last = 0.0
+            let known = times.map { time -> Double in last = max(last, time ?? last); return last }
+            guard let found = ear.shift(there, times: known, range: -40...60, since: since, line: line), found.lead > WordEar.clearLead else { return nil }
+            return found.by - (lateness.reduce(0, +) / Double(max(1, lateness.count)))
         }
         func answer(lines: [(time: Double, text: String)], range: ClosedRange<Double>) -> SingingFinder.Answer? {
             finder.answer(lines: lines, range: range)
@@ -92,7 +101,7 @@ final class SingingListener {
     /// Listens until the song has been heard long enough. `heard` gets every answer, sure or not, and says whether
     /// to go on; `settled` gets what the whole song says, from when most of it was heard, and again as more is; the
     /// return value is why it ended. With `hearWords`, `words` gets the lines whose words were made out, every twenty
-    /// seconds and once more when the song is over, and `shifted` how much later than their times all lines are sung, as soon as that is clear; `expected` says when each line should be sung as far as is known by then,
+    /// seconds and once more when the song is over, and `shifted` how much later than their times all lines are sung, as soon as that is clear, and `drifted` from which line on they come at yet another time, as after a scene in the middle of a video; `expected` says when each line should be sung as far as is known by then,
     /// and nil for lyrics that are text only. When the song is over and hardly any line was where it should be, `whole`
     /// gets where they are without any regard to their times, if that can be told.
     func follow(
@@ -106,6 +115,7 @@ final class SingingListener {
         expected: @escaping @MainActor () -> [Double?]? = { nil },
         words: @escaping @MainActor ([Int: WordEar.Line]) -> Void = { _ in },
         shifted: @escaping @MainActor (_ shift: Double, _ heard: Double) -> Void = { _, _ in },
+        drifted: @escaping @MainActor (_ line: Int, _ by: Double) -> Void = { _, _ in },
         whole: @escaping @MainActor (WordEar.Whole) -> Void = { _ in }
     ) async -> String {
         let lines = lyrics.map { (time: $0.time, text: $0.text) }
@@ -123,16 +133,17 @@ final class SingingListener {
         var isPlaced = false
         // Where the lines were taken to be when that was last known: after the song it cannot be asked any more.
         var places = expected()
-        func placeWords(last: Bool) async {
-            guard hearWords, let worker, last || places != nil else { return }
+        @discardableResult func placeWords(last: Bool) async -> [Int: WordEar.Line] {
+            guard hearWords, let worker, last || places != nil else { return [:] }
             if last { await worker.finishWords() }
             var found: [Int: WordEar.Line] = [:]
             if let places { found = await worker.words(times: places) }
             if !found.isEmpty { words(found) }
             // A fifth of the lines not where they should be: perhaps this version leaves some out, or comes at other times.
             let sung = lyrics.lazy.filter { !$0.text.trimmingCharacters(in: .whitespaces).isEmpty }.count
-            guard last, found.count * 5 < sung * 4, let all = await worker.wholeSong(duration: duration) else { return }
+            guard last, found.count * 5 < sung * 4, let all = await worker.wholeSong(duration: duration) else { return found }
             if all.lines.count * 10 > found.count * 12 + 20 { whole(all) }
+            return found
         }
 
         while !Task.isCancelled, turn == mine {
@@ -181,8 +192,22 @@ final class SingingListener {
                         shifted(shift, seconds)
                         places = expected() ?? places
                     }
-                    await placeWords(last: false)
+                    let found = await placeWords(last: false)
                     guard turn == mine, !Task.isCancelled else { return "stopped" }
+                    // The lines of the last minute do not fit any more, and the ones before did.
+                    if let places, isPlaced || seconds > 90 {
+                        let recent = places.indices.filter { i in
+                            guard let time = places[i], !lyrics[i].text.trimmingCharacters(in: .whitespaces).isEmpty else { return false }
+                            return time > now.position - 55 && time < now.position - 10
+                        }
+                        let fits = { (i: Int) in (found[i]?.score ?? -9) > -4.5 }
+                        if let first = recent.first, recent.count >= 3, recent.filter(fits).count * 4 <= recent.count,
+                           let good = found.keys.filter({ $0 < first && fits($0) }).max(), let since = found[good]?.starts.last,
+                           let by = await worker.drift(times: places, line: good + 1, since: since), abs(by) > 1.2 {
+                            guard turn == mine, !Task.isCancelled else { return "stopped" }
+                            drifted(good + 1, by)
+                        }
+                    }
                 }
                 guard places != nil, seconds >= next, seconds < SingingFinder.longest else { continue }
                 next = seconds + (seconds > 240 ? 15 : 10)

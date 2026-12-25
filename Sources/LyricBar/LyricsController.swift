@@ -1470,6 +1470,7 @@ final class LyricsController: ObservableObject {
                     guard self.repair?.part == nil else { return }
                     self.takeSinging(SingingFinder.Answer(shift: shift, sureness: 0.99, heard: seconds), mark: mark, for: id)
                 },
+                drifted: { [weak self] line, by in self?.takeDrift(from: line, by: by, mark: mark, for: id) },
                 whole: { [weak self] in self?.takeWholeWords($0, plain: plain, mark: mark, for: id) }
             )
             guard let self, !Task.isCancelled, self.loadedTrackID == id else { return }
@@ -1543,6 +1544,26 @@ final class LyricsController: ObservableObject {
         restretchLines()
     }
 
+    /// From this line on the song goes another way than the lyrics say: a scene in the middle of a video, a part cut out.
+    private func takeDrift(from line: Int, by: Double, mark: String, for id: String) {
+        guard loadedTrackID == id, (store.prefs.trackOffsets[id] ?? 0) == 0, SongTiming.fingerprint(of: plainLines) == mark else { return }
+        let plain = plainLines
+        guard line > 0, line < plain.count else { return }
+        var timing = songTimings[id].flatMap { $0.fingerprint == mark ? $0 : nil } ?? SongTiming(fingerprint: mark, shift: movedByFinding(id), sureness: 0.99)
+        for i in line..<plain.count {
+            timing.moves[i] = (timing.moves[i] ?? 0) + by
+            timing.words?[i] = nil
+        }
+        timing.savedAt = Date()
+        songTimings.keep(timing, for: id)
+        EventLog.shared.note(String(format: "lyrics: from line %ld on they come %+.2f s from where they were, by the words heard", line + 1, by))
+        dropLengthGuess(for: id)
+        autoOffsets[id] = nil
+        heardOffsets[id] = abs(timing.shift) < 0.01 ? nil : timing.shift
+        restretchLines()
+        showToast(tr("Lined up by listening"))
+    }
+
     /// How much later than their times this song's lines are shown, apart from the lead that is there for the eye.
     private func effectiveShift(for id: String) -> Double { movedByFinding(id) + (store.prefs.trackOffsets[id] ?? 0) }
 
@@ -1596,6 +1617,8 @@ final class LyricsController: ObservableObject {
             timing.words = before.words
             if wordsPlaced.contains(id), abs(before.shift - timing.shift) < 0.8 { timing.shift = before.shift }
         }
+        // Where the words were heard to go another way says more than the pattern of the singing.
+        if let before, before.fingerprint == timing.fingerprint, before.moves.values.contains(where: { abs($0) > 1.2 }) { return }
         // A break found once is not dropped because the song was heard less clearly this time.
         if let before, before.fingerprint == timing.fingerprint, before.part != nil, timing.part == nil, before.sureness >= timing.sureness { return }
         songTimings.keep(timing, for: id)
