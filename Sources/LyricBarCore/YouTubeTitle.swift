@@ -110,6 +110,10 @@ public enum YouTubeTitle {
         let channelName = cleanChannel(video.channel)
         let primary = parse(title: video.title, channel: video.channel)
         var list: [Guess] = [primary]
+        // "周杰倫 Jay Chou【楓Maple Leaf】": the lyrics are filed under 楓 by 周杰倫, without the translation.
+        let short = Guess(title: TrackQuery.cjkWords(primary.title) ?? primary.title,
+                          artist: TrackQuery.cjkWords(primary.artist) ?? primary.artist, splitFromTitle: primary.splitFromTitle)
+        if short.title != primary.title { list.append(short) }
         // The song YouTube says is in the video comes straight after the usual reading of the title.
         for song in video.music where !song.title.isEmpty { list.append(Guess(title: song.title, artist: song.artist)) }
         if !primary.artist.isEmpty { list.append(Guess(title: primary.artist, artist: primary.title, splitFromTitle: true)) }
@@ -232,7 +236,9 @@ public enum YouTubeTitle {
             let listed = key(song.title)
             return listed == name || (listed.count > name.count && name.count >= (han ? 3 : 6) && listed.hasPrefix(name))
         }
-        guard name.count >= (han ? 2 : 3), titleKey.contains(name) || listedName else { return nil }
+        // A song's name in brackets of its own ("【楓Maple Leaf】") is known to be a name even at one character.
+        let bracketed = bracketedNames(in: video.title).contains(name)
+        guard name.count >= (han ? (bracketed ? 1 : 2) : 3), titleKey.contains(name) || listedName else { return nil }
         // An artist whose name is the track's name again ("=LOVE" by "=LOVE") is found wherever the
         // track's name is, so it says nothing about who sings.
         func says(_ singer: String) -> Bool {
@@ -311,6 +317,43 @@ public enum YouTubeTitle {
         guard named(song) || singerSaid || isMusic else { return nil }
         let artist = song.artist.isEmpty ? cleanChannel(channel) : song.artist
         return Guess(title: song.title, artist: artist)
+    }
+
+    /// The names a title sets apart in the brackets that hold a song's name (《后来》, 【楓Maple Leaf】), as keys: the
+    /// whole of what stands inside, and its Chinese, Japanese or Korean half alone when a translation follows it.
+    static func bracketedNames(in title: String) -> [String] {
+        var names: [String] = []
+        let clean = removeNoise(from: title)
+        for (open, close) in titleBrackets {
+            var rest = Substring(clean)
+            while let start = rest.firstIndex(of: open), let end = rest[start...].firstIndex(of: close) {
+                let inside = tidy(String(rest[rest.index(after: start)..<end]))
+                rest = rest[rest.index(after: end)...]
+                guard !inside.isEmpty, !isOnlyNoise(inside) else { continue }
+                for name in [inside, TrackQuery.cjkWords(inside) ?? ""] {
+                    let plain = key(name)
+                    if !plain.isEmpty, !names.contains(plain) { names.append(plain) }
+                }
+            }
+        }
+        return names
+    }
+
+    /// Whether a record could be the song a live clip or a cover names in 《》, whoever sings it there: the title of a
+    /// television clip often says who cried and not who wrote the song. The name alone does not settle which song of
+    /// that name it is; `SharedWords` does that, by how many copies have the same words.
+    static func isNamedPerformance(_ record: LRCLIBRecord, in video: VideoText, duration: TimeInterval) -> Bool {
+        guard isPerformance(video.title), record.hasSynced, let length = record.duration, length >= 60, duration > 0,
+              !SongVersion.isInstrumental(video.title) || SongVersion.isInstrumental(record),
+              abs(length - duration) <= 0.65 * max(length, duration) else { return false }
+        let name = key(record.trackName ?? "")
+        return name.count >= 2 && setApart(in: video.title).contains(name)
+    }
+
+    /// The names in 《》, 「」 or 『』 only: 【】 is used for notes as often as for names.
+    private static func setApart(in title: String) -> [String] {
+        let only = title.replacingOccurrences(of: "【", with: " ").replacingOccurrences(of: "】", with: " ")
+        return bracketedNames(in: only)
     }
 
     /// Whether a record is the song in a video by its name and artist alone, whatever its length: its track name

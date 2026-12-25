@@ -148,8 +148,28 @@ public struct TrackQuery: Sendable, Hashable {
         }
     }
 
-    private static func cjkWords(_ text: String) -> String? {
-        let words = text.split(separator: " ").map(String.init)
+    /// "楓Maple Leaf" as "楓 Maple Leaf": a name and its translation written without a space between them. Only when
+    /// one half is wholly in the one script and the rest in Latin letters; "我的OK繃" stays as it is.
+    static func spacedScripts(_ text: String) -> String {
+        let marks = Array(text.unicodeScalars)
+        let han = marks.map(isCJK)
+        guard let first = han.first, let last = han.last, first != last else { return text }
+        let turns = (1..<marks.count).filter { han[$0] != han[$0 - 1] }
+        // One change of script in the whole text (spaces and Latin signs count as Latin).
+        guard turns.count == 1, let turn = turns.first else { return text }
+        let latin = first ? marks[turn...] : marks[..<turn]
+        guard latin.allSatisfy(\.isASCII), latin.filter({ CharacterSet.letters.contains($0) }).count >= 3,
+              !latin.contains(where: { "()[]{}".unicodeScalars.contains($0) }) else { return text }
+        let half = { (part: ArraySlice<Unicode.Scalar>) -> String in
+            var out = String.UnicodeScalarView()
+            out.append(contentsOf: part)
+            return String(out).trimmingCharacters(in: .whitespaces)
+        }
+        return half(marks[..<turn]) + " " + half(marks[turn...])
+    }
+
+    static func cjkWords(_ text: String) -> String? {
+        let words = spacedScripts(text).split(separator: " ").map(String.init)
         guard words.count >= 2 else { return nil }
         let kept = words.filter { $0.unicodeScalars.contains(where: isCJK) }
         let dropped = words.filter { !$0.unicodeScalars.contains(where: isCJK) }

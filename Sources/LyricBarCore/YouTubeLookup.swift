@@ -17,7 +17,7 @@ extension LyricsProvider {
         duration: TimeInterval,
         tried: [TrackQuery] = []
     ) async throws -> LookupResult {
-        var run = VideoSearch(source: client, video: video, duration: duration)
+        var run = VideoSearch(video: video, duration: duration)
         let done = Set(tried.map { Self.pairKey($0.title, $0.artist) })
 
         var steps: [VideoSearch.Step] = []
@@ -56,12 +56,32 @@ extension LyricsProvider {
             queue(title: guess.title, artist: guess.artist.isEmpty ? nil : guess.artist, text: nil)
         }
 
-        for step in steps {
-            if let record = try await run.search(step) {
-                run.trace.append("  found by the song's name in the video's title: \(VideoSearch.describe(record))")
-                return LookupResult(record: record, failure: nil, trace: run.trace, candidates: run.seen)
+        // Three searches at a time: the database takes a second or more for each, and a title can need a dozen. What
+        // they find is looked at in the order above, so asking sooner does not change which one is taken.
+        var next = 0
+        while next < steps.count, run.failures < 2 {
+            let batch = Array(steps[next..<min(next + (next == 0 ? 1 : 3), steps.count)])
+            next += batch.count
+            let source = client
+            let answers = await withTaskGroup(of: (Int, Result<[LRCLIBRecord], Error>).self) { group in
+                for (index, step) in batch.enumerated() {
+                    group.addTask {
+                        do { return (index, .success(try await source.search(title: step.title, artist: step.artist, query: step.text))) }
+                        catch { return (index, .failure(error)) }
+                    }
+                }
+                var all: [Int: Result<[LRCLIBRecord], Error>] = [:]
+                for await (index, answer) in group { all[index] = answer }
+                return all
             }
-            if run.failures >= 2 { break }
+            try Task.checkCancellation()
+            for (index, step) in batch.enumerated() {
+                guard let answer = answers[index] else { continue }
+                if let record = try run.take(answer, for: step) {
+                    run.trace.append("  found by the song's name in the video's title: \(VideoSearch.describe(record))")
+                    return LookupResult(record: record, failure: nil, trace: run.trace, candidates: run.seen)
+                }
+            }
         }
         if run.trace.isEmpty { run.trace.append("  no other reading of the video's title to try") }
         // A sped-up or slowed video is the studio recording at another speed: its lines are multiplied, not moved.
@@ -77,6 +97,11 @@ extension LyricsProvider {
         if let studio = StudioTiming.pick(among: run.seen, for: video, duration: duration) {
             run.trace.append("  no copy is as long as this video (\(Int(duration.rounded())) s); using the studio recording's timing: \(VideoSearch.describe(studio))")
             return LookupResult(record: studio, failure: nil, trace: run.trace, candidates: run.seen, studioOnly: true)
+        }
+        // A television clip or a cover that names the song in 《》 and somebody else than its singer.
+        if let shared = SharedWords.pick(among: run.seen, for: video, duration: duration) {
+            run.trace.append("  the title sets the song's name apart and most copies of that name have the same words: \(VideoSearch.describe(shared))")
+            return LookupResult(record: shared, failure: nil, trace: run.trace, candidates: run.seen, studioOnly: true)
         }
         return LookupResult(record: nil, failure: run.firstFailure, trace: run.trace, candidates: run.seen)
     }
@@ -121,7 +146,7 @@ extension LyricsProvider {
 }
 
 private struct VideoSearch {
-    struct Step {
+    struct Step: Sendable {
         var title: String?
         var artist: String?
         var text: String?
@@ -136,7 +161,6 @@ private struct VideoSearch {
         }
     }
 
-    let source: any LyricsSource
     let video: YouTubeTitle.VideoText
     let duration: TimeInterval
     var trace: [String] = []
@@ -144,17 +168,15 @@ private struct VideoSearch {
     var firstFailure: String?
     var seen: [LRCLIBRecord] = []
 
-    init(source: any LyricsSource, video: YouTubeTitle.VideoText, duration: TimeInterval) {
-        self.source = source
+    init(video: YouTubeTitle.VideoText, duration: TimeInterval) {
         self.video = video
         self.duration = duration
     }
 
     /// The best record among a step's results that fits the video, if any.
-    mutating func search(_ step: Step) async throws -> LRCLIBRecord? {
-        try Task.checkCancellation()
+    mutating func take(_ answer: Result<[LRCLIBRecord], Error>, for step: Step) throws -> LRCLIBRecord? {
         do {
-            let found = try await source.search(title: step.title, artist: step.artist, query: step.text)
+            let found = try answer.get()
             let records = found.withoutOverruns
             seen.append(contentsOf: records)
             var best: (record: LRCLIBRecord, score: Double)?
