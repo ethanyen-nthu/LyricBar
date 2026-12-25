@@ -1041,7 +1041,7 @@ final class BrowserVideoMonitor: ObservableObject {
             trackID: trackID,
             title: guess.title,
             artist: guess.artist,
-            album: "",
+            album: s.music == true ? YouTubeTitle.musicBarAlbum(byline: s.mb ?? "") ?? "" : "",
             duration: duration,
             artworkURL: URL(string: "https://i.ytimg.com/vi/\(id)/mqdefault.jpg"),
             isPlaying: s.paused != true,

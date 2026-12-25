@@ -104,6 +104,11 @@ final class YouTubeTitleTests: XCTestCase {
         XCTAssertEqual(video?.title, "Blinding Lights")
         XCTAssertEqual(video?.artist, "The Weeknd")
         XCTAssertNil(YouTubeTitle.fromMusicBar(title: "", byline: "x"))
+        // Only a song has an album and a year there.
+        XCTAssertEqual(YouTubeTitle.musicBarAlbum(byline: "Some Singer • Some Album • 2020"), "Some Album")
+        XCTAssertEqual(YouTubeTitle.musicBarAlbum(byline: "Some Singer • Guest • Some Album • 1999"), "Some Album")
+        XCTAssertNil(YouTubeTitle.musicBarAlbum(byline: "Some Singer • 1.2B views • 10M likes"))
+        XCTAssertNil(YouTubeTitle.musicBarAlbum(byline: "Some Singer • 2020"))
     }
 
     /// The player bar of real YouTube Music pages, saved on 14 December 2026.

@@ -33,6 +33,15 @@ public enum YouTubeTitle {
         return Guess(title: song, artist: artist)
     }
 
+    /// The album in "Artist • Album • 2019". Only a song has one there: what plays is the recording itself, as long as it is
+    /// everywhere else, and not a video of it.
+    public static func musicBarAlbum(byline: String) -> String? {
+        let parts = byline.components(separatedBy: "•").map(tidy)
+        guard parts.count >= 3, let year = parts.last, year.count == 4, let number = Int(year), (1900...2100).contains(number) else { return nil }
+        let album = parts[parts.count - 2]
+        return album.isEmpty ? nil : album
+    }
+
     /// The song and artist for an ordinary YouTube video.
     public static func parse(title rawTitle: String, channel: String) -> Guess {
         let channelName = cleanChannel(withoutHashtags(channel))

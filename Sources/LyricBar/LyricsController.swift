@@ -737,6 +737,8 @@ final class LyricsController: ObservableObject {
         // The lyrics saved in a song's own tags in Music are the last place to look.
         let tagID: String? = id.hasPrefix("applemusic:") ? String(id.dropFirst("applemusic:".count)) : nil
         let isYouTube = id.hasPrefix("youtube:")
+        // A song on YouTube Music (it has an album) is the recording itself and is looked up like one on Spotify.
+        let isVideo = isYouTube && snap.album.isEmpty
         let wantCaptions = isYouTube && store.prefs.youTubeCaptions
         let browser = self.browser
         fetchTask = Task { [weak self] in
@@ -803,7 +805,7 @@ final class LyricsController: ObservableObject {
 
             /// Vocaloid songs, text only.
             @MainActor func useVocaDB() async -> Bool {
-                guard askVocaDB, let record = await VocaDBSource().find(query, isVideo: isYouTube) else { return false }
+                guard askVocaDB, let record = await VocaDBSource().find(query, isVideo: isVideo) else { return false }
                 guard !Task.isCancelled, self?.loadedTrackID == id else { return true }
                 self?.lookupTrace.append("VocaDB: found the lyrics (text only)")
                 EventLog.shared.note("lyrics: found on VocaDB (text only)")
@@ -908,7 +910,7 @@ final class LyricsController: ObservableObject {
                    cache.load(key: Self.wordsCheckedKey(id, sources: wordSources)) == nil {
                     // A copy saved before word timing was turned on: ask once whether a word-timed copy agrees with it.
                     cache.save(cached, key: Self.wordsCheckedKey(id, sources: wordSources))
-                    let timed = await provider.wordTimedCopy(for: cached, query: query, sources: wordSources, names: names, isVideo: isYouTube)
+                    let timed = await provider.wordTimedCopy(for: cached, query: query, sources: wordSources, names: names, isVideo: isVideo)
                     if !Task.isCancelled, self?.loadedTrackID == id {
                         self?.lookupTrace += timed.trace
                         if let better = timed.record {
@@ -939,7 +941,7 @@ final class LyricsController: ObservableObject {
             }
             let started = ProcessInfo.processInfo.systemUptime
             do {
-                var result = try await provider.lookup(query, first: handTimed, extra: extra, words: words, moreWords: moreWords, names: names, isVideo: isYouTube, anyLength: anyLength, early: { [weak self] record in
+                var result = try await provider.lookup(query, first: handTimed, extra: extra, words: words, moreWords: moreWords, names: names, isVideo: isVideo, anyLength: anyLength, early: { [weak self] record in
                     await self?.showEarly(record, trackID: id, after: ProcessInfo.processInfo.systemUptime - started)
                 })
                 // Also when the first answer is text only: a timed copy may exist under the other reading.
