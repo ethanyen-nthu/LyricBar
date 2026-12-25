@@ -171,6 +171,7 @@ final class SongNamesTests: XCTestCase {
         // For a video the title has to be the same: its length says little.
         XCTAssertTrue(AppleSongNames.pick(from: answer([("Other", "Someone", 181)]), for: query, isVideo: true).isEmpty)
         XCTAssertEqual(AppleSongNames.pick(from: answer([("Paper Sky", "FAKE BAND", 170)]), for: query, isVideo: true).map(\.artist), ["FAKE BAND"])
+        XCTAssertEqual(AppleSongNames.pick(from: answer([("Paper Sky", "FAKE BAND", 170)]), for: query, isVideo: true).first?.duration, 170, "the song's own length")
         XCTAssertTrue(AppleSongNames.pick(from: Data("nonsense".utf8), for: query, isVideo: false).isEmpty)
     }
 

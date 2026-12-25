@@ -42,13 +42,19 @@ public struct AppleSongNames: SongNameSource {
         // they have at home.
         if let (id, country) = Self.home(in: data, for: query, isVideo: isVideo), let there = try? await fetch(Self.lookup(id, country: country)),
            let answer = try? JSONDecoder().decode(Answer.self, from: there), let song = answer.results.first, let title = song.trackName, let artist = song.artistName {
-            let named = TrackQuery(title: title, artist: artist, album: "", duration: query.duration).cleaned()
+            let named = TrackQuery(title: title, artist: artist, album: "", duration: Self.length(of: song, for: query, isVideo: isVideo)).cleaned()
             if !Self.isSame(named, query.cleaned()), !names.contains(where: { Self.isSame($0, named) }) { names.append(named) }
         }
         if names.isEmpty, Self.store(for: query) != "us", let there = try? await fetch(Self.request(for: query, country: Self.store(for: query))) {
             names = Self.pick(from: there, for: query, isVideo: isVideo)
         }
         return names
+    }
+
+    /// The length to look for: a video's own says little when the song is some seconds shorter, and the sources know the song by its own.
+    private static func length(of song: Answer.Song, for query: TrackQuery, isVideo: Bool) -> Double {
+        guard isVideo, let length = song.trackTimeMillis.map({ $0 / 1000 }), abs(length - query.duration) > 2 else { return query.duration }
+        return length
     }
 
     private static func isSame(_ a: TrackQuery, _ b: TrackQuery) -> Bool {
@@ -150,7 +156,7 @@ public struct AppleSongNames: SongNameSource {
         var out: [TrackQuery] = []
         for (i, song) in answer.results.enumerated() where fits(song, at: i, query, isVideo: isVideo) {
             guard let name = song.trackName, let by = song.artistName else { continue }
-            let named = TrackQuery(title: name, artist: by, album: "", duration: query.duration).cleaned()
+            let named = TrackQuery(title: name, artist: by, album: "", duration: length(of: song, for: query, isVideo: isVideo)).cleaned()
             guard !isSame(named, plain), !out.contains(where: { isSame($0, named) }) else { continue }
             out.append(named)
             if out.count == 2 { break }
