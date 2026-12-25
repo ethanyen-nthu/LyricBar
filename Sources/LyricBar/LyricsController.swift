@@ -1432,6 +1432,7 @@ final class LyricsController: ObservableObject {
                 if placed, !hearWords { return }
             }
             var taken: Double?
+            var byWords = false
             let why = await SingingListener.shared.follow(
                 lyrics: plain, duration: duration, range: range,
                 reading: { [weak self] in
@@ -1442,7 +1443,7 @@ final class LyricsController: ObservableObject {
                 heard: { [weak self] answer in
                     guard let self, !Task.isCancelled, self.loadedTrackID == id else { return false }
                     self.singingAnswers[id] = answer
-                    guard !placed else { return true }
+                    guard !placed, !byWords else { return true }
                     self.singingNotes[id] = String(format: "%+.2f s, %.0f%% sure after %.0f s of the song", answer.shift, answer.sureness * 100, answer.heard)
                     guard SingingFinder.isSure(answer, range: range) else { return true }
                     // Moved again only when the finer answer is really another one.
@@ -1462,6 +1463,13 @@ final class LyricsController: ObservableObject {
                     return SongTiming.expected(plain, timing: self.repair, shownLater: self.effectiveShift(for: id))
                 },
                 words: { [weak self] in self?.takeWords($0, plain: plain, mark: mark, for: id) },
+                shifted: { [weak self] shift, seconds in
+                    guard let self, !Task.isCancelled, self.loadedTrackID == id, !placed else { return }
+                    byWords = true
+                    self.singingNotes[id] = String(format: "%+.2f s by the words, after %.0f s of the song", shift, seconds)
+                    guard self.repair?.part == nil else { return }
+                    self.takeSinging(SingingFinder.Answer(shift: shift, sureness: 0.99, heard: seconds), mark: mark, for: id)
+                },
                 whole: { [weak self] in self?.takeWholeWords($0, plain: plain, mark: mark, for: id) }
             )
             guard let self, !Task.isCancelled, self.loadedTrackID == id else { return }

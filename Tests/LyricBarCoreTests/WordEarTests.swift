@@ -195,6 +195,7 @@ final class WordEarTests: XCTestCase {
         let speech = ProcessInfo.processInfo.environment["LYRICBAR_SPEECH"].flatMap { SpeechNet(file: URL(fileURLWithPath: $0)) }
         print("WORDS with the large network: \(speech == nil ? "no" : "yes")")
         var heardErrors: [Double] = [], guessErrors: [Double] = [], mixedErrors: [Double] = [], lineErrors: [Double] = [], givenErrors: [Double] = [], freeErrors: [Double] = []
+        var shifts: [Double: [Int]] = [:]
         var before: [[[Int]]]?, fooled = 0, number = 0, cutErrors: [Double] = [], paceErrors: [Double] = [], learnedErrors: [Double] = []
         var seed: UInt64 = 7
         func chance() -> Double { seed = seed &* 6_364_136_223_846_793_005 &+ 1_442_695_040_888_963_407; return Double(seed >> 40) / Double(1 << 24) }
@@ -244,9 +245,21 @@ final class WordEarTests: XCTestCase {
                 print("WORDS \(file) with no times at all: no answer")
             }
             let placed = Date().timeIntervalSince(began) - listened
+            // A video that starts 37 seconds before the song does, after so many seconds of singing.
+            for much in [42.0, 60] {
+                let begun = Date(), start = rows[0].words[0]
+                let found = ear.shift(sounds, times: times.map { $0 - 37 }, range: -20...90, until: start + much)
+                let offs = zip(rows, times).map { $0.words[0] - $1 }.sorted(), right = 37 + offs[offs.count / 2]
+                let isClear = (found?.lead ?? 0) > WordEar.clearLead, isRight = abs((found?.by ?? -99) - right) < 0.8
+                shifts[much, default: []].append(isClear ? (isRight ? 1 : -1) : 0)
+                print(String(format: "WORDS %@ 37 s late, after %.0f s: %@ (found %+.1f s, lead %.0f, %.2f s to work out)", file, much, isClear ? (isRight ? "right" : "WRONG") : "not sure yet",
+                             found?.by ?? 0, found?.lead ?? 0, Date().timeIntervalSince(begun)))
+            }
             // The words of the song before, at this one's times.
             if let other = before {
                 let mixed = sounds.indices.map { other[$0 % other.count] }
+                let lead = ear.shift(mixed, times: times, range: -20...90, until: rows[0].words[0] + 60)?.lead ?? 0
+                XCTAssertLessThan(lead, WordEar.clearLead, "\(file): another song's lyrics were given a place")
                 let wrong = ear.believed(mixed, times: times, lines: []).count, anywhere = ear.placeFreely(mixed, duration: Double(samples.count) / 48_000)?.lines.count ?? 0
                 print("WORDS \(file) with another song's lyrics: \(wrong) lines believed, \(anywhere) with no times")
                 fooled += (wrong > 0 ? 1 : 0) + (anywhere > 0 ? 1 : 0)
@@ -307,6 +320,11 @@ final class WordEarTests: XCTestCase {
             print(String(format: "WORDS %@ (%ld): within 0.1 s %.1f%%, 0.2 s %.1f%%, 0.3 s %.1f%%, 0.5 s %.1f%%; more than a second off %.1f%%", name, errors.count,
                          share(errors, 0.1) * 100, share(errors, 0.2) * 100, share(errors, 0.3) * 100, share(errors, 0.5) * 100, (1 - share(errors, 1)) * 100))
         }
+        for (much, all) in shifts.sorted(by: { $0.key < $1.key }) {
+            print("WORDS 37 s late, after \(Int(much)) s of singing: \(all.filter { $0 == 1 }.count) of \(all.count) found, \(all.filter { $0 == -1 }.count) wrongly")
+            XCTAssertFalse(all.contains(-1))
+        }
+        XCTAssertGreaterThanOrEqual(shifts[60]?.filter { $0 == 1 }.count ?? 0, 13)
         XCTAssertLessThanOrEqual(fooled, 1, "another song's lyrics were taken for this one's")
         XCTAssertGreaterThan(share(mixedErrors, 0.3), 0.89)
         XCTAssertGreaterThan(share(mixedErrors, 0.3), share(guessErrors, 0.3) + 0.1)

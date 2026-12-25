@@ -72,6 +72,13 @@ final class SingingListener {
             let found = ear.believed(sung.map { sounds[$0] }, times: when, pace: sung.map { pace.indices.contains($0) ? pace[$0] : [] }, lines: sung)
             return WordEar.punctual(Dictionary(uniqueKeysWithValues: found.map { (sung[$0.key], $0.value) }), lateness)
         }
+        /// How much later than `times` the lines are sung, once the words say so clearly.
+        func shift(times: [Double], range: ClosedRange<Double>) -> Double? {
+            // In less than that one verse can still pass for another.
+            guard let ear, times.count == sounds.count, ear.heardSeconds >= 35, let found = ear.shift(sounds, times: times, range: range), found.lead > WordEar.clearLead else { return nil }
+            let late = lateness.filter { $0 > 0 }
+            return found.by - (late.isEmpty ? 0 : late.reduce(0, +) / Double(lateness.count))
+        }
         func answer(lines: [(time: Double, text: String)], range: ClosedRange<Double>) -> SingingFinder.Answer? {
             finder.answer(lines: lines, range: range)
         }
@@ -85,7 +92,7 @@ final class SingingListener {
     /// Listens until the song has been heard long enough. `heard` gets every answer, sure or not, and says whether
     /// to go on; `settled` gets what the whole song says, from when most of it was heard, and again as more is; the
     /// return value is why it ended. With `hearWords`, `words` gets the lines whose words were made out, every twenty
-    /// seconds and once more when the song is over; `expected` says when each line should be sung as far as is known by then,
+    /// seconds and once more when the song is over, and `shifted` how much later than their times all lines are sung, as soon as that is clear; `expected` says when each line should be sung as far as is known by then,
     /// and nil for lyrics that are text only. When the song is over and hardly any line was where it should be, `whole`
     /// gets where they are without any regard to their times, if that can be told.
     func follow(
@@ -98,6 +105,7 @@ final class SingingListener {
         hearWords: Bool = false,
         expected: @escaping @MainActor () -> [Double?]? = { nil },
         words: @escaping @MainActor ([Int: WordEar.Line]) -> Void = { _ in },
+        shifted: @escaping @MainActor (_ shift: Double, _ heard: Double) -> Void = { _, _ in },
         whole: @escaping @MainActor (WordEar.Whole) -> Void = { _ in }
     ) async -> String {
         let lines = lyrics.map { (time: $0.time, text: $0.text) }
@@ -112,6 +120,7 @@ final class SingingListener {
         var workerRate = 0.0
         var next = 30.0
         var silent = 0.0
+        var isPlaced = false
         // Where the lines were taken to be when that was last known: after the song it cannot be asked any more.
         var places = expected()
         func placeWords(last: Bool) async {
@@ -165,6 +174,13 @@ final class SingingListener {
                 let (seconds, moreWords) = await worker.add(samples)
                 if moreWords {
                     places = expected() ?? places
+                    // The words themselves say where the lyrics belong long before the pattern of the singing does.
+                    if !isPlaced, places != nil, seconds < 200, let shift = await worker.shift(times: lyrics.map(\.time), range: range) {
+                        guard turn == mine, !Task.isCancelled else { return "stopped" }
+                        isPlaced = true
+                        shifted(shift, seconds)
+                        places = expected() ?? places
+                    }
                     await placeWords(last: false)
                     guard turn == mine, !Task.isCancelled else { return "stopped" }
                 }

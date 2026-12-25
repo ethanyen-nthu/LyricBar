@@ -235,6 +235,40 @@ public final class WordEar {
         return Self.isSung(first, better: better, clear: -3) ? found.filter { $0.value.score > (reading == nil ? -8 : -12) } : [:]
     }
 
+    // MARK: Where the lyrics belong
+
+    /// Lyrics are taken to belong where they fit this much better than anywhere else. On 79 songs, 92% were found after 42
+    /// seconds of singing and 96% after 60, among all shifts from a minute early to a minute and a half late: none wrongly, and
+    /// never with another song's lyrics.
+    public static let clearLead = 100.0
+
+    /// How much later than their times the lines are sung, by trying all shifts in `range` on what was heard so far (up to
+    /// `until`), and how clearly that beats any other. Nil while there is too little to go by.
+    public func shift(_ sounds: [[[Int]]], times: [Double], range: ClosedRange<Double>, until: Double = .infinity) -> (by: Double, lead: Double)? {
+        guard sounds.count == times.count, isHeard.contains(true) else { return nil }
+        let likely = together(), step = 1.5
+        let counts = sounds.map { $0.reduce(0) { $0 + $1.count } }
+        let ends = times.indices.map { i in times[(i + 1)...].first { $0 > times[i] } ?? times[i] + 4 }
+        func wasHeard(_ time: Double) -> Bool {
+            let at = Int(time / Self.gridSeconds)
+            return time > 0 && time < until && at < isHeard.count && isHeard[at]
+        }
+        var tried: [(value: Double, at: Double, by: Double)] = []
+        for at in Swift.stride(from: range.lowerBound, through: range.upperBound, by: step) {
+            let which = times.indices.filter { counts[$0] > 0 && wasHeard(times[$0] + at - 0.5) && wasHeard(min(ends[$0], times[$0] + 12) + at + 0.5) }
+            guard which.count >= 3 else { continue }
+            let found = placeAll(which.map { sounds[$0] }, which.map { times[$0] + at }, pace: nil, 1.6, likely)
+            guard !found.isEmpty else { continue }
+            // Every sound counts for as much as it fits better than sounds do by chance.
+            let value = found.reduce(0.0) { $0 + Double(counts[which[$1.key]]) * (max($1.value.score, -9) + 5.5) }
+            let moves = found.compactMap { n, line in line.score > -4 ? line.starts.first.map { $0 - times[which[n]] } : nil }.sorted()
+            tried.append((value, at, moves.isEmpty ? at : moves[moves.count / 2]))
+        }
+        guard let best = tried.max(by: { $0.value < $1.value }), best.value > 0 else { return nil }
+        let second = tried.filter { abs($0.at - best.at) > 3 * step }.map(\.value).max() ?? 0
+        return (best.by, best.value - max(second, 0))
+    }
+
     /// How much better the lines fit than the same lines in another order do. How well singing fits its words at all differs
     /// from song to song: a voice through a distorter fits badly even with the right words, and a clear one passably
     /// with the wrong ones. But the right words in the wrong place never fit better than chance.
