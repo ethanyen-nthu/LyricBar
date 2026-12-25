@@ -15,9 +15,12 @@ extension LyricsProvider {
     public func lookupVideo(
         _ video: YouTubeTitle.VideoText,
         duration: TimeInterval,
-        tried: [TrackQuery] = []
+        tried: [TrackQuery] = [],
+        seen: [LRCLIBRecord] = []
     ) async throws -> LookupResult {
         var run = VideoSearch(video: video, duration: duration)
+        // What an ordinary lookup turned up and turned down for its length can still be the studio recording.
+        run.seen = seen.withoutOverruns
         let done = Set(tried.map { Self.pairKey($0.title, $0.artist) })
 
         var steps: [VideoSearch.Step] = []
@@ -112,10 +115,11 @@ extension LyricsProvider {
         _ video: YouTubeTitle.VideoText,
         query: TrackQuery,
         words: [any FallbackLyricsSource],
-        names: (any SongNameSource)?
+        names: (any SongNameSource)?,
+        seen: [LRCLIBRecord] = []
     ) async throws -> LookupResult {
         var asked = query
-        var result = try await lookupVideo(video, duration: query.duration, tried: [query, query.cleaned()])
+        var result = try await lookupVideo(video, duration: query.duration, tried: [query, query.cleaned()], seen: seen)
         if result.record == nil, result.failure == nil, let names {
             for other in await names.names(for: query, isVideo: true) {
                 result.trace.append("also known as \"\(other.title)\" by \"\(other.artist)\":")

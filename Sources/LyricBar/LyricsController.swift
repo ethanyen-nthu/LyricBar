@@ -946,7 +946,7 @@ final class LyricsController: ObservableObject {
                     let videoID = String(id.dropFirst("youtube:".count))
                     let text = await MainActor.run { browser.videoText(for: videoID) }
                     if let text, !Task.isCancelled {
-                        let again = try await provider.lookupVideo(text, query: query, words: wordSources, names: names)
+                        let again = try await provider.lookupVideo(text, query: query, words: wordSources, names: names, seen: result.candidates)
                         result.trace += ["looked at the video's title again, not only as \"\(query.title)\" by \"\(query.artist)\":"] + again.trace
                         if let found = again.record {
                             result.record = found

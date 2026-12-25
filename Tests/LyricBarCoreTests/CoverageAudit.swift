@@ -91,7 +91,7 @@ final class CoverageAudit: XCTestCase {
             if video, result.record?.hasSynced != true, result.failure == nil {
                 // The app then reads the video's own title, and takes the studio recording's lyrics to move them onto it.
                 let text = YouTubeTitle.VideoText(title: "\(fields[2]) - \(fields[1]) (Official Music Video)", channel: fields[2])
-                let again = try await LyricsProvider().lookupVideo(text, query: query, words: words, names: AppleSongNames())
+                let again = try await LyricsProvider().lookupVideo(text, query: query, words: words, names: AppleSongNames(), seen: result.candidates)
                 result.trace += again.trace
                 result.record = again.record ?? result.record
                 result.failure = again.failure

@@ -153,7 +153,8 @@ public enum YouTubeTitle {
         let channelKey = key(cleanChannel(video.channel))
         let parts = pieces(of: video.title).filter { channelKey.isEmpty || key($0) != channelKey }
         var texts: [String] = []
-        if let first = parts.first {
+        // Who else sings on it is no part of the song's name.
+        if let first = parts.first.map({ $0.replacingOccurrences(of: #"\s*[\(\[（【]\s*(feat|ft|featuring|with)\b[^\)\]）】]*[\)\]）】]"#, with: "", options: [.regularExpression, .caseInsensitive]) }) {
             var inside: [String] = []
             var outside: [String] = []
             var current = ""

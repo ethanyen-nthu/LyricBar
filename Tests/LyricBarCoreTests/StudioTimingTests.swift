@@ -66,6 +66,16 @@ final class StudioTimingTests: XCTestCase {
         XCTAssertNil(YouTubeTitle.studioFit(shortName, for: liveShort, duration: 250), "a two-character name says too little without the artist")
     }
 
+    func testACopyTurnedDownForItsLengthIsStillTheStudioRecording() async throws {
+        let video = YouTubeTitle.VideoText(title: "Some Singer - Paper Boats (feat. Somebody Else) (Official Music Video)", channel: "Some Singer")
+        let known = studioCopy(7, name: "Paper Boats (feat. Somebody Else)", artist: "Some Singer", length: 267)
+        let nothing = LyricsProvider(client: Copies(all: []))
+        let found = try await nothing.lookupVideo(video, duration: 281, seen: [known])
+        XCTAssertEqual(found.record?.id, 7)
+        XCTAssertTrue(found.studioOnly)
+        XCTAssertFalse(YouTubeTitle.searchTexts(video).contains { $0.lowercased().contains("feat") || $0.contains("Somebody") })
+    }
+
     // MARK: Which recording a copy follows
 
     func testCopiesTimedTheSameWayAreOneGroupWhateverTheirLabel() {
