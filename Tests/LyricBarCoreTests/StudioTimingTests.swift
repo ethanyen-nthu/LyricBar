@@ -100,7 +100,7 @@ final class StudioTimingTests: XCTestCase {
         let longer = studioCopy(4, name: "Paper Boats", artist: "Some Singer", length: 262), other = studioCopy(5, name: "Paper Boats", artist: "Nobody", length: 290)
         XCTAssertEqual(StudioTiming.otherRecording(among: [other, longer], for: query)?.id, 4)
         XCTAssertNil(StudioTiming.otherRecording(among: [other], for: query))
-        let result = try await LyricsProvider(client: Copies(all: [other, longer])).lookup(query)
+        let result = try await LyricsProvider(client: Copies(all: [other, longer])).lookup(query, anyLength: true)
         XCTAssertEqual(result.record?.id, 4)
         XCTAssertTrue(result.studioOnly)
     }

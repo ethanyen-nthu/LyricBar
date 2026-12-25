@@ -727,6 +727,10 @@ final class LyricsController: ObservableObject {
         let moreWords = Array(wordSources.dropFirst())
         let names: (any SongNameSource)? = store.prefs.useAppleNames ? AppleSongNames() : nil
         let askVocaDB = store.prefs.useVocaDB
+        // A recording of another length has the right words at the wrong times, which hearing the song puts right.
+        var canHear = false
+        if #available(macOS 14.2, *) { canHear = store.prefs.listenToAlign }
+        let anyLength = canHear
         let folderPath: String? = store.prefs.lyricsFolder.isEmpty ? nil : store.prefs.lyricsFolder
         let saveToFolder = store.prefs.saveLyricsToFolder && folderPath != nil
         let canSave = id.hasPrefix("spotify:track:") || id.hasPrefix("applemusic:")
@@ -935,7 +939,7 @@ final class LyricsController: ObservableObject {
             }
             let started = ProcessInfo.processInfo.systemUptime
             do {
-                var result = try await provider.lookup(query, first: handTimed, extra: extra, words: words, moreWords: moreWords, names: names, isVideo: isYouTube, early: { [weak self] record in
+                var result = try await provider.lookup(query, first: handTimed, extra: extra, words: words, moreWords: moreWords, names: names, isVideo: isYouTube, anyLength: anyLength, early: { [weak self] record in
                     await self?.showEarly(record, trackID: id, after: ProcessInfo.processInfo.systemUptime - started)
                 })
                 // Also when the first answer is text only: a timed copy may exist under the other reading.

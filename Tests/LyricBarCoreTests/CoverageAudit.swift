@@ -86,7 +86,7 @@ final class CoverageAudit: XCTestCase {
         do {
             var result = try await LyricsProvider().lookup(
                 query, first: amll, extra: FallbackChain(sources), words: words.first, moreWords: Array(words.dropFirst()),
-                names: AppleSongNames(), isVideo: video
+                names: AppleSongNames(), isVideo: video, anyLength: true
             )
             if video, result.record?.hasSynced != true, result.failure == nil {
                 // The app then reads the video's own title, and takes the studio recording's lyrics to move them onto it.

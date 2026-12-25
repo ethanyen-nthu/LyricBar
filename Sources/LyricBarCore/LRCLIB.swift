@@ -390,6 +390,9 @@ public struct LyricsProvider: Sendable {
     /// song LRCLIB has timed by line only; the first copy that plainly agrees with LRCLIB's is used instead.
     /// For a video (`isVideo`) a word-timed copy of the studio recording is also moved onto the video.
     ///
+    /// `anyLength`: when the song is only known in a recording of quite another length, its words are taken with that
+    /// one's times. Only for somebody who can hear where the lines are.
+    ///
     /// `first` is asked before LRCLIB and wins whenever it has timed lyrics: it is for a source whose lyrics were
     /// timed by hand against this very recording (AMLL TTML DB), which is more than a copy that merely agrees with
     /// what LRCLIB has can say.
@@ -401,6 +404,7 @@ public struct LyricsProvider: Sendable {
         moreWords: [any FallbackLyricsSource] = [],
         names: (any SongNameSource)? = nil,
         isVideo: Bool = false,
+        anyLength: Bool = false,
         early: (@Sendable (LRCLIBRecord) async -> Void)? = nil
     ) async throws -> LookupResult {
         var result: LookupResult
@@ -410,7 +414,7 @@ public struct LyricsProvider: Sendable {
         defer { hand?.cancel() }
         result = try await withTaskCancellationHandler {
             try await lookupRecord(query, hand: hand, handName: first?.name ?? "", extra: extra, words: words, moreWords: moreWords,
-                                   names: names, isVideo: isVideo, early: SongVersion.isInstrumental(query.title) ? nil : early)
+                                   names: names, isVideo: isVideo, anyLength: anyLength, early: SongVersion.isInstrumental(query.title) ? nil : early)
         } onCancel: { hand?.cancel() }
         // An instrumental recording is as long as the song, and the lookup drops "(Instrumental)" when it cleans the
         // title, so the song's sung lyrics would fit it. They are not its lyrics.
@@ -427,6 +431,7 @@ public struct LyricsProvider: Sendable {
         moreWords: [any FallbackLyricsSource],
         names: (any SongNameSource)?,
         isVideo: Bool,
+        anyLength: Bool,
         early: (@Sendable (LRCLIBRecord) async -> Void)?
     ) async throws -> LookupResult {
         let started = Date()
@@ -491,7 +496,7 @@ public struct LyricsProvider: Sendable {
                                 studioOnly: true, speed: SpeedChange(factor: sped.factor, studioLength: sped.studioLength))
         }
         // Only another recording of the song is known (a remix, a live or a longer version): its words are right, its times a guess.
-        if run.fallback == nil, !isVideo, let other = StudioTiming.otherRecording(among: run.seen, for: query) {
+        if anyLength, run.fallback == nil, !isVideo, let other = StudioTiming.otherRecording(among: run.seen, for: query) {
             run.trace.append("  only a recording of another length is known: using \(LookupRun.describe(other)), its times as a guess")
             return LookupResult(record: other, failure: nil, trace: run.trace, candidates: run.seen, studioOnly: true)
         }
