@@ -84,6 +84,16 @@ public final class SpeechNet {
         }
     }
 
+    /// Seconds spent on each kind of work, for the tests; nil otherwise.
+    static var clock: [String: Double]?
+
+    private func timed<T>(_ name: String, _ work: () -> T) -> T {
+        guard Self.clock != nil else { return work() }
+        let began = ProcessInfo.processInfo.systemUptime
+        defer { Self.clock?[name, default: 0] += ProcessInfo.processInfo.systemUptime - began }
+        return work()
+    }
+
     // MARK: Arithmetic
 
     /// The numbers of a table, unpacked.
@@ -132,12 +142,12 @@ public final class SpeechNet {
         if room.count < size { room = [Float](repeating: 0, count: size) }
         var out = [Float](repeating: 0, count: rows * entry.columns)
         room.withUnsafeMutableBufferPointer { room in
-            unpack(entry, into: room.baseAddress!)
-            x.withUnsafeBufferPointer { x in
+            timed("unpacking") { unpack(entry, into: room.baseAddress!) }
+            timed("multiplying") { x.withUnsafeBufferPointer { x in
                 out.withUnsafeMutableBufferPointer { out in
                     vDSP_mmul(x.baseAddress!, 1, room.baseAddress!, 1, out.baseAddress!, 1, vDSP_Length(rows), vDSP_Length(entry.columns), vDSP_Length(entry.rows))
                 }
-            }
+            } }
         }
         add(numbers(name + ".b"), to: &out)
         return out
@@ -210,6 +220,7 @@ public final class SpeechNet {
         x.reserveCapacity(steps * Self.front)
         let pieces = (0..<7).map { i in (weights: numbers("conv\(i).w"), bias: numbers("conv\(i).b"), kernel: [10, 3, 3, 3, 3, 2, 2][i], step: i == 0 ? 5 : 2) }
         // A few seconds at a time, for the first layers make a lot out of every one.
+        let front = ProcessInfo.processInfo.systemUptime
         for from in Swift.stride(from: 0, to: steps, by: 200) {
             let count = min(200, steps - from)
             var part = Array(sound[(from * Self.stride)..<((from + count - 1) * Self.stride + 400)]), wide = 1
@@ -218,13 +229,14 @@ public final class SpeechNet {
                 wide = Self.front
                 add(layer.bias, to: &part)
                 even(&part, "conv\(i).ln")
-                bend(&part)
+                timed("bending") { bend(&part) }
             }
             x += part
         }
+        Self.clock?["front"] = ProcessInfo.processInfo.systemUptime - front
         even(&x, "post_extract_layer_norm")
         x = apply("model_dim_proj", x, rows: steps)
-        var place = around(x, steps: steps)
+        var place = timed("around") { around(x, steps: steps) }
         bend(&place)
         Self.add(place, to: &x)
         for l in 0..<Self.layers {
@@ -235,7 +247,7 @@ public final class SpeechNet {
             y = x
             even(&y, name + "ffn_layer_norm")
             y = apply(name + "ffn.inner_proj", y, rows: steps)
-            bend(&y)
+            timed("bending") { bend(&y) }
             Self.add(apply(name + "ffn.output_proj", y, rows: steps), to: &x)
         }
         even(&x, "layer_norm")
@@ -305,7 +317,7 @@ public final class SpeechNet {
         let q = apply(name + "q_proj", x, rows: steps), k = apply(name + "k_proj", x, rows: steps), v = apply(name + "v_proj", x, rows: steps)
         let wide = Self.width / Self.heads
         var out = [Float](repeating: 0, count: x.count), share = [Float](repeating: 0, count: steps * steps)
-        for h in 0..<Self.heads {
+        timed("sharing") { for h in 0..<Self.heads {
             share.withUnsafeMutableBufferPointer { share in
                 q.withUnsafeBufferPointer { q in
                     k.withUnsafeBufferPointer { k in
@@ -332,7 +344,7 @@ public final class SpeechNet {
                     }
                 }
             }
-        }
+        } }
         return apply(name + "output_proj", out, rows: steps)
     }
 }
