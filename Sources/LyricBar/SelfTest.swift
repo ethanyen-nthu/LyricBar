@@ -1795,12 +1795,24 @@ final class SelfTestRunner {
         guard controller.lines.count == 11, abs(controller.lines[2].time - 30.7) < 0.01, abs(controller.lines[6].time - 72) < 0.01, controller.lines[6].text.hasSuffix("8") else {
             return .fail("the break or the single line was not put right: \(controller.lines.map(\.time))")
         }
+        // The same with the words of a line heard: they are lit when they were sung, and the line sung again keeps their pace.
+        guard WordModel.shared() != nil else { return .fail("the app has no model to hear words with") }
+        controller.songTimings.keep(SongTiming(
+            fingerprint: SongTiming.fingerprint(of: plain), shift: 2, sureness: 0.99, words: [4: [53.5, 54, 54.5, 55.25]]), for: id)
+        play("Something Else", "Lantern Hours", seconds: 180, at: 1, playing: false)
+        await settle(0.5)
+        play("Second Hearing", "Lantern Hours", seconds: 200, at: 1, playing: false)
+        guard await waitForLyrics(8) else { return .fail("the song's lyrics did not come back the second time") }
+        await settle(0.3)
+        guard controller.lines.count == 12, controller.lines[4].words.map(\.time) == [51.5, 52, 52.5, 53.25] else {
+            return .fail("the words heard were not used: \(controller.lines.count > 4 ? controller.lines[4].words.map(\.time) : [])")
+        }
         controller.forgetSongTiming()
         await settle(0.2)
         guard controller.lines.map(\.time) == plain.map(\.time), abs(controller.effectiveOffset(for: id) - usual) < 0.01, controller.songTimings.count == 0 else {
             return .fail("forgetting it did not put the lines back")
         }
-        return .pass("shift, break and single line back at once; forgotten when asked")
+        return .pass("shift, break, single line and heard words back at once; forgotten when asked")
     }
 
     private func songKeys() async -> Outcome {

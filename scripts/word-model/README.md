@@ -1,0 +1,26 @@
+# How LyricBar hears when each word is sung
+
+The words of a song are known; only their times are not. So nothing has to be recognized, which mostly fails for singing over a band. Two networks and one search do it, on the Mac's processor, while the song plays:
+
+1. The voice is taken out of the music (Spleeter's vocals network, `WordNet.swift`).
+2. A second network says, every 0.035 seconds, how likely each of 70 speech sounds is (LyricsAlignment-Multilingual, `WordNet.swift`).
+3. The lyrics say which sounds have to come in which order (`WordSounds.swift`, rough letter rules for English, French, German, Spanish and others, and readings for Chinese, Japanese and Korean). The likeliest way to fit them all is where the words are (`WordEar.swift`).
+
+Both networks are other people's work under the MIT licence; see [THIRD-PARTY.md](../../THIRD-PARTY.md). `export.py` packs them into `Resources/words.model`. No recording is in this repository or in the app, and the sound is thrown away as it is heard.
+
+## How well it works
+
+Songs with every word timed by hand: [JamendoLyrics](https://huggingface.co/datasets/jamendolyrics/jamendolyrics) (free licences; English, French, German, Spanish). The line times were made worse first, as lyrics on the web are: every line a little off, one in ten off by one to three seconds. The figures are from the app's own code on 16 of the songs, run by `.github/workflows/singing.yml`.
+
+| Words that start within | 0.1 s | 0.2 s | 0.3 s | 0.5 s |
+|---|---|---|---|---|
+| Guessed from the line times (`WordPace.swift`) | 21% | 39% | 55% | 73% |
+| Heard, with the guess where a line was not made out | 73% | 82% | 86% | 90% |
+| Only the lines it trusts (four words in five) | 86% | 94% | 96% | 98% |
+| Lyrics with no times at all, 12 of 16 songs it answered for | 82% | 90% | 92% | 93% |
+
+With the original programs on all 79 songs the second row is 80%, 89%, 93% and 96% (a milder disturbance of the lines).
+
+Chinese, Japanese and Korean were tried on 24 recordings of [GTSinger](https://huggingface.co/datasets/AaronZ345/GTSinger) (a single voice, with music from other songs mixed in as loud as the voice; used for testing only): 96% of the characters within 0.3 seconds in Mandarin, 79% in Korean, 75% in Japanese. Real records in these languages have not been measured.
+
+What it cannot do: the first time a song plays, a line is heard only as it is sung, so its words are placed for the next time (a chorus gains at once). Rap, choirs and voices behind heavy effects do worse, and songs that play faster or slower than normal are not listened to.

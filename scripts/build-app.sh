@@ -23,6 +23,7 @@ printf 'APPL????' > "$APP/Contents/PkgInfo"
 
 # The networks that hear when each word is sung (scripts/word-model).
 cp Resources/words.model "$APP/Contents/Resources/words.model"
+cp THIRD-PARTY.md "$APP/Contents/Resources/THIRD-PARTY.md"
 
 # App icon: Resources/AppIcon.png (1024x1024) -> AppIcon.icns
 ICONSET="build/AppIcon.iconset"
