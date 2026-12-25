@@ -75,7 +75,7 @@ final class SingingListener {
         /// How much later than `times` the lines are sung, once the words say so clearly.
         func shift(times: [Double], range: ClosedRange<Double>) -> Double? {
             // In less than that one verse can still pass for another.
-            guard let ear, times.count == sounds.count, ear.heardSeconds >= 35, let found = ear.shift(sounds, times: times, range: range), found.lead > WordEar.clearLead else { return nil }
+            guard let ear, times.count == sounds.count, ear.heardSeconds >= 35, let found = ear.shift(sounds, times: times, range: range), found.isClear else { return nil }
             return found.by - lateness.reduce(0, +) / Double(max(1, lateness.count))
         }
         /// How much later the lines from `line` on are sung than taken to be, going by what was sung after `since`.
@@ -85,7 +85,7 @@ final class SingingListener {
             let there = times.indices.map { times[$0] == nil ? [] : sounds[$0] }
             var last = 0.0
             let known = times.map { time -> Double in last = max(last, time ?? last); return last }
-            guard let found = ear.shift(there, times: known, range: -40...60, since: since, line: line), found.lead > WordEar.clearLead else { return nil }
+            guard let found = ear.shift(there, times: known, range: -40...60, since: since, line: line), found.isClear else { return nil }
             return found.by - (lateness.reduce(0, +) / Double(max(1, lateness.count)))
         }
         func answer(lines: [(time: Double, text: String)], range: ClosedRange<Double>) -> SingingFinder.Answer? {
