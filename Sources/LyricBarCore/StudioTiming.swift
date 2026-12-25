@@ -139,6 +139,26 @@ public enum StudioTiming {
         return best?.record
     }
 
+    /// The same song by the same artist at quite another length, when nothing nearer exists: the copy most others are timed
+    /// like, and then the nearest in length.
+    public static func otherRecording(among records: [LRCLIBRecord], for query: TrackQuery) -> LRCLIBRecord? {
+        let plain = query.cleaned()
+        let title = ChineseScript.matchKey(plain.title), artist = ChineseScript.matchKey(plain.artist)
+        guard query.duration >= 60, !title.isEmpty, artist.count >= 2 else { return nil }
+        var seen = Set<Int>()
+        let fits = records.filter { record in
+            guard record.hasSynced, let length = record.duration, length >= 60, seen.insert(record.id).inserted else { return false }
+            let named = TrackQuery(title: record.trackName ?? "", artist: record.artistName ?? "", album: "", duration: length).cleaned()
+            let by = ChineseScript.matchKey(named.artist)
+            return ChineseScript.matchKey(named.title) == title && by.count >= 2 && (by.contains(artist) || artist.contains(by))
+                && length >= query.duration * 0.6 && length <= query.duration * 1.7
+        }
+        func rank(_ record: LRCLIBRecord) -> (Int, Double) {
+            (-cluster(of: record, among: fits).count, abs((record.duration ?? 0) - query.duration))
+        }
+        return fits.min { rank($0) < rank($1) }
+    }
+
     private static func median(_ sorted: [Double]) -> Double {
         sorted.isEmpty ? 0 : sorted[sorted.count / 2]
     }

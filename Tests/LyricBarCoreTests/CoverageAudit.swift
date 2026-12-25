@@ -135,7 +135,15 @@ final class CoverageAudit: XCTestCase {
                 let batch = Array(wanted[next..<min(next + 3, wanted.count)])
                 next += batch.count
                 await withTaskGroup(of: Row.self) { group in
-                    for fields in batch { group.addTask { await self.look(fields, sources, amll: amll, video: video) } }
+                    for fields in batch {
+                        group.addTask {
+                            let row = await self.look(fields, sources, amll: amll, video: video)
+                            guard row.kind == "failed" else { return row }
+                            // The app looks again a few seconds after a failed request too.
+                            try? await Task.sleep(nanoseconds: 6_000_000_000)
+                            return await self.look(fields, sources, amll: amll, video: video)
+                        }
+                    }
                     for await row in group { rows.append(row) }
                 }
                 // The app asks about one song at a time; LRCLIB turns away anyone asking about many at once.

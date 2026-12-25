@@ -95,6 +95,38 @@ final class StudioTimingTests: XCTestCase {
         XCTAssertEqual(found?.studioOnly, true)
     }
 
+    func testOnlyAnotherRecordingOfTheSongIsKnown() async throws {
+        let query = TrackQuery(title: "Paper Boats (feat. Somebody) [Night Mix]", artist: "Some Singer & Somebody", album: "", duration: 300)
+        let longer = studioCopy(4, name: "Paper Boats", artist: "Some Singer", length: 262), other = studioCopy(5, name: "Paper Boats", artist: "Nobody", length: 290)
+        XCTAssertEqual(StudioTiming.otherRecording(among: [other, longer], for: query)?.id, 4)
+        XCTAssertNil(StudioTiming.otherRecording(among: [other], for: query))
+        let result = try await LyricsProvider(client: Copies(all: [other, longer])).lookup(query)
+        XCTAssertEqual(result.record?.id, 4)
+        XCTAssertTrue(result.studioOnly)
+    }
+
+    func testRequestsToTheDatabaseTakeTurns() async throws {
+        let pace = LRCLIBPace(gap: 0.05)
+        let began = Date()
+        try await withThrowingTaskGroup(of: Void.self) { group in
+            for _ in 0..<5 { group.addTask { try await pace.turn() } }
+            try await group.waitForAll()
+        }
+        XCTAssertGreaterThanOrEqual(Date().timeIntervalSince(began), 0.19)
+        await pace.hold(0.2)
+        let held = Date()
+        try await pace.turn()
+        XCTAssertGreaterThanOrEqual(Date().timeIntervalSince(held), 0.15)
+    }
+
+    func testAppleIsAskedInTheSongsOwnStore() {
+        func store(_ title: String, _ artist: String) -> String { AppleSongNames.store(for: TrackQuery(title: title, artist: artist, album: "", duration: 200)) }
+        XCTAssertEqual(store("アイドルパワー", "M!LK"), "jp")
+        XCTAssertEqual(store("Rose", "양홍원"), "kr")
+        XCTAssertEqual(store("友路", "Arvin"), "tw")
+        XCTAssertEqual(store("Paper Boats", "Some Singer"), "us")
+    }
+
     // MARK: Which recording a copy follows
 
     func testCopiesTimedTheSameWayAreOneGroupWhateverTheirLabel() {

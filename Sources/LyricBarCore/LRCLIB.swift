@@ -254,11 +254,14 @@ public struct LRCLIBClient: Sendable {
         // remembered must never hide lyrics that were added later, or that a reload asks for.
         req.cachePolicy = .reloadIgnoringLocalCacheData
         req.setValue(userAgent, forHTTPHeaderField: "User-Agent")
+        try await LRCLIBPace.shared.turn()
         var (data, response) = try await URLSession.shared.data(for: req)
-        // Asked too often: wait a moment, as the server says, and ask once more.
-        if let busy = response as? HTTPURLResponse, busy.statusCode == 429 {
-            let said = busy.value(forHTTPHeaderField: "Retry-After").flatMap(Double.init) ?? 1.5
-            try await Task.sleep(nanoseconds: UInt64(min(max(said, 0.5), 4) * 1_000_000_000))
+        // Asked too often: everything waits, as the server says, and then this is asked again, a little later each time.
+        for attempt in 1...3 {
+            guard let busy = response as? HTTPURLResponse, busy.statusCode == 429 else { break }
+            let said = busy.value(forHTTPHeaderField: "Retry-After").flatMap(Double.init) ?? 1.5 * Double(attempt)
+            await LRCLIBPace.shared.hold(min(max(said, 0.5), 8))
+            try await LRCLIBPace.shared.turn()
             (data, response) = try await URLSession.shared.data(for: req)
         }
         guard let http = response as? HTTPURLResponse else { throw LyricsError.invalidResponse }
@@ -292,6 +295,28 @@ public struct LRCLIBClient: Sendable {
         if status != 429, status != 408, (400...499).contains(status) { return [] }
         throw LyricsError.http(status)
     }
+}
+
+/// Keeps LyricBar from asking LRCLIB, which is free and run by volunteers, faster than it likes to be asked.
+actor LRCLIBPace {
+    static let shared = LRCLIBPace()
+    private let gap: TimeInterval
+    /// When the next request may go out.
+    private var next = Date.distantPast
+
+    init(gap: TimeInterval = 0.12) { self.gap = gap }
+
+    /// Waits until it is this request's turn.
+    func turn() async throws {
+        let now = Date()
+        let mine = max(now, next)
+        next = mine.addingTimeInterval(gap)
+        let wait = mine.timeIntervalSince(now)
+        if wait > 0 { try await Task.sleep(nanoseconds: UInt64(wait * 1_000_000_000)) }
+    }
+
+    /// Nobody asks anything for this long.
+    func hold(_ seconds: TimeInterval) { next = max(next, Date().addingTimeInterval(seconds)) }
 }
 
 /// Where lyric records come from. LRCLIB is the real one; tests use a stand-in.
@@ -464,6 +489,11 @@ public struct LyricsProvider: Sendable {
             run.trace.append(sped.note)
             return LookupResult(record: sped.record, failure: nil, trace: run.trace, candidates: run.seen,
                                 studioOnly: true, speed: SpeedChange(factor: sped.factor, studioLength: sped.studioLength))
+        }
+        // Only another recording of the song is known (a remix, a live or a longer version): its words are right, its times a guess.
+        if run.fallback == nil, !isVideo, let other = StudioTiming.otherRecording(among: run.seen, for: query) {
+            run.trace.append("  only a recording of another length is known: using \(LookupRun.describe(other)), its times as a guess")
+            return LookupResult(record: other, failure: nil, trace: run.trace, candidates: run.seen, studioOnly: true)
         }
         return LookupResult(
             record: run.fallback,

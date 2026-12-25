@@ -41,8 +41,14 @@ public struct AppleSongNames: SongNameSource {
     /// How long the song in a music video is on Apple Music: the video has a scene before it or a longer end, and the
     /// other sources know the song by its own length. Nil without a song of the same name by the same artist.
     public func studioLength(for query: TrackQuery) async -> Double? {
-        guard !query.title.isEmpty, let data = try? await fetch(Self.request(for: query)) else { return nil }
-        return Self.studioLength(from: data, for: query)
+        guard !query.title.isEmpty else { return nil }
+        let home = Self.store(for: query)
+        // Songs in Chinese characters can be Hong Kong's, or Japanese.
+        for country in home == "tw" ? ["tw", "hk", "jp"] : home == "us" ? ["us"] : [home, "us"] {
+            guard let data = try? await fetch(Self.request(for: query, country: country)) else { continue }
+            if let length = Self.studioLength(from: data, for: query) { return length }
+        }
+        return nil
     }
 
     static func studioLength(from data: Data, for query: TrackQuery) -> Double? {
@@ -61,13 +67,21 @@ public struct AppleSongNames: SongNameSource {
         return nil
     }
 
-    static func request(for query: TrackQuery) -> URLRequest {
+    /// The store that sells the songs written in this script. The American one lacks many songs from Asia.
+    static func store(for query: TrackQuery) -> String {
+        let text = (query.title + query.artist).unicodeScalars
+        if text.contains(where: { (0xAC00...0xD7AF).contains($0.value) }) { return "kr" }
+        if text.contains(where: { (0x3040...0x30FF).contains($0.value) }) { return "jp" }
+        return text.contains { (0x3400...0x9FFF).contains($0.value) } ? "tw" : "us"
+    }
+
+    static func request(for query: TrackQuery, country: String = "us") -> URLRequest {
         let plain = query.cleaned()
         var parts = URLComponents(string: "https://itunes.apple.com/search")!
         parts.queryItems = [
             URLQueryItem(name: "term", value: "\(plain.artist) \(plain.title)".trimmingCharacters(in: .whitespaces)),
             URLQueryItem(name: "entity", value: "song"),
-            URLQueryItem(name: "country", value: "us"),
+            URLQueryItem(name: "country", value: country),
             URLQueryItem(name: "limit", value: "8"),
         ]
         parts.percentEncodedQuery = parts.percentEncodedQuery?.replacingOccurrences(of: "+", with: "%2B")
