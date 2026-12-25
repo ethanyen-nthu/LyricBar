@@ -1,0 +1,175 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// Copyright (C) 2026 Ethanyen-nthu
+
+import XCTest
+@testable import LyricBarCore
+
+/// The numbers compared with come from the networks as their makers run them (`scripts/word-model`).
+final class WordEarTests: XCTestCase {
+    static let model: WordNet? = {
+        let file = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("Resources/words.model")
+        return (try? Data(contentsOf: file)).flatMap { WordNet(model: $0) }
+    }()
+
+    func testTheNetworksSayWhatTheySayWhereTheyWereMade() throws {
+        let net = try XCTUnwrap(Self.model)
+        let sound = (0..<WordNet.chunk).map { i -> Float in
+            let n = Double(i) / 22_050, turn = 2 * Double.pi
+            let voice: Double = sin(turn * 0.7 * n) > 0 ? 0.2 * sin(turn * 220 * n + 3 * sin(turn * 5 * n)) : 0
+            let tick: Double = sin(turn * 1.9 * n) > 0.3 ? 0.1 * sin(turn * 1300 * n) : 0
+            return Float(voice + tick + 0.05 * sin(turn * 80 * n))
+        }
+        let began = Date()
+        let out = net.hear(sound)
+        print(String(format: "WORDS 23.8 s of sound took %.2f s", Date().timeIntervalSince(began)))
+        XCTAssertEqual(out.count, WordNet.steps * WordNet.sounds)
+        let wanted: [(step: Int, sound: Int, value: Float)] = [
+            (60, 69, -9.277), (60, 17, -9.784), (60, 10, -17.197), (150, 17, -12.478), (150, 10, -16.862), (300, 69, -11.825),
+            (451, 18, -9.16), (451, 10, -16.59), (600, 70, -13.773),
+        ]
+        for (step, sound, value) in wanted {
+            XCTAssertEqual(out[step * WordNet.sounds + sound], value, accuracy: 0.15, "step \(step), sound \(sound)")
+        }
+    }
+
+    func testABrokenModelFileIsRefused() {
+        XCTAssertNil(WordNet(model: Data()))
+        XCTAssertNil(WordNet(model: Data("LBW1 and then nothing that makes sense".utf8)))
+    }
+
+    func testHowWordsSound() {
+        func sounds(_ word: String, _ tongue: WordSounds.Tongue) -> [Int] { WordSounds.sounds(of: word, tongue) }
+        XCTAssertEqual(sounds("paper ", .english), [22, 37, 22, 49])
+        XCTAssertEqual(sounds("Boats,", .english), [3, 20, 26, 24])
+        XCTAssertEqual(sounds("quietly", .english), [15, 33, 56, 50, 26, 16, 12])
+        XCTAssertEqual(sounds("chanson", .french), [61, 44, 24, 47])
+        XCTAssertEqual(sounds("lumière", .french), [16, 35, 17, 12, 50, 60])
+        XCTAssertEqual(sounds("schöne", .german), [61, 48, 18, 6])
+        XCTAssertEqual(sounds("mañana", .spanish), [17, 0, 57, 0, 18, 0])
+        XCTAssertEqual("后来月亮小船学".map { sounds(String($0), .chinese) }, [[11, 20], [16, 1], [35, 50], [16, 14, 42, 40], [61, 14, 2], [28, 33, 0, 18], [61, 35, 50]])
+        XCTAssertEqual(sounds("한", .korean), [11, 0, 18])
+        XCTAssertEqual(sounds("글", .korean), [54, 62, 16])
+        XCTAssertEqual("ちいさな".flatMap { sounds(String($0), .japanese) }, [28, 12, 12, 24, 0, 18, 0])
+        XCTAssertEqual(sounds("…", .english), [])
+        XCTAssertFalse(sounds("Ночь", .other).isEmpty)
+    }
+
+    func testEveryPieceOfALineGetsItsOwnSounds() {
+        let lines = ["小紙船 window 走", "Hello, — you"]
+        for (line, row) in zip(lines, WordSounds.sounds(of: lines)) { XCTAssertEqual(row.count, LineProgress.tokens(line).count) }
+        let kanji = Array(repeating: "小さな紙の船が川を下っていくのを見た", count: 6)
+        for (line, row) in zip(kanji, WordSounds.sounds(of: kanji)) {
+            XCTAssertEqual(row.count, LineProgress.tokens(line).count)
+            XCTAssertFalse(row.contains { $0.isEmpty }, "every character is sung")
+        }
+    }
+
+    func testSoundBroughtToAnotherRateKeepsItsPlace() {
+        for rate in [44_100.0, 48_000, 96_000, 22_050] {
+            var resampler = Resampler(from: rate, to: 22_050)
+            let sound = (0..<Int(rate)).map { Float(sin(2 * Double.pi * 440 * Double($0) / rate)) }
+            var out: [Float] = []
+            for from in stride(from: 0, to: sound.count, by: 1000) { out += resampler.take(Array(sound[from..<min(from + 1000, sound.count)])) }
+            XCTAssertEqual(Double(out.count), 22_050, accuracy: 40)
+            for i in stride(from: 100, to: 20_000, by: 777) { XCTAssertEqual(Double(out[i]), sin(2 * Double.pi * 440 * Double(i) / 22_050), accuracy: 0.02, "\(rate) at \(i)") }
+        }
+    }
+
+    /// Sounds 3, 5, 3 with "nothing new" between them, in a stretch of 20 steps.
+    func testSymbolsAreFoundWhereTheySound() throws {
+        var likely = [Float](repeating: -8, count: 20 * WordNet.sounds)
+        for t in 0..<20 { likely[t * WordNet.sounds + WordSounds.nothing] = -0.1 }
+        for (t, s) in [(4, 3), (5, 3), (9, 5), (15, 3)] {
+            likely[t * WordNet.sounds + s] = -0.05
+            likely[t * WordNet.sounds + WordSounds.nothing] = -6
+        }
+        let found = try XCTUnwrap(WordEar.fit(likely, from: 0, steps: 20, symbols: [3, 5, 3], low: [0, 0, 0], high: [19, 19, 19]))
+        XCTAssertEqual(found, [4...5, 9...9, 15...15])
+        let kept = try XCTUnwrap(WordEar.fit(likely, from: 0, steps: 20, symbols: [3, 5, 3], low: [0, 6, 16], high: [7, 12, 19]))
+        XCTAssertGreaterThanOrEqual(kept[2].lowerBound, 16, "no symbol sounds outside the time it may")
+        XCTAssertNil(WordEar.fit(likely, from: 0, steps: 2, symbols: [3, 5, 3], low: [0, 0, 0], high: [1, 1, 1]), "three sounds do not fit into two steps")
+    }
+
+    func testLyricsThatDoNotFitAreNotBelieved() {
+        let times = (0..<20).map { Double($0) * 4 }
+        func heard(_ score: (Int) -> Double, late: Double) -> [Int: WordEar.Line] {
+            Dictionary(uniqueKeysWithValues: times.indices.map { ($0, WordEar.Line(starts: [times[$0] + late], score: score($0))) })
+        }
+        XCTAssertTrue(WordEar.believed(heard({ $0 == 3 ? -3 : -7 }, late: 0), times: times).isEmpty)
+        XCTAssertEqual(WordEar.believed(heard({ _ in -2.5 }, late: 1.2), times: times).count, 20)
+        var mixed = heard({ $0 % 2 == 0 ? -3 : -5 }, late: 0.5)
+        mixed[5] = WordEar.Line(starts: [times[5] + 2.4], score: -5)
+        XCTAssertNil(WordEar.believed(mixed, times: times)[5], "hardly heard, and not where the others are")
+        XCTAssertNotNil(WordEar.believed(mixed, times: times)[7])
+    }
+
+    /// Real songs with every word timed by hand, fetched by the workflow `singing.yml`.
+    func testWordsOfRealSongs() throws {
+        guard let folder = ProcessInfo.processInfo.environment["LYRICBAR_SONGS"] else { throw XCTSkip("set LYRICBAR_SONGS to a folder of songs") }
+        let net = try XCTUnwrap(Self.model)
+        var heardErrors: [Double] = [], guessErrors: [Double] = [], mixedErrors: [Double] = [], lineErrors: [Double] = [], givenErrors: [Double] = []
+        var seed: UInt64 = 7
+        func chance() -> Double { seed = seed &* 6_364_136_223_846_793_005 &+ 1_442_695_040_888_963_407; return Double(seed >> 40) / Double(1 << 24) }
+        func share(_ errors: [Double], _ within: Double) -> Double { Double(errors.filter { abs($0) < within }.count) / Double(max(errors.count, 1)) }
+        for file in try FileManager.default.contentsOfDirectory(atPath: folder).filter({ $0.hasSuffix(".f32") }).sorted() {
+            let base = folder + "/" + String(file.dropLast(4))
+            guard let table = try? String(contentsOfFile: base + ".words", encoding: .utf8) else { continue }
+            var truth = table.split(whereSeparator: \.isNewline).dropFirst().compactMap { Double($0.split(separator: ",")[0]) }[...]
+            var rows: [(time: Double, text: String, words: [Double])] = []
+            for row in try String(contentsOfFile: base + ".csv", encoding: .utf8).split(whereSeparator: \.isNewline).dropFirst() {
+                let parts = row.split(separator: ",", maxSplits: 2).map(String.init)
+                guard parts.count == 3, let time = Double(parts[0]) else { continue }
+                let text = parts[2].trimmingCharacters(in: CharacterSet(charactersIn: "\"")).split(separator: " ").joined(separator: " ")
+                let count = text.split(separator: " ").count
+                guard count > 0 else { continue }
+                rows.append((time, text, Array(truth.prefix(count))))
+                truth = truth.dropFirst(count)
+            }
+            guard truth.isEmpty, rows.last?.words.isEmpty == false else { print("WORDS \(file): the two tables do not match"); continue }
+            // As lyrics on the web are: every line a little off, one in ten far off.
+            var last = 0.0
+            let lines = rows.enumerated().map { i, row -> LyricLine in
+                var time = row.time + (chance() + chance() + chance() - 1.5) * 0.5
+                if chance() < 0.1 { time += (chance() < 0.5 ? -1 : 1) * (1 + 2 * chance()) }
+                last = max(last, time)
+                return LyricLine(id: i, time: last, text: row.text)
+            }
+            let samples = try Data(contentsOf: URL(fileURLWithPath: base + ".f32")).withUnsafeBytes { Array($0.bindMemory(to: Float.self)) }
+            let ear = WordEar(net: net, sampleRate: 48_000)
+            let began = Date()
+            ear.begin(at: 0)
+            // Quieter than a recording, as with the player's volume turned down.
+            for from in stride(from: 0, to: samples.count, by: 24_000) { ear.add(samples[from..<min(from + 24_000, samples.count)].map { $0 * 0.4 }) }
+            ear.finish()
+            let listened = Date().timeIntervalSince(began)
+            let times = lines.map(\.time)
+            let believed = WordEar.believed(ear.place(WordSounds.sounds(of: lines.map(\.text)), times: times), times: times)
+            let placed = Date().timeIntervalSince(began) - listened
+            let guess = WordPace.filled(lines)
+            var here: [Double] = [], hereGuess: [Double] = []
+            for (i, row) in rows.enumerated() {
+                let guessed = guess[i].pace.count == row.words.count ? guess[i].pace.map(\.time) : [Double](repeating: times[i], count: row.words.count)
+                let heard = believed[i].flatMap { $0.starts.count == row.words.count ? $0.starts : nil }
+                for (j, real) in row.words.enumerated() {
+                    guessErrors.append(guessed[j] - real)
+                    hereGuess.append(guessed[j] - real)
+                    mixedErrors.append((heard?[j] ?? guessed[j]) - real)
+                    here.append((heard?[j] ?? guessed[j]) - real)
+                    if let heard { heardErrors.append(heard[j] - real) }
+                }
+                lineErrors.append((heard?[0] ?? times[i]) - row.words[0])
+                givenErrors.append(times[i] - row.words[0])
+            }
+            print(String(format: "WORDS %@: %.0f%% of words within 0.3 s (the guess: %.0f%%), %ld of %ld lines heard, %.0f s of song took %.1f s to hear and %.2f s to place", file,
+                         share(here, 0.3) * 100, share(hereGuess, 0.3) * 100, believed.count, lines.count, Double(samples.count) / 48_000, listened, placed))
+        }
+        guard !mixedErrors.isEmpty else { return XCTFail("no songs") }
+        for (name, errors) in [("all words", mixedErrors), ("words of believed lines", heardErrors), ("the guess", guessErrors), ("line starts", lineErrors), ("line starts as given", givenErrors)] {
+            print(String(format: "WORDS %@ (%ld): within 0.1 s %.1f%%, 0.2 s %.1f%%, 0.3 s %.1f%%, 0.5 s %.1f%%; more than a second off %.1f%%", name, errors.count,
+                         share(errors, 0.1) * 100, share(errors, 0.2) * 100, share(errors, 0.3) * 100, share(errors, 0.5) * 100, (1 - share(errors, 1)) * 100))
+        }
+        XCTAssertGreaterThan(share(mixedErrors, 0.3), 0.85)
+        XCTAssertGreaterThan(share(mixedErrors, 0.3), share(guessErrors, 0.3) + 0.1)
+    }
+}

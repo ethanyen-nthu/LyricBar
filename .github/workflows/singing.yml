@@ -7,7 +7,10 @@ on:
     paths:
       - Sources/LyricBarCore/Singing*.swift
       - Sources/LyricBarCore/SongTiming.swift
+      - Sources/LyricBarCore/Word*.swift
+      - Resources/words.model
       - Tests/LyricBarCoreTests/SingingFinderTests.swift
+      - Tests/LyricBarCoreTests/WordEarTests.swift
       - .github/workflows/singing.yml
 jobs:
   songs:
@@ -28,6 +31,7 @@ jobs:
               try:
                   open("a.mp3", "wb").write(urllib.request.urlopen(base + urllib.parse.quote(song)).read())
                   open(f"songs/{i:02d}.csv", "wb").write(urllib.request.urlopen(base + urllib.parse.quote(f"annotations/lines/{name}.csv")).read())
+                  open(f"songs/{i:02d}.words", "wb").write(urllib.request.urlopen(base + urllib.parse.quote(f"annotations/words/{name}.csv")).read())
               except Exception as problem:
                   print("left out", name, problem)
                   time.sleep(30)
@@ -36,5 +40,7 @@ jobs:
               time.sleep(2)
           PY
           ls songs | wc -l
+      - name: Hear their words
+        run: LYRICBAR_SONGS="$PWD/songs" swift test -c release -Xswiftc -enable-testing --filter WordEarTests 2>&1 | tee words.txt | grep -E "WORDS|error|Executed" ; grep -q "0 failures" words.txt
       - name: Line them up
         run: LYRICBAR_SONGS="$PWD/songs" swift test -c release -Xswiftc -enable-testing --filter SingingFinderTests/testRealSongs 2>&1 | tee out.txt | grep -E "SINGING|error|Executed" ; grep -q "0 failures" out.txt
