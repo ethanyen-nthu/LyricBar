@@ -19,6 +19,12 @@ public struct SingingFinder: Sendable {
         public var sureness: Double
         /// Seconds of the song that were heard for it.
         public var heard: Double
+
+        public init(shift: Double, sureness: Double, heard: Double) {
+            self.shift = shift
+            self.sureness = sureness
+            self.heard = heard
+        }
     }
 
     /// An answer is acted on from here up, after at least this much of a song.
