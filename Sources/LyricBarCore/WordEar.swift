@@ -172,19 +172,33 @@ public final class WordEar {
 
     /// What all hearings say together, on the steps of the first.
     private func together() -> [Float] {
-        var out = hearings[0].likely
+        var all = hearings[0].likely
         for other in hearings.dropFirst() {
             for at in hearings[0].isHeard.indices where hearings[0].isHeard[at] {
                 let there = Int((Double(at) * Self.gridSeconds / other.grid).rounded())
                 guard there < other.isHeard.count, other.isHeard[there] else { continue }
                 for s in 0..<WordNet.sounds {
-                    let a = out[at * WordNet.sounds + s], b = other.likely[there * WordNet.sounds + s]
-                    out[at * WordNet.sounds + s] = max(a, b) + log((1 + exp(-abs(a - b))) / 2)
+                    let a = all[at * WordNet.sounds + s], b = other.likely[there * WordNet.sounds + s]
+                    all[at * WordNet.sounds + s] = max(a, b) + log((1 + exp(-abs(a - b))) / 2)
                 }
+            }
+        }
+        // The cries after the sounds themselves.
+        let steps = all.count / WordNet.sounds
+        var out = [Float](repeating: 0, count: steps * Self.kinds)
+        for at in 0..<steps {
+            for s in 0..<WordNet.sounds { out[at * Self.kinds + s] = all[at * WordNet.sounds + s] }
+            for (i, cry) in WordSounds.cries.enumerated() {
+                var best = -Float.infinity
+                for vowel in cry.vowels { best = max(best, all[at * WordNet.sounds + vowel]) }
+                out[at * Self.kinds + WordNet.sounds + i] = best
             }
         }
         return out
     }
+
+    /// The network's sounds, and the cries made of them.
+    static let kinds = WordNet.sounds + WordSounds.cries.count
 
     // MARK: Fitting the words
 
@@ -422,7 +436,7 @@ public final class WordEar {
         guard isHeard.lazy.filter({ $0 }).count * 100 >= steps * 88, first * 100 <= steps * 8, sung.count >= 8 else { return nil }
         var likely = together()
         for at in first...last where !isHeard[at] {
-            for s in 0..<WordNet.sounds { likely[at * WordNet.sounds + s] = s == WordSounds.nothing ? 0 : -14 }
+            for s in 0..<Self.kinds { likely[at * Self.kinds + s] = s == WordSounds.nothing ? 0 : -14 }
         }
         /// The lines as they are, or in another order to compare with: what each is worth, left out or not.
         func value(_ order: [Int]) -> (mean: Double, lines: [Int: Line]) {
@@ -477,7 +491,7 @@ public final class WordEar {
             if begun { symbols[symbols.count - 1].silence = 0; closes[closes.count - 1] = true }
         }
         guard !symbols.isEmpty else { return [:] }
-        let states = symbols.count * 2 + 1, kinds = WordNet.sounds, never = -Float.greatestFiniteMagnitude / 4, each = Float(Self.leftOut)
+        let states = symbols.count * 2 + 1, kinds = Self.kinds, never = -Float.greatestFiniteMagnitude / 4, each = Float(Self.leftOut)
         var old = [Float](repeating: never, count: states + 1), now = old
         // For every step and state how many states back it came from; more than one byte holds are kept apart.
         var ways = [UInt8](repeating: 0, count: range.count * states)
@@ -612,7 +626,7 @@ public final class WordEar {
         for (n, owner) in owners.enumerated() where owner.piece >= 0 {
             guard let steps = found[n] else { continue }
             var best = -Float.infinity
-            for t in steps { best = max(best, likely[(from + t) * WordNet.sounds + symbols[n].sound]) }
+            for t in steps { best = max(best, likely[(from + t) * kinds + symbols[n].sound]) }
             sums[owner.line, default: (0, 0)].sum += Double(max(best, -14))
             sums[owner.line, default: (0, 0)].count += 1
             if starts[owner.line]?[owner.piece] == nil { starts[owner.line, default: [:]][owner.piece] = from + steps.lowerBound }
@@ -655,7 +669,7 @@ public final class WordEar {
     /// The likeliest way for `symbols` to follow each other through the steps, each with "nothing new" after it as long as
     /// need be, and each only between its `low` and `high`: the steps each symbol takes. Nil when there is no way.
     static func fit(_ likely: [Float], from: Int, steps: Int, _ symbols: [Symbol]) -> [ClosedRange<Int>]? {
-        let states = symbols.count * 2 + 1, kinds = WordNet.sounds, never = -Float.greatestFiniteMagnitude / 4
+        let states = symbols.count * 2 + 1, kinds = Self.kinds, never = -Float.greatestFiniteMagnitude / 4
         var before = [Float](repeating: never, count: states), now = before
         // Only the states that can be reached at each step are kept: a song has thousands of steps and of symbols.
         var firstState = [Int](repeating: 0, count: steps)

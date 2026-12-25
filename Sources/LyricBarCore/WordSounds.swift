@@ -16,7 +16,15 @@ public enum WordSounds {
     ]
     static let gap = 69
     static let nothing = 71
-    private static let places = Dictionary(uniqueKeysWithValues: names.enumerated().map { ($0.element, $0.offset) })
+    /// "Oh", "ah" and "eh" are sung with whatever vowel comes: each stands for any of these. They are numbered after the
+    /// network's own sounds, and are as likely as the likeliest of theirs.
+    static let cries: [(name: String, vowels: [Int])] = [
+        ("~o", ["oʊ", "o", "oː", "u", "uː", "ɔ", "ɔː", "ɔ̃", "ʊ", "ʌ", "ə", "aʊ"]),
+        ("~a", ["a", "aɪ", "aʊ", "æ", "ɐ", "ɑː", "ɑ̃", "ʌ", "ə", "ɔ", "ɔː", "ɛ", "ɑːɹ"]),
+        ("~e", ["e", "eɪ", "eː", "ɛ", "ɛ̃", "æ", "ə", "ɪ", "ɜ", "ɜː"]),
+    ].map { row in (row.0, row.1.compactMap { names.firstIndex(of: $0) }) }
+    private static let places = Dictionary(uniqueKeysWithValues: names.enumerated().map { ($0.element, $0.offset) }
+        + cries.enumerated().map { ($0.element.name, WordNet.sounds + $0.offset) })
 
     static func number(_ name: String) -> Int? { places[name] }
 
@@ -217,8 +225,17 @@ public enum WordSounds {
         ("sh", ["ʃ"]), ("ch", ["tʃ"]), ("ts", ["ts"]), ("ny", ["ɲ"]), ("ng", ["ŋ"]), ("qu", ["k"]), ("š", ["ʃ"]), ("č", ["tʃ"]), ("ž", ["ʒ"]), ("ş", ["ʃ"]), ("ç", ["tʃ"]),
     ], letters(["j": "j", "y": "j"]))
 
+    /// The vowels of a word that is only a cry: "oh", "aah", "uooo", "aha". Nil for any other.
+    static func cry(_ word: String) -> [String]? {
+        let plain = word.folding(options: .diacriticInsensitive, locale: nil).filter(\.isLetter)
+        guard plain.count >= 2, let first = plain.first, "aeou".contains(first), plain.allSatisfy({ "aeiouhw".contains($0) }),
+              plain.contains("h") || ["oo", "aa", "uu", "uo"].contains(where: plain.contains) || plain.hasSuffix("aw") else { return nil }
+        return plain.split(separator: "h").map { "ou".contains($0.first ?? "a") ? "~o" : $0.first == "a" ? "~a" : "~e" }
+    }
+
     static func latin(_ word: String, _ tongue: Tongue, _ lexicon: Lexicon? = nil) -> [String] {
         var text = word.lowercased()
+        if let cry = cry(text) { return cry }
         if let known = lexicon?.sounds(of: text, tongue) { return known }
         // English words turn up in songs of every language, but only a song in Chinese, Japanese or Korean means them by Latin letters.
         let rules: Rules

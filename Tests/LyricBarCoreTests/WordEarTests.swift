@@ -49,6 +49,11 @@ final class WordEarTests: XCTestCase {
         XCTAssertEqual(names("Thought", .english), "θ ɔː t")
         XCTAssertEqual(names("women", .english), "w ɪ m ɪ n")
         XCTAssertEqual(names("beaux", .french), "b o")
+        XCTAssertEqual(["oh", "Oooh", "ah", "aha", "eh", "uooo", "aw"].map { names($0, .english) }, ["~o", "~o", "~a", "~a ~a", "~e", "~o", "~a"])
+        XCTAssertNil(WordSounds.cry("who"))
+        XCTAssertNil(WordSounds.cry("eau"))
+        XCTAssertNil(WordSounds.cry("a"))
+        XCTAssertEqual(WordSounds.cries.map(\.vowels.count), [12, 13, 10])
         XCTAssertFalse(names("zvyxq", .english).isEmpty, "a word nobody knows still goes by the rules")
         let line = WordPace.offsets(WordPace.filled([LyricLine(id: 0, time: 10, text: "paper boats"), LyricLine(id: 1, time: 14, text: "leaving")]))
         XCTAssertEqual(line[0].count, 2)
@@ -130,11 +135,11 @@ final class WordEarTests: XCTestCase {
 
     /// Sounds 3, 5, 3 with "nothing new" between them, in a stretch of 20 steps.
     func testSymbolsAreFoundWhereTheySound() throws {
-        var likely = [Float](repeating: -8, count: 20 * WordNet.sounds)
-        for t in 0..<20 { likely[t * WordNet.sounds + WordSounds.nothing] = -0.1 }
+        var likely = [Float](repeating: -8, count: 20 * WordEar.kinds)
+        for t in 0..<20 { likely[t * WordEar.kinds + WordSounds.nothing] = -0.1 }
         for (t, s) in [(4, 3), (5, 3), (9, 5), (15, 3)] {
-            likely[t * WordNet.sounds + s] = -0.05
-            likely[t * WordNet.sounds + WordSounds.nothing] = -6
+            likely[t * WordEar.kinds + s] = -0.05
+            likely[t * WordEar.kinds + WordSounds.nothing] = -6
         }
         func symbols(_ low: [Int], _ high: [Int]) -> [WordEar.Symbol] { zip([3, 5, 3], zip(low, high)).map { WordEar.Symbol(sound: $0, low: $1.0, high: $1.1) } }
         let found = try XCTUnwrap(WordEar.fit(likely, from: 0, steps: 20, symbols([0, 0, 0], [19, 19, 19])))
