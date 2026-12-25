@@ -26,11 +26,11 @@ public enum SharedWords {
         }
         guard group.count >= minimumCopies, Double(group.count) >= minimumShare * Double(copies.count) else { return nil }
         // Of those, the timing most of them share, and then the length nearest the video's.
-        let alike = group.map { copies[$0] }
+        let usual = group.map { copies[$0] }
         func rank(_ record: LRCLIBRecord) -> (Int, Double) {
-            (-StudioTiming.cluster(of: record, among: alike).count, abs((record.duration ?? 0) - duration))
+            (-StudioTiming.cluster(of: record, among: usual).count, abs((record.duration ?? 0) - duration))
         }
-        return alike.min { rank($0) < rank($1) }
+        return usual.min { rank($0) < rank($1) }
     }
 
     private static func lines(_ record: LRCLIBRecord) -> Set<String> {
