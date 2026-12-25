@@ -50,11 +50,11 @@ public struct SongTiming: Codable, Equatable, Sendable {
     /// Whether single lines, and not only all of them together, are put somewhere else.
     public var changesLines: Bool { part != nil || !moves.isEmpty || words?.isEmpty == false }
 
-    /// How many of these lines had their words heard, or came with them, of those that have any.
+    /// How many of these lines had their words heard, of those that have any.
     public func share(of lines: [LyricLine]) -> Double {
         let sung = lines.filter { $0.text.contains { $0.isLetter } }
         guard !sung.isEmpty else { return 0 }
-        return Double(sung.filter { words?[$0.id] != nil || $0.words.count >= 2 }.count) / Double(sung.count)
+        return Double(sung.filter { words?[$0.id] != nil }.count) / Double(sung.count)
     }
 
     /// When each line, as the source timed it, should be sung in the song; nil for one that is in a part cut out.
@@ -99,8 +99,9 @@ public struct SongTiming: Codable, Equatable, Sendable {
             if let part {
                 if i >= part.resume { by += part.later } else if i >= part.skipFrom { continue }
             }
-            // Words somebody timed by hand are left alone.
-            let pieces = line.words.count < 2 ? LineProgress.tokens(line.text) : []
+            // Word times that came with the lyrics are left alone, unless they are plainly another recording's.
+            var pieces = LineProgress.tokens(line.text)
+            if line.words.count >= 2, known[i].map({ Self.agrees(line, pieces, heard: $0, shownLater: shownLater + by) }) ?? true { pieces = [] }
             if let starts = known[i], pieces.count >= 2, starts.count == pieces.count, let first = starts.first {
                 let time = max(last, first - shownLater)
                 last = time
@@ -119,6 +120,25 @@ public struct SongTiming: Codable, Equatable, Sendable {
             out.append(LyricLine(id: out.count, time: time, text: line.text, words: words))
         }
         return out
+    }
+
+    /// Whether the word times a line came with are about where its words were heard: half of them within 0.3 seconds.
+    static func agrees(_ line: LyricLine, _ pieces: [String], heard: [Double], shownLater: Double) -> Bool {
+        guard pieces.count == heard.count, !pieces.isEmpty else { return true }
+        // The sources cut lines in other places (into syllables), so each piece is found by where it starts in the text.
+        var starts: [(at: Int, time: Double)] = []
+        var at = 0
+        for word in line.words {
+            starts.append((at, word.time))
+            at += word.text.filter { $0 != " " }.count
+        }
+        var gaps: [Double] = []
+        at = 0
+        for (piece, time) in zip(pieces, heard) {
+            if let own = starts.last(where: { $0.at <= at }) { gaps.append(abs(own.time + shownLater - time)) }
+            at += piece.filter { $0 != " " }.count
+        }
+        return gaps.sorted()[gaps.count / 2] <= 0.3
     }
 }
 

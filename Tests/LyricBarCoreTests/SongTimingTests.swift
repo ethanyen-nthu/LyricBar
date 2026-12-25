@@ -50,7 +50,7 @@ final class SongTimingTests: XCTestCase {
         let hand = [LyricWord(time: 50, text: "by "), LyricWord(time: 50.7, text: "hand")]
         let plain = zip([10.0, 20, 30, 40, 50], texts).enumerated().map { LyricLine(id: $0.offset, time: $0.element.0, text: $0.element.1, words: $0.offset == 4 ? hand : []) }
         // The song runs two seconds later than the lyrics, and the first line half a second more.
-        let timing = SongTiming(fingerprint: SongTiming.fingerprint(of: plain), shift: 2, sureness: 1, words: [0: [12.5, 13, 14.25], 3: [41.5], 4: [53, 54]])
+        let timing = SongTiming(fingerprint: SongTiming.fingerprint(of: plain), shift: 2, sureness: 1, words: [0: [12.5, 13, 14.25], 3: [41.5], 4: [52.1, 52.8]])
         let out = timing.repaired(plain, shownLater: 2)
         XCTAssertEqual(out.map(\.time), [10.5, 20, 30, 39.5, 50])
         XCTAssertEqual(out[0].words.map(\.time), [10.5, 11, 12.25])
@@ -59,6 +59,14 @@ final class SongTimingTests: XCTestCase {
         XCTAssertEqual(out[2].words.map(\.time), [30, 30.5, 31.75], "the same line later on")
         XCTAssertEqual(out[4].words, hand)
         XCTAssertEqual(timing.share(of: plain), 0.6, accuracy: 0.001)
+        // Word times of another recording give way to what was heard.
+        var other = timing
+        other.words?[4] = [53.5, 55]
+        XCTAssertEqual(other.repaired(plain, shownLater: 2)[4].words.map(\.time), [51.5, 53])
+        // Syllables of their own are compared where the words begin.
+        let cut = LyricLine(id: 0, time: 10, text: "paper boats", words: [LyricWord(time: 10, text: "pa"), LyricWord(time: 10.4, text: "per "), LyricWord(time: 11, text: "boats")])
+        XCTAssertTrue(SongTiming.agrees(cut, ["paper ", "boats"], heard: [10.1, 11.2], shownLater: 0))
+        XCTAssertFalse(SongTiming.agrees(cut, ["paper ", "boats"], heard: [10.9, 12], shownLater: 0))
     }
 
     func testWhereEveryLineShouldBeSung() {

@@ -1396,7 +1396,7 @@ final class LyricsController: ObservableObject {
             lines: plain.map { (time: $0.time, text: $0.text) }, duration: snapshot?.duration ?? 0)
         let duration = snapshot?.duration ?? 0
         let mark = SongTiming.fingerprint(of: plain)
-        // Words that came with the lyrics, or were heard before, need not be heard again.
+        // Words heard before need not be heard again. Ones that came with the lyrics are heard too, to see whether they fit this recording.
         let known = songTimings[id].flatMap { $0.fingerprint == mark ? $0 : nil } ?? SongTiming(fingerprint: mark, shift: 0, sureness: 0)
         let hearWords = duration > 0 && duration <= 1200 && (force || known.share(of: plain) < 0.85)
         singingTask = Task { [weak self] in
