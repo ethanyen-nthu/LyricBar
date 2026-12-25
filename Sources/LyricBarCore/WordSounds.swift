@@ -21,12 +21,47 @@ public enum WordSounds {
     static func number(_ name: String) -> Int? { places[name] }
 
     /// The sounds of every piece of every line, as `LineProgress.tokens` cuts it. A piece without any (a comma) has none.
-    public static func sounds(of lines: [String]) -> [[[Int]]] {
+    public static func sounds(of lines: [String], lexicon: Lexicon? = nil) -> [[[Int]]] {
         let tongue = Tongue(of: lines)
         return lines.map { line in
             let tokens = LineProgress.tokens(line)
-            if tongue == .japanese, let read = japanese(line, tokens) { return read }
-            return tokens.map { sounds(of: $0, tongue) }
+            if tongue == .japanese, let read = japanese(line, tokens, lexicon) { return read }
+            return tokens.map { sounds(of: $0, tongue, lexicon) }
+        }
+    }
+
+    /// Common words that the letter rules get wrong, with their sounds: English, French, German and Spanish
+    /// (`Resources/words.sounds`, made by `scripts/word-model/lexicon.py`).
+    public struct Lexicon: Sendable {
+        private let words: [String: [String: [Int]]]
+
+        public init(text: String) {
+            var words: [String: [String: [Int]]] = [:]
+            var tongue = ""
+            var rows: [String: [Int]] = [:]
+            for line in text.split(separator: "\n") {
+                if line.first == "#" {
+                    words[tongue] = rows
+                    tongue = String(line.dropFirst())
+                    rows = [:]
+                } else if let space = line.lastIndex(of: " ") {
+                    rows[String(line[..<space])] = line[line.index(after: space)...].utf8.map { Int($0) - 40 }.filter { (0..<71).contains($0) }
+                }
+            }
+            words[tongue] = rows
+            self.words = words
+        }
+
+        func sounds(of word: String, _ tongue: Tongue) -> [String]? {
+            let code: String
+            switch tongue {
+            case .english, .chinese, .japanese, .korean: code = "en"
+            case .french: code = "fr"
+            case .german: code = "de"
+            case .spanish: code = "es"
+            case .other: return nil
+            }
+            return words[code]?[word]?.map { WordSounds.names[$0] }
         }
     }
 
@@ -59,11 +94,11 @@ public enum WordSounds {
         }
     }
 
-    static func sounds(of token: String, _ tongue: Tongue) -> [Int] {
+    static func sounds(of token: String, _ tongue: Tongue, _ lexicon: Lexicon? = nil) -> [Int] {
         var out: [String] = []
         var word = ""
         func flush() {
-            if !word.isEmpty { out += latin(word, tongue) }
+            if !word.isEmpty { out += latin(word, tongue, lexicon) }
             word = ""
         }
         for scalar in token.precomposedStringWithCanonicalMapping.unicodeScalars {
@@ -149,8 +184,9 @@ public enum WordSounds {
         ("sh", ["ʃ"]), ("ch", ["tʃ"]), ("ts", ["ts"]), ("ny", ["ɲ"]), ("ng", ["ŋ"]), ("qu", ["k"]), ("š", ["ʃ"]), ("č", ["tʃ"]), ("ž", ["ʒ"]), ("ş", ["ʃ"]), ("ç", ["tʃ"]),
     ], letters(["j": "j", "y": "j"]))
 
-    static func latin(_ word: String, _ tongue: Tongue) -> [String] {
+    static func latin(_ word: String, _ tongue: Tongue, _ lexicon: Lexicon? = nil) -> [String] {
         var text = word.lowercased()
+        if let known = lexicon?.sounds(of: text, tongue) { return known }
         // English words turn up in songs of every language, but only a song in Chinese, Japanese or Korean means them by Latin letters.
         let rules: Rules
         switch tongue {
@@ -278,7 +314,7 @@ public enum WordSounds {
 
     /// A line with Chinese characters read the Japanese way, which depends on the words they stand in. The sounds of a
     /// word are dealt out evenly over the characters that have no reading of their own.
-    private static func japanese(_ line: String, _ tokens: [String]) -> [[Int]]? {
+    private static func japanese(_ line: String, _ tokens: [String], _ lexicon: Lexicon?) -> [[Int]]? {
         guard line.unicodeScalars.contains(where: { (0x3400...0x9FFF).contains($0.value) }) else { return nil }
         let text = line as NSString
         // Where each piece starts in the line; `tokens` leaves out nothing but doubled spaces.
@@ -299,14 +335,14 @@ public enum WordSounds {
             let inside = places.indices.filter { places[$0] >= range.location && places[$0] < range.location + range.length }
             guard !inside.isEmpty, inside.contains(where: { tokens[$0].unicodeScalars.contains { (0x3400...0x9FFF).contains($0.value) } }),
                   let read = CFStringTokenizerCopyCurrentTokenAttribute(tokenizer, kCFStringTokenizerAttributeLatinTranscription) as? String else { continue }
-            let all = numbers(romaji(read))
+            let all = Self.numbers(romaji(read))
             guard all.count >= inside.count else { continue }
             for (n, i) in inside.enumerated() {
                 out[i] = Array(all[(n * all.count / inside.count)..<((n + 1) * all.count / inside.count)])
                 done[i] = true
             }
         }
-        for i in tokens.indices where !done[i] { out[i] = sounds(of: tokens[i], .japanese) }
+        for i in tokens.indices where !done[i] { out[i] = sounds(of: tokens[i], .japanese, lexicon) }
         return out
     }
 }

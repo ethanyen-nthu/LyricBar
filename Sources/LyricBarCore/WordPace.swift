@@ -58,6 +58,16 @@ public enum WordPace {
         }
     }
 
+    /// How long after its line each piece (`LineProgress.tokens`) should start: by the pace, or by the word times the line came
+    /// with where they are cut the same way. `lines` as `filled` gives them.
+    public static func offsets(_ lines: [LyricLine]) -> [[Double]] {
+        lines.map { line in
+            let count = LineProgress.tokens(line.text).count
+            for words in [line.words, line.pace] where words.count == count && count > 0 { return words.map { $0.time - words[0].time } }
+            return count == 1 ? [0] : []
+        }
+    }
+
     static func weights(for lines: [LyricLine]) -> Weights {
         var kana = 0, han = 0, hangul = 0, letters = 0
         for scalar in lines.flatMap(\.text.unicodeScalars) where scalar.properties.isAlphabetic {

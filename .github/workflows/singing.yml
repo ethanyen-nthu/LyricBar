@@ -8,7 +8,7 @@ on:
       - Sources/LyricBarCore/Singing*.swift
       - Sources/LyricBarCore/SongTiming.swift
       - Sources/LyricBarCore/Word*.swift
-      - Resources/words.model
+      - Resources/words.*
       - Tests/LyricBarCoreTests/SingingFinderTests.swift
       - Tests/LyricBarCoreTests/WordEarTests.swift
       - .github/workflows/singing.yml

@@ -37,6 +37,26 @@ final class WordEarTests: XCTestCase {
         #endif
     }
 
+    static let lexicon: WordSounds.Lexicon? = {
+        let file = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("Resources/words.sounds")
+        return (try? String(contentsOf: file, encoding: .utf8)).map { WordSounds.Lexicon(text: $0) }
+    }()
+
+    func testWordsTheRulesGetWrongAreInTheList() throws {
+        let lexicon = try XCTUnwrap(Self.lexicon)
+        func names(_ word: String, _ tongue: WordSounds.Tongue) -> String { WordSounds.latin(word, tongue, lexicon).joined(separator: " ") }
+        XCTAssertEqual(names("Thought", .english), "θ ɔː t")
+        XCTAssertEqual(names("women", .english), "w ɪ m ɪ n")
+        XCTAssertEqual(names("beaux", .french), "b o")
+        XCTAssertFalse(names("zvyxq", .english).isEmpty, "a word nobody knows still goes by the rules")
+        let line = WordPace.offsets(WordPace.filled([LyricLine(id: 0, time: 10, text: "paper boats"), LyricLine(id: 1, time: 14, text: "leaving")]))
+        XCTAssertEqual(line[0].count, 2)
+        XCTAssertEqual(line[0][0], 0)
+        XCTAssertGreaterThan(line[0][1], 0.1)
+        XCTAssertEqual(line[1], [0])
+    }
+
     func testABrokenModelFileIsRefused() {
         XCTAssertNil(WordNet(model: Data()))
         XCTAssertNil(WordNet(model: Data("LBW1 and then nothing that makes sense".utf8)))
@@ -88,11 +108,19 @@ final class WordEarTests: XCTestCase {
             likely[t * WordNet.sounds + s] = -0.05
             likely[t * WordNet.sounds + WordSounds.nothing] = -6
         }
-        let found = try XCTUnwrap(WordEar.fit(likely, from: 0, steps: 20, symbols: [3, 5, 3], low: [0, 0, 0], high: [19, 19, 19]))
+        func symbols(_ low: [Int], _ high: [Int]) -> [WordEar.Symbol] { zip([3, 5, 3], zip(low, high)).map { WordEar.Symbol(sound: $0, low: $1.0, high: $1.1) } }
+        let found = try XCTUnwrap(WordEar.fit(likely, from: 0, steps: 20, symbols([0, 0, 0], [19, 19, 19])))
         XCTAssertEqual(found, [4...5, 9...9, 15...15])
-        let kept = try XCTUnwrap(WordEar.fit(likely, from: 0, steps: 20, symbols: [3, 5, 3], low: [0, 6, 16], high: [7, 12, 19]))
+        let kept = try XCTUnwrap(WordEar.fit(likely, from: 0, steps: 20, symbols([0, 6, 16], [7, 12, 19])))
         XCTAssertGreaterThanOrEqual(kept[2].lowerBound, 16, "no symbol sounds outside the time it may")
-        XCTAssertNil(WordEar.fit(likely, from: 0, steps: 2, symbols: [3, 5, 3], low: [0, 0, 0], high: [1, 1, 1]), "three sounds do not fit into two steps")
+        XCTAssertNil(WordEar.fit(likely, from: 0, steps: 2, symbols([0, 0, 0], [1, 1, 1])), "three sounds do not fit into two steps")
+        // Drawn to where nothing sounds, a symbol only goes there when the pull is stronger than what is heard.
+        var pulled = symbols([0, 0, 0], [19, 19, 19])
+        pulled[1].centre = 12
+        pulled[1].pull = 0.5
+        XCTAssertEqual(try XCTUnwrap(WordEar.fit(likely, from: 0, steps: 20, pulled))[1], 9...9)
+        pulled[1].pull = 9
+        XCTAssertEqual(try XCTUnwrap(WordEar.fit(likely, from: 0, steps: 20, pulled))[1].lowerBound, 12)
     }
 
     func testLyricsThatDoNotFitAreNotBelieved() {
@@ -148,8 +176,10 @@ final class WordEarTests: XCTestCase {
             ear.finish()
             let listened = Date().timeIntervalSince(began)
             let times = lines.map(\.time)
-            let believed = WordEar.believed(ear.place(WordSounds.sounds(of: lines.map(\.text)), times: times), times: times)
-            if let free = ear.placeFreely(WordSounds.sounds(of: lines.map(\.text)), duration: Double(samples.count) / 48_000) {
+            let guess = WordPace.filled(lines)
+            let sounds = WordSounds.sounds(of: lines.map(\.text), lexicon: Self.lexicon)
+            let believed = WordEar.believed(ear.place(sounds, times: times, pace: WordPace.offsets(guess)), times: times)
+            if let free = ear.placeFreely(sounds, duration: Double(samples.count) / 48_000) {
                 var errors: [Double] = []
                 for (i, row) in rows.enumerated() { if let starts = free[i]?.starts, starts.count == row.words.count { errors += zip(starts, row.words).map { $0 - $1 } } }
                 freeErrors += errors
@@ -158,7 +188,6 @@ final class WordEarTests: XCTestCase {
                 print("WORDS \(file) with no times at all: no answer")
             }
             let placed = Date().timeIntervalSince(began) - listened
-            let guess = WordPace.filled(lines)
             var here: [Double] = [], hereGuess: [Double] = []
             for (i, row) in rows.enumerated() {
                 let guessed = guess[i].pace.count == row.words.count ? guess[i].pace.map(\.time) : [Double](repeating: times[i], count: row.words.count)

@@ -34,13 +34,15 @@ final class SingingListener {
         private var finder: SingingFinder
         private let ear: WordEar?
         private let sounds: [[[Int]]]
+        private let pace: [[Double]]
 
         /// `texts` nil: the words need not be heard (again).
-        init(sampleRate: Double, texts: [String]?) {
+        init(sampleRate: Double, texts: [String]?, pace: [[Double]]) {
             finder = SingingFinder(sampleRate: sampleRate)
             let net = texts == nil ? nil : WordModel.shared()
             ear = net.map { WordEar(net: $0, sampleRate: sampleRate) }
-            sounds = net == nil ? [] : WordSounds.sounds(of: texts ?? [])
+            sounds = net == nil ? [] : WordSounds.sounds(of: texts ?? [], lexicon: WordModel.lexicon)
+            self.pace = pace
         }
 
         func begin(at position: Double) {
@@ -61,7 +63,7 @@ final class SingingListener {
             guard let ear, times.count == sounds.count else { return [:] }
             let sung = times.indices.filter { times[$0] != nil }
             let when = sung.map { times[$0] ?? 0 }
-            let found = WordEar.believed(ear.place(sung.map { sounds[$0] }, times: when), times: when)
+            let found = WordEar.believed(ear.place(sung.map { sounds[$0] }, times: when, pace: sung.map { pace.indices.contains($0) ? pace[$0] : [] }), times: when)
             return Dictionary(uniqueKeysWithValues: found.map { (sung[$0.key], $0.value) })
         }
         func answer(lines: [(time: Double, text: String)], range: ClosedRange<Double>) -> SingingFinder.Answer? {
@@ -116,7 +118,7 @@ final class SingingListener {
         }
 
         while !Task.isCancelled, turn == mine {
-            guard let start = await playing(reading) else {
+            guard let start = await playing(reading, ear) else {
                 await placeWords(last: true)
                 return "the song stopped or changed"
             }
@@ -124,7 +126,7 @@ final class SingingListener {
             guard abs(start.rate - 1) < 0.01 else { return "it is not playing at its normal speed" }
             do { try ear.prepare() } catch { return "could not listen to the sound: \(error)" }
             if worker == nil || workerRate != ear.sampleRate {
-                worker = Worker(sampleRate: ear.sampleRate, texts: hearWords ? lyrics.map(\.text) : nil)
+                worker = Worker(sampleRate: ear.sampleRate, texts: hearWords ? lyrics.map(\.text) : nil, pace: WordPace.offsets(WordPace.filled(lyrics)))
                 workerRate = ear.sampleRate
             }
             guard let worker else { return "could not start" }
@@ -176,20 +178,25 @@ final class SingingListener {
         return "stopped"
     }
 
-    /// Waits (up to two minutes) for the song to be playing; nil if it changes or stays paused.
-    private func playing(_ reading: @MainActor () -> AudioListener.Reading?) async -> AudioListener.Reading? {
-        for _ in 0..<240 {
+    /// Waits for the song to be playing, however long it is paused; nil when it changes. In a longer pause the sound is
+    /// let go of, so nothing listens while nothing plays.
+    private func playing(_ reading: @MainActor () -> AudioListener.Reading?, _ ear: MusicEar) async -> AudioListener.Reading? {
+        var waited = 0
+        while true {
             guard !Task.isCancelled, let now = reading() else { return nil }
             if now.playing { return now }
-            try? await Task.sleep(nanoseconds: 500_000_000)
+            waited += 1
+            if waited == 20 { ear.stop() }
+            try? await Task.sleep(nanoseconds: waited < 240 ? 500_000_000 : 2_000_000_000)
         }
-        return nil
     }
 }
 
 /// The networks that make out sung words, read from the app's own files when a song needs them and let go afterwards.
 enum WordModel {
     private static let lock = NSLock()
+    static let lexicon: WordSounds.Lexicon? = Bundle.main.url(forResource: "words", withExtension: "sounds")
+        .flatMap { try? String(contentsOf: $0, encoding: .utf8) }.map { WordSounds.Lexicon(text: $0) }
     private static weak var loaded: WordNet?
 
     static func shared() -> WordNet? {

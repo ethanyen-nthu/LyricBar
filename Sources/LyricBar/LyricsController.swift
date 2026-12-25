@@ -2099,6 +2099,8 @@ final class LyricsController: ObservableObject {
               !(listenNotes[snap.trackID]?.hasPrefix("already lined up") ?? false),
               !(listenNotes[snap.trackID]?.hasPrefix("lined up by following") ?? false),
               !(alignNotes[snap.trackID]?.hasPrefix("already lined up") ?? false) else { return nil }
+        // Hearing the song settles it, and many songs simply end with music.
+        if #available(macOS 14.2, *), store.prefs.listenToAlign, studioGuesses[snap.trackID] == nil { return nil }
         // The recording's length, when it is known, says how much longer the video is; the lyrics' end only guesses.
         if let guess = studioGuesses[snap.trackID] {
             return guess.extra >= StudioTiming.minimumExtra ? Int(guess.extra.rounded()) : nil
