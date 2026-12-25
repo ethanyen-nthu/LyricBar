@@ -9,8 +9,8 @@ import Foundation
 /// was at every moment. The lyrics say which sounds have to come in which order, and about when, and the likeliest way
 /// to fit them all is where the words are. No word has to be recognized, which for singing over a band mostly fails.
 ///
-/// On the 79 songs of JamendoLyrics (English, French, German, Spanish) with line times made worse on purpose, 93% of the words
-/// came within 0.3 seconds of where people had marked them, against 67% for the best guess from the line times
+/// On the 79 songs of JamendoLyrics (English, French, German, Spanish) with line times made worse on purpose, 95% of the words
+/// came within 0.3 seconds of where people had marked them, against 53% for the best guess from the line times
 /// (`scripts/word-model`).
 public final class WordEar {
     /// What was heard of one line.
@@ -141,7 +141,7 @@ public final class WordEar {
 
     /// How strongly a line is drawn to its time, and a piece to where the pace of the line puts it, for each second off; and
     /// what every step of silence inside a line costs.
-    static let linePull = 8.0, piecePull = 2.0, silence: Float = 0.2
+    static let linePull = 8.0, piecePull = 1.0, silence: Float = 0.2
 
     /// Where the words of the lines that were heard are. `times` is when each line should come, right to within
     /// `slack` seconds; `sounds` its pieces (`WordSounds`); `pace` how long after its line each piece should start. Lines
@@ -336,10 +336,19 @@ public final class WordEar {
     // MARK: Whom to believe
 
     /// Whether a line is where it was heard, and not only somewhere near: the sounds fit well, or they fit a little and
-    /// the line comes about when it should (`usual` is how much later than their times the well-heard ones come).
-    static func isBelieved(_ line: Line, time: Double, usual: Double) -> Bool {
-        if line.score > -4 { return true }
+    /// the line comes about when it should (`usual` is how much later than their times the well-heard ones come). In a
+    /// song that fits as a whole (`sure`) even a line that hardly fits is better heard than guessed.
+    static func isBelieved(_ line: Line, time: Double, usual: Double, sure: Bool = false) -> Bool {
+        if line.score > (sure ? -8 : -4) { return true }
         return line.score > -6 && abs((line.starts.first ?? .infinity) - time - usual) < 0.6
+    }
+
+    /// Without what the network is always late by in the language of a line (`WordSounds.lateness`).
+    public static func punctual(_ lines: [Int: Line], _ lateness: [Double]) -> [Int: Line] {
+        lines.reduce(into: [:]) { out, entry in
+            let late = lateness.indices.contains(entry.key) ? lateness[entry.key] : 0
+            out[entry.key] = Line(starts: entry.value.starts.map { max(0, $0 - late) }, score: entry.value.score)
+        }
     }
 
     /// The lines worth using out of `place`. Empty when hardly any line fits, as when the lyrics are another song's.
@@ -348,7 +357,9 @@ public final class WordEar {
         guard clear.count >= 3, clear.count * 8 >= lines.count else { return [:] }
         let moves = clear.compactMap { i, line in line.starts.first.map { $0 - times[i] } }.sorted()
         let usual = moves[moves.count / 2]
-        return lines.filter { isBelieved($0.value, time: times[$0.key], usual: usual) }
+        let scores = lines.values.map(\.score).sorted()
+        let sure = scores.count >= 8 && scores[scores.count / 2] > -4.5
+        return lines.filter { isBelieved($0.value, time: times[$0.key], usual: usual, sure: sure) }
     }
 }
 

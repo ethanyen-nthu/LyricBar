@@ -134,6 +134,22 @@ final class WordEarTests: XCTestCase {
         mixed[5] = WordEar.Line(starts: [times[5] + 2.4], score: -5)
         XCTAssertNil(WordEar.believed(mixed, times: times)[5], "hardly heard, and not where the others are")
         XCTAssertNotNil(WordEar.believed(mixed, times: times)[7])
+        // Where the song fits as a whole, a line that hardly does is still better heard than guessed.
+        var clear = heard({ _ in -2.5 }, late: 0)
+        clear[5] = WordEar.Line(starts: [times[5] + 1], score: -7)
+        clear[6] = WordEar.Line(starts: [times[6] + 1], score: -11)
+        XCTAssertNotNil(WordEar.believed(clear, times: times)[5])
+        XCTAssertNil(WordEar.believed(clear, times: times)[6])
+    }
+
+    func testWhatIsAlwaysHeardLateIsMovedBack() {
+        XCTAssertEqual(WordSounds.lateness(of: ["Walking home", "一起回家"]), [0, 0.065])
+        XCTAssertEqual(WordSounds.lateness(of: ["Walking home", "一緒", "かえろう", "집에 가자"]), [0, 0.045, 0.045, 0.045])
+        let line = WordEar.Line(starts: [0.02, 1], score: -2)
+        let moved = WordEar.punctual([1: line], [0, 0.045])[1]?.starts ?? []
+        XCTAssertEqual(moved.count, 2)
+        XCTAssertEqual(moved.first ?? 1, 0, accuracy: 1e-9)
+        XCTAssertEqual(moved.last ?? 0, 0.955, accuracy: 1e-9)
     }
 
     /// Real songs with every word timed by hand, fetched by the workflow `singing.yml`.
@@ -210,7 +226,7 @@ final class WordEarTests: XCTestCase {
             print(String(format: "WORDS %@ (%ld): within 0.1 s %.1f%%, 0.2 s %.1f%%, 0.3 s %.1f%%, 0.5 s %.1f%%; more than a second off %.1f%%", name, errors.count,
                          share(errors, 0.1) * 100, share(errors, 0.2) * 100, share(errors, 0.3) * 100, share(errors, 0.5) * 100, (1 - share(errors, 1)) * 100))
         }
-        XCTAssertGreaterThan(share(mixedErrors, 0.3), 0.85)
+        XCTAssertGreaterThan(share(mixedErrors, 0.3), 0.88)
         XCTAssertGreaterThan(share(mixedErrors, 0.3), share(guessErrors, 0.3) + 0.1)
     }
 }

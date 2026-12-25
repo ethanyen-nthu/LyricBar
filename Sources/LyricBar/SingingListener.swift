@@ -35,6 +35,7 @@ final class SingingListener {
         private let ear: WordEar?
         private let sounds: [[[Int]]]
         private let pace: [[Double]]
+        private let lateness: [Double]
 
         /// `texts` nil: the words need not be heard (again).
         init(sampleRate: Double, texts: [String]?, pace: [[Double]]) {
@@ -42,7 +43,10 @@ final class SingingListener {
             let net = texts == nil ? nil : WordModel.shared()
             ear = net.map { WordEar(net: $0, sampleRate: sampleRate) }
             sounds = net == nil ? [] : WordSounds.sounds(of: texts ?? [], lexicon: WordModel.lexicon)
-            self.pace = pace
+            let lateness = WordSounds.lateness(of: texts ?? [])
+            self.lateness = lateness
+            // The pace is a guess from the letters, which says little about Chinese, Japanese and Korean: it only did harm there.
+            self.pace = pace.enumerated().map { lateness.indices.contains($0.offset) && lateness[$0.offset] > 0 ? [] : $0.element }
         }
 
         func begin(at position: Double) {
@@ -57,14 +61,16 @@ final class SingingListener {
         /// The song is over, or another one plays: what is left is looked at too.
         func finishWords() { ear?.finish() }
         /// Where the lines are with nothing known about when they come.
-        func wholeSong(duration: Double) -> [Int: WordEar.Line]? { ear?.placeFreely(sounds, duration: duration) }
+        func wholeSong(duration: Double) -> [Int: WordEar.Line]? {
+            ear?.placeFreely(sounds, duration: duration).map { WordEar.punctual($0, lateness) }
+        }
         /// The lines whose words were heard. `times` says when each should come; nil for one that is not sung.
         func words(times: [Double?]) -> [Int: WordEar.Line] {
             guard let ear, times.count == sounds.count else { return [:] }
             let sung = times.indices.filter { times[$0] != nil }
             let when = sung.map { times[$0] ?? 0 }
             let found = WordEar.believed(ear.place(sung.map { sounds[$0] }, times: when, pace: sung.map { pace.indices.contains($0) ? pace[$0] : [] }), times: when)
-            return Dictionary(uniqueKeysWithValues: found.map { (sung[$0.key], $0.value) })
+            return WordEar.punctual(Dictionary(uniqueKeysWithValues: found.map { (sung[$0.key], $0.value) }), lateness)
         }
         func answer(lines: [(time: Double, text: String)], range: ClosedRange<Double>) -> SingingFinder.Answer? {
             finder.answer(lines: lines, range: range)

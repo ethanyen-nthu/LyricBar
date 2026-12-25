@@ -30,6 +30,18 @@ public enum WordSounds {
         }
     }
 
+    /// How many seconds later than it is sung the network hears a word of each line. It learned from European languages; on
+    /// singers recorded alone and mixed with other music, Chinese came 0.07 s late, Japanese and Korean 0.05.
+    public static func lateness(of lines: [String]) -> [Double] {
+        func has(_ line: String, _ ranges: ClosedRange<UInt32>...) -> Bool { line.unicodeScalars.contains { c in ranges.contains { $0.contains(c.value) } } }
+        let isJapanese = lines.contains { has($0, 0x3041...0x30FA) }
+        return lines.map { line in
+            if has(line, 0xAC00...0xD7A3, 0x3041...0x30FA) { return 0.045 }
+            guard has(line, 0x3400...0x9FFF) else { return 0 }
+            return isJapanese ? 0.045 : 0.065
+        }
+    }
+
     /// Common words that the letter rules get wrong, with their sounds: English, French, German and Spanish
     /// (`Resources/words.sounds`, made by `scripts/word-model/lexicon.py`).
     public struct Lexicon: Sendable {
