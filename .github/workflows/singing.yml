@@ -8,6 +8,8 @@ on:
       - Sources/LyricBarCore/Singing*.swift
       - Sources/LyricBarCore/SongTiming.swift
       - Sources/LyricBarCore/Word*.swift
+      - Sources/LyricBarCore/SpeechNet.swift
+      - scripts/word-model/big.py
       - Resources/words.*
       - Tests/LyricBarCoreTests/SingingFinderTests.swift
       - Tests/LyricBarCoreTests/WordEarTests.swift
@@ -15,7 +17,7 @@ on:
 jobs:
   songs:
     runs-on: macos-15
-    timeout-minutes: 40
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
       - name: Fetch songs
@@ -40,7 +42,19 @@ jobs:
               time.sleep(2)
           PY
           ls songs | wc -l
+      - uses: actions/cache@v4
+        id: speech
+        with:
+          path: speech.model
+          key: speech-${{ hashFiles('scripts/word-model/big.py') }}
+      - name: Pack the large network
+        if: steps.speech.outputs.cache-hit != 'true'
+        run: |
+          python3 -m venv v && v/bin/pip install -q onnx numpy
+          name=sherpa-onnx-omnilingual-asr-1600-languages-300M-ctc-int8-2025-11-12
+          curl -sL "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/$name.tar.bz2" | tar xj
+          v/bin/python scripts/word-model/big.py "$name" speech.model 4
       - name: Hear their words
-        run: LYRICBAR_SONGS="$PWD/songs" swift test -c release -Xswiftc -enable-testing --filter WordEarTests 2>&1 | tee words.txt | grep -E "WORDS|error|Executed" ; grep -q "0 failures" words.txt
+        run: LYRICBAR_SPEECH="$PWD/speech.model" LYRICBAR_SONGS="$PWD/songs" swift test -c release -Xswiftc -enable-testing --filter WordEarTests 2>&1 | tee words.txt | grep -E "WORDS|error|Executed" ; grep -q "0 failures" words.txt
       - name: Line them up
         run: LYRICBAR_SONGS="$PWD/songs" swift test -c release -Xswiftc -enable-testing --filter SingingFinderTests/testRealSongs 2>&1 | tee out.txt | grep -E "SINGING|error|Executed" ; grep -q "0 failures" out.txt

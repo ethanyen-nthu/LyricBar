@@ -141,6 +141,13 @@ public final class WordNet {
         return listen(to: voice(in: samples))
     }
 
+    /// The same, and the voice alone, for somebody else to listen to.
+    func hearing(_ samples: [Float]) -> (likely: [Float], voice: [Float]) {
+        precondition(samples.count == Self.chunk)
+        let voice = voice(in: samples)
+        return (listen(to: voice), voice)
+    }
+
     private func numbers(_ name: String) -> [Float] { tables[name]?.values ?? [] }
 
     // MARK: Arithmetic

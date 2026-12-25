@@ -41,7 +41,7 @@ final class SingingListener {
         init(sampleRate: Double, texts: [String]?, pace: [[Double]]) {
             finder = SingingFinder(sampleRate: sampleRate)
             let net = texts == nil ? nil : WordModel.shared()
-            ear = net.map { WordEar(net: $0, sampleRate: sampleRate) }
+            ear = net.map { WordEar(net: $0, sampleRate: sampleRate, speech: WordModel.speech(), lyrics: texts ?? []) }
             sounds = net == nil ? [] : WordSounds.sounds(of: texts ?? [], lexicon: WordModel.lexicon)
             let lateness = WordSounds.lateness(of: texts ?? [])
             self.lateness = lateness
@@ -69,7 +69,7 @@ final class SingingListener {
             guard let ear, times.count == sounds.count else { return [:] }
             let sung = times.indices.filter { times[$0] != nil }
             let when = sung.map { times[$0] ?? 0 }
-            let found = ear.believed(sung.map { sounds[$0] }, times: when, pace: sung.map { pace.indices.contains($0) ? pace[$0] : [] })
+            let found = ear.believed(sung.map { sounds[$0] }, times: when, pace: sung.map { pace.indices.contains($0) ? pace[$0] : [] }, lines: sung)
             return WordEar.punctual(Dictionary(uniqueKeysWithValues: found.map { (sung[$0.key], $0.value) }), lateness)
         }
         func answer(lines: [(time: Double, text: String)], range: ClosedRange<Double>) -> SingingFinder.Answer? {
@@ -215,5 +215,21 @@ enum WordModel {
         let net = WordNet(model: data)
         loaded = net
         return net
+    }
+
+    private static weak var speechLoaded: SpeechNet?
+
+    /// The large network, on Macs with an Apple chip: the others are too slow for it.
+    static func speech() -> SpeechNet? {
+        #if arch(arm64)
+        lock.lock(); defer { lock.unlock() }
+        if let speechLoaded { return speechLoaded }
+        guard let file = Bundle.main.url(forResource: "speech", withExtension: "model") else { return nil }
+        let net = SpeechNet(file: file)
+        speechLoaded = net
+        return net
+        #else
+        return nil
+        #endif
     }
 }

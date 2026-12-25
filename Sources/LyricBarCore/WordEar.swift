@@ -46,14 +46,35 @@ public final class WordEar {
         var grid: Double { WordNet.stepSeconds * speed }
     }
 
+    /// What the large network says about the letters these lyrics have, on steps of its own.
+    private struct Reading {
+        let net: SpeechNet
+        /// The letters asked for (`SpeechNet.letters`), "nothing new" and the gap between words first.
+        let chosen: [Int]
+        /// How every piece of every line is written, as places in `chosen`.
+        let spelled: [[[Int]]]
+        var likely: [Float] = []
+        var isHeard: [Bool] = []
+    }
+
     private let net: WordNet
     private let sampleRate: Double
     private var hearings: [Hearing]
+    private var reading: Reading?
+    /// Whether the large network listens too. It stops when this Mac is too slow for it.
+    public var reads: Bool { reading != nil }
     private var isHeard: [Bool] { hearings[0].isHeard }
 
-    public init(net: WordNet, sampleRate: Double, speeds: [Double] = WordEar.speeds) {
+    /// With `speech` and the lyrics, the large network listens as well.
+    public init(net: WordNet, sampleRate: Double, speeds: [Double] = WordEar.speeds, speech: SpeechNet? = nil, lyrics: [String] = []) {
         self.net = net
         self.sampleRate = sampleRate
+        if let speech {
+            let spelled = speech.spelled(lyrics)
+            let chosen = [SpeechNet.nothing, SpeechNet.gap] + Set(spelled.joined().joined()).sorted()
+            let places = Dictionary(uniqueKeysWithValues: chosen.enumerated().map { ($0.element, $0.offset) })
+            reading = Reading(net: speech, chosen: chosen, spelled: spelled.map { $0.map { $0.compactMap { places[$0] } } })
+        }
         hearings = speeds.map { Hearing(speed: $0, resampler: Resampler(from: sampleRate, to: WordNet.sampleRate / $0)) }
     }
 
@@ -107,7 +128,8 @@ public final class WordEar {
         hearings[h].power += sum
         hearings[h].counted += Double(sound.count)
         let gain = Float(min(60, Self.usualLoudness / (hearings[h].power / hearings[h].counted).squareRoot()))
-        let result = net.hear(sound.map { $0 * gain })
+        let (result, voice) = net.hearing(sound.map { $0 * gain })
+        if h == 0 { read(voice, from: hearings[h].waitingFrom, steps: steps) }
         let first = Int((hearings[h].waitingFrom / hearings[h].grid).rounded())
         for step in WordNet.margin..<max(WordNet.margin, steps) {
             let at = first + step
@@ -119,6 +141,30 @@ public final class WordEar {
             for s in 0..<WordNet.sounds { hearings[h].likely[at * WordNet.sounds + s] = result[step * WordNet.sounds + s] }
             hearings[h].isHeard[at] = true
         }
+    }
+
+    /// The voice of the same stretch, for the large network. It starts at `from` in the song.
+    private func read(_ voice: [Float], from: Double, steps: Int) {
+        guard var mine = reading else { return }
+        // Only one owner at a time, or every stretch would copy all the ones before.
+        reading = nil
+        let began = ProcessInfo.processInfo.systemUptime
+        var resampler = Resampler(from: WordNet.sampleRate, to: SpeechNet.sampleRate)
+        let result = mine.net.hear(resampler.take(voice), chosen: mine.chosen), wide = mine.chosen.count
+        for step in 0..<(result.count / wide) {
+            let inside = Double(step) * SpeechNet.stepSeconds
+            guard inside >= Double(WordNet.margin) * Self.gridSeconds, inside < Double(steps) * Self.gridSeconds else { continue }
+            let at = Int(((from + inside) / SpeechNet.stepSeconds).rounded())
+            guard at >= 0, at < Int(1800 / SpeechNet.stepSeconds) else { continue }
+            if mine.isHeard.count <= at {
+                mine.likely += [Float](repeating: 0, count: (at + 1 - mine.isHeard.count) * wide)
+                mine.isHeard += [Bool](repeating: false, count: at + 1 - mine.isHeard.count)
+            }
+            for i in 0..<wide { mine.likely[at * wide + i] = result[step * wide + i] }
+            mine.isHeard[at] = true
+        }
+        // It has to be done well before the next stretch.
+        if ProcessInfo.processInfo.systemUptime - began < 9 { reading = mine }
     }
 
     /// What all hearings say together, on the steps of the first.
@@ -146,18 +192,20 @@ public final class WordEar {
     /// Where the words of the lines that were heard are. `times` is when each line should come, right to within
     /// `slack` seconds; `sounds` its pieces (`WordSounds`); `pace` how long after its line each piece should start. Lines
     /// nobody heard are left out.
-    public func place(_ sounds: [[[Int]]], times: [Double], pace: [[Double]] = [], slack: Double = 3) -> [Int: Line] {
+    /// `lines` says which of the lyrics given at the start these are; all of them when nil.
+    public func place(_ sounds: [[[Int]]], times: [Double], pace: [[Double]] = [], slack: Double = 3, lines: [Int]? = nil) -> [Int: Line] {
         let likely = together()
         let first = placeAll(sounds, times, pace: nil, slack, likely)
         // How far off all lines are together is no reason to doubt any of them.
         let moves = first.compactMap { i, line in line.score > -4 ? line.starts.first.map { $0 - times[i] } : nil }.sorted()
         let off = moves.count >= 5 ? moves[moves.count / 2] : 0
-        return placeAll(sounds, times.map { $0 + off }, pace: pace, slack, likely)
+        let moved = times.map { $0 + off }
+        return placeAll(sounds, moved, pace: pace, slack, likely, hints: hints(lines ?? Array(sounds.indices), moved, pace, slack))
     }
 
     /// The lines worth using, as `place` finds them. Empty when these are not the words that are sung, or not when.
-    public func believed(_ sounds: [[[Int]]], times: [Double], pace: [[Double]] = [], slack: Double = 3) -> [Int: Line] {
-        let found = place(sounds, times: times, pace: pace, slack: slack)
+    public func believed(_ sounds: [[[Int]]], times: [Double], pace: [[Double]] = [], slack: Double = 3, lines: [Int]? = nil) -> [Int: Line] {
+        let found = place(sounds, times: times, pace: pace, slack: slack, lines: lines)
         guard found.count >= 4 else { return Self.believed(found, times: times) }
         let likely = together()
         guard let better = margin(found, sounds, { placeAll($0, times, pace: nil, slack, likely) }) else { return Self.believed(found, times: times) }
@@ -194,15 +242,150 @@ public final class WordEar {
     }
 
     /// `pace` nil: nothing is drawn anywhere.
-    private func placeAll(_ sounds: [[[Int]]], _ times: [Double], pace: [[Double]]?, _ slack: Double, _ likely: [Float]) -> [Int: Line] {
+    private func placeAll(_ sounds: [[[Int]]], _ times: [Double], pace: [[Double]]?, _ slack: Double, _ likely: [Float], hints: [Place: Hint] = [:]) -> [Int: Line] {
         var out: [Int: Line] = [:]
-        var from = 0
+        for stretch in Self.stretches(isHeard, grid: Self.gridSeconds) { place(sounds, times, pace, slack, likely, in: stretch, hints: hints, into: &out) }
+        return out
+    }
+
+    /// The parts that were heard. Two with a second or less between them are one.
+    private static func stretches(_ isHeard: [Bool], grid: Double) -> [ClosedRange<Int>] {
+        var out: [ClosedRange<Int>] = [], from = 0
         while let start = isHeard[from...].firstIndex(of: true) {
-            // Two stretches with a second or less between them are one.
             var end = start, at = start
-            while at < isHeard.count, at - end <= Int(1 / Self.gridSeconds) { if isHeard[at] { end = at }; at += 1 }
+            while at < isHeard.count, at - end <= Int(1 / grid) { if isHeard[at] { end = at }; at += 1 }
             from = min(end + 1, isHeard.count)
-            place(sounds, times, pace, slack, likely, in: start...end, into: &out)
+            out.append(start...end)
+        }
+        return out
+    }
+
+    // MARK: Two opinions
+
+    struct Place: Hashable {
+        var line: Int
+        var piece: Int
+    }
+
+    /// Where the large network thinks a piece starts: what starting it costs from step `from` on, on the small one's steps.
+    struct Hint {
+        var from: Int
+        var costs: [Float]
+    }
+
+    /// What it costs at most when the large network does not hear a piece start there at all.
+    private static let doubt = 0.05
+
+    private func hints(_ which: [Int], _ times: [Double], _ pace: [[Double]], _ slack: Double) -> [Place: Hint] {
+        guard let reading, which.count == times.count, which.allSatisfy({ reading.spelled.indices.contains($0) }) else { return [:] }
+        let sounds = which.map { reading.spelled[$0] }, grid = SpeechNet.stepSeconds, wide = reading.chosen.count
+        var out: [Place: Hint] = [:]
+        for range in Self.stretches(reading.isHeard, grid: grid) {
+            let (symbols, owners) = Self.symbols(sounds, times, pace, slack, in: range, grid: grid, gap: 1, silence: 0.1)
+            guard !symbols.isEmpty else { continue }
+            var wanted = [Bool](repeating: false, count: symbols.count), last: (Int, Int)?
+            for (n, owner) in owners.enumerated() where owner.piece >= 0 {
+                if last.map({ $0 != owner }) ?? true { wanted[n] = true }
+                last = owner
+            }
+            let found = Self.chances(reading.likely, wide: wide, from: range.lowerBound, steps: range.count, symbols, wanted: wanted)
+            for (n, chances) in found {
+                let place = Place(line: owners[n].line, piece: owners[n].piece)
+                guard out[place] == nil else { continue }
+                // Two steps either way count as the same moment.
+                var sums = [Double](repeating: 0, count: chances.count + 1)
+                for i in chances.indices { sums[i + 1] = sums[i] + chances[i] }
+                let begins = Double(range.lowerBound + symbols[n].low) * grid
+                let from = Int((begins / Self.gridSeconds).rounded(.down)), count = Int(Double(chances.count) * grid / Self.gridSeconds) + 2
+                let costs = (0..<count).map { i -> Float in
+                    let at = Int(((Double(from + i) * Self.gridSeconds - begins) / grid).rounded())
+                    let a = min(max(at - 2, 0), chances.count), b = min(max(at + 3, 0), chances.count)
+                    return Float(-log(min(1, max(0, sums[b] - sums[a])) * (1 - Self.doubt) + Self.doubt))
+                }
+                out[place] = Hint(from: from, costs: costs)
+            }
+        }
+        return out
+    }
+
+    /// For each wanted symbol, how likely it is to start at each step from its `low` on, given all that has to come before and
+    /// after it. Nothing when the symbols do not fit at all.
+    static func chances(_ likely: [Float], wide: Int, from: Int, steps: Int, _ symbols: [Symbol], wanted: [Bool]) -> [Int: [Double]] {
+        let states = symbols.count * 2 + 1
+        // The states that can be reached at each step: the symbols whose time has come and is not over.
+        var low = [Int](repeating: 0, count: steps), high = low, offsets = [Int](repeating: 0, count: steps + 1)
+        var shut = 0, open = 0
+        for t in 0..<steps {
+            while shut < symbols.count, symbols[shut].high < t { shut += 1 }
+            while open < symbols.count, symbols[open].low <= t { open += 1 }
+            low[t] = shut * 2
+            high[t] = min(states - 1, open * 2)
+            guard high[t] >= low[t] else { return [:] }
+            offsets[t + 1] = offsets[t] + high[t] - low[t] + 1
+        }
+        let quiet = symbols.map { exp(-Double($0.silence)) }
+        func sound(_ t: Int, _ s: Int) -> Double {
+            let n = s / 2
+            if s & 1 == 1 { return exp(Double(max(-14, likely[(from + t) * wide + symbols[n].sound]))) }
+            return exp(Double(max(-14, likely[(from + t) * wide]))) * (n == 0 ? 1 : quiet[n - 1])
+        }
+        func start(_ t: Int, _ n: Int) -> Double { symbols[n].pull > 0 ? exp(-Double(abs(Float(t) - symbols[n].centre) * symbols[n].pull)) : 1 }
+        var before = [Double](repeating: 0, count: offsets[steps])
+        for t in 0..<steps {
+            var sum = 0.0
+            for s in low[t]...high[t] {
+                var way: Double
+                if t == 0 { way = s <= 1 ? 1 : 0 } else {
+                    func old(_ s: Int) -> Double { s >= low[t - 1] && s <= high[t - 1] ? before[offsets[t - 1] + s - low[t - 1]] : 0 }
+                    way = old(s)
+                    let isSound = s & 1 == 1, n = s / 2
+                    let begin = s > 0 ? old(s - 1) + (isSound && s > 1 && symbols[n].sound != symbols[n - 1].sound ? old(s - 2) : 0) : 0
+                    if begin > 0 { way += begin * (isSound ? start(t, n) : 1) }
+                }
+                let value = way > 0 ? way * sound(t, s) : 0
+                before[offsets[t] + s - low[t]] = value
+                sum += value
+            }
+            guard sum > 0 else { return [:] }
+            for i in offsets[t]..<offsets[t + 1] { before[i] /= sum }
+        }
+        var out: [Int: [Double]] = [:]
+        for (n, symbol) in symbols.enumerated() where wanted[n] { out[n] = [Double](repeating: 0, count: max(0, min(steps - 1, symbol.high) - symbol.low + 1)) }
+        // Going back: how well what follows fits, from each state on.
+        var after = [Double](repeating: 0, count: high[steps - 1] - low[steps - 1] + 1)
+        for s in max(low[steps - 1], states - 2)...max(low[steps - 1], states - 1) where s <= high[steps - 1] { after[s - low[steps - 1]] = 1 }
+        for t in Swift.stride(from: steps - 1, through: 1, by: -1) {
+            let a = low[t], b = high[t]
+            func old(_ s: Int) -> Double { s >= low[t - 1] && s <= high[t - 1] ? before[offsets[t - 1] + s - low[t - 1]] : 0 }
+            var here = [Double](repeating: 0, count: b - a + 1), whole = 0.0
+            for s in a...b where after[s - a] > 0 {
+                here[s - a] = after[s - a] * sound(t, s)
+                whole += before[offsets[t] + s - a] * after[s - a]
+            }
+            guard whole > 0 else { return [:] }
+            // `before` was divided by its sum at every step, so the parts are brought to one again.
+            var parts = 0.0
+            var begins: [(Int, Double)] = []
+            for s in a...b where here[s - a] > 0 {
+                let isSound = s & 1 == 1, n = s / 2
+                let begin = (s > 0 ? old(s - 1) + (isSound && s > 1 && symbols[n].sound != symbols[n - 1].sound ? old(s - 2) : 0) : 0) * (isSound ? start(t, n) : 1) * here[s - a]
+                parts += old(s) * here[s - a] + begin
+                if isSound, wanted[n], begin > 0 { begins.append((n, begin)) }
+            }
+            guard parts > 0 else { return [:] }
+            for (n, begin) in begins where t >= symbols[n].low && t - symbols[n].low < out[n]?.count ?? 0 { out[n]?[t - symbols[n].low] = begin / parts }
+            var next = [Double](repeating: 0, count: high[t - 1] - low[t - 1] + 1), top = 0.0
+            for s in low[t - 1]...high[t - 1] {
+                func to(_ s: Int) -> Double { s >= a && s <= b ? here[s - a] : 0 }
+                var sum = to(s)
+                if s + 1 < states { sum += to(s + 1) * ((s + 1) & 1 == 1 ? start(t, (s + 1) / 2) : 1) }
+                if s & 1 == 1, s + 2 < states, symbols[s / 2 + 1].sound != symbols[s / 2].sound { sum += to(s + 2) * start(t, s / 2 + 1) }
+                next[s - low[t - 1]] = sum
+                top = max(top, sum)
+            }
+            guard top > 0 else { return [:] }
+            for i in next.indices { next[i] /= top }
+            after = next
         }
         return out
     }
@@ -338,12 +521,32 @@ public final class WordEar {
         return Self.lines(found, symbols, owners, sounds, likely, from: range.lowerBound)
     }
 
-    private func place(_ sounds: [[[Int]]], _ times: [Double], _ pace: [[Double]]?, _ slack: Double, _ likely: [Float], in range: ClosedRange<Int>, into out: inout [Int: Line]) {
-        let grid = Self.gridSeconds, first = Double(range.lowerBound) * grid, last = Double(range.upperBound) * grid
-        guard last - first > 8 else { return }
-        var symbols: [Symbol] = []
-        // For every symbol the line and the piece it belongs to.
-        var owners: [(line: Int, piece: Int)] = []
+    private func place(
+        _ sounds: [[[Int]]], _ times: [Double], _ pace: [[Double]]?, _ slack: Double, _ likely: [Float], in range: ClosedRange<Int>, hints: [Place: Hint], into out: inout [Int: Line]
+    ) {
+        var (symbols, owners) = Self.symbols(sounds, times, pace, slack, in: range, grid: Self.gridSeconds, gap: WordSounds.gap, silence: Self.silence)
+        guard !symbols.isEmpty else { return }
+        var last: (Int, Int)?
+        for (n, owner) in owners.enumerated() where owner.piece >= 0 {
+            if last.map({ $0 != owner }) ?? true { symbols[n].hint = hints[Place(line: owner.line, piece: owner.piece)].map { Hint(from: $0.from - range.lowerBound, costs: $0.costs) } }
+            last = owner
+        }
+        guard let found = Self.fit(likely, from: range.lowerBound, steps: range.count, symbols) else { return }
+
+        for (i, line) in Self.lines(found, symbols, owners, sounds, likely, from: range.lowerBound) {
+            if let old = out[i], old.score >= line.score { continue }
+            out[i] = line
+        }
+    }
+
+    /// The sounds of all lines that come in this stretch, one after the other, with when each may and should come. For every symbol
+    /// also the line and the piece it belongs to, -1 for the gap before a piece.
+    private static func symbols(
+        _ sounds: [[[Int]]], _ times: [Double], _ pace: [[Double]]?, _ slack: Double, in range: ClosedRange<Int>, grid: Double, gap: Int, silence: Float
+    ) -> (symbols: [Symbol], owners: [(line: Int, piece: Int)]) {
+        let first = Double(range.lowerBound) * grid, last = Double(range.upperBound) * grid
+        guard last - first > 8 else { return ([], []) }
+        var symbols: [Symbol] = [], owners: [(line: Int, piece: Int)] = []
         for i in sounds.indices where sounds[i].contains(where: { !$0.isEmpty }) {
             guard times[i] > first - 0.3 else { continue }
             let next = times[(i + 1)...].first { $0 > times[i] } ?? times[i] + 12
@@ -355,16 +558,16 @@ public final class WordEar {
             for (j, piece) in sounds[i].enumerated() where !piece.isEmpty {
                 // Chinese and Japanese are written without spaces, but the gap between pieces may be silent anyway.
                 if !symbols.isEmpty {
-                    symbols.append(Symbol(sound: WordSounds.gap, low: a, high: b, silence: begun ? Self.silence : 0))
+                    symbols.append(Symbol(sound: gap, low: a, high: b, silence: begun ? silence : 0))
                     owners.append((i, -1))
                 }
                 for (k, sound) in piece.enumerated() {
-                    var symbol = Symbol(sound: sound, low: a, high: b, silence: Self.silence)
+                    var symbol = Symbol(sound: sound, low: a, high: b, silence: silence)
                     if let pace, k == 0 {
                         let after = pace.indices.contains(i) && pace[i].count == sounds[i].count ? pace[i][j] - pace[i][0] : nil
                         if !begun || after != nil {
                             symbol.centre = Float((times[i] + (begun ? after ?? 0 : 0)) / grid) - Float(range.lowerBound)
-                            symbol.pull = Float((begun ? Self.piecePull : Self.linePull) * grid)
+                            symbol.pull = Float((begun ? piecePull : linePull) * grid)
                         }
                     }
                     symbols.append(symbol)
@@ -375,17 +578,13 @@ public final class WordEar {
             // After a line it may be silent for as long as it likes.
             symbols[symbols.count - 1].silence = 0
         }
-        guard !symbols.isEmpty else { return }
         for n in symbols.indices.dropFirst() {
             symbols[n].low = max(symbols[n].low, symbols[n - 1].low)
             symbols[n].high = max(symbols[n].high, symbols[n - 1].high)
         }
-        guard let found = Self.fit(likely, from: range.lowerBound, steps: range.count, symbols) else { return }
-
-        for (i, line) in Self.lines(found, symbols, owners, sounds, likely, from: range.lowerBound) {
-            if let old = out[i], old.score >= line.score { continue }
-            out[i] = line
-        }
+        // None may have to come before the start.
+        for n in symbols.indices { symbols[n].low = max(0, symbols[n].low) }
+        return (symbols, owners)
     }
 
     /// When the pieces of each line start and how well they fit, from the steps their sounds take.
@@ -427,6 +626,14 @@ public final class WordEar {
         /// Where it should start, and what every step away from there costs.
         var centre: Float = 0
         var pull: Float = 0
+        /// What starting it costs, by somebody else's opinion.
+        var hint: Hint?
+
+        func cost(at t: Int) -> Float {
+            var cost = pull > 0 ? abs(Float(t) - centre) * pull : 0
+            if let hint, let most = hint.costs.last { cost += t >= hint.from && t - hint.from < hint.costs.count ? hint.costs[t - hint.from] : max(most, 3) }
+            return cost
+        }
     }
 
     /// The likeliest way for `symbols` to follow each other through the steps, each with "nothing new" after it as long as
@@ -459,7 +666,7 @@ public final class WordEar {
                                     best = s <= 1 ? 0 : never
                                 } else {
                                     best = before[s]
-                                    let off = sounds && symbols[n].pull > 0 ? abs(Float(t) - symbols[n].centre) * symbols[n].pull : 0
+                                    let off = sounds ? symbols[n].cost(at: t) : 0
                                     if s > 0, before[s - 1] - off > best { best = before[s - 1] - off; way = 1 }
                                     if sounds, s > 1, symbols[n].sound != symbols[n - 1].sound, before[s - 2] - off > best { best = before[s - 2] - off; way = 2 }
                                 }

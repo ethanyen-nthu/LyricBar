@@ -110,6 +110,24 @@ final class WordEarTests: XCTestCase {
         }
     }
 
+    /// The likeliest start is where the sound is, and all chances of a sound add up to one.
+    func testChancesOfWhereASoundStarts() throws {
+        let wide = 4, steps = 30
+        var likely = [Float](repeating: -6, count: steps * wide)
+        for t in 0..<steps { likely[t * wide] = -0.05 }
+        for (t, s) in [(6, 2), (14, 3), (22, 2)] { likely[t * wide + s] = -0.02; likely[t * wide] = -5 }
+        let symbols = [2, 3, 2].map { WordEar.Symbol(sound: $0, low: 0, high: steps - 1) }
+        let chances = WordEar.chances(likely, wide: wide, from: 0, steps: steps, symbols, wanted: [true, true, false])
+        XCTAssertNil(chances[2])
+        for (n, at) in [(0, 6), (1, 14)] {
+            let row = try XCTUnwrap(chances[n])
+            XCTAssertEqual(row.indices.max { row[$0] < row[$1] }, at)
+            XCTAssertGreaterThan(row[at], 0.8)
+            // The very first step is left out: nothing can come before it.
+            XCTAssertEqual(row.reduce(0, +), 1, accuracy: 0.05)
+        }
+    }
+
     /// Sounds 3, 5, 3 with "nothing new" between them, in a stretch of 20 steps.
     func testSymbolsAreFoundWhereTheySound() throws {
         var likely = [Float](repeating: -8, count: 20 * WordNet.sounds)
@@ -168,6 +186,9 @@ final class WordEarTests: XCTestCase {
     func testWordsOfRealSongs() throws {
         guard let folder = ProcessInfo.processInfo.environment["LYRICBAR_SONGS"] else { throw XCTSkip("set LYRICBAR_SONGS to a folder of songs") }
         let net = try XCTUnwrap(Self.model)
+        // The large network too, when there is one.
+        let speech = ProcessInfo.processInfo.environment["LYRICBAR_SPEECH"].flatMap { SpeechNet(file: URL(fileURLWithPath: $0)) }
+        print("WORDS with the large network: \(speech == nil ? "no" : "yes")")
         var heardErrors: [Double] = [], guessErrors: [Double] = [], mixedErrors: [Double] = [], lineErrors: [Double] = [], givenErrors: [Double] = [], freeErrors: [Double] = []
         var before: [[[Int]]]?, fooled = 0, number = 0, cutErrors: [Double] = [], paceErrors: [Double] = [], learnedErrors: [Double] = []
         var seed: UInt64 = 7
@@ -197,13 +218,14 @@ final class WordEarTests: XCTestCase {
                 return LyricLine(id: i, time: last, text: row.text)
             }
             let samples = try Data(contentsOf: URL(fileURLWithPath: base + ".f32")).withUnsafeBytes { Array($0.bindMemory(to: Float.self)) }
-            let ear = WordEar(net: net, sampleRate: 48_000)
+            let ear = WordEar(net: net, sampleRate: 48_000, speech: speech, lyrics: lines.map(\.text))
             let began = Date()
             ear.begin(at: 0)
             // Quieter than a recording, as with the player's volume turned down.
             for from in stride(from: 0, to: samples.count, by: 24_000) { ear.add(samples[from..<min(from + 24_000, samples.count)].map { $0 * 0.4 }) }
             ear.finish()
             let listened = Date().timeIntervalSince(began)
+            if speech != nil, !ear.reads { print("WORDS \(file): this Mac was too slow for the large network") }
             let times = lines.map(\.time)
             let guess = WordPace.filled(lines)
             let sounds = WordSounds.sounds(of: lines.map(\.text), lexicon: Self.lexicon)
@@ -220,7 +242,7 @@ final class WordEarTests: XCTestCase {
             // The words of the song before, at this one's times.
             if let other = before {
                 let mixed = sounds.indices.map { other[$0 % other.count] }
-                let wrong = ear.believed(mixed, times: times).count, anywhere = ear.placeFreely(mixed, duration: Double(samples.count) / 48_000)?.lines.count ?? 0
+                let wrong = ear.believed(mixed, times: times, lines: []).count, anywhere = ear.placeFreely(mixed, duration: Double(samples.count) / 48_000)?.lines.count ?? 0
                 print("WORDS \(file) with another song's lyrics: \(wrong) lines believed, \(anywhere) with no times")
                 fooled += (wrong > 0 ? 1 : 0) + (anywhere > 0 ? 1 : 0)
             }
