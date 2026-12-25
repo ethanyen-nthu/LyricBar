@@ -76,6 +76,25 @@ final class StudioTimingTests: XCTestCase {
         XCTAssertFalse(YouTubeTitle.searchTexts(video).contains { $0.lowercased().contains("feat") || $0.contains("Somebody") })
     }
 
+    func testASongIsAskedForByItsOwnLengthWhenTheVideoIsLonger() async throws {
+        let json = Data(#"{"results":[{"trackName":"Paper Boats (Live)","artistName":"Other People","trackTimeMillis":230000},{"trackName":"Paper Boats","artistName":"Some Singer","trackTimeMillis":230000}]}"#.utf8)
+        let query = TrackQuery(title: "Paper Boats", artist: "Some Singer", album: "", duration: 262)
+        XCTAssertEqual(AppleSongNames.studioLength(from: json, for: query), 230)
+        var other = query
+        other.artist = "Nobody"
+        XCTAssertNil(AppleSongNames.studioLength(from: json, for: other))
+        var short = query
+        short.duration = 231
+        XCTAssertNil(AppleSongNames.studioLength(from: json, for: short), "as long as the song: nothing new to ask")
+        struct ByLength: FallbackLyricsSource {
+            let name = "test"
+            func find(_ query: TrackQuery) async -> LRCLIBRecord? { query.duration == 230 ? studioCopy(9, length: 1) : nil }
+        }
+        let found = await LyricsProvider(client: Copies(all: [])).studioCopy(for: query, from: ByLength(), lengths: AppleSongNames(fetch: { _ in json }))
+        XCTAssertEqual(found?.record?.duration, 230)
+        XCTAssertEqual(found?.studioOnly, true)
+    }
+
     // MARK: Which recording a copy follows
 
     func testCopiesTimedTheSameWayAreOneGroupWhateverTheirLabel() {

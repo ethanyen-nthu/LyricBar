@@ -958,6 +958,12 @@ final class LyricsController: ObservableObject {
                         } else if result.record == nil {
                             result.failure = again.failure
                         }
+                        if result.record?.hasSynced != true, names != nil, let extra, let studio = await provider.studioCopy(for: query, from: extra, lengths: AppleSongNames()) {
+                            result.trace += studio.trace
+                            result.record = studio.record
+                            result.studioOnly = true
+                            result.failure = nil
+                        }
                     }
                 }
                 guard !Task.isCancelled, self?.loadedTrackID == id else { return }

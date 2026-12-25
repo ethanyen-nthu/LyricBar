@@ -144,6 +144,20 @@ extension LyricsProvider {
         return result
     }
 
+    /// The song in a music video from a source that goes by the song's own length, with the studio recording's timing. The
+    /// caller moves it by how much longer the video is, and says it is a guess.
+    public func studioCopy(for query: TrackQuery, from source: any FallbackLyricsSource, lengths: AppleSongNames) async -> LookupResult? {
+        guard let length = await lengths.studioLength(for: query) else { return nil }
+        var song = query
+        song.duration = length
+        guard let found = await source.find(song), found.hasSynced else { return nil }
+        let record = LRCLIBRecord(id: found.id, trackName: found.trackName, artistName: found.artistName, albumName: found.albumName,
+                                  duration: length, plainLyrics: found.plainLyrics, syncedLyrics: found.syncedLyrics)
+        return LookupResult(
+            record: record, failure: nil,
+            trace: ["the song itself is \(Int(length.rounded())) s long: found under that length from \(LyricSourceName.name(forRecordID: found.id))"], studioOnly: true)
+    }
+
     private static func pairKey(_ title: String, _ artist: String) -> String {
         YouTubeTitle.key(title) + "|" + YouTubeTitle.key(artist)
     }

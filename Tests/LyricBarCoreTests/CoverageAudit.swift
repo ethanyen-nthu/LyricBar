@@ -95,6 +95,11 @@ final class CoverageAudit: XCTestCase {
                 result.trace += again.trace
                 result.record = again.record ?? result.record
                 result.failure = again.failure
+                if result.record?.hasSynced != true, let studio = await LyricsProvider().studioCopy(for: query, from: FallbackChain([amll] + sources), lengths: AppleSongNames()) {
+                    result.trace += studio.trace
+                    result.record = studio.record
+                    result.failure = nil
+                }
             }
             row.trace = result.trace + (result.failure.map { ["failed: \($0)"] } ?? [])
             if let record = result.record {

@@ -38,6 +38,29 @@ public struct AppleSongNames: SongNameSource {
         return Self.pick(from: data, for: query, isVideo: isVideo)
     }
 
+    /// How long the song in a music video is on Apple Music: the video has a scene before it or a longer end, and the
+    /// other sources know the song by its own length. Nil without a song of the same name by the same artist.
+    public func studioLength(for query: TrackQuery) async -> Double? {
+        guard !query.title.isEmpty, let data = try? await fetch(Self.request(for: query)) else { return nil }
+        return Self.studioLength(from: data, for: query)
+    }
+
+    static func studioLength(from data: Data, for query: TrackQuery) -> Double? {
+        guard let answer = try? JSONDecoder().decode(Answer.self, from: data) else { return nil }
+        let plain = query.cleaned()
+        let title = ChineseScript.matchKey(plain.title), artist = ChineseScript.matchKey(plain.artist)
+        guard !title.isEmpty, artist.count >= 2 else { return nil }
+        for song in answer.results {
+            guard let name = song.trackName, let by = song.artistName, let length = song.trackTimeMillis.map({ $0 / 1000 }) else { continue }
+            let named = TrackQuery(title: name, artist: by, album: "", duration: 0).cleaned()
+            let byKey = ChineseScript.matchKey(named.artist)
+            guard ChineseScript.matchKey(named.title) == title, byKey.count >= 2, byKey.contains(artist) || artist.contains(byKey) else { continue }
+            // As long as the video is what was asked about already.
+            if length >= 60, length <= query.duration - 4, length >= query.duration * 0.6 { return length }
+        }
+        return nil
+    }
+
     static func request(for query: TrackQuery) -> URLRequest {
         let plain = query.cleaned()
         var parts = URLComponents(string: "https://itunes.apple.com/search")!
