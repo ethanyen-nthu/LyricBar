@@ -21,6 +21,9 @@ struct TitleCase {
 
 enum TitleCorpus {
     static let cases: [TitleCase] = [
+        // Two a listener found missing: a name with its translation attached, and a television clip that names the song and not its singer.
+        TitleCase(raw: "周杰倫 Jay Chou【楓Maple Leaf 】-Official Music Video", channel: "周杰倫 Jay Chou", titles: ["楓", "枫"], artists: ["周杰倫", "周杰伦", "Jay Chou"], seconds: 303),
+        TitleCase(raw: "【纯享】全场飙泪合唱《后来》张杰艾怡良哭成泪人 | 声生不息宝岛季 EP3 Infinity and Beyond 2023 | MangoTV", channel: "China HunanTV Official Channel 湖南卫视芒果TV", titles: ["后来", "後來"], artists: ["刘若英", "劉若英", "Rene Liu"], seconds: 283, required: false, note: "the title does not say who sings"),
         TitleCase(raw: "The Weeknd - Blinding Lights (Official Video)", channel: "TheWeekndVEVO", titles: ["Blinding Lights"], artists: ["The Weeknd"], seconds: 200),
         TitleCase(raw: "Blinding Lights", channel: "The Weeknd - Topic", titles: ["Blinding Lights"], artists: ["The Weeknd"], seconds: 200),
         TitleCase(raw: "Blinding Lights", channel: "The Weeknd", titles: ["Blinding Lights"], artists: ["The Weeknd"], seconds: 200, source: .musicBar, byline: "The Weeknd • After Hours • 2020"),
