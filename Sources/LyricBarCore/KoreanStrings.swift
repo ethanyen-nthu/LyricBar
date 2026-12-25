@@ -988,5 +988,6 @@ enum KoreanStrings {
         ("On its way: %.0f%% of %.0f MB.", "받는 중: %.0f%%(전체 %.0f MB)."),
         ("On this Mac and in use.", "이 Mac에 있으며 사용 중입니다."),
         ("It could not be fetched just now. LyricBar tries again later.", "지금은 받지 못했습니다. LyricBar가 나중에 다시 시도합니다."),
+        ("The time set for this song did not fit, so LyricBar lined it up by listening", "이 곡에 설정된 시간이 맞지 않아 LyricBar가 듣고 맞췄습니다"),
     ]
 }

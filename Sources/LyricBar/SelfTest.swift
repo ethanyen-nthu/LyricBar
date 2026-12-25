@@ -108,6 +108,7 @@ final class SelfTestRunner {
         await check("Real song", "the menu bar panel: its buttons act on the song at once, it draws, and the icon opens the panel or the menu as set") { await self.menuBarPanel() }
         await check("Real song", "every song is moved to the key picked, and its own key is remembered") { await self.songKeys() }
         await check("Real song", "a song's timing, found by listening, is there from the first second the next time, and can be forgotten") { await self.rememberedTiming() }
+        await check("Real song", "a time set by hand gives way to what is sung when it is far off, and stays when it was set after listening") { await self.ownTimeAgainstHearing() }
         await check("Real song", "hide when paused hides the window and the menu says why") { await self.pausedHides() }
         await check("Real song", "Time-the-lyrics window opens") { await self.syncEditorReal() }
         await check("Real song", "per-song timing nudges, resets and follows lyricbar://offset") { await self.offsets() }
@@ -1787,6 +1788,32 @@ final class SelfTestRunner {
     // MARK: A real song, played through the app without a music app
 
     /// Picks a key for every song and says what two songs are in, as the pitch card does. No sound is touched.
+    private func ownTimeAgainstHearing() async -> Outcome {
+        let before = app.store.prefs
+        defer {
+            app.store.prefs = before
+            controller.songTimings.forgetAll()
+        }
+        app.store.prefs.trackOffsets = [:]
+        let lrc = (0..<12).map { String(format: "[%02d:%02d.00]made up line number %d", (10 + $0 * 10) / 60, (10 + $0 * 10) % 60, $0 + 1) }.joined(separator: "\n")
+        play("Stray Click", "Lantern Hours", seconds: 260, at: 1, playing: false)
+        await settle(0.5)
+        guard controller.importLyrics(fileText: lrc), controller.lines.count == 12, let id = controller.snapshot?.trackID else { return .fail("the test lyrics did not load") }
+        let usual = controller.effectiveOffset(for: id)
+        func moved() -> Double { controller.effectiveOffset(for: id) - usual }
+        app.store.prefs.trackOffsets[id] = 1
+        controller.hearSingingForTesting(1.8)
+        guard abs(moved() - 1) < 0.01 else { return .fail("a time set by hand that was about right was changed to \(moved())") }
+        app.store.prefs.trackOffsets[id] = -32
+        controller.hearSingingForTesting(31)
+        guard abs(moved() - 31) < 0.01, app.store.prefs.trackOffsets[id] == nil else { return .fail("a time set by hand that was 63 s off stayed (\(moved()))") }
+        controller.nudgeOffset(by: 5)
+        controller.hearSingingForTesting(31)
+        guard abs(moved() - 36) < 0.01 else { return .fail("a time set after listening was changed to \(moved())") }
+        controller.resetTrackOffset()
+        return .pass("-32 s gave way to +31 s; +1 s next to +1.8 s and a later change of +5 s stayed")
+    }
+
     private func rememberedTiming() async -> Outcome {
         let before = app.store.prefs
         defer {

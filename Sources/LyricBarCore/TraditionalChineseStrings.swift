@@ -988,5 +988,6 @@ enum TraditionalChineseStrings {
         ("On its way: %.0f%% of %.0f MB.", "取得中：%.0f%%，共 %.0f MB。"),
         ("On this Mac and in use.", "已在這台 Mac 上使用中。"),
         ("It could not be fetched just now. LyricBar tries again later.", "目前無法取得，LyricBar 稍後會再試。"),
+        ("The time set for this song did not fit, so LyricBar lined it up by listening", "這首歌設定的時間不符，LyricBar 已改用聆聽對齊"),
     ]
 }

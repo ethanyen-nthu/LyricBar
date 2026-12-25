@@ -532,6 +532,8 @@ struct Preferences: Codable, Equatable {
     /// fade-in and Spotify's own reporting add a little more.
     var lyricLead = 0.3
     var trackOffsets: [String: Double] = [:]
+    /// Songs whose time was set by hand after they had been heard: listening does not change those.
+    var ownTimesFinal: Set<String> = []
     /// Per song, how much its lyrics are stretched to stop them drifting: player seconds per lyric
     /// second, set by lining up one line early and one late in the song.
     var trackScales: [String: Double] = [:]
@@ -775,6 +777,7 @@ extension Preferences {
         globalOffset = c.value(.globalOffset, globalOffset)
         lyricLead = c.value(.lyricLead, lyricLead)
         trackOffsets = c.value(.trackOffsets, trackOffsets)
+        ownTimesFinal = c.value(.ownTimesFinal, ownTimesFinal)
         trackScales = c.value(.trackScales, trackScales)
         songKeys = c.value(.songKeys, songKeys).filter(\.value.isTrusted)
         linesBefore = c.value(.linesBefore, linesBefore)

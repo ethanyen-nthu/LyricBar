@@ -1300,21 +1300,31 @@ final class LyricsController: ObservableObject {
         tick()
     }
 
+    /// Songs the person asked to have checked, with the button.
+    private var forcedListening: Set<String> = []
+
     /// `force`: the person asked for it with the button, so the setting does not matter, and neither does a
     /// time they set themselves (what is heard is measured against the lyrics' own times, not against theirs).
     private func startListening(for id: String, force: Bool = false) {
         guard force || store.prefs.listenToAlign, !demoMode, status == .synced, !listenAttempted.contains(id),
               !captionLyrics.contains(id), lines.count >= 8, let recordID = currentRecord?.id else { return }
-        guard force || (store.prefs.trackOffsets[id] ?? 0) == 0 else {
-            listenNotes[id] = "not listened: you set a time for this song yourself"
+        // A time the person set is listened to as well: set long ago, or by a stray click, it can be far off.
+        let own = !force && (store.prefs.trackOffsets[id] ?? 0) != 0
+        guard !own || (!store.prefs.ownTimesFinal.contains(id) && store.prefs.trackScales[id] == nil) else {
+            listenNotes[id] = "not listened: you set a time for this song yourself, after it was heard"
             return
         }
         let plain = plainLines
         let source = plain.map { (time: $0.time, text: $0.text) }
         listenAttempted.insert(id)
         heardRecord[id] = recordID
+        if force { forcedListening.insert(id) } else { forcedListening.remove(id) }
         followSinging(for: id, plain: plain, force: force)
         if !force, remembered.contains(id) { return }
+        if own {
+            listenNotes[id] = "you set a time for this song yourself: it is only checked against the singing"
+            return
+        }
         guard let language = AudioListening.language(of: source.map(\.text)) else {
             listenNotes[id] = "speech recognition is not used for this language, only the singing"
             return
@@ -1504,12 +1514,13 @@ final class LyricsController: ObservableObject {
     /// Hardly any line was where its time says: another version of the song. They are where they were heard.
     private func takeWholeWords(_ heard: WordEar.Whole, plain: [LyricLine], mark: String, for id: String) {
         let clear = heard.lines.filter { $0.value.score > -7 }
-        guard (store.prefs.trackOffsets[id] ?? 0) == 0, clear.count >= 8, clear.count * 2 >= plain.count - heard.absent.count else { return }
+        guard clear.count >= 8, clear.count * 2 >= plain.count - heard.absent.count else { return }
         var timing = SongTiming(fingerprint: mark, shift: 0, sureness: 1, words: HeardWords.merged(nil, with: clear))
         timing.absent = heard.absent.isEmpty ? nil : heard.absent
         // Lines that were not made out follow the ones around them.
         let moves = clear.compactMap { i, line in line.starts.first.map { $0 - plain[i].time } }.sorted()
         timing.shift = moves[moves.count / 2]
+        guard ownTimeGivesWay(to: timing.shift, for: id) else { return }
         for i in plain.indices where clear[i] == nil {
             guard let near = clear.keys.min(by: { abs($0 - i) < abs($1 - i) }), let first = clear[near]?.starts.first else { continue }
             timing.moves[i] = first - plain[near].time - timing.shift
@@ -1570,7 +1581,7 @@ final class LyricsController: ObservableObject {
     /// Most of the song was heard: what it says is kept for the next time, and a part that is missing or added is put
     /// right at once. Single lines wait for the next time, because the ones found are already over.
     private func takeWholeSong(_ timing: SongTiming, for id: String) {
-        guard (store.prefs.trackOffsets[id] ?? 0) == 0 else { return }
+        guard ownTimeGivesWay(to: timing.shift, for: id) else { return }
         let before = songTimings[id]
         var timing = timing
         if let before, before.fingerprint == timing.fingerprint {
@@ -1595,7 +1606,31 @@ final class LyricsController: ObservableObject {
         showToast(tr("Lined up by listening"))
     }
 
+    /// Whether what was heard may be used. A time the person set for the song stays when it is about where the song is; one
+    /// that is plainly wrong goes, unless they set it after the song had been heard, and so against it.
+    private func ownTimeGivesWay(to shift: Double, for id: String) -> Bool {
+        let own = store.prefs.trackOffsets[id] ?? 0
+        guard own != 0 else { return true }
+        let set = effectiveShift(for: id)
+        guard abs(set - shift) > 1.5, !store.prefs.ownTimesFinal.contains(id), store.prefs.trackScales[id] == nil else { return false }
+        store.prefs.trackOffsets.removeValue(forKey: id)
+        EventLog.shared.note(String(format: "the time set by hand for this song (%+.1f s) is not where it is sung (%+.1f s), so it was dropped", own, shift))
+        showToast(tr("The time set for this song did not fit, so LyricBar lined it up by listening"), seconds: 4)
+        return true
+    }
+
+    /// The person moves the lyrics of a song that was heard: they know better, and it stays that way.
+    private func noteOwnTime(for id: String) {
+        if (store.prefs.trackOffsets[id] ?? 0) != 0, heardOffsets[id] != nil || songTimings[id] != nil {
+            store.prefs.ownTimesFinal.insert(id)
+        } else {
+            store.prefs.ownTimesFinal.remove(id)
+        }
+    }
+
     private func takeSinging(_ answer: SingingFinder.Answer, mark: String, for id: String) {
+        // With the button the person asked for a check, and what is found comes on top of their time.
+        if (store.prefs.trackOffsets[id] ?? 0) != 0, !forcedListening.contains(id), !ownTimeGivesWay(to: answer.shift, for: id) { return }
         // This settles it: what words could still be made out would say no better.
         listenTask?.cancel()
         listenTask = nil
@@ -1981,6 +2016,7 @@ final class LyricsController: ObservableObject {
         } else {
             store.prefs.trackOffsets[id] = updated
         }
+        noteOwnTime(for: id)
         showToast(String(format: tr("Lyrics offset %+.1f s"), updated))
     }
 
@@ -2054,6 +2090,7 @@ final class LyricsController: ObservableObject {
             if let fit {
                 if abs(fit.track) < 0.05 { store.prefs.trackOffsets.removeValue(forKey: snap.trackID) } else { store.prefs.trackOffsets[snap.trackID] = fit.track }
                 if fit.stretch == 1 { store.prefs.trackScales.removeValue(forKey: snap.trackID) } else { store.prefs.trackScales[snap.trackID] = fit.stretch }
+                noteOwnTime(for: snap.trackID)
                 restretchLines()
                 resyncAnchor = nil
                 let length = snap.duration > 0 ? snap.duration : (rawLines.last?.time ?? 0)
@@ -2080,6 +2117,7 @@ final class LyricsController: ObservableObject {
         } else {
             store.prefs.trackOffsets.removeValue(forKey: snap.trackID)
         }
+        noteOwnTime(for: snap.trackID)
         resyncAnchor = (snap.trackID, rawTime, player, now)
         EventLog.shared.note(String(format: "resync: line %d lined up with the player, this song's shift is now %+.2f s", index + 1, updated ?? 0))
         if disagreed {
@@ -2144,6 +2182,12 @@ final class LyricsController: ObservableObject {
         objectWillChange.send()
     }
 
+    /// For the self-test, where nothing can be heard: as if the singing had said this.
+    func hearSingingForTesting(_ shift: Double) {
+        guard let id = snapshot?.trackID else { return }
+        takeSinging(SingingFinder.Answer(shift: shift, sureness: 0.99, heard: 90), mark: SongTiming.fingerprint(of: plainLines), for: id)
+    }
+
     /// For the self-test: a cover to draw without looking one up.
     func setArtworkForTesting(_ image: NSImage?) { artwork = image }
 
@@ -2159,6 +2203,7 @@ final class LyricsController: ObservableObject {
         guard let id = snapshot?.trackID else { return }
         store.prefs.trackOffsets.removeValue(forKey: id)
         store.prefs.trackScales.removeValue(forKey: id)
+        store.prefs.ownTimesFinal.remove(id)
         forgetSongTiming()
         resyncAnchor = nil
         showToast(tr("Lyrics offset reset"))

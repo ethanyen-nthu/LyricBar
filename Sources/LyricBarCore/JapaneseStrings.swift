@@ -988,5 +988,6 @@ enum JapaneseStrings {
         ("On its way: %.0f%% of %.0f MB.", "取得中：%.0f%%（全 %.0f MB）。"),
         ("On this Mac and in use.", "この Mac にあり、使用中です。"),
         ("It could not be fetched just now. LyricBar tries again later.", "今は取得できませんでした。LyricBar が後でもう一度試します。"),
+        ("The time set for this song did not fit, so LyricBar lined it up by listening", "この曲に設定された時間が合わなかったため、LyricBar が聴いて合わせました"),
     ]
 }
