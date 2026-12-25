@@ -69,6 +69,21 @@ final class SongTimingTests: XCTestCase {
         XCTAssertFalse(SongTiming.agrees(cut, ["paper ", "boats"], heard: [10.9, 12], shownLater: 0))
     }
 
+    func testALineIsSungInTheRhythmOfTheOnesLikeIt() throws {
+        let texts = ["paper boats go home", "silver birds fly low", "paper trains run late", "and nobody ever remembers what the harbour said"]
+        let plain = texts.enumerated().map { LyricLine(id: $0.offset, time: Double($0.offset) * 4, text: $0.element) }
+        // Both heard lines hold their second word.
+        let learned = WordPace.learned(plain, heard: [0: [0.1, 0.5, 2.1, 2.5], 1: [4, 4.4, 6, 6.4]])
+        let row = try XCTUnwrap(learned[2])
+        XCTAssertEqual(row.count, 4)
+        XCTAssertEqual(row[1], 0.4, accuracy: 0.25)
+        XCTAssertEqual(row[2], 2, accuracy: 0.35)
+        XCTAssertNil(learned[3], "nothing like it was heard")
+        XCTAssertNil(learned[0])
+        XCTAssertTrue(WordPace.learned(plain, heard: [:]).isEmpty)
+        XCTAssertTrue(row.elementsEqual(row.sorted()))
+    }
+
     func testLinesNobodySingsAreLeftOut() throws {
         let lines = (0..<6).map { LyricLine(id: $0, time: Double($0) * 10, text: "Made up line \($0)") }
         var timing = SongTiming(fingerprint: SongTiming.fingerprint(of: lines), shift: 0, sureness: 1)

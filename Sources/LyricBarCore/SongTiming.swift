@@ -89,12 +89,8 @@ public struct SongTiming: Codable, Equatable, Sendable {
     public func repaired(_ lines: [LyricLine], shownLater: Double = 0) -> [LyricLine] {
         guard changesLines, Self.fingerprint(of: lines) == fingerprint else { return lines }
         let known = words ?? [:]
-        // A line sung again, as in a chorus, is sung at the pace it was heard with before.
-        var again: [String: [Double]] = [:]
-        for i in known.keys.sorted() {
-            guard lines.indices.contains(i), let starts = known[i], let first = starts.first, again[lines[i].text] == nil else { continue }
-            again[lines[i].text] = starts.map { $0 - first }
-        }
+        // A line that was not heard yet is sung in the rhythm of the ones like it; best of all, of the same line in the last chorus.
+        let learned = WordPace.learned(lines, heard: known)
         var out: [LyricLine] = []
         var last = -Double.infinity
         for (i, line) in lines.enumerated() {
@@ -117,7 +113,7 @@ public struct SongTiming: Codable, Equatable, Sendable {
             last = time
             let moved = time - line.time
             var words = line.words.map { LyricWord(time: $0.time + moved, text: $0.text) }
-            if known[i] == nil, pieces.count >= 2, let pace = again[line.text], pace.count == pieces.count,
+            if known[i] == nil, pieces.count >= 2, let pace = learned[i], pace.count == pieces.count,
                i + 1 >= lines.count || (pace.last ?? 0) < (lines[i + 1].time - line.time) * 1.05 {
                 words = zip(pace, pieces).map { LyricWord(time: time + $0, text: $1) }
             }
