@@ -35,7 +35,7 @@ public enum YouTubeTitle {
 
     /// The song and artist for an ordinary YouTube video.
     public static func parse(title rawTitle: String, channel: String) -> Guess {
-        let channelName = cleanChannel(channel)
+        let channelName = cleanChannel(withoutHashtags(channel))
         var text = removeNoise(from: rawTitle)
         text = removeTrailingLabels(from: text)
         text = tidy(removeLeadingLabel(from: tidy(text)))
@@ -114,6 +114,11 @@ public enum YouTubeTitle {
         let short = Guess(title: TrackQuery.cjkWords(primary.title) ?? primary.title,
                           artist: TrackQuery.cjkWords(primary.artist) ?? primary.artist, splitFromTitle: primary.splitFromTitle)
         if short.title != primary.title { list.append(short) }
+        // "我走後 (煙嗓版)4K如果離開以後 得到的會是什麼": the song, a note about this version, and a line of the lyrics.
+        if ChineseScript.containsHan(primary.title), let open = primary.title.firstIndex(where: { "(（【[".contains($0) }), let last = primary.title.last, !")）】]".contains(last) {
+            let head = tidy(String(primary.title[..<open]))
+            if key(head).count >= 2 { list.append(Guess(title: head, artist: primary.artist, splitFromTitle: primary.splitFromTitle)) }
+        }
         // The song YouTube says is in the video comes straight after the usual reading of the title.
         for song in video.music where !song.title.isEmpty { list.append(Guess(title: song.title, artist: song.artist)) }
         if !primary.artist.isEmpty { list.append(Guess(title: primary.artist, artist: primary.title, splitFromTitle: true)) }
@@ -226,7 +231,7 @@ public enum YouTubeTitle {
         guard record.hasSynced, let length = record.duration else { return nil }
         // An instrumental video has no sung lyrics, however well the name and the length fit the song's.
         if SongVersion.isInstrumental(video.title), !SongVersion.isInstrumental(record) { return nil }
-        let name = key(record.trackName ?? "")
+        let name = key(plainName(record.trackName ?? ""))
         let artist = key(record.artistName ?? "")
         let titleKey = key(video.title)
         let channelKey = key(cleanChannel(video.channel))
@@ -347,7 +352,7 @@ public enum YouTubeTitle {
         guard isPerformance(video.title), record.hasSynced, let length = record.duration, length >= 60, duration > 0,
               !SongVersion.isInstrumental(video.title) || SongVersion.isInstrumental(record),
               abs(length - duration) <= 0.65 * max(length, duration) else { return false }
-        let name = key(record.trackName ?? "")
+        let name = key(plainName(record.trackName ?? ""))
         return name.count >= 2 && setApart(in: video.title).contains(name)
     }
 
@@ -407,7 +412,7 @@ public enum YouTubeTitle {
     /// clip of a song, not the song's own recording.
     public static func isPerformance(_ title: String) -> Bool {
         let lower = title.lowercased()
-        let cjk = ["翻唱", "現場", "现场", "纯享", "純享", "演唱會", "演唱会", "舞台", "彈唱", "弹唱", "清唱", "改編", "改编", "合唱版"]
+        let cjk = ["翻唱", "現場", "现场", "纯享", "純享", "演唱會", "演唱会", "舞台", "彈唱", "弹唱", "清唱", "改編", "改编", "合唱版", "煙嗓", "烟嗓"]
         if cjk.contains(where: { lower.contains($0) }) { return true }
         let words = ["live", "cover", "performance", "acoustic", "unplugged", "concert", "session", "tv show"]
         let letters = lower.split(whereSeparator: { !$0.isLetter }).map(String.init)
@@ -471,11 +476,41 @@ public enum YouTubeTitle {
     /// "【歌詞】") and keeps the ones that are about the song ("(feat. X)", "(Remix)", the
     /// 【song】 in a Chinese title).
     private static func removeNoise(from text: String) -> String {
-        var result = text
+        var result = withoutHashtags(text)
         while let group = firstNoiseGroup(in: result) {
             result.removeSubrange(group)
         }
         return result
+    }
+
+    private static let trailingTags = try! NSRegularExpression(pattern: #"(\s+#[\p{L}\p{N}_]+)+\s*$"#)
+    private static let tagSign = try! NSRegularExpression(pattern: #"(?<![\p{L}\p{N}])[#＃](?=\p{L})"#)
+
+    /// "#汪苏泷 #单依纯《#如果爱忘了》" names the singers and the song, only as hashtags: the signs go, the words stay.
+    /// Tags after a title that already names a song ("Artist - Song #live #music") go altogether.
+    static func withoutHashtags(_ text: String) -> String {
+        guard text.contains("#") || text.contains("＃") else { return text }
+        var result = text
+        if let match = trailingTags.firstMatch(in: result, range: NSRange(result.startIndex..., in: result)), let range = Range(match.range, in: result) {
+            let before = String(result[..<range.lowerBound])
+            let names = [" - ", " – ", " — ", " | ", "｜", "》", "」", "』", "】"].contains { before.contains($0) }
+            let isOpen = before.last.map { "-–—|｜:".contains($0) } ?? true
+            if names, !isOpen { result = before }
+        }
+        return tagSign.stringByReplacingMatches(in: result, range: NSRange(result.startIndex..., in: result), withTemplate: "")
+    }
+
+    /// What a record's name says about where the song was used: 想你时风起 (电视剧《…》回忆主题曲). No video repeats that.
+    private static let tieIns = ["主題曲", "主题曲", "插曲", "片尾曲", "片頭曲", "片头曲", "推廣曲", "推广曲", "宣傳曲", "宣传曲", "印象曲", "原聲帶", "原声带", "電視劇", "电视剧", "網劇", "网剧", "電影", "电影", "發行版", "发行版"]
+
+    /// A record's name without that.
+    static func plainName(_ name: String) -> String {
+        for open in [" (", "(", "（", " - ", " – "] {
+            guard let range = name.range(of: open), range.lowerBound > name.startIndex else { continue }
+            let note = name[range.upperBound...]
+            if tieIns.contains(where: { note.contains($0) }) { return tidy(String(name[..<range.lowerBound])) }
+        }
+        return name
     }
 
     /// Brackets that usually hold a song's name, so one is only a note about the upload when it holds nothing else.

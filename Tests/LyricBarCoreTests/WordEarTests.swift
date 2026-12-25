@@ -74,6 +74,10 @@ final class WordEarTests: XCTestCase {
         XCTAssertEqual("后来月亮小船学".map { sounds(String($0), .chinese) }, [[11, 20], [16, 1], [35, 50], [16, 14, 42, 40], [61, 14, 2], [28, 33, 0, 18], [61, 35, 50]])
         XCTAssertEqual(sounds("한", .korean), [11, 0, 18])
         XCTAssertEqual(sounds("글", .korean), [54, 62, 16])
+        // A final consonant is said at the start of the next syllable when that starts with none: 음악 is "eumak".
+        XCTAssertEqual(WordSounds.korean(Array("음악".unicodeScalars)), ["ʊ", "m", "a", "k"])
+        XCTAssertEqual(WordSounds.korean(Array("값이".unicodeScalars)), ["ɡ", "a", "b", "s", "i"])
+        XCTAssertEqual(WordSounds.korean(Array("작년".unicodeScalars)), ["dʒ", "a", "ŋ", "n", "j", "ʌ", "n"])
         XCTAssertEqual("ちいさな".flatMap { sounds(String($0), .japanese) }, [28, 12, 12, 24, 0, 18, 0])
         XCTAssertEqual(sounds("…", .english), [])
         XCTAssertFalse(sounds("Ночь", .other).isEmpty)
@@ -130,7 +134,7 @@ final class WordEarTests: XCTestCase {
         }
         XCTAssertTrue(WordEar.believed(heard({ $0 == 3 ? -3 : -7 }, late: 0), times: times).isEmpty)
         XCTAssertEqual(WordEar.believed(heard({ _ in -2.5 }, late: 1.2), times: times).count, 20)
-        var mixed = heard({ $0 % 2 == 0 ? -3 : -5 }, late: 0.5)
+        var mixed = heard({ $0 % 3 == 0 ? -3 : -5 }, late: 0.5)
         mixed[5] = WordEar.Line(starts: [times[5] + 2.4], score: -5)
         XCTAssertNil(WordEar.believed(mixed, times: times)[5], "hardly heard, and not where the others are")
         XCTAssertNotNil(WordEar.believed(mixed, times: times)[7])

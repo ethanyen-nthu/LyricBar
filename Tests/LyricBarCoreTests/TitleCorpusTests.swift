@@ -50,6 +50,17 @@ final class TitleCorpusTests: XCTestCase {
         XCTAssertTrue(missing.isEmpty, "\(missing.count) title(s) never read as the song:\n" + missing.joined(separator: "\n"))
     }
 
+    func testNamesWrittenAsHashtagsAreRead() {
+        let one = YouTubeTitle.parse(title: "【纯享】#某歌手 《#纸飞机》现场 OST《#某部剧》 | 某节目 | SomeTV", channel: "SomeTV")
+        XCTAssertEqual(one.title, "纸飞机")
+        XCTAssertEqual(one.artist, "某歌手")
+        XCTAssertEqual(YouTubeTitle.parse(title: "Some Band - Paper Planes #live #music", channel: "x").title, "Paper Planes")
+        XCTAssertEqual(YouTubeTitle.parse(title: "Some Band - #PaperPlanes", channel: "x").title, "PaperPlanes")
+        XCTAssertEqual(YouTubeTitle.withoutHashtags("Prelude in C# minor #1"), "Prelude in C# minor #1")
+        XCTAssertEqual(YouTubeTitle.plainName("纸飞机 (电视剧《某部剧》主题曲)"), "纸飞机")
+        XCTAssertEqual(YouTubeTitle.plainName("Paper Planes (Remix)"), "Paper Planes (Remix)")
+    }
+
     func testPerformanceTitlesAreRecognised() {
         for title in [
             "Adele - Hello (Live at the Royal Albert Hall)", "Coldplay - Yellow (Live in São Paulo)", "Queen - Bohemian Rhapsody (Live Aid 1985)",

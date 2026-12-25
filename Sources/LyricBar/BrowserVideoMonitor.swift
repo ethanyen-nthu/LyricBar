@@ -562,7 +562,9 @@ enum BrowserVideoScript {
 
 // MARK: - Scanning (off the main thread)
 
-private let browserQueue = DispatchQueue(label: "app.lyricbar.browser", qos: .userInitiated)
+/// One script at a time in the whole app: run side by side, AppleScript mixes them up, and Spotify's question was
+/// answered with "Google Chrome got an error: Can't get current track".
+private let browserQueue = DispatchQueue(label: "app.lyricbar.browser", qos: .userInitiated, target: scriptQueue)
 
 private struct TabReading: Sendable {
     var browser: VideoBrowser

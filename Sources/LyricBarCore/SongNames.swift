@@ -26,6 +26,8 @@ public struct AppleSongNames: SongNameSource {
 
     struct Answer: Decodable {
         struct Song: Decodable {
+            let trackId: Int?
+            let primaryGenreName: String?
             let trackName: String?
             let artistName: String?
             let trackTimeMillis: Double?
@@ -35,7 +37,57 @@ public struct AppleSongNames: SongNameSource {
 
     public func names(for query: TrackQuery, isVideo: Bool) async -> [TrackQuery] {
         guard !query.title.isEmpty, let data = try? await fetch(Self.request(for: query)) else { return [] }
-        return Self.pick(from: data, for: query, isVideo: isVideo)
+        var names = Self.pick(from: data, for: query, isVideo: isVideo)
+        // The American store writes Chinese, Japanese and Korean songs in English, and the lyrics mostly go by the names
+        // they have at home.
+        if let (id, country) = Self.home(in: data, for: query, isVideo: isVideo), let there = try? await fetch(Self.lookup(id, country: country)),
+           let answer = try? JSONDecoder().decode(Answer.self, from: there), let song = answer.results.first, let title = song.trackName, let artist = song.artistName {
+            let named = TrackQuery(title: title, artist: artist, album: "", duration: query.duration).cleaned()
+            if !Self.isSame(named, query.cleaned()), !names.contains(where: { Self.isSame($0, named) }) { names.append(named) }
+        }
+        if names.isEmpty, Self.store(for: query) != "us", let there = try? await fetch(Self.request(for: query, country: Self.store(for: query))) {
+            names = Self.pick(from: there, for: query, isVideo: isVideo)
+        }
+        return names
+    }
+
+    private static func isSame(_ a: TrackQuery, _ b: TrackQuery) -> Bool {
+        ChineseScript.matchKey(a.title) == ChineseScript.matchKey(b.title) && ChineseScript.matchKey(a.artist) == ChineseScript.matchKey(b.artist)
+    }
+
+    /// The number of the song asked about and the store of where it comes from, when that is not the American one.
+    static func home(in data: Data, for query: TrackQuery, isVideo: Bool) -> (id: Int, country: String)? {
+        guard store(for: query) == "us", let answer = try? JSONDecoder().decode(Answer.self, from: data) else { return nil }
+        for (i, song) in answer.results.enumerated() where fits(song, at: i, query, isVideo: isVideo) {
+            guard let id = song.trackId, let genre = song.primaryGenreName?.lowercased() else { continue }
+            if ["mandopop", "c-pop", "chinese", "taiwan"].contains(where: genre.contains) { return (id, "tw") }
+            if ["cantopop", "hk-pop"].contains(where: genre.contains) { return (id, "hk") }
+            if ["j-pop", "anime", "enka", "kayokyoku", "japan"].contains(where: genre.contains) { return (id, "jp") }
+            if ["k-pop", "korean", "trot"].contains(where: genre.contains) { return (id, "kr") }
+        }
+        return nil
+    }
+
+    static func lookup(_ id: Int, country: String) -> URLRequest {
+        var request = URLRequest(url: URL(string: "https://itunes.apple.com/lookup?id=\(id)&country=\(country)")!)
+        request.timeoutInterval = 6
+        request.setValue("LyricBar/1.0 (https://github.com/ethanyen-nthu/LyricBar)", forHTTPHeaderField: "User-Agent")
+        return request
+    }
+
+    /// Whether an answer is plainly the song asked about: the same title and length, or the very first answer when it
+    /// is as long to the second (its title may be a translation). A video is seldom as long as the song, so for one the
+    /// title has to be the same, or to start or end the other when the length is the same to the second.
+    static func fits(_ song: Answer.Song, at place: Int, _ query: TrackQuery, isVideo: Bool) -> Bool {
+        guard let name = song.trackName, let by = song.artistName, let length = song.trackTimeMillis.map({ $0 / 1000 }) else { return false }
+        let title = ChineseScript.matchKey(query.cleaned().title)
+        let key = ChineseScript.matchKey(TrackQuery(title: name, artist: by, album: "", duration: query.duration).cleaned().title)
+        let gap = abs(length - query.duration), sameTitle = !title.isEmpty && key == title
+        let isFirst = place == 0 && gap <= 1.5 && query.duration > 0
+        guard isVideo else { return (sameTitle && gap <= 3) || isFirst }
+        if sameTitle, length <= query.duration + 5, length >= query.duration * 0.55 { return true }
+        let short = title.count < key.count ? title : key, long = title.count < key.count ? key : title
+        return isFirst && short.count >= 4 && (long.hasPrefix(short) || long.hasSuffix(short))
     }
 
     /// How long the song in a music video is on Apple Music: the video has a scene before it or a longer end, and the
@@ -91,25 +143,15 @@ public struct AppleSongNames: SongNameSource {
         return request
     }
 
-    /// At most two names that differ from the one asked about, from songs that are plainly this one: the same title
-    /// and length, or the very first answer when it is as long to the second (its title may be a translation). A video
-    /// is seldom as long as the song, so for one the title or the artist has to be the same.
+    /// At most two names that differ from the one asked about, from songs that are plainly this one.
     static func pick(from data: Data, for query: TrackQuery, isVideo: Bool) -> [TrackQuery] {
         guard let answer = try? JSONDecoder().decode(Answer.self, from: data) else { return [] }
         let plain = query.cleaned()
-        let title = ChineseScript.matchKey(plain.title), artist = ChineseScript.matchKey(plain.artist)
         var out: [TrackQuery] = []
-        for (i, song) in answer.results.enumerated() {
-            guard let name = song.trackName, let by = song.artistName, let length = song.trackTimeMillis.map({ $0 / 1000 }) else { continue }
+        for (i, song) in answer.results.enumerated() where fits(song, at: i, query, isVideo: isVideo) {
+            guard let name = song.trackName, let by = song.artistName else { continue }
             let named = TrackQuery(title: name, artist: by, album: "", duration: query.duration).cleaned()
-            let key = ChineseScript.matchKey(named.title), byKey = ChineseScript.matchKey(named.artist)
-            let gap = abs(length - query.duration)
-            let sameTitle = !title.isEmpty && key == title
-            let fits = isVideo
-                ? sameTitle && length <= query.duration + 5 && length >= query.duration * 0.55
-                : (sameTitle && gap <= 3) || (i == 0 && gap <= 1.5 && query.duration > 0)
-            guard fits, !(key == title && byKey == artist) else { continue }
-            guard !out.contains(where: { ChineseScript.matchKey($0.title) == key && ChineseScript.matchKey($0.artist) == byKey }) else { continue }
+            guard !isSame(named, plain), !out.contains(where: { isSame($0, named) }) else { continue }
             out.append(named)
             if out.count == 2 { break }
         }

@@ -21,6 +21,10 @@ struct TitleCase {
 
 enum TitleCorpus {
     static let cases: [TitleCase] = [
+        // Names written as hashtags, and a song followed by a note and a line of its lyrics.
+        TitleCase(raw: "【纯享】#单依纯 《#想你时风起》再现极致转音 OST间与你同温《#我的人间烟火》杨洋王楚然极致情深 | 2023天猫双11惊喜夜 11.11 Gala | MangoTV", channel: "湖南卫视芒果TV官方频道 China HunanTV Official Channel", titles: ["想你时风起"], artists: ["单依纯", "單依純", "Yichun Shan", "Shan Yichun"], seconds: 184),
+        TitleCase(raw: "【纯享】#汪苏泷 #单依纯《#如果爱忘了》若曾经的爱被遗忘 那就好好珍惜眼前人｜声生不息·家年华 Circle Of Sound EP12｜MangoTV", channel: "湖南卫视芒果TV官方频道 China HunanTV Official Channel", titles: ["如果爱忘了"], artists: ["汪苏泷", "单依纯", "Silence Wang"], seconds: 262),
+        TitleCase(raw: "南山先生 - 我走後 (煙嗓版)4K【動態歌詞phụ đề CC subtitles】如果離開以後 得到的會是什麼", channel: "南山先生", titles: ["我走後", "我走后"], artists: ["南山先生", "小咪"], seconds: 248, required: false, note: "a cover; YouTube lists the original"),
         // Two a listener found missing: a name with its translation attached, and a television clip that names the song and not its singer.
         TitleCase(raw: "周杰倫 Jay Chou【楓Maple Leaf 】-Official Music Video", channel: "周杰倫 Jay Chou", titles: ["楓", "枫"], artists: ["周杰倫", "周杰伦", "Jay Chou"], seconds: 303),
         TitleCase(raw: "【纯享】全场飙泪合唱《后来》张杰艾怡良哭成泪人 | 声生不息宝岛季 EP3 Infinity and Beyond 2023 | MangoTV", channel: "China HunanTV Official Channel 湖南卫视芒果TV", titles: ["后来", "後來"], artists: ["刘若英", "劉若英", "Rene Liu"], seconds: 283, required: false, note: "the title does not say who sings"),

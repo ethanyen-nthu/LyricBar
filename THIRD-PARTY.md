@@ -85,3 +85,11 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
+
+## Pronunciations: eSpeak NG and wordfreq
+
+`Resources/words.sounds` lists how common English, French, German and Spanish words are pronounced. It was written by
+`scripts/word-model/lexicon.py` with [eSpeak NG](https://github.com/espeak-ng/espeak-ng) (GNU General Public License, version 3
+or later; the text is in `LICENSE`) for the words that [wordfreq](https://github.com/rspeer/wordfreq) by Robyn Speer counts as
+common (code under the Apache License 2.0, data under
+[Creative Commons Attribution-ShareAlike 4.0](https://creativecommons.org/licenses/by-sa/4.0/)). Neither program is part of LyricBar.

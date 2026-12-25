@@ -1878,14 +1878,13 @@ final class LyricsController: ObservableObject {
         "words-checked-" + checksVersion + "-" + trackID + (sources.count > 1 ? "-" + sources.map(\.name).joined(separator: "+") : "")
     }
 
-    /// Where the note that a match was picked by hand is kept.
-    /// Where "no lyrics found" is remembered. A YouTube video's title is read more ways since 0.7.9, so a miss
-    /// saved by an older version is not trusted: the video is looked up again once.
-    static func missKey(_ id: String) -> String {
-        // "names1": since 0.7.57 a song is also looked for under its names on Apple Music.
-        id.hasPrefix("youtube:") ? id + "#titles4" : id + "#names1"
-    }
+    /// Where "no lyrics found" is remembered. Every version finds more than the one before, so a miss an older one saved
+    /// is not trusted: the song is looked up again once.
+    static func missKey(_ id: String) -> String { id + "#" + appVersion }
 
+    private static let appVersion = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "dev"
+
+    /// Where the note that a match was picked by hand is kept.
     private static func handPickedKey(_ trackID: String) -> String { "hand-picked-" + trackID }
 
     /// Where the note is kept that a video's lyrics are the studio recording's (the copy's length is that recording's).

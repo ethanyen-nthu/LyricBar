@@ -174,6 +174,32 @@ final class SongNamesTests: XCTestCase {
         XCTAssertTrue(AppleSongNames.pick(from: Data("nonsense".utf8), for: query, isVideo: false).isEmpty)
     }
 
+    func testAVideoAsLongAsTheSongMayGoByALongerName() {
+        let query = TrackQuery(title: "Paper Sky", artist: "Given Family", album: "", duration: 181)
+        XCTAssertEqual(AppleSongNames.pick(from: answer([("Paper Sky Above", "Stage Family", 181.6)]), for: query, isVideo: true).map(\.artist), ["Stage Family"])
+        XCTAssertTrue(AppleSongNames.pick(from: answer([("Paper Sky Above", "Stage Family", 190)]), for: query, isVideo: true).isEmpty)
+    }
+
+    /// The American store has a Chinese song under an English name; at home it has its own.
+    func testTheNameASongHasAtHomeIsAskedFor() async {
+        func song(_ title: String, _ artist: String, _ genre: String) -> Data {
+            try! JSONSerialization.data(withJSONObject: ["results": [["trackId": 77, "primaryGenreName": genre, "trackName": title, "artistName": artist, "trackTimeMillis": 181_000] as [String: Any]]])
+        }
+        let abroad = song("Paper Sky", "Made Up", "Mandopop"), home = song("紙天空", "假名字", "華語流行樂"), western = song("Paper Sky", "Made Up", "Pop")
+        let query = TrackQuery(title: "Paper Sky", artist: "Made Up", album: "", duration: 181)
+        let names = await AppleSongNames { request in
+            let url = request.url?.absoluteString ?? ""
+            return url.contains("/lookup") ? (url.contains("id=77&country=tw") ? home : Data()) : abroad
+        }.names(for: query, isVideo: false)
+        XCTAssertEqual(names.map(\.title), ["紙天空"])
+        XCTAssertEqual(names.map(\.artist), ["假名字"])
+        let none = await AppleSongNames { request in
+            XCTAssertFalse(request.url?.absoluteString.contains("/lookup") ?? true, "a western song has no other name at home")
+            return western
+        }.names(for: query, isVideo: false)
+        XCTAssertTrue(none.isEmpty)
+    }
+
     func testOnlyTheTitleAndArtistAreSent() throws {
         let query = TrackQuery(title: "Paper Sky (feat. Nobody)", artist: "Fake Band", album: "Secret Album", duration: 181, spotifyID: "abc")
         let url = try XCTUnwrap(AppleSongNames.request(for: query).url?.absoluteString.removingPercentEncoding)

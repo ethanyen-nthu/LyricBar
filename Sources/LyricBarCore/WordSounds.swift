@@ -108,19 +108,24 @@ public enum WordSounds {
 
     static func sounds(of token: String, _ tongue: Tongue, _ lexicon: Lexicon? = nil) -> [Int] {
         var out: [String] = []
-        var word = ""
+        var word = "", hangul: [Unicode.Scalar] = []
         func flush() {
             if !word.isEmpty { out += latin(word, tongue, lexicon) }
+            if !hangul.isEmpty { out += korean(hangul) }
             word = ""
+            hangul = []
         }
         for scalar in token.precomposedStringWithCanonicalMapping.unicodeScalars {
             switch scalar.value {
-            case 0xAC00...0xD7A3: flush(); out += korean(scalar)
+            case 0xAC00...0xD7A3:
+                if !word.isEmpty { flush() }
+                hangul.append(scalar)
             case 0x3400...0x9FFF: flush(); out += pinyin(String(scalar))
             case 0x3040...0x30FF: flush(); out += romaji(String(scalar))
             case 0x30, 0x31...0x39: flush(); out += digits[Int(scalar.value) - 0x30].split(separator: ".").map(String.init)
-            case 0x27, 0x2019: word += "'"
+            case 0x27, 0x2019: if hangul.isEmpty { word += "'" }
             default:
+                if !hangul.isEmpty { flush() }
                 if scalar.value < 0x250 { if scalar.properties.isAlphabetic { word.unicodeScalars.append(scalar) } } else if scalar.properties.isAlphabetic {
                     // Greek, Cyrillic, Arabic, Thai: read by how they are written in Latin letters.
                     word += String(scalar).applyingTransform(.toLatin, reverse: false) ?? ""
@@ -294,11 +299,41 @@ public enum WordSounds {
         "", "k", "k", "k", "n", "n", "n", "t", "l", "k", "m", "l", "l", "l", "p", "l", "m", "p", "p", "t", "t", "ŋ", "t", "t", "k", "t", "p", "t",
     ]
 
-    static func korean(_ scalar: Unicode.Scalar) -> [String] {
-        let place = Int(scalar.value) - 0xAC00
-        guard (0..<11_172).contains(place) else { return [] }
-        let parts = [koreanFirsts[place / 588]] + koreanMiddles[place % 588 / 28].split(separator: " ").map(String.init) + [koreanLasts[place % 28]]
-        return parts.filter { !$0.isEmpty }
+    /// A last consonant as it sounds when the next syllable starts with a vowel: what stays, and what moves over.
+    private static let koreanLinks = [
+        "", "ɡ", "k", "ɡ s", "n", "n dʒ", "n", "d", "ɾ", "l ɡ", "l m", "l b", "l s", "l t", "l p", "ɾ", "m", "b", "b s", "s", "s", "ŋ", "dʒ", "tʃ", "k", "t", "p", "",
+    ]
+
+    /// Syllables written together, as they are said together.
+    static func korean(_ scalars: [Unicode.Scalar]) -> [String] {
+        let places = scalars.map { Int($0.value) - 0xAC00 }.filter { (0..<11_172).contains($0) }
+        var out: [String] = [], moved: String?
+        for (i, place) in places.enumerated() {
+            let first = moved ?? koreanFirsts[place / 588]
+            moved = nil
+            if !first.isEmpty { out.append(first) }
+            out += koreanMiddles[place % 588 / 28].split(separator: " ").map(String.init)
+            let last = place % 28
+            guard last > 0 else { continue }
+            let next = i + 1 < places.count ? koreanFirsts[places[i + 1] / 588] : nil
+            // ㅇ stays where it is.
+            if next == "", last != 21 {
+                var link = koreanLinks[last].split(separator: " ").map(String.init)
+                moved = link.popLast()
+                out += link
+                continue
+            }
+            var sound = koreanLasts[last]
+            switch (next, sound) {
+            case ("n", "k"), ("m", "k"), ("ɾ", "k"): sound = "ŋ"
+            case ("n", "t"), ("m", "t"), ("ɾ", "t"): sound = "n"
+            case ("n", "p"), ("m", "p"), ("ɾ", "p"): sound = "m"
+            case ("h", "k"), ("h", "t"), ("h", "p"): continue
+            default: break
+            }
+            out.append(sound)
+        }
+        return out
     }
 
     // MARK: Japanese
