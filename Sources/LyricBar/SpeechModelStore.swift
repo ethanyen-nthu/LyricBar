@@ -24,7 +24,7 @@ final class SpeechModelStore: ObservableObject {
     /// A new network gets a new name, and the old one is thrown away.
     private nonisolated static let name = "speech-1.model"
     private static let size = 190_643_776
-    private static let fingerprint = ""
+    private static let fingerprint = "05bfb298bd1ba8836e70a14157735b55fd92059177e93734cb3e1c0c9aa3f264"
     private static let source = URL(string: "https://github.com/ethanyen-nthu/LyricBar/releases/download/speech-1/speech-1.model")!
 
     /// Only Macs with an Apple chip are fast enough for it.
@@ -51,7 +51,7 @@ final class SpeechModelStore: ObservableObject {
 
     /// Follows the setting: fetches the network when it is wanted and missing, throws it away when it is not.
     func follow(_ wanted: AnyPublisher<Bool, Never>) {
-        guard Self.isForThisMac, !Self.fingerprint.isEmpty else { return }
+        guard Self.isForThisMac else { return }
         cancellable = wanted.removeDuplicates().sink { [weak self] on in
             guard let self else { return }
             if on { self.start() } else { self.discard() }
@@ -70,7 +70,7 @@ final class SpeechModelStore: ObservableObject {
                 guard !Task.isCancelled else { return }
                 if await Self.isFreeToUse() {
                     do {
-                        try await self?.fetch()
+                        if let folder = Self.folder { try await self?.fetch(into: folder) }
                         self?.state = .ready
                         EventLog.shared.note("hearing words: the large network is here")
                         self?.work = nil
@@ -113,8 +113,9 @@ final class SpeechModelStore: ObservableObject {
         var errorDescription: String?
     }
 
-    private func fetch() async throws {
-        guard let folder = Self.folder else { return }
+    /// The self-test fetches it into a folder of its own.
+    @discardableResult
+    func fetch(into folder: URL) async throws -> URL {
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let free = try folder.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey]).volumeAvailableCapacityForImportantUsage ?? .max
         guard free > 2_000_000_000 else { throw Problem(errorDescription: "less than 2 GB are free on this Mac") }
@@ -135,7 +136,9 @@ final class SpeechModelStore: ObservableObject {
         for old in (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? [] where old.pathExtension == "model" && old.lastPathComponent.hasPrefix("speech-") {
             try? FileManager.default.removeItem(at: old)
         }
-        try FileManager.default.moveItem(at: got, to: folder.appendingPathComponent(Self.name))
+        let place = folder.appendingPathComponent(Self.name)
+        try FileManager.default.moveItem(at: got, to: place)
+        return place
     }
 
     /// What it says under the setting.

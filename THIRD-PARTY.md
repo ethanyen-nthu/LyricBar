@@ -93,3 +93,11 @@ SOFTWARE.
 or later; the text is in `LICENSE`) for the words that [wordfreq](https://github.com/rspeer/wordfreq) by Robyn Speer counts as
 common (code under the Apache License 2.0, data under
 [Creative Commons Attribution-ShareAlike 4.0](https://creativecommons.org/licenses/by-sa/4.0/)). Neither program is part of LyricBar.
+
+## Hearing words more exactly: Omnilingual ASR
+
+On Macs with an Apple chip LyricBar fetches `speech-1.model` from its own releases once. It is the 300M CTC model of
+[Omnilingual ASR](https://github.com/facebookresearch/omnilingual-asr), Copyright 2025 (c) Meta Platforms, Inc. and affiliates, under the
+[Apache License 2.0](https://www.apache.org/licenses/LICENSE-2.0) (the notice is next to the file), as converted by
+[sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx). Changed: its numbers are rounded to four bits (`scripts/word-model/big.py`). The code
+that runs it is LyricBar's own.

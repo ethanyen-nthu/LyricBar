@@ -62,6 +62,7 @@ final class SelfTestRunner {
         await check("Updates", "a built app, zipped and unpacked as an update is, passes the signature check the updater runs") { try await self.updateVerification() }
 
         // First, while the app is still as it was at launch: nothing is playing.
+        await check("Updates", "the large network for hearing words can be fetched, is the right one, and runs") { try await self.speechNetwork() }
         await check("Launch", "with nothing playing the window says what it waits for, then steps aside") { await self.launchWithNothingPlaying() }
 
         // Listening is on for a new install; the checks below have no audio to listen to, and with it on a song that has
@@ -140,6 +141,23 @@ final class SelfTestRunner {
         await check("Music sites", "a song from another music site is looked up by name") { await self.webPlayerLookup() }
 
         finish(took: Date().timeIntervalSince(started))
+    }
+
+    private func speechNetwork() async throws -> Outcome {
+        guard SpeechModelStore.isForThisMac else { return .pass("this Mac has an Intel chip and does without") }
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("speech-test-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let began = Date()
+        let file = try await SpeechModelStore.shared.fetch(into: folder)
+        let fetched = Date().timeIntervalSince(began)
+        let (steps, took) = await Task.detached { () -> (Int, Double) in
+            guard let net = SpeechNet(file: file) else { return (0, 0) }
+            let began = Date()
+            let out = net.hear((0..<384_000).map { Float(sin(Double($0) * 0.08)) }, chosen: [SpeechNet.nothing])
+            return (out.count, Date().timeIntervalSince(began))
+        }.value
+        guard steps == SpeechNet.steps(of: 384_000) else { return .fail("fetched, but it does not run (\(steps) steps)") }
+        return .pass(String(format: "fetched in %.0f s; 24 s of sound took %.1f s", fetched, took))
     }
 
     private func listeningOnByDefault() -> Outcome {
