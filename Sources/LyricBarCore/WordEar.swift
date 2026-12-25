@@ -217,7 +217,8 @@ public final class WordEar {
         let found = place(sounds, times, pace, slack, lines, likely, first: first)
         guard first.count >= 4 else { return Self.believed(found, times: times) }
         guard let better = margin(first, sounds, { placeAll($0, times, pace: nil, slack, likely) }) else { return Self.believed(found, times: times) }
-        return Self.isSung(first, better: better, clear: -3) ? found.filter { $0.value.score > -8 } : [:]
+        // With two opinions even what hardly fits the one is better than a guess.
+        return Self.isSung(first, better: better, clear: -3) ? found.filter { $0.value.score > (reading == nil ? -8 : -12) } : [:]
     }
 
     /// How much better the lines fit than the same lines in another order do. How well singing fits its words at all differs
@@ -289,7 +290,7 @@ public final class WordEar {
         let sounds = which.map { reading.spelled[$0] }, grid = SpeechNet.stepSeconds, wide = reading.chosen.count
         var out: [Place: Hint] = [:]
         for range in Self.stretches(reading.isHeard, grid: grid) {
-            let (symbols, owners) = Self.symbols(sounds, times, pace, slack, in: range, grid: grid, gap: 1, silence: 0.1)
+            let (symbols, owners) = Self.symbols(sounds, times, pace, slack, in: range, grid: grid, gap: 1, silence: 0.1, unit: 0.29)
             guard !symbols.isEmpty else { continue }
             var wanted = [Bool](repeating: false, count: symbols.count), last: (Int, Int)?
             for (n, owner) in owners.enumerated() where owner.piece >= 0 {
@@ -437,6 +438,11 @@ public final class WordEar {
         // Another song's lyrics came to 0.12 at most, a song's own to more than 0.2 in 77 of 79.
         guard found.lines.count >= 8, chance.map({ found.mean - $0 > 0.2 }) ?? (found.mean > -2.4) else { return nil }
         var out = Whole(lines: Dictionary(uniqueKeysWithValues: found.lines.map { (sung[$0.key], $0.value) }))
+        // Now that it is known about when each line comes, the large network is asked as well.
+        if reading != nil {
+            let order = out.lines.keys.sorted(), times = order.map { out.lines[$0]?.starts.first ?? 0 }
+            for (n, line) in placeAll(order.map { sounds[$0] }, times, pace: [], 3, likely, hints: hints(order, times, [], 3)) { out.lines[order[n]] = line }
+        }
         // One line alone is more likely sung in a way that was not made out.
         for n in sung.indices where found.lines[n] == nil {
             if (n > 0 && found.lines[n - 1] == nil) || (n + 1 < sung.count && found.lines[n + 1] == nil) { out.absent.insert(sung[n]) }
@@ -532,7 +538,7 @@ public final class WordEar {
     private func place(
         _ sounds: [[[Int]]], _ times: [Double], _ pace: [[Double]]?, _ slack: Double, _ likely: [Float], in range: ClosedRange<Int>, hints: [Place: Hint], into out: inout [Int: Line]
     ) {
-        var (symbols, owners) = Self.symbols(sounds, times, pace, slack, in: range, grid: Self.gridSeconds, gap: WordSounds.gap, silence: Self.silence)
+        var (symbols, owners) = Self.symbols(sounds, times, pace, slack, in: range, grid: Self.gridSeconds, gap: WordSounds.gap, silence: Self.silence, unit: 0.38)
         guard !symbols.isEmpty else { return }
         var last: (Int, Int)?
         for (n, owner) in owners.enumerated() where owner.piece >= 0 {
@@ -548,9 +554,9 @@ public final class WordEar {
     }
 
     /// The sounds of all lines that come in this stretch, one after the other, with when each may and should come. For every symbol
-    /// also the line and the piece it belongs to, -1 for the gap before a piece.
+    /// also the line and the piece it belongs to, -1 for the gap before a piece. `unit` is how many seconds a sound usually has.
     private static func symbols(
-        _ sounds: [[[Int]]], _ times: [Double], _ pace: [[Double]]?, _ slack: Double, in range: ClosedRange<Int>, grid: Double, gap: Int, silence: Float
+        _ sounds: [[[Int]]], _ times: [Double], _ pace: [[Double]]?, _ slack: Double, in range: ClosedRange<Int>, grid: Double, gap: Int, silence: Float, unit: Double
     ) -> (symbols: [Symbol], owners: [(line: Int, piece: Int)]) {
         let first = Double(range.lowerBound) * grid, last = Double(range.upperBound) * grid
         guard last - first > 8 else { return ([], []) }
@@ -562,20 +568,22 @@ public final class WordEar {
             guard min(until, times[i] + 4) < last + 0.3 else { continue }
             let a = Int(((times[i] - slack) / grid).rounded(.down)) - range.lowerBound
             let b = Int(((until + slack) / grid).rounded(.up)) - range.lowerBound
+            // A line with much more time than its sounds need is sung slowly: silence in it is nothing odd, and its pace anyone's guess.
+            let ease = Float(min(1, unit * Double(sounds[i].reduce(0) { $0 + $1.count }) / max(0.3, until - times[i])))
             var begun = false
             for (j, piece) in sounds[i].enumerated() where !piece.isEmpty {
                 // Chinese and Japanese are written without spaces, but the gap between pieces may be silent anyway.
                 if !symbols.isEmpty {
-                    symbols.append(Symbol(sound: gap, low: a, high: b, silence: begun ? silence : 0))
+                    symbols.append(Symbol(sound: gap, low: a, high: b, silence: begun ? silence * ease : 0))
                     owners.append((i, -1))
                 }
                 for (k, sound) in piece.enumerated() {
-                    var symbol = Symbol(sound: sound, low: a, high: b, silence: silence)
+                    var symbol = Symbol(sound: sound, low: a, high: b, silence: silence * ease)
                     if let pace, k == 0 {
                         let after = pace.indices.contains(i) && pace[i].count == sounds[i].count ? pace[i][j] - pace[i][0] : nil
                         if !begun || after != nil {
                             symbol.centre = Float((times[i] + (begun ? after ?? 0 : 0)) / grid) - Float(range.lowerBound)
-                            symbol.pull = Float((begun ? piecePull : linePull) * grid)
+                            symbol.pull = Float((begun ? piecePull * Double(ease) : linePull) * grid)
                         }
                     }
                     symbols.append(symbol)
