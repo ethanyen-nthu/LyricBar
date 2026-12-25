@@ -73,6 +73,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             self.store.prefs.musicApp = other
             self.controller.announce(String(format: tr("Now following %@, it's the one playing"), other.displayName))
         }
+        if Self.screenshotFolder() == nil, Self.selfTestReport() == nil {
+            SpeechModelStore.shared.follow(store.$prefs.map { $0.listenToAlign && $0.useSpeechModel }.eraseToAnyPublisher())
+        }
         store.$prefs
             .map(\.followPlayingApp)
             .removeDuplicates()

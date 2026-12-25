@@ -11,6 +11,8 @@ permissions:
 
 jobs:
   build:
+    # "speech-1" and the like hold a file the app fetches, not a version of it (speech.yml).
+    if: startsWith(github.event.release.tag_name, 'v')
     runs-on: macos-15
     env:
       TAG: ${{ github.event.release.tag_name }}

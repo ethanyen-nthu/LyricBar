@@ -293,6 +293,7 @@ enum SettingsIndex {
         on(.lyrics, nil, "Timing", [
             row("Offset for all songs", "delay sync early late timing latency 延遲 時間"),
             row("Languages it can hear", "listening dictation speech chinese japanese korean english download add 聽寫", or: "Listen to the music to line the lyrics up"),
+            row("Hear words as exactly as possible", "word timing accuracy network model large download megabytes better precise 準確 逐字", or: "Listen to the music to line the lyrics up"),
             row("Remembered timing", "forget saved sync listening song learned reset 記住 忘記", or: "Listen to the music to line the lyrics up"),
             row("Listen to the music to line the lyrics up", "sync timing microphone speech recognition align automatic accurate wrong late early 同步"),
         ]),

@@ -61,13 +61,16 @@ public final class WordEar {
     private let sampleRate: Double
     private var hearings: [Hearing]
     private var reading: Reading?
+    /// Seconds the large network may take for one stretch.
+    private let patience: Double
     /// Whether the large network listens too. It stops when this Mac is too slow for it.
     public var reads: Bool { reading != nil }
     private var isHeard: [Bool] { hearings[0].isHeard }
 
     /// With `speech` and the lyrics, the large network listens as well.
-    public init(net: WordNet, sampleRate: Double, speeds: [Double] = WordEar.speeds, speech: SpeechNet? = nil, lyrics: [String] = []) {
+    public init(net: WordNet, sampleRate: Double, speeds: [Double] = WordEar.speeds, speech: SpeechNet? = nil, lyrics: [String] = [], patience: Double = 9) {
         self.net = net
+        self.patience = patience
         self.sampleRate = sampleRate
         if let speech {
             let spelled = speech.spelled(lyrics)
@@ -164,7 +167,7 @@ public final class WordEar {
             mine.isHeard[at] = true
         }
         // It has to be done well before the next stretch.
-        if ProcessInfo.processInfo.systemUptime - began < 9 { reading = mine }
+        if ProcessInfo.processInfo.systemUptime - began < patience { reading = mine }
     }
 
     /// What all hearings say together, on the steps of the first.
@@ -195,7 +198,10 @@ public final class WordEar {
     /// `lines` says which of the lyrics given at the start these are; all of them when nil.
     public func place(_ sounds: [[[Int]]], times: [Double], pace: [[Double]] = [], slack: Double = 3, lines: [Int]? = nil) -> [Int: Line] {
         let likely = together()
-        let first = placeAll(sounds, times, pace: nil, slack, likely)
+        return place(sounds, times, pace, slack, lines, likely, first: placeAll(sounds, times, pace: nil, slack, likely))
+    }
+
+    private func place(_ sounds: [[[Int]]], _ times: [Double], _ pace: [[Double]], _ slack: Double, _ lines: [Int]?, _ likely: [Float], first: [Int: Line]) -> [Int: Line] {
         // How far off all lines are together is no reason to doubt any of them.
         let moves = first.compactMap { i, line in line.score > -4 ? line.starts.first.map { $0 - times[i] } : nil }.sorted()
         let off = moves.count >= 5 ? moves[moves.count / 2] : 0
@@ -205,11 +211,13 @@ public final class WordEar {
 
     /// The lines worth using, as `place` finds them. Empty when these are not the words that are sung, or not when.
     public func believed(_ sounds: [[[Int]]], times: [Double], pace: [[Double]] = [], slack: Double = 3, lines: [Int]? = nil) -> [Int: Line] {
-        let found = place(sounds, times: times, pace: pace, slack: slack, lines: lines)
-        guard found.count >= 4 else { return Self.believed(found, times: times) }
         let likely = together()
-        guard let better = margin(found, sounds, { placeAll($0, times, pace: nil, slack, likely) }) else { return Self.believed(found, times: times) }
-        return Self.isSung(found, better: better, clear: -3) ? found.filter { $0.value.score > -8 } : [:]
+        // Whether these are the right words is asked before anything draws them anywhere.
+        let first = placeAll(sounds, times, pace: nil, slack, likely)
+        let found = place(sounds, times, pace, slack, lines, likely, first: first)
+        guard first.count >= 4 else { return Self.believed(found, times: times) }
+        guard let better = margin(first, sounds, { placeAll($0, times, pace: nil, slack, likely) }) else { return Self.believed(found, times: times) }
+        return Self.isSung(first, better: better, clear: -3) ? found.filter { $0.value.score > -8 } : [:]
     }
 
     /// How much better the lines fit than the same lines in another order do. How well singing fits its words at all differs

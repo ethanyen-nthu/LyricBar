@@ -1556,6 +1556,20 @@ private struct FullScreenStyleCard: View {
 
 // MARK: - Lyrics
 
+/// The large network, and how far it is on its way.
+struct SpeechModelRow: View {
+    @Binding var isOn: Bool
+    @ObservedObject private var model = SpeechModelStore.shared
+
+    var body: some View {
+        ToggleRow(
+            title: tr("Hear words as exactly as possible"),
+            detail: tr("A larger network listens too, about half as many words end up in the wrong place. It takes 190 MB, which LyricBar gets by itself.") + (isOn ? " " + model.words : ""),
+            isOn: $isOn
+        )
+    }
+}
+
 /// Which languages the Mac can listen in, and the way to add the others: without it a song in that language
 /// cannot be lined up by ear, and nothing else would say why.
 private struct ListeningLanguagesRow: View {
@@ -1637,6 +1651,7 @@ private struct LyricsPage: View {
                     )
                     if store.prefs.listenToAlign {
                         ListeningLanguagesRow()
+                        if SpeechModelStore.isForThisMac { SpeechModelRow(isOn: $store.prefs.useSpeechModel) }
                         RememberedTimingRow(controller: controller, timings: controller.songTimings)
                     }
                 }

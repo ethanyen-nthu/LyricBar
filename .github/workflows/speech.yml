@@ -1,0 +1,26 @@
+name: Speech network
+# Packs the large network for hearing words and attaches it to the release it is asked for: a release whose tag starts with
+# "speech-". The app fetches it from there. It is made once, not with every version.
+on:
+  release:
+    types: [published]
+permissions:
+  contents: write
+jobs:
+  pack:
+    if: startsWith(github.event.release.tag_name, 'speech-')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Pack
+        run: |
+          python3 -m venv v && v/bin/pip install -q onnx numpy
+          name=sherpa-onnx-omnilingual-asr-1600-languages-300M-ctc-int8-2025-11-12
+          curl -sL "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/$name.tar.bz2" | tar xj
+          v/bin/python scripts/word-model/big.py "$name" "${{ github.event.release.tag_name }}.model" 4
+          cp "$name/LICENSE" speech-LICENSE.txt
+          sha256sum "${{ github.event.release.tag_name }}.model" | tee "${{ github.event.release.tag_name }}.model.sha256"
+      - name: Attach
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "${{ github.event.release.tag_name }}" speech-*.model speech-*.sha256 speech-LICENSE.txt --clobber

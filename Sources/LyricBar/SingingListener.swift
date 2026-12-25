@@ -224,7 +224,7 @@ enum WordModel {
         #if arch(arm64)
         lock.lock(); defer { lock.unlock() }
         if let speechLoaded { return speechLoaded }
-        guard let file = Bundle.main.url(forResource: "speech", withExtension: "model") else { return nil }
+        guard let file = SpeechModelStore.file else { return nil }
         let net = SpeechNet(file: file)
         speechLoaded = net
         return net
