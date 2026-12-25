@@ -54,6 +54,8 @@ final class SingingListener {
         }
         /// The song is over, or another one plays: what is left is looked at too.
         func finishWords() { ear?.finish() }
+        /// Where the lines are with nothing known about when they come.
+        func wholeSong(duration: Double) -> [Int: WordEar.Line]? { ear?.placeFreely(sounds, duration: duration) }
         /// The lines whose words were heard. `times` says when each should come; nil for one that is not sung.
         func words(times: [Double?]) -> [Int: WordEar.Line] {
             guard let ear, times.count == sounds.count else { return [:] }
@@ -75,7 +77,9 @@ final class SingingListener {
     /// Listens until the song has been heard long enough. `heard` gets every answer, sure or not, and says whether
     /// to go on; `settled` gets what the whole song says, from when most of it was heard, and again as more is; the
     /// return value is why it ended. With `hearWords`, `words` gets the lines whose words were made out, every twenty
-    /// seconds and once more when the song is over; `expected` says when each line should be sung as far as is known by then.
+    /// seconds and once more when the song is over; `expected` says when each line should be sung as far as is known by then,
+    /// and nil for lyrics that are text only. When the song is over and hardly any line was where it should be, `whole`
+    /// gets where they are without any regard to their times, if that can be told.
     func follow(
         lyrics: [LyricLine],
         duration: Double,
@@ -85,7 +89,8 @@ final class SingingListener {
         settled: @escaping @MainActor (SongTiming) -> Void,
         hearWords: Bool = false,
         expected: @escaping @MainActor () -> [Double?]? = { nil },
-        words: @escaping @MainActor ([Int: WordEar.Line]) -> Void = { _ in }
+        words: @escaping @MainActor ([Int: WordEar.Line]) -> Void = { _ in },
+        whole: @escaping @MainActor ([Int: WordEar.Line]) -> Void = { _ in }
     ) async -> String {
         let lines = lyrics.map { (time: $0.time, text: $0.text) }
         // Three quarters of the song: before that a break in the middle cannot be told from a wrong guess.
@@ -102,10 +107,12 @@ final class SingingListener {
         // Where the lines were taken to be when that was last known: after the song it cannot be asked any more.
         var places = expected()
         func placeWords(last: Bool) async {
-            guard hearWords, let worker, let places else { return }
+            guard hearWords, let worker, last || places != nil else { return }
             if last { await worker.finishWords() }
-            let found = await worker.words(times: places)
+            var found: [Int: WordEar.Line] = [:]
+            if let places { found = await worker.words(times: places) }
             if !found.isEmpty { words(found) }
+            if last, found.count * 5 < lyrics.count * 2, let all = await worker.wholeSong(duration: duration) { whole(all) }
         }
 
         while !Task.isCancelled, turn == mine {
@@ -150,7 +157,7 @@ final class SingingListener {
                     await placeWords(last: false)
                     guard turn == mine, !Task.isCancelled else { return "stopped" }
                 }
-                guard seconds >= next, seconds < SingingFinder.longest else { continue }
+                guard places != nil, seconds >= next, seconds < SingingFinder.longest else { continue }
                 next = seconds + (seconds > 240 ? 15 : 10)
                 let answer = await worker.answer(lines: lines, range: range)
                 guard turn == mine, !Task.isCancelled else { return "stopped" }
@@ -163,6 +170,8 @@ final class SingingListener {
                 if seconds >= SingingFinder.longest, !hearWords { return "heard enough" }
             }
             ear.setSink(nil)
+            // Played to its end, and perhaps about to start again or to stay on the screen: now is the time to look at it.
+            if hearWords, let now = reading(), duration > 60, now.position > duration * 0.95 || now.position < 3 { await placeWords(last: true) }
         }
         return "stopped"
     }

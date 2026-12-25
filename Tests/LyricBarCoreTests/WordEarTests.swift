@@ -112,7 +112,7 @@ final class WordEarTests: XCTestCase {
     func testWordsOfRealSongs() throws {
         guard let folder = ProcessInfo.processInfo.environment["LYRICBAR_SONGS"] else { throw XCTSkip("set LYRICBAR_SONGS to a folder of songs") }
         let net = try XCTUnwrap(Self.model)
-        var heardErrors: [Double] = [], guessErrors: [Double] = [], mixedErrors: [Double] = [], lineErrors: [Double] = [], givenErrors: [Double] = []
+        var heardErrors: [Double] = [], guessErrors: [Double] = [], mixedErrors: [Double] = [], lineErrors: [Double] = [], givenErrors: [Double] = [], freeErrors: [Double] = []
         var seed: UInt64 = 7
         func chance() -> Double { seed = seed &* 6_364_136_223_846_793_005 &+ 1_442_695_040_888_963_407; return Double(seed >> 40) / Double(1 << 24) }
         func share(_ errors: [Double], _ within: Double) -> Double { Double(errors.filter { abs($0) < within }.count) / Double(max(errors.count, 1)) }
@@ -149,6 +149,14 @@ final class WordEarTests: XCTestCase {
             let listened = Date().timeIntervalSince(began)
             let times = lines.map(\.time)
             let believed = WordEar.believed(ear.place(WordSounds.sounds(of: lines.map(\.text)), times: times), times: times)
+            if let free = ear.placeFreely(WordSounds.sounds(of: lines.map(\.text)), duration: Double(samples.count) / 48_000) {
+                var errors: [Double] = []
+                for (i, row) in rows.enumerated() { if let starts = free[i]?.starts, starts.count == row.words.count { errors += zip(starts, row.words).map { $0 - $1 } } }
+                freeErrors += errors
+                print(String(format: "WORDS %@ with no times at all: %.0f%% within 0.3 s", file, share(errors, 0.3) * 100))
+            } else {
+                print("WORDS \(file) with no times at all: no answer")
+            }
             let placed = Date().timeIntervalSince(began) - listened
             let guess = WordPace.filled(lines)
             var here: [Double] = [], hereGuess: [Double] = []
@@ -169,7 +177,7 @@ final class WordEarTests: XCTestCase {
                          share(here, 0.3) * 100, share(hereGuess, 0.3) * 100, believed.count, lines.count, Double(samples.count) / 48_000, listened, placed))
         }
         guard !mixedErrors.isEmpty else { return XCTFail("no songs") }
-        for (name, errors) in [("all words", mixedErrors), ("words of believed lines", heardErrors), ("the guess", guessErrors), ("line starts", lineErrors), ("line starts as given", givenErrors)] {
+        for (name, errors) in [("all words", mixedErrors), ("words of believed lines", heardErrors), ("the guess", guessErrors), ("line starts", lineErrors), ("line starts as given", givenErrors), ("text without times", freeErrors)] {
             print(String(format: "WORDS %@ (%ld): within 0.1 s %.1f%%, 0.2 s %.1f%%, 0.3 s %.1f%%, 0.5 s %.1f%%; more than a second off %.1f%%", name, errors.count,
                          share(errors, 0.1) * 100, share(errors, 0.2) * 100, share(errors, 0.3) * 100, share(errors, 0.5) * 100, (1 - share(errors, 1)) * 100))
         }

@@ -114,6 +114,8 @@ struct BrowserVideoState: Decodable, Sendable {
     var desc: String?
     /// Where the page's description was looked for and what was found, for a long video.
     var dd: String?
+    /// The description of a video as long as a song, which may have the song's lyrics in it.
+    var ld: String?
     /// The music YouTube lists under the description (its songs with their singers), whether the page's
     /// description data was read for this video, and the hashtags in its description.
     struct Shelf: Decodable, Sendable {
@@ -358,6 +360,7 @@ enum BrowserVideoScript {
     if(a2<0){fm.s='fail';fm.why='no page data';return;}
     var b2=h.indexOf(';</script>',a2);if(b2<0){fm.s='fail';fm.why='no end';return;}
     var dj=JSON.parse(h.slice(a2,b2));var pn=dj&&dj.engagementPanels;
+    try{var Q3=Q2+'shortDescription'+Q2+':'+Q2;var a3=h.indexOf(Q2+'videoId'+Q2+':'+Q2+id+Q2);var k3=a3<0?-1:h.indexOf(Q3,a3);if(k3>=0){var j3=k3+Q3.length,e3=j3;while(e3<h.length){var c3=h.charCodeAt(e3);if(c3===92){e3+=2;continue;}if(c3===34)break;e3++;}fm.t=JSON.parse(Q2+h.slice(j3,e3)+Q2);}}catch(x){}
     fm.mr=pn?mzRows(pn):[];fm.sh=pn?mzCards(pn):[];fm.s='done';}).catch(function(){fm.s='fail';fm.why='error';});}catch(x){fm.s='fail';}}
     }else if(f3.s==='done'){
     if(f3.mr&&f3.mr.length)o.mr=f3.mr;if(f3.sh&&f3.sh.length)o.sh=f3.sh;st='done '+((f3.mr&&f3.mr.length)||0)+'+'+((f3.sh&&f3.sh.length)||0);
@@ -432,6 +435,14 @@ enum BrowserVideoScript {
     }catch(e){dd='error '+String(e);}
     o.dd=dd.trim();
     }
+    if(!o.music&&v.duration>=60&&v.duration<600){try{
+    var LD=window.__lbLyr=window.__lbLyr||{};var ld=LD[id]||(LD[id]={n:0,len:0});
+    if(ld.n<40){ld.n++;var fr=function(r){return r&&r.videoDetails&&r.videoDetails.videoId===id?String(r.videoDetails.shortDescription||''):'';};
+    var lt=fr(pr)||fr(window.ytInitialPlayerResponse);
+    if(!lt){var mf=window.__lbMusicFetch&&window.__lbMusicFetch[id];if(mf&&mf.t)lt=mf.t;}
+    if(lt.length>200&&lt.length!==ld.len){ld.len=lt.length;ld.k=0;}
+    if(lt.length>200&&ld.k<3){ld.k++;o.ld=lt.slice(0,9000);}}
+    }catch(e){}}
     var C=window.__lbCap=window.__lbCap||{};
     if(W&&W.id===id&&C[id]&&C[id].taken){delete C[id];}
     if(W&&W.id===id&&ct&&!C[id]&&!o.ad){
@@ -725,6 +736,10 @@ final class BrowserVideoMonitor: ObservableObject {
     private var lastText: (id: String, text: YouTubeTitle.VideoText)?
     /// The songs inside a long video, by video id, read once from its description (empty: no list).
     private var trackLists: [String: [TrackList.Entry]] = [:]
+    /// The descriptions of the last videos that are as long as a song, by video id.
+    private var shortDescriptions: [String: String] = [:]
+    /// What is written under a video, when it is as long as a song.
+    func descriptionText(for id: String) -> String? { shortDescriptions[id] }
     /// What the page said about a long video's description, for "Copy Diagnostics".
     private var descriptionNotes: [String: String] = [:]
     /// The videos whose description the page has sent at least once.
@@ -914,6 +929,10 @@ final class BrowserVideoMonitor: ObservableObject {
             return
         }
 
+        if let text = s.ld {
+            if shortDescriptions.count > 20 { shortDescriptions = [:] }
+            shortDescriptions[id] = text
+        }
         if let note = s.dd {
             lastLongID = id
             // The page sends the description now and then and leaves it out in between, so whether it came
