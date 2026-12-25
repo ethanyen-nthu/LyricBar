@@ -100,8 +100,8 @@ final class TitleNestedBracketTests: XCTestCase {
         XCTAssertNil(TrackQuery.cjkWords("Maple Leaf"))
         let video = YouTubeTitle.VideoText(title: "周杰倫 Jay Chou【楓Maple Leaf 】-Official Music Video", channel: "周杰倫 Jay Chou")
         XCTAssertTrue(YouTubeTitle.candidates(video).prefix(2).contains { $0.title == "楓" && $0.artist == "周杰倫" })
-        XCTAssertNotNil(YouTubeTitle.score(record("枫", "周杰伦", 277), for: video, duration: 276), "one character is a name when it stands in brackets of its own")
-        XCTAssertNil(YouTubeTitle.score(record("枫", "Somebody", 277), for: video, duration: 276))
+        XCTAssertNotNil(YouTubeTitle.score(copy(1, "枫", "周杰伦", 277, words: "made up line"), for: video, duration: 276), "one character is a name when it stands in brackets of its own")
+        XCTAssertNil(YouTubeTitle.score(copy(2, "枫", "Somebody", 277, words: "made up line"), for: video, duration: 276))
     }
 
     private let clip = YouTubeTitle.VideoText(title: "【纯享】全场飙泪合唱《后来》某某某哭成泪人 | 某节目 EP3 2023 | SomeTV", channel: "Some Channel")
