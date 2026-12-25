@@ -248,7 +248,7 @@ public final class WordEar {
     public func shift(_ sounds: [[[Int]]], times: [Double], range: ClosedRange<Double>, since: Double = 0, line: Int = 0, until: Double = .infinity) -> (by: Double, lead: Double)? {
         guard sounds.count == times.count, isHeard.contains(true) else { return nil }
         let likely = together(), step = 1.5
-        let counts = sounds.map { $0.reduce(0) { $0 + $1.count } }
+        let counts = sounds.map(Self.says)
         let ends = times.indices.map { i in times[(i + 1)...].first { $0 > times[i] } ?? times[i] + 4 }
         func wasHeard(_ time: Double) -> Bool {
             let at = Int(time / Self.gridSeconds)
@@ -276,7 +276,8 @@ public final class WordEar {
     private func margin(_ found: [Int: Line], _ sounds: [[[Int]]], _ place: ([[[Int]]]) -> [Int: Line]) -> Double? {
         func mean(_ lines: [Int: Line]) -> Double { lines.isEmpty ? -9 : lines.values.reduce(0) { $0 + $1.score } / Double(lines.count) }
         // Among the lines that were heard: the rest of the song would otherwise come into it.
-        let heard = found.keys.sorted()
+        let heard = found.keys.filter { Self.says(sounds[$0]) > 0 }.sorted()
+        guard heard.count >= 4 else { return nil }
         // Verses that come back would only be compared with themselves.
         let ways = [2, 3, 5, 7, heard.count].map { max(1, heard.count / $0) }.filter { by in
             heard.indices.lazy.filter { sounds[heard[$0]] == sounds[heard[($0 + by) % heard.count]] }.count * 5 <= heard.count
@@ -287,8 +288,11 @@ public final class WordEar {
             for (n, i) in heard.enumerated() { mixed[i] = sounds[heard[(n + by) % heard.count]] }
             return mean(place(mixed))
         }
-        return mean(found) - (chance.max() ?? 0)
+        return mean(found.filter { Self.says(sounds[$0.key]) > 0 }) - (chance.max() ?? 0)
     }
+
+    /// How many sounds a line has that tell it from others: "oh" and "ah" do not.
+    private static func says(_ line: [[Int]]) -> Int { line.reduce(0) { $0 + $1.lazy.filter { $0 < WordNet.sounds }.count } }
 
     /// Whether these words are what is sung. On 79 songs, 78 were told from the lyrics of another song this way, and none of 158
     /// wrong ones passed. A song that says much the same all through fits as well in any order; `clear` is for those.
@@ -476,8 +480,9 @@ public final class WordEar {
         /// The lines as they are, or in another order to compare with: what each is worth, left out or not.
         func value(_ order: [Int]) -> (mean: Double, lines: [Int: Line]) {
             let lines = leavingOut(order.map { sounds[$0] }, likely, in: first...last)
-            let sum = order.indices.reduce(0.0) { $0 + max(lines[$1]?.score ?? -Self.leftOut, -Self.leftOut) }
-            return (sum / Double(order.count), lines)
+            let telling = order.indices.filter { Self.says(sounds[order[$0]]) > 0 }
+            let sum = telling.reduce(0.0) { $0 + max(lines[$1]?.score ?? -Self.leftOut, -Self.leftOut) }
+            return (sum / Double(max(1, telling.count)), lines)
         }
         let found = value(sung)
         let ways = [2, 3, 5, 7].map { max(1, sung.count / $0) }.filter { by in
@@ -656,18 +661,25 @@ public final class WordEar {
     private static func lines(
         _ found: [ClosedRange<Int>?], _ symbols: [Symbol], _ owners: [(line: Int, piece: Int)], _ sounds: [[[Int]]], _ likely: [Float], from: Int
     ) -> [Int: Line] {
-        var sums: [Int: (sum: Double, count: Int)] = [:]
+        // An "oh" fits almost any singing, so it says little about whether the line is there: it counts only in a line of nothing else.
+        var sums: [Int: (sum: Double, count: Int)] = [:], cries = sums
         var starts: [Int: [Int: Int]] = [:]
         for (n, owner) in owners.enumerated() where owner.piece >= 0 {
             guard let steps = found[n] else { continue }
             var best = -Float.infinity
             for t in steps { best = max(best, likely[(from + t) * kinds + symbols[n].sound]) }
-            sums[owner.line, default: (0, 0)].sum += Double(max(best, -14))
-            sums[owner.line, default: (0, 0)].count += 1
+            let worth = Double(max(best, -14))
+            if symbols[n].sound < WordNet.sounds {
+                sums[owner.line, default: (0, 0)].sum += worth
+                sums[owner.line, default: (0, 0)].count += 1
+            } else {
+                cries[owner.line, default: (0, 0)].sum += worth
+                cries[owner.line, default: (0, 0)].count += 1
+            }
             if starts[owner.line]?[owner.piece] == nil { starts[owner.line, default: [:]][owner.piece] = from + steps.lowerBound }
         }
         var out: [Int: Line] = [:]
-        for (i, total) in sums {
+        for (i, total) in sums.merging(cries, uniquingKeysWith: { words, _ in words }) {
             guard let own = starts[i], let begins = own.values.min() else { continue }
             // A piece without a sound (a comma of its own) starts with the one before it.
             var row: [Double] = [], at = begins
