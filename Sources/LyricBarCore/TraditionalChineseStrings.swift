@@ -913,7 +913,6 @@ enum TraditionalChineseStrings {
         ("No setting matches “%@”.", "找不到符合「%@」的設定。"),
         ("Click a setting to go to it. Return opens the first one.", "點一下設定就會前往。按 Return 會打開第一個。"),
         ("Try another word, such as font, volume or YouTube.", "試試其他字詞，例如字型、音量或 YouTube。"),
-        ("LyricBar hears the song and moves the lyrics to when the words are really sung. It happens on this Mac: nothing is recorded or sent.", "LyricBar 會聽歌曲，把歌詞移到真正唱到的時間。一切都在這台 Mac 上進行，不會錄音，也不會傳送。"),
         ("Languages it can hear", "聽得懂的語言"),
         ("Ready: %@.", "可使用：%@。"),
         ("Not on this Mac yet: %@.", "這台 Mac 尚未加入：%@。"),
@@ -976,5 +975,11 @@ enum TraditionalChineseStrings {
         ("Songs lined up by listening and right from the first second now: %ld. Only numbers are kept, on this Mac.", "已透過聆聽對齊、現在從第一秒起就準確的歌曲：%ld 首。只在這台 Mac 上儲存數字。"),
         ("Forget this song", "忘記這首歌"),
         ("Forget all", "全部忘記"),
+        ("LyricBar hears when each word is sung, moves the lyrics there, and remembers it for the next time. Lyrics without times get them this way too. It happens on this Mac: no sound is recorded or sent.", "LyricBar 會聽出每個字是什麼時候唱的，把歌詞移到那裡，並記住供下次使用。沒有時間的歌詞也會這樣得到時間。一切都在這台 Mac 上進行：不會錄下或傳送任何聲音。"),
+        ("Vocaloid lyrics from VocaDB", "來自 VocaDB 的 Vocaloid 歌詞"),
+        ("Asked when nothing else has the song. Its lyrics are text only, so the words are timed by hearing the song once. Sends the song's name to vocadb.net.", "其他來源都沒有這首歌時才會查詢。它的歌詞只有文字，所以要聽過一次歌曲才能為每個字定時。會把歌名傳送到 vocadb.net。"),
+        ("The video's description", "影片的說明"),
+        ("Many labels write the lyrics under their music videos on YouTube", "許多唱片公司會把歌詞寫在 YouTube 音樂影片的說明裡"),
+        ("A community database of Vocaloid songs, text only", "Vocaloid 歌曲的社群資料庫，只有文字"),
     ]
 }

@@ -315,6 +315,7 @@ enum SettingsIndex {
             row("Word-by-word lyrics from Kugou", "karaoke source chinese 酷狗"),
             row("Apple Music's word-by-word lyrics from Better Lyrics", "karaoke source"),
             row("Look songs up by their names on Apple Music", "korean english artist alias itunes search not found missing"),
+            row("Vocaloid lyrics from VocaDB", "miku vocaloid japanese source ボカロ 初音 lyrics"),
             row("Lyrics folder", "lrc files own local import"),
             row("Save the lyrics I find into it", "export download lrc file backup", or: "Lyrics folder"),
             row("Also search NetEase Cloud Music", "source chinese 網易雲"),

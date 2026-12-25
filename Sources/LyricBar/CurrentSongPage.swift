@@ -450,6 +450,10 @@ private struct SourcesList: View {
                  on: prefs.useBetterLyrics, used: used == "Better Lyrics"),
             Item(id: "netease", title: "NetEase", detail: tr("A large Chinese catalogue, used when the others have nothing"),
                  on: prefs.useNetEase, used: used == "NetEase"),
+            Item(id: "description", title: tr("The video's description"), detail: tr("Many labels write the lyrics under their music videos on YouTube"),
+                 on: prefs.youTubeEnabled, used: used == "the video's description"),
+            Item(id: "vocadb", title: "VocaDB", detail: tr("A community database of Vocaloid songs, text only"),
+                 on: prefs.useVocaDB, used: used == "VocaDB"),
         ]
     }
 

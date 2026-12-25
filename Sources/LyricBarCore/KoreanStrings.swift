@@ -913,7 +913,6 @@ enum KoreanStrings {
         ("No setting matches “%@”.", "“%@”에 맞는 설정이 없어요."),
         ("Click a setting to go to it. Return opens the first one.", "설정을 클릭하면 바로 이동해요. Return 키는 첫 번째 항목을 열어요."),
         ("Try another word, such as font, volume or YouTube.", "글꼴, 음량, YouTube처럼 다른 단어로 찾아보세요."),
-        ("LyricBar hears the song and moves the lyrics to when the words are really sung. It happens on this Mac: nothing is recorded or sent.", "LyricBar가 노래를 듣고 실제로 부르는 순간에 가사를 맞춰요. 이 Mac 안에서만 처리하고 녹음하거나 보내지 않아요."),
         ("Languages it can hear", "들을 수 있는 언어"),
         ("Ready: %@.", "사용 가능: %@."),
         ("Not on this Mac yet: %@.", "아직 이 Mac에 없는 언어: %@."),
@@ -976,5 +975,11 @@ enum KoreanStrings {
         ("Songs lined up by listening and right from the first second now: %ld. Only numbers are kept, on this Mac.", "듣고 맞춰서 이제 첫 순간부터 맞는 곡: %ld곡. 이 Mac에 숫자만 저장해요."),
         ("Forget this song", "이 곡 잊기"),
         ("Forget all", "모두 잊기"),
+        ("LyricBar hears when each word is sung, moves the lyrics there, and remembers it for the next time. Lyrics without times get them this way too. It happens on this Mac: no sound is recorded or sent.", "LyricBar가 각 단어가 불리는 순간을 듣고 가사를 거기에 맞춘 뒤 다음을 위해 기억해요. 시간이 없는 가사도 이렇게 시간을 얻어요. 이 Mac 안에서만 처리하고 소리를 녹음하거나 보내지 않아요."),
+        ("Vocaloid lyrics from VocaDB", "VocaDB의 보컬로이드 가사"),
+        ("Asked when nothing else has the song. Its lyrics are text only, so the words are timed by hearing the song once. Sends the song's name to vocadb.net.", "다른 곳에 가사가 없을 때만 찾아요. 가사는 텍스트뿐이라 노래를 한 번 들으며 단어마다 시간을 맞춰요. 노래 제목을 vocadb.net으로 보내요."),
+        ("The video's description", "동영상 설명"),
+        ("Many labels write the lyrics under their music videos on YouTube", "많은 음반사가 YouTube 뮤직비디오 설명에 가사를 적어 둬요"),
+        ("A community database of Vocaloid songs, text only", "보컬로이드 노래 커뮤니티 데이터베이스, 텍스트만"),
     ]
 }

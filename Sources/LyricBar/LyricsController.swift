@@ -726,6 +726,7 @@ final class LyricsController: ObservableObject {
         let words: (any FallbackLyricsSource)? = wordSources.first
         let moreWords = Array(wordSources.dropFirst())
         let names: (any SongNameSource)? = store.prefs.useAppleNames ? AppleSongNames() : nil
+        let askVocaDB = store.prefs.useVocaDB
         let folderPath: String? = store.prefs.lyricsFolder.isEmpty ? nil : store.prefs.lyricsFolder
         let saveToFolder = store.prefs.saveLyricsToFolder && folderPath != nil
         let canSave = id.hasPrefix("spotify:track:") || id.hasPrefix("applemusic:")
@@ -792,6 +793,17 @@ final class LyricsController: ObservableObject {
                 guard !Task.isCancelled, self?.loadedTrackID == id else { return true }
                 self?.lookupTrace.append("used the lyrics saved in the song's own tags in Music")
                 EventLog.shared.note("lyrics: used the lyrics saved in the song's tags in Music (\(record.hasSynced ? "timed" : "text only"))")
+                self?.apply(record: record, trackID: id)
+                return true
+            }
+
+            /// Vocaloid songs, text only.
+            @MainActor func useVocaDB() async -> Bool {
+                guard askVocaDB, let record = await VocaDBSource().find(query, isVideo: isYouTube) else { return false }
+                guard !Task.isCancelled, self?.loadedTrackID == id else { return true }
+                self?.lookupTrace.append("VocaDB: found the lyrics (text only)")
+                EventLog.shared.note("lyrics: found on VocaDB (text only)")
+                cache.save(record, key: id)
                 self?.apply(record: record, trackID: id)
                 return true
             }
@@ -1025,6 +1037,8 @@ final class LyricsController: ObservableObject {
                 } else if await useSongTags() {
                     return
                 } else if await useDescription() {
+                    return
+                } else if await useVocaDB() {
                     return
                 } else if let failure = result.failure {
                     EventLog.shared.note("lyrics: lookup failed after \(took): \(failure)")

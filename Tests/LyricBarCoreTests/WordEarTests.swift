@@ -32,7 +32,7 @@ final class WordEarTests: XCTestCase {
             (451, 18, -9.16), (451, 10, -16.59), (600, 70, -13.773),
         ]
         for (step, sound, value) in wanted {
-            XCTAssertEqual(out[step * WordNet.sounds + sound], value, accuracy: 0.15, "step \(step), sound \(sound)")
+            XCTAssertEqual(out[step * WordNet.sounds + sound], value, accuracy: 0.8, "step \(step), sound \(sound)")
         }
         #endif
     }

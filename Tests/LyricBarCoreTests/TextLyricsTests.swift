@@ -56,4 +56,23 @@ final class TextLyricsTests: XCTestCase {
         XCTAssertNil(DescriptionLyrics.find(in: "Credits\n" + crew, han: false))
         XCTAssertNil(DescriptionLyrics.find(in: "A short description.", han: false))
     }
+
+    func testVocaDBNeedsTheNameTheSingerAndTheLength() throws {
+        let text = verse.joined(separator: "\\n")
+        let json = Data("""
+        {"items":[
+          {"name":"紙の船","additionalNames":"Kami no Fune, Paper Boat","artistString":"Somebody feat. 初音ミク","lengthSeconds":200,"lyrics":[{"translationType":"Translation","value":"x"},{"translationType":"Original","value":"\(text)"}]}
+        ],"totalCount":1}
+        """.utf8)
+        func pick(_ title: String, _ artist: String, _ length: Double, video: Bool = false) -> LRCLIBRecord? {
+            VocaDBSource.pick(from: json, title: title, for: TrackQuery(title: title, artist: artist, album: "", duration: length), isVideo: video)
+        }
+        XCTAssertEqual(pick("紙の船", "Somebody", 202)?.id, VocaDBSource.recordID)
+        XCTAssertNotNil(pick("Paper Boat", "初音ミク", 201))
+        XCTAssertNil(pick("Paper Boat", "Another Singer", 200))
+        XCTAssertNil(pick("Paper Boat", "Somebody", 212))
+        XCTAssertNotNil(pick("Paper Boat", "Somebody", 212, video: true))
+        XCTAssertEqual(LyricSourceName.name(forRecordID: VocaDBSource.recordID), "VocaDB")
+        XCTAssertEqual(LyricSourceName.name(forRecordID: DescriptionLyrics.recordID), "the video's description")
+    }
 }

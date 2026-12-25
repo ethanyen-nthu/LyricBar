@@ -913,7 +913,6 @@ enum JapaneseStrings {
         ("No setting matches “%@”.", "「%@」に合う設定はありません。"),
         ("Click a setting to go to it. Return opens the first one.", "設定をクリックすると移動します。Returnキーで最初の項目を開きます。"),
         ("Try another word, such as font, volume or YouTube.", "フォント、音量、YouTubeなど、別の言葉でお試しください。"),
-        ("LyricBar hears the song and moves the lyrics to when the words are really sung. It happens on this Mac: nothing is recorded or sent.", "LyricBarが曲を聞き取り、実際に歌われるタイミングに歌詞を合わせます。処理はこのMacの中だけで、録音も送信もしません。"),
         ("Languages it can hear", "聞き取れる言語"),
         ("Ready: %@.", "使用可能：%@。"),
         ("Not on this Mac yet: %@.", "このMacにまだない言語：%@。"),
@@ -976,5 +975,11 @@ enum JapaneseStrings {
         ("Songs lined up by listening and right from the first second now: %ld. Only numbers are kept, on this Mac.", "聞き取りで合わせ、最初の1秒から合う曲：%ld曲。このMacに数値だけを保存します。"),
         ("Forget this song", "この曲を忘れる"),
         ("Forget all", "すべて忘れる"),
+        ("LyricBar hears when each word is sung, moves the lyrics there, and remembers it for the next time. Lyrics without times get them this way too. It happens on this Mac: no sound is recorded or sent.", "LyricBar は一語ずつ歌われる瞬間を聞き取り、歌詞をそこに合わせて、次回のために覚えます。時間のない歌詞にもこの方法で時間が付きます。すべてこの Mac 上で行われ、音は録音も送信もされません。"),
+        ("Vocaloid lyrics from VocaDB", "VocaDB のボカロ歌詞"),
+        ("Asked when nothing else has the song. Its lyrics are text only, so the words are timed by hearing the song once. Sends the song's name to vocadb.net.", "ほかのどこにも歌詞がないときに調べます。歌詞は文字だけなので、曲を一度聞いて一語ずつの時間を付けます。曲名を vocadb.net に送ります。"),
+        ("The video's description", "動画の説明欄"),
+        ("Many labels write the lyrics under their music videos on YouTube", "多くのレーベルが YouTube のミュージックビデオの説明欄に歌詞を書いています"),
+        ("A community database of Vocaloid songs, text only", "ボカロ曲のコミュニティデータベース（文字のみ）"),
     ]
 }

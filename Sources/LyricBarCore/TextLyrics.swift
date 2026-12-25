@@ -50,7 +50,7 @@ public enum DescriptionLyrics {
     public static let recordID = -3
 
     private static let heading = try! NSRegularExpression(
-        pattern: #"^\W*(full\s+)?(lyrics?|歌詞|歌词|가사|letras?|paroles|songtext|liedtext|testo)\b?[^\p{L}]*(lyrics?|歌詞|歌词)?\W*$"#, options: [.caseInsensitive])
+        pattern: #"^\W*(full\s+)?(lyrics?|歌詞|歌词|가사|letras?|paroles|songtext|liedtext|testo)[^\p{L}]*(lyrics?|歌詞|歌词)?\W*$"#, options: [.caseInsensitive])
 
     /// The words, one line each, or nil when the description holds none that can be told for sure. `han`: the song is named
     /// in Chinese or Japanese characters, so of two languages one under the other those lines are the sung ones.

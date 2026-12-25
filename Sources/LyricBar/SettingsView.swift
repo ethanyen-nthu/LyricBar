@@ -1632,7 +1632,7 @@ private struct LyricsPage: View {
                 if #available(macOS 14.2, *) {
                     ToggleRow(
                         title: tr("Listen to the music to line the lyrics up"),
-                        detail: tr("LyricBar hears the song and moves the lyrics to when the words are really sung. It happens on this Mac: nothing is recorded or sent."),
+                        detail: tr("LyricBar hears when each word is sung, moves the lyrics there, and remembers it for the next time. Lyrics without times get them this way too. It happens on this Mac: no sound is recorded or sent."),
                         isOn: $store.prefs.listenToAlign
                     )
                     if store.prefs.listenToAlign {
@@ -1691,6 +1691,11 @@ private struct LyricsPage: View {
                     title: tr("Look songs up by their names on Apple Music"),
                     detail: tr("Finds lyrics filed under another name, such as RESCENE for 리센느. Only asked when the usual name finds nothing or no word timing. Sends the song's name and artist to Apple's public search."),
                     isOn: $store.prefs.useAppleNames
+                )
+                ToggleRow(
+                    title: tr("Vocaloid lyrics from VocaDB"),
+                    detail: tr("Asked when nothing else has the song. Its lyrics are text only, so the words are timed by hearing the song once. Sends the song's name to vocadb.net."),
+                    isOn: $store.prefs.useVocaDB
                 )
                 Row(tr("Lyrics folder"), detail: lyricsFolderDetail) {
                     HStack(spacing: 8) {

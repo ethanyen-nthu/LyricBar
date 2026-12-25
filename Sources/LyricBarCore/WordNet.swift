@@ -150,6 +150,20 @@ public final class WordNet {
         vDSP_mmul(a, 1, b, 1, out, 1, vDSP_Length(m), vDSP_Length(n), vDSP_Length(p))
     }
 
+    /// Copies every `step`th number, and zeros where the row (`width` long, `from` being `shift` into it) has none.
+    @inline(__always)
+    private static func spreadOut(_ from: UnsafePointer<Float>, _ to: UnsafeMutablePointer<Float>, step: Int, shift: Int, width: Int, count: Int) {
+        let first = min(count, shift >= 0 ? 0 : (-shift + step - 1) / step)
+        let end = max(first, min(count, (width - 1 - shift) / step + 1))
+        if first > 0 { to.update(repeating: 0, count: first) }
+        if end < count { (to + end).update(repeating: 0, count: count - end) }
+        if step == 1 {
+            (to + first).update(from: from + first, count: end - first)
+        } else {
+            for i in first..<end { to[i] = from[i * step] }
+        }
+    }
+
     /// A layer that looks at a small window around every place. Pictures are kept channel by channel, row by row.
     private static func convolve(
         _ x: [Float], channels: Int, height: Int, width: Int, weights: [Float], bias: [Float],
@@ -178,11 +192,7 @@ public final class WordNet {
                                                 let iy = (top + r) * step - before + ky * spread
                                                 guard iy >= 0, iy < height else { to.update(repeating: 0, count: outWidth); continue }
                                                 let from = x.baseAddress! + (c * height + iy) * width
-                                                let shift = kx * spread - before
-                                                for ox in 0..<outWidth {
-                                                    let ix = ox * step + shift
-                                                    to[ox] = ix >= 0 && ix < width ? from[ix] : 0
-                                                }
+                                                spreadOut(from + (kx * spread - before), to, step: step, shift: kx * spread - before, width: width, count: outWidth)
                                             }
                                             line += 1
                                         }
@@ -231,10 +241,7 @@ public final class WordNet {
                                                     let from = x.baseAddress! + (c * height + iy) * width
                                                     // Always even, so this is exact below zero too.
                                                     let shift = (corner.x + 1 - kx) / 2
-                                                    for ox in 0..<width {
-                                                        let ix = ox + shift
-                                                        to[ox] = ix >= 0 && ix < width ? from[ix] : 0
-                                                    }
+                                                    spreadOut(from + shift, to, step: 1, shift: shift, width: width, count: width)
                                                 }
                                                 line += 1
                                             }
@@ -415,9 +422,12 @@ public final class WordNet {
         return out
     }
 
+    /// `x / 2 * (1 + erf(x / √2))` for x from -6 to 6.
+    private static let bends: [Float] = (0...1536).map { let x = Double($0) / 128 - 6; return Float(0.5 * x * (1 + erf(x * 0.5.squareRoot()))) }
+
     /// Brings the bands of every moment to the same size, and bends what is below zero (GELU).
     private static func settle(_ x: inout [Float], channels: Int, bands: Int, frames: Int, by a: [Float], plus c: [Float]) {
-        x.withUnsafeMutableBufferPointer { x in
+        bends.withUnsafeBufferPointer { bent in x.withUnsafeMutableBufferPointer { x in
             var mean = [Float](repeating: 0, count: frames), square = mean
             for channel in 0..<channels {
                 let base = x.baseAddress! + channel * bands * frames
@@ -430,11 +440,13 @@ public final class WordNet {
                     let row = base + f * frames, times = a[f], add = c[f]
                     for t in 0..<frames {
                         let v = (row[t] - mean[t]) * square[t] * times + add
-                        row[t] = v > 6 ? v : v < -6 ? 0 : 0.5 * v * (1 + erff(v * 0.70710678))
+                        // The bend from a table: it is wanted seventeen million times for one stretch.
+                        let at = min(max((v + 6) * 128, 0), 1535.99), whole = Int(at), part = at - Float(whole)
+                        row[t] = v >= 6 ? v : v <= -6 ? 0 : bent[whole] + (bent[whole + 1] - bent[whole]) * part
                     }
                 }
             }
-        }
+        } }
     }
 
     /// `x` holds one row after another; every row through the same weights.

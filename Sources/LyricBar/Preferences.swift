@@ -557,6 +557,8 @@ struct Preferences: Codable, Equatable {
     var useBetterLyrics = true
     /// Ask Apple's public search what a song is called abroad when its lyrics are not found under the name it plays as.
     var useAppleNames = true
+    /// Ask VocaDB, a community database of Vocaloid songs, when nothing else has the lyrics.
+    var useVocaDB = true
     /// The floating window lights up the words of the current line as they are sung.
     var overlayWordByWord = true
     /// Which set of defaults this copy has been given. Raised when a default is changed that people should also get
@@ -632,6 +634,8 @@ extension Preferences {
         useBetterLyrics = c.value(.useBetterLyrics, false)
         // New in 0.7.57. Someone who switched the other sources off wanted less asked about their songs, so it starts off for them.
         useAppleNames = c.value(.useAppleNames, useKugou || useBetterLyrics)
+        // New in 0.7.61, off for the same people.
+        useVocaDB = c.value(.useVocaDB, useKugou || useBetterLyrics)
         overlayWordByWord = c.value(.overlayWordByWord, overlayWordByWord)
         useAMLL = c.value(.useAMLL, useAMLL)
         lyricsFolder = c.value(.lyricsFolder, lyricsFolder)
