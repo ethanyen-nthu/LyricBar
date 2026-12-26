@@ -1623,6 +1623,9 @@ final class SelfTestRunner {
         app.showSettings()
         await settle(1)
         app.testingWindows.settings?.close()
+        await settle(0.5)
+        // Closing it ends the sample song.
+        controller.setDemo(true)
         await measure("a song, Settings closed again")
         store.prefs.topBarOnlyWhenMenuBarHidden = false
         store.prefs.topBarWordMode = .highlight
