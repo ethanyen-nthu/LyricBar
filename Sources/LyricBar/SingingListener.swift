@@ -61,6 +61,7 @@ final class SingingListener {
             finder.add(samples)
             return (finder.heardSeconds, ear?.add(samples) ?? false)
         }
+        func peek() { ear?.peek() }
         /// The song is over, or another one plays: what is left is looked at too.
         func finishWords() { ear?.finish() }
         /// Where the lines are with nothing known about when they come.
@@ -77,8 +78,8 @@ final class SingingListener {
         }
         /// Where the lines are sung, once the words say so clearly.
         func shift(times: [Double], range: ClosedRange<Double>) -> WordEar.Shift? {
-            // In less than that one verse can still pass for another.
-            guard let ear, times.count == sounds.count, ear.heardSeconds >= 35, var found = ear.shift(sounds, times: times, range: range, stretching: true), found.isClear else { return nil }
+            guard let ear, times.count == sounds.count, ear.heardSeconds >= 24, var found = ear.shift(sounds, times: times, range: range, stretching: true),
+                  ear.heardSeconds >= 35 ? found.isClear : found.isClearEarly else { return nil }
             found.by -= lateness.reduce(0, +) / Double(max(1, lateness.count))
             return found
         }
@@ -152,7 +153,7 @@ final class SingingListener {
         before = nil
         // Heard well enough with other lyrics already, there is no need to wait for more.
         var isDue = known != nil
-        var choices: [[LyricLine]]?, askedAt = 50.0
+        var choices: [[LyricLine]]?, askedAt = 50.0, lookedAt = 0.0
         // Where the lines were taken to be when that was last known: after the song it cannot be asked any more.
         var places = expected()
         @discardableResult func placeWords(last: Bool) async -> [Int: WordEar.Line] {
@@ -205,8 +206,12 @@ final class SingingListener {
                 silent = loud ? 0 : silent + 0.5
                 if silent > 45 { return "it heard only silence" }
                 let (seconds, moreWords) = await worker.add(samples)
-                if moreWords || isDue {
+                // Until the lyrics have their place it is looked at twice as often.
+                let isEarly = !moreWords && !isDue && hearWords && !isPlaced && places != nil && seconds > 28 && seconds < 110 && seconds - lookedAt >= 9
+                if isEarly { await worker.peek() }
+                if moreWords || isDue || isEarly {
                     isDue = false
+                    lookedAt = seconds
                     places = expected() ?? places
                     // The words themselves say where the lyrics belong long before the pattern of the singing does.
                     if !isPlaced, places != nil, seconds < 200 || known != nil {
@@ -231,6 +236,7 @@ final class SingingListener {
                             guard turn == mine, !Task.isCancelled else { return "stopped" }
                         }
                     }
+                    if isEarly, !isPlaced { continue }
                     let found = await placeWords(last: false)
                     guard turn == mine, !Task.isCancelled else { return "stopped" }
                     // With more of the song heard, whether it is sung a little faster or slower than the lyrics say.

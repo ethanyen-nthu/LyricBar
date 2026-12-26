@@ -139,7 +139,20 @@ public final class WordEar {
         }
     }
 
-    private func hear(_ sound: [Float], steps: Int, _ h: Int) {
+    /// Looks at what there is of the stretch already, before it is whole: it is heard again then. For when waiting would show.
+    public func peek() {
+        for h in hearings.indices {
+            let steps = hearings[h].waiting.count / WordNet.stride
+            guard steps > WordNet.margin + 60, steps < WordNet.steps else { continue }
+            let (power, counted) = (hearings[h].power, hearings[h].counted)
+            let sound = hearings[h].waiting + [Float](repeating: 0, count: max(0, WordNet.chunk - hearings[h].waiting.count))
+            // The end of it is cut off in the middle of a sound.
+            hear(sound, steps: steps - WordNet.margin / 2, h, isPeek: true)
+            (hearings[h].power, hearings[h].counted) = (power, counted)
+        }
+    }
+
+    private func hear(_ sound: [Float], steps: Int, _ h: Int, isPeek: Bool = false) {
         var sum = 0.0
         for sample in sound { sum += Double(sample * sample) }
         let level = (sum / Double(sound.count)).squareRoot()
@@ -149,7 +162,7 @@ public final class WordEar {
         hearings[h].counted += Double(sound.count)
         let gain = Float(min(60, Self.usualLoudness / (hearings[h].power / hearings[h].counted).squareRoot()))
         let (result, voice) = net.hearing(sound.map { $0 * gain })
-        if h == 0 { read(voice, from: hearings[h].waitingFrom, steps: steps) }
+        if h == 0, !isPeek { read(voice, from: hearings[h].waitingFrom, steps: steps) }
         let first = Int((hearings[h].waitingFrom / hearings[h].grid).rounded())
         for step in WordNet.margin..<max(WordNet.margin, steps) {
             let at = first + step
@@ -254,6 +267,10 @@ public final class WordEar {
 
         /// When what the lyrics have at `time` is sung.
         public func sung(_ time: Double) -> Double { time * stretch + by }
+
+        /// Whether that is so even after less than 35 seconds, when one verse can still pass for another: a third of the songs
+        /// after 30 seconds, and none wrongly.
+        public var isClearEarly: Bool { isClear && leadPerSound > 0.6 && agreement >= 0.7 }
 
         /// On 79 songs, about nine in ten were found after 42 seconds of singing, among all shifts from 20 seconds early to a minute
         /// and a half late, and none wrongly; another song's lyrics were given a place three times in 621. Lyrics that run

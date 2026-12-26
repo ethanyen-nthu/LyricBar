@@ -207,7 +207,7 @@ final class WordEarTests: XCTestCase {
         let speech = ProcessInfo.processInfo.environment["LYRICBAR_SPEECH"].flatMap { SpeechNet(file: URL(fileURLWithPath: $0)) }
         print("WORDS with the large network: \(speech == nil ? "no" : "yes")")
         var heardErrors: [Double] = [], guessErrors: [Double] = [], mixedErrors: [Double] = [], lineErrors: [Double] = [], givenErrors: [Double] = [], freeErrors: [Double] = []
-        var shifts: [Double: [Int]] = [:], sung: [Int] = [], picks: [Int] = [], passed: [(sounds: [[[Int]]], times: [Double])] = []
+        var shifts: [Double: [Int]] = [:], sung: [Int] = [], early: [Int] = [], picks: [Int] = [], passed: [(sounds: [[[Int]]], times: [Double])] = []
         var before: [[[Int]]]?, fooled = 0, number = 0, misplaced = 0, cutErrors: [Double] = [], paceErrors: [Double] = [], learnedErrors: [Double] = []
         var seed: UInt64 = 7
         func chance() -> Double { seed = seed &* 6_364_136_223_846_793_005 &+ 1_442_695_040_888_963_407; return Double(seed >> 40) / Double(1 << 24) }
@@ -276,20 +276,37 @@ final class WordEarTests: XCTestCase {
                 sung.append(isClear ? (offs[offs.count / 2] < 0.9 ? 1 : -1) : 0)
                 print(String(format: "WORDS %@ sung at %.2f: %@ (found %.3f %+.1f s, lead %.0f)", file, speed, isClear ? "off by \(offs[offs.count / 2])" : "not sure", found?.stretch ?? 0, found?.by ?? 0, found?.lead ?? 0))
             }
+            // Sooner than a whole stretch: what is looked at early changes nothing later.
+            do {
+                let start = rows[0].words[0], quick = WordEar(net: net, sampleRate: 48_000), usual = WordEar(net: net, sampleRate: 48_000)
+                let upTo = min(samples.count, Int((start + 30) * 48_000)), on = min(samples.count, upTo + 30 * 48_000)
+                quick.begin(at: 0)
+                usual.begin(at: 0)
+                quick.add(Array(samples[..<upTo]))
+                quick.peek()
+                let found = quick.shift(sounds, times: times.map { $0 - 9 }, range: -30...60, stretching: true)
+                let offs = zip(rows, times).map { $0.words[0] - $1 }.sorted(), right = 9 + offs[offs.count / 2]
+                early.append(found?.isClearEarly == true ? (abs((found?.sung(times[2] - 9) ?? -99) - times[2] + 9 - right) < 1.2 ? 1 : -1) : 0)
+                if number % 4 == 0 {
+                    quick.add(Array(samples[upTo..<on]))
+                    usual.add(Array(samples[..<on]))
+                    XCTAssertEqual(quick.shift(sounds, times: times, range: -12...12)?.by ?? 0, usual.shift(sounds, times: times, range: -12...12)?.by ?? 0, accuracy: 0.1)
+                }
+            }
             // The right lyrics among those of other songs, and only those of other songs.
             if passed.count >= 3 {
                 let begun = Date()
                 let wrong = passed.suffix(5).map { (sounds: $0.sounds, times: $0.times) }
-                let early = WordEar(net: net, sampleRate: 48_000)
-                early.begin(at: 0)
-                early.add(Array(samples.prefix(Int((rows[0].words[0] + 55) * 48_000))))
-                let with = early.pick(wrong + [(sounds, times.map { $0 - 6 })], range: -30...60), without = early.pick(wrong, range: -30...60)
+                let first = WordEar(net: net, sampleRate: 48_000)
+                first.begin(at: 0)
+                first.add(Array(samples.prefix(Int((rows[0].words[0] + 55) * 48_000))))
+                let with = first.pick(wrong + [(sounds, times.map { $0 - 6 })], range: -30...60), without = first.pick(wrong, range: -30...60)
                 picks.append(with == nil ? 0 : with?.index == wrong.count ? 1 : -1)
                 picks.append(without == nil ? 2 : -1)
                 // What was heard goes on with other lyrics.
-                let later = WordEar(net: net, sampleRate: 48_000, before: early.heard)
-                XCTAssertEqual(later.heardSeconds, early.heardSeconds)
-                XCTAssertEqual(later.shift(sounds, times: times, range: -12...12), early.shift(sounds, times: times, range: -12...12))
+                let later = WordEar(net: net, sampleRate: 48_000, before: first.heard)
+                XCTAssertEqual(later.heardSeconds, first.heardSeconds)
+                XCTAssertEqual(later.shift(sounds, times: times, range: -12...12), first.shift(sounds, times: times, range: -12...12))
                 print(String(format: "WORDS %@ right lyrics among others: %@; only others: %@ (%.1f s)", file, with == nil ? "none picked" : with?.index == wrong.count ? "picked" : "WRONG", without == nil ? "none picked" : "WRONG", Date().timeIntervalSince(begun)))
             }
             passed.append((sounds, times))
@@ -374,7 +391,9 @@ final class WordEarTests: XCTestCase {
         }
         print("WORDS sung 6% faster or slower: \(sung.filter { $0 == 1 }.count) of \(sung.count) found, \(sung.filter { $0 == -1 }.count) wrongly")
         print("WORDS lyrics picked by hearing: \(picks.filter { $0 == 1 }.count) of \(picks.count / 2) right, \(picks.filter { $0 == -1 }.count) wrong")
+        print("WORDS after only 30 s of singing: \(early.filter { $0 == 1 }.count) of \(early.count) found, \(early.filter { $0 == -1 }.count) wrongly")
         XCTAssertFalse(picks.contains(-1))
+        XCTAssertFalse(early.contains(-1))
         XCTAssertLessThanOrEqual(sung.filter { $0 == -1 }.count, 1)
         XCTAssertGreaterThanOrEqual(sung.filter { $0 == 1 }.count, sung.count / 2)
         XCTAssertLessThanOrEqual(misplaced, 1, "another song's lyrics were given a place")
