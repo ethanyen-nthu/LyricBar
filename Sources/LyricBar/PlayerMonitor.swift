@@ -18,6 +18,14 @@ struct PlaybackSnapshot: Equatable {
     /// How fast it plays, 1 for normal. Only a video in a browser can be anything else.
     var rate: Double = 1
 
+    /// Whether this only says again what `earlier` did: the same song, going on as expected. Then nothing has to be drawn anew.
+    func onlyRepeats(_ earlier: PlaybackSnapshot) -> Bool {
+        var same = self
+        same.position = earlier.position
+        same.sampledAt = earlier.sampledAt
+        return same == earlier && abs(position(at: sampledAt) - earlier.position(at: sampledAt)) < 0.04
+    }
+
     /// Where playback is now, extrapolated from the last sample.
     func position(at uptime: TimeInterval) -> TimeInterval {
         guard isPlaying else { return position }
@@ -460,7 +468,16 @@ final class PlayerMonitor: ObservableObject {
         }
     }
 
-    @objc private func pollTimerFired() { poll() }
+    private var beats = 0
+
+    /// Every second while something plays. A paused player is asked every third: it announces by itself when it goes on.
+    @objc private func pollTimerFired() {
+        beats += 1
+        let isResting = access == .granted && lastError == nil && !(snapshot?.isPlaying ?? false) && lastReplyAt != nil
+        guard !isResting || beats >= 3 else { return }
+        beats = 0
+        poll()
+    }
 
     /// Asks the music app what is playing right now, without waiting for the next tick.
     func refreshNow() { poll() }

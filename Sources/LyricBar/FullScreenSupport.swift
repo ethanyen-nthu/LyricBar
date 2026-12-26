@@ -3,6 +3,7 @@
 
 import AppKit
 import LyricBarCore
+import SwiftUI
 
 // Everything that decides whether a lyric window can be seen over another app's
 // full-screen window lives here, so the floating window, the top bar and the layout
@@ -53,6 +54,22 @@ enum WindowProbe {
     }
 }
 
+/// Whether a window is up. SwiftUI goes on drawing in a window that is ordered out, word by word, for nobody.
+@MainActor
+final class WindowShown: ObservableObject {
+    @Published var isShown = false
+}
+
+/// Draws its content only while the window is up.
+struct WhileShown<Content: View>: View {
+    @ObservedObject var window: WindowShown
+    let content: Content
+
+    var body: some View {
+        if window.isShown { content } else { Color.clear }
+    }
+}
+
 /// Keeps the lyric windows on screen when the Space changes, and writes down what happened.
 ///
 /// A full-screen app gets a Space of its own, and a window only follows into it if macOS
@@ -86,6 +103,9 @@ final class SpaceGuard {
     /// How many times the watch has had to put a window right, since LyricBar started.
     private(set) var recoveries = 0
     private var watchTimer: Timer?
+    /// Looks in a row at which the same windows were all drawn, and looks left out since.
+    private var steady = 0, skipped = 0
+    private var watchedLast: [ObjectIdentifier] = []
 
     init(lyricWindows: @escaping () -> [Watched], wantsDockIcon: @escaping () -> Bool) {
         self.lyricWindows = lyricWindows
@@ -137,7 +157,7 @@ final class SpaceGuard {
     }
 
     func diagnosticLines() -> [String] {
-        let watch = "Window watch: every 0.5 s while a lyric window is up; \(recoveries) repair\(recoveries == 1 ? "" : "s") so far, \(misses == 0 ? "windows drawn right now" : "a window is NOT drawn right now (\(misses) checks)")"
+        let watch = "Window watch: every 0.5 s while a lyric window is up, every 2 s once all is well; \(recoveries) repair\(recoveries == 1 ? "" : "s") so far, \(misses == 0 ? "windows drawn right now" : "a window is NOT drawn right now (\(misses) checks)")"
         guard !history.isEmpty else { return [watch, "Full-screen log: nothing yet, no Space change since LyricBar started"] }
         return [watch, "Full-screen log, oldest first:"] + history.map { "  " + $0 }
     }
@@ -146,8 +166,14 @@ final class SpaceGuard {
     @objc private func watchTick() {
         guard !isPaused(), CGDisplayIsAsleep(CGMainDisplayID()) == 0 else { misses = 0; return }
         let up = lyricWindows().filter { $0.window.isVisible && $0.window.alphaValue > 0.01 }
-        guard !up.isEmpty else { misses = 0; return }
+        guard !up.isEmpty else { misses = 0; watchedLast = []; return }
+        // The list of all windows is a lot to ask for. Once the same ones have been fine for five seconds, every other second does.
+        let which = up.map { ObjectIdentifier($0.window) }
+        if which != watchedLast { watchedLast = which; steady = 0 }
+        if steady >= 10, skipped < 3 { skipped += 1; return }
+        skipped = 0
         let missing = WindowProbe.notDrawn(up.map { $0.window })
+        steady = missing.isEmpty ? steady + 1 : 0
         guard !missing.isEmpty else {
             if misses > 0 { note("watch: drawn again after \(misses) check\(misses == 1 ? "" : "s")") }
             misses = 0
@@ -212,6 +238,7 @@ final class SpaceGuard {
     }
 
     @objc private func spaceChanged() {
+        steady = 0
         let front = NSWorkspace.shared.frontmostApplication?.localizedName ?? "unknown"
         note("Space changed (front app: \(front))")
         // Bring the lyric windows to the front of the Space that just appeared.

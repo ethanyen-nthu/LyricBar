@@ -189,6 +189,20 @@ final class WordEarTests: XCTestCase {
         }
     }
 
+    func testLyricsWithTheRightWordTimesAreConfirmed() {
+        let own = (0..<20).map { i in (0..<4).map { Double(i) * 5 + Double($0) * 0.5 } }
+        let heard = Dictionary(uniqueKeysWithValues: (0..<16).map { ($0, WordEar.Line(starts: own[$0].map { $0 + 0.1 }, score: -2)) })
+        XCTAssertTrue(WordEar.confirms(heard, own: own))
+        XCTAssertFalse(WordEar.confirms(heard.filter { $0.key < 10 }, own: own), "too little to go by")
+        XCTAssertFalse(WordEar.confirms(heard.mapValues { WordEar.Line(starts: $0.starts.map { $0 + 0.4 }, score: -2) }, own: own))
+        XCTAssertFalse(WordEar.confirms(heard, own: own.map { _ in [] }), "lines that came without word times")
+        let lines = own.enumerated().map { LyricLine(id: $0.offset, time: $0.element[0], text: "paper boats are leaving") }
+        var timing = SongTiming(fingerprint: SongTiming.fingerprint(of: lines), shift: 0, sureness: 0.9)
+        XCTAssertTrue(timing.needsHearing(lines))
+        timing.heardTimes = 3
+        XCTAssertFalse(timing.needsHearing(lines))
+    }
+
     func testWhatIsAlwaysHeardLateIsMovedBack() {
         XCTAssertEqual(WordSounds.lateness(of: ["Walking home", "一起回家"]), [0, 0.065])
         XCTAssertEqual(WordSounds.lateness(of: ["Walking home", "一緒", "かえろう", "집에 가자"]), [0, 0.045, 0.045, 0.045])

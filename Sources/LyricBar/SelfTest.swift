@@ -60,6 +60,12 @@ final class SelfTestRunner {
         let started = Date()
         notes.append("macOS \(ProcessInfo.processInfo.operatingSystemVersionString), \(NSScreen.screens.count) screen(s)")
 
+        if ProcessInfo.processInfo.environment["LYRICBAR_ONLY_WORK"] == "1" {
+            store.prefs.listenToAlign = false
+            await check("Work", "how much of a processor LyricBar needs") { await self.work(seconds: 20) }
+            return finish(took: Date().timeIntervalSince(started))
+        }
+
         await check("Updates", "a built app, zipped and unpacked as an update is, passes the signature check the updater runs") { try await self.updateVerification() }
 
         // First, while the app is still as it was at launch: nothing is playing.
@@ -77,6 +83,7 @@ final class SelfTestRunner {
         await check("Lyrics", "diagnostics report is complete") { await self.diagnostics() }
         await check("Windows", "top bar shows with its switch") { await self.topBarWindow() }
         await check("Windows", "top bar word-by-word modes (off, light up, reveal) all draw") { await self.wordModes() }
+        await check("Work", "how much of a processor LyricBar needs") { await self.work(seconds: 6) }
         await check("Windows", "a closed group in Settings opens by clicking anywhere on its row, and closes again") { await self.groupClick() }
         await check("Windows", "full-screen lyrics open and close") { await self.fullScreen() }
         await check("Windows", "every full-screen look, effect, line count and font draws, with and without a break") { await self.fullScreenOptions() }
@@ -1589,6 +1596,52 @@ final class SelfTestRunner {
         store.prefs.showTopBar = false
         guard seen == TopBarWordMode.allCases.count else { return .fail("the top bar had no line progress in \(TopBarWordMode.allCases.count - seen) mode(s)") }
         return .pass("\(seen) modes drew")
+    }
+
+    /// The share of one processor core the app uses while it does what it does all day.
+    private func work(seconds: Double) async -> Outcome {
+        func used() -> Double {
+            var usage = rusage()
+            getrusage(RUSAGE_SELF, &usage)
+            return Double(usage.ru_utime.tv_sec + usage.ru_stime.tv_sec) + Double(usage.ru_utime.tv_usec + usage.ru_stime.tv_usec) / 1_000_000
+        }
+        let before = store.prefs
+        defer { store.prefs = before }
+        var shares: [(name: String, share: Double)] = []
+        func measure(_ name: String) async {
+            await settle(1.5)
+            let (from, began) = (used(), Date())
+            await settle(seconds)
+            shares.append((name, (used() - from) / Date().timeIntervalSince(began) * 100))
+        }
+        controller.setDemo(false)
+        store.prefs.showOverlay = false
+        store.prefs.showTopBar = false
+        await measure("nothing playing")
+        controller.setDemo(true)
+        await measure("a song, no window")
+        app.showSettings()
+        await settle(1)
+        app.testingWindows.settings?.close()
+        await measure("a song, Settings closed again")
+        store.prefs.topBarOnlyWhenMenuBarHidden = false
+        store.prefs.topBarWordMode = .highlight
+        store.prefs.showTopBar = true
+        await measure("top bar")
+        store.prefs.topBarOnlyWhenMenuBarHidden = true
+        await measure("top bar only over a hidden menu bar")
+        store.prefs.showTopBar = false
+        store.prefs.showOverlay = true
+        store.prefs.overlayWordByWord = true
+        await measure("floating lyrics")
+        store.prefs.showOverlay = false
+        if app.fullScreen?.isShowing != true { app.toggleFullScreen() }
+        await measure("full screen")
+        if app.fullScreen?.isShowing == true { app.toggleFullScreen() }
+        await settle(1)
+        let text = shares.map { String(format: "%@ %.1f%%", $0.name, $0.share) }.joined(separator: ", ")
+        guard let idle = shares.first, idle.share < 8 else { return .fail("busy with nothing to do: \(text)") }
+        return .pass(text)
     }
 
     private func fullScreen() async -> Outcome {

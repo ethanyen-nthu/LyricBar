@@ -375,6 +375,19 @@ public final class WordEar {
         return Shift(by: slope.by, stretch: slope.stretch, lead: 0, leadPerSound: 0, agreement: near)
     }
 
+    /// Whether the word times the lyrics came with are the ones that are sung, so that there is nothing to learn from the rest of
+    /// the song. `own` is when each piece should be sung by those times; empty for a line that came without.
+    public static func confirms(_ heard: [Int: Line], own: [[Double]]) -> Bool {
+        var compared = 0, right = 0
+        for (i, line) in heard where line.score > -4 {
+            guard own.indices.contains(i), own[i].count >= 2, own[i].count == line.starts.count else { continue }
+            let off = zip(line.starts, own[i]).map { abs($0 - $1) }.sorted()
+            compared += 1
+            if off[off.count / 2] < 0.2 { right += 1 }
+        }
+        return compared >= 14 && right * 20 >= compared * 17
+    }
+
     /// Which of several lyrics are the ones that are sung, and where they belong: the ones that fit far better than any others.
     /// Nil when none does.
     public func pick(_ choices: [(sounds: [[[Int]]], times: [Double])], range: ClosedRange<Double>) -> (index: Int, shift: Shift)? {

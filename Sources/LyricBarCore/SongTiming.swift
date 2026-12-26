@@ -37,6 +37,8 @@ public struct SongTiming: Codable, Equatable, Sendable {
     public var words: [Int: [Double]]?
     /// Lines nobody sings in this version of the song.
     public var absent: Set<Int>?
+    /// How often most of the song was listened to for its words.
+    public var heardTimes: Int?
     public var savedAt: Date
 
     public init(fingerprint: String, shift: Double, sureness: Double, part: Break? = nil, moves: [Int: Double] = [:], words: [Int: [Double]]? = nil, savedAt: Date = Date()) {
@@ -61,6 +63,10 @@ public struct SongTiming: Codable, Equatable, Sendable {
 
     /// Whether single lines, and not only all of them together, are put somewhere else.
     public var changesLines: Bool { part != nil || !moves.isEmpty || absent?.isEmpty == false || words?.isEmpty == false }
+
+    /// Whether listening once more could still tell anything: not when nearly every line was heard, and what three times did not
+    /// bring a fourth will not either.
+    public func needsHearing(_ lines: [LyricLine]) -> Bool { share(of: lines) < 0.85 && (heardTimes ?? 0) < 3 }
 
     /// How many of these lines had their words heard, of those that have any.
     public func share(of lines: [LyricLine]) -> Double {

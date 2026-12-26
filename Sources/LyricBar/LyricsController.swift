@@ -586,7 +586,8 @@ final class LyricsController: ObservableObject {
 
     private func handleMonitorSnapshot(_ s: PlaybackSnapshot?) {
         guard !demoMode else { return }
-        snapshot = s
+        // The player is asked every second, and every new answer has all windows drawn anew.
+        if let s, let snapshot, s.onlyRepeats(snapshot) {} else { snapshot = s }
         guard let s else {
             resetLyrics()
             return
@@ -1424,7 +1425,7 @@ final class LyricsController: ObservableObject {
         let mark = SongTiming.fingerprint(of: plain)
         // Words heard before need not be heard again. Ones that came with the lyrics are heard too, to see whether they fit this recording.
         let known = songTimings[id].flatMap { $0.fingerprint == mark ? $0 : nil } ?? SongTiming(fingerprint: mark, shift: 0, sureness: 0)
-        let hearWords = duration > 0 && duration <= 1200 && (force || known.share(of: plain) < 0.85)
+        let hearWords = duration > 0 && duration <= 1200 && (force || known.needsHearing(plain))
         // What the person chose, or timed, is theirs.
         let source: Int = currentRecord?.id ?? 0
         let isFromThem = source == 0 || source == LyricsFolder.recordID || source == DescriptionLyrics.recordID
@@ -1446,6 +1447,16 @@ final class LyricsController: ObservableObject {
                 others = await self.lyricsToHear(for: id)
                 return others.map { WordPace.filled(LRC.parse($0.syncedLyrics ?? "")) }
             }
+            let ownTimesAreRight: @MainActor () -> Void = { [weak self] in
+                guard let self else { return }
+                if var timing = self.songTimings[id], timing.fingerprint == mark {
+                    timing.heardTimes = 3
+                    self.songTimings.keep(timing, for: id)
+                }
+                let before: String = self.wordNotes[id].map { $0 + "; " } ?? ""
+                self.wordNotes[id] = before + "the word times the lyrics came with are right, so the rest is not listened to"
+            }
+            var heardUpTo: Double = 0
             let why = await SingingListener.shared.follow(
                 song: id, lyrics: plain, duration: duration, range: range,
                 reading: { [weak self] in
@@ -1456,6 +1467,7 @@ final class LyricsController: ObservableObject {
                 heard: { [weak self] answer in
                     guard let self, !Task.isCancelled, self.loadedTrackID == id else { return false }
                     self.singingAnswers[id] = answer
+                    heardUpTo = answer.heard
                     guard !placed, !byWords else { return true }
                     self.singingNotes[id] = String(format: "%+.2f s, %.0f%% sure after %.0f s of the song", answer.shift, answer.sureness * 100, answer.heard)
                     guard SingingFinder.isSure(answer, range: range) else { return true }
@@ -1491,6 +1503,8 @@ final class LyricsController: ObservableObject {
                 },
                 drifted: { [weak self] line, by in self?.takeDrift(from: line, by: by, mark: mark, for: id) },
                 whole: { [weak self] in self?.takeWholeWords($0, plain: plain, mark: mark, for: id) },
+                // A video can still go another way than the song, with a scene in the middle.
+                confirmed: video ? nil : ownTimesAreRight,
                 others: (placed || isTheirs) ? nil : askOthers,
                 picked: { [weak self] which in
                     guard let self else { return }
@@ -1498,13 +1512,16 @@ final class LyricsController: ObservableObject {
                     self.takeOtherLyrics(record, for: id)
                 }
             )
+            // Most of the song was heard, whatever came of it.
+            if let self, hearWords, heardUpTo > duration * 0.7, var timing = self.songTimings[id], timing.fingerprint == mark {
+                timing.heardTimes = min(3, (timing.heardTimes ?? 0) + 1)
+                self.songTimings.keep(timing, for: id)
+            }
             guard let self, !Task.isCancelled, self.loadedTrackID == id else { return }
             self.singingNotes[id] = (self.singingNotes[id].map { $0 + "; " } ?? "") + "ended: " + why
         }
     }
 
-    /// Lyrics that are text only get the time of every word from the song itself: it is heard once, and from the next
-    /// time on they are timed.
     /// Songs whose lyrics were chosen by what is sung, among others of the same name.
     private var pickedByEar: Set<String> = []
 
@@ -1557,6 +1574,8 @@ final class LyricsController: ObservableObject {
         return timing.fingerprint == SongTiming.fingerprint(of: lines) && timing.share(of: lines) >= 0.5
     }
 
+    /// Lyrics that are text only get the time of every word from the song itself: it is heard once, and from the next
+    /// time on they are timed.
     private func timeByHearing(_ record: LRCLIBRecord, for id: String) {
         guard #available(macOS 14.2, *), store.prefs.listenToAlign, !demoMode, status == .estimated || status == .untimed, !listenAttempted.contains(id),
               let duration = snapshot?.duration, duration >= 60, duration <= 900, let text = record.plainLyrics else { return }

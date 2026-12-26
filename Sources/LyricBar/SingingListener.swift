@@ -63,6 +63,8 @@ final class SingingListener {
             return (finder.heardSeconds, ear?.add(samples) ?? false)
         }
         func peek() { ear?.peek() }
+        /// The words are known: only the pattern of the singing is followed from here on.
+        func stopWords() { ear = nil }
         /// The song is over, or another one plays: what is left is looked at too.
         func finishWords() { ear?.finish() }
         /// Where the lines are with nothing known about when they come.
@@ -118,7 +120,7 @@ final class SingingListener {
     /// seconds and once more when the song is over, and `shifted` how much later than their times all lines are sung, as soon as that is clear, and `drifted` from which line on they come at yet another time, as after a scene in the middle of a video; `expected` says when each line should be sung as far as is known by then,
     /// and nil for lyrics that are text only. When the words of the song do not fit after most of a minute, `others` is asked for other
     /// lyrics it could have, and if one of them does, `picked` gets its place among them: the caller starts again with those, and
-    /// what was heard of `song` until then still counts. When the song is over and hardly any line was where it should be, `whole`
+    /// what was heard of `song` until then still counts. With `confirmed`, the words are no longer listened for once those the lyrics came with prove right. When the song is over and hardly any line was where it should be, `whole`
     /// gets where they are without any regard to their times, if that can be told.
     func follow(
         song: String = "",
@@ -134,9 +136,11 @@ final class SingingListener {
         shifted: @escaping @MainActor (_ found: WordEar.Shift, _ heard: Double) -> Void = { _, _ in },
         drifted: @escaping @MainActor (_ line: Int, _ by: Double) -> Void = { _, _ in },
         whole: @escaping @MainActor (WordEar.Whole) -> Void = { _ in },
+        confirmed: (@MainActor () -> Void)? = nil,
         others: (@MainActor () async -> [[LyricLine]])? = nil,
         picked: @escaping @MainActor (Int) -> Void = { _ in }
     ) async -> String {
+        var hearWords = hearWords
         let lines = lyrics.map { (time: $0.time, text: $0.text) }
         // Three quarters of the song: before that a break in the middle cannot be told from a wrong guess.
         let most = max(SingingFinder.shortest, min(duration * 0.75, SingingFinder.longest * 0.75))
@@ -247,6 +251,20 @@ final class SingingListener {
                         if off.count >= 3, off[off.count / 2] > 0.6 {
                             shifted(slope, seconds)
                             places = expected() ?? places
+                        }
+                    }
+                    // Two minutes in which the lyrics' own word times were right: they are for the rest too, and hearing is work.
+                    if let confirmed, isPlaced, !hasDrifted, seconds >= 100, let now = expected() {
+                        let own = lyrics.indices.map { i -> [Double] in
+                            guard let time = now[i], lyrics[i].words.count == LineProgress.tokens(lyrics[i].text).count else { return [] }
+                            return lyrics[i].words.map { time + $0.time - lyrics[i].time }
+                        }
+                        if WordEar.confirms(found, own: own) {
+                            hearWords = false
+                            await worker.stopWords()
+                            confirmed()
+                            guard turn == mine, !Task.isCancelled else { return "stopped" }
+                            continue
                         }
                     }
                     // The lines of the last minute do not fit any more, and the ones before did.

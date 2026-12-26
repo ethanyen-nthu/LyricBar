@@ -26,6 +26,7 @@ final class AuxWindow: NSObject, NSWindowDelegate {
     static var simulateWallpaper = false
 
     private var window: NSWindow?
+    private var isFilled = false
     private let title: String
     private let size: CGSize
     private let makeContent: () -> AnyView
@@ -54,35 +55,40 @@ final class AuxWindow: NSObject, NSWindowDelegate {
             w.appearance = PreferencesStore.shared.prefs.uiAppearance.nsAppearance
             w.isOpaque = false
             w.backgroundColor = .clear
-            // The window is a fixed size; the SwiftUI view fills it, title bar included.
-            let hosting = NSHostingView(rootView: makeContent())
-            hosting.sizingOptions = []
-            let base: NSView
-            if Self.simulateWallpaper {
-                base = WallpaperStandIn()
-            } else {
-                let glass = NSVisualEffectView()
-                // The system's sidebar material, as in System Settings, kept blurred when the
-                // window isn't in front: a sidebar that goes flat the moment it loses focus
-                // doesn't read as glass at all.
-                glass.material = .sidebar
-                glass.blendingMode = .behindWindow
-                glass.state = .active
-                base = glass
-            }
-            base.frame = NSRect(origin: .zero, size: size)
-            hosting.frame = base.bounds
-            hosting.autoresizingMask = [.width, .height]
-            base.addSubview(hosting)
-            w.contentView = base
-            w.setContentSize(size)
             w.standardWindowButton(.zoomButton)?.isEnabled = false
             w.delegate = self
             w.center()
             window = w
         }
+        if let window, !isFilled { fill(window) }
         NSApp.activate(ignoringOtherApps: true)
         window?.makeKeyAndOrderFront(nil)
+    }
+
+    private func fill(_ w: NSWindow) {
+        // The window is a fixed size; the SwiftUI view fills it, title bar included.
+        let hosting = NSHostingView(rootView: makeContent())
+        hosting.sizingOptions = []
+        let base: NSView
+        if Self.simulateWallpaper {
+            base = WallpaperStandIn()
+        } else {
+            let glass = NSVisualEffectView()
+            // The system's sidebar material, as in System Settings, kept blurred when the
+            // window isn't in front: a sidebar that goes flat the moment it loses focus
+            // doesn't read as glass at all.
+            glass.material = .sidebar
+            glass.blendingMode = .behindWindow
+            glass.state = .active
+            base = glass
+        }
+        base.frame = NSRect(origin: .zero, size: size)
+        hosting.frame = base.bounds
+        hosting.autoresizingMask = [.width, .height]
+        base.addSubview(hosting)
+        w.contentView = base
+        w.setContentSize(size)
+        isFilled = true
     }
 
     func close() {
@@ -91,5 +97,11 @@ final class AuxWindow: NSObject, NSWindowDelegate {
 
     func windowWillClose(_ notification: Notification) {
         onClose?()
+        // What is in it goes too, or it would go on drawing for nobody. The window itself stays, and with it its place.
+        Task { [weak self] in
+            guard let self, let window = self.window, !window.isVisible, !window.isMiniaturized else { return }
+            window.contentView = NSView(frame: NSRect(origin: .zero, size: self.size))
+            self.isFilled = false
+        }
     }
 }

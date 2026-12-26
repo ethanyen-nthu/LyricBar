@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Copyright (C) 2026 Ethanyen-nthu
 
+import Accelerate
 import Foundation
 
 /// Turns a short stretch of sound into the heights of a row of bars, low notes on the left. Pure
@@ -98,36 +99,19 @@ public struct SpectrumAnalyzer: Sendable {
         }
     }
 
-    /// An in-place radix-2 FFT; `re.count` and `im.count` are the same power of two.
+    /// For lengths up to 2^15; made once, and safe to use from anywhere.
+    private static let tables = vDSP_create_fftsetup(15, FFTRadix(kFFTRadix2))
+
+    /// An in-place FFT; `re.count` and `im.count` are the same power of two, 8 to 32,768.
     static func fft(_ re: inout [Float], _ im: inout [Float]) {
-        let n = re.count
-        var j = 0
-        for i in 1..<n {
-            var bit = n >> 1
-            while j & bit != 0 { j ^= bit; bit >>= 1 }
-            j ^= bit
-            if i < j { re.swapAt(i, j); im.swapAt(i, j) }
-        }
-        var length = 2
-        while length <= n {
-            let angle = -2 * Float.pi / Float(length)
-            let wr = cos(angle), wi = sin(angle)
-            var start = 0
-            while start < n {
-                var cr: Float = 1, ci: Float = 0
-                for k in 0..<length / 2 {
-                    let a = start + k, b = a + length / 2
-                    let tr = re[b] * cr - im[b] * ci
-                    let ti = re[b] * ci + im[b] * cr
-                    re[b] = re[a] - tr; im[b] = im[a] - ti
-                    re[a] += tr; im[a] += ti
-                    let next = cr * wr - ci * wi
-                    ci = cr * wi + ci * wr
-                    cr = next
-                }
-                start += length
+        precondition(re.count == im.count && re.count.nonzeroBitCount == 1 && re.count >= 8 && re.count <= 32_768)
+        guard let tables else { return }
+        let size = vDSP_Length(re.count.trailingZeroBitCount)
+        re.withUnsafeMutableBufferPointer { re in
+            im.withUnsafeMutableBufferPointer { im in
+                var both = DSPSplitComplex(realp: re.baseAddress!, imagp: im.baseAddress!)
+                vDSP_fft_zip(tables, &both, 1, size, FFTDirection(kFFTDirection_Forward))
             }
-            length <<= 1
         }
     }
 }

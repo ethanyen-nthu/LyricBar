@@ -130,6 +130,7 @@ final class TopBarController: NSObject {
     private var pointerAtTop = false
     private var lastWanted = false
     private let layoutModel = TopBarLayout()
+    private let onScreen = WindowShown()
     private var probe: (time: TimeInterval, reading: MenuBarReading) = (0, .unchecked)
     // What the last look found while the pointer was away from the top edge. Reaching
     // for the menu bar icon moves the pointer up, which changes the picture.
@@ -162,7 +163,7 @@ final class TopBarController: NSObject {
         panel.level = .lyricsOverFullscreen
         panel.collectionBehavior = .lyricPanel(overFullscreen: true)
 
-        let hosting = FlatHostingView(rootView: TopBarView(controller: controller, store: store, layout: layoutModel))
+        let hosting = FlatHostingView(rootView: WhileShown(window: onScreen, content: TopBarView(controller: controller, store: store, layout: layoutModel)))
         hosting.sizingOptions = []
         hosting.frame = NSRect(origin: .zero, size: panel.frame.size)
         hosting.autoresizingMask = [.width, .height]
@@ -432,6 +433,7 @@ final class TopBarController: NSObject {
         isShown = visible
 
         if visible {
+            onScreen.isShown = true
             // Say again where this window may go, in case something changed it, then order it in.
             placeWindow()
             panel.alphaValue = 0
@@ -449,6 +451,7 @@ final class TopBarController: NSObject {
                 try? await Task.sleep(nanoseconds: 200_000_000)
                 guard let self, !self.isShown else { return }
                 self.panel.orderOut(nil)
+                self.onScreen.isShown = false
             }
         }
     }

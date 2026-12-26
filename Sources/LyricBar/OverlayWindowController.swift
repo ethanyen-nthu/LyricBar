@@ -61,7 +61,8 @@ final class OverlayWindowController: NSObject {
     private var demoBeforeEditing = false
     private var shadowTask: Task<Void, Never>?
     private let hitMap = LineHitMap()
-    private var hosting: DraggableHostingView<OverlayView>?
+    private var hosting: DraggableHostingView<WhileShown<OverlayView>>?
+    private let onScreen = WindowShown()
 
     /// The floating window itself (used by the screenshot runner).
     var window: NSWindow { panel }
@@ -103,7 +104,7 @@ final class OverlayWindowController: NSObject {
 
         // The lyrics fill the window, so resizing the window resizes the lyrics area.
         let container = NSView(frame: NSRect(origin: .zero, size: panel.frame.size))
-        let hosting = DraggableHostingView(rootView: OverlayView(controller: controller, store: store, hitMap: hitMap))
+        let hosting = DraggableHostingView(rootView: WhileShown(window: onScreen, content: OverlayView(controller: controller, store: store, hitMap: hitMap)))
         self.hosting = hosting
         hosting.onClick = { [weak self] point in
             guard let self, let index = self.hitMap.line(at: point) else { return }
@@ -215,6 +216,7 @@ final class OverlayWindowController: NSObject {
         isShown = visible
 
         if visible {
+            onScreen.isShown = true
             applyWindowSettings(store.prefs)
             panel.alphaValue = 0
             panel.orderFrontRegardless()
@@ -231,6 +233,7 @@ final class OverlayWindowController: NSObject {
                 try? await Task.sleep(nanoseconds: 320_000_000)
                 guard let self, !self.isShown else { return }
                 self.panel.orderOut(nil)
+                self.onScreen.isShown = false
             }
         }
     }
