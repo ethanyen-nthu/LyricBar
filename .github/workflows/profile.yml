@@ -1,0 +1,33 @@
+name: Profile
+on:
+  push:
+    branches: [profile]
+jobs:
+  size:
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          xcodebuild -version; swift --version 2>&1 | head -1
+          cp Package.swift Package.keep
+          look() { swift build -c release --arch arm64 --arch x86_64 2>&1 | grep -E "error|warning: unknown|Compiling|Build" | tail -3; B="$(swift build -c release --arch arm64 --arch x86_64 --show-bin-path)/LyricBar"; ls -l "$B" | awk '{print $5}'; size -m "$B" | grep -E "Segment|architecture" | tr '\n' ' '; echo; ditto -c -k "$B" x.zip; echo "RESULT $1: $(stat -f%z "$B") bytes, zipped $(stat -f%z x.zip)"; }
+          look now
+          python3 - <<'P'
+          s=open('Package.keep').read()
+          a='.executableTarget(name: "LyricBar", dependencies: ["LyricBarCore", "LyricBarFiles"]'
+          assert a in s
+          open('p1','w').write(s.replace(a,a+', linkerSettings: [.unsafeFlags(["-Xlinker", "-x", "-Xlinker", "-S"])]'))
+          open('p2','w').write(s.replace(a,a+', linkerSettings: [.unsafeFlags(["-Xlinker", "-x", "-Xlinker", "-S", "-Xlinker", "-no_exported_symbols"])]'))
+          open('p3','w').write(s.replace(a,a+', swiftSettings: [.unsafeFlags(["-Osize"])], linkerSettings: [.unsafeFlags(["-Xlinker", "-x", "-Xlinker", "-S", "-Xlinker", "-no_exported_symbols"])]'))
+          P
+          for p in p1 p2 p3; do cp $p Package.swift; look $p; done
+          "$(swift build -c release --arch arm64 --arch x86_64 --show-bin-path)/LyricBar" --version || true
+  unused:
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          brew install -q periphery 2>&1 | tail -2 || brew install -q peripheryapp/periphery/periphery
+          periphery scan --retain-objc-accessible --retain-swift-ui-previews --disable-update-check 2>&1 | sed "s#$PWD/##" | grep -E "warning|error" | sort | uniq > unused.txt; wc -l unused.txt; sed 's/^/UNUSED /' unused.txt
