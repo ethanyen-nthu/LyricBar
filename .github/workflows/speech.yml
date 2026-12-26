@@ -1,6 +1,6 @@
 name: Speech network
-# Packs the large network for hearing words and attaches it to the release it is asked for: a release whose tag starts with
-# "speech-". The app fetches it from there. It is made once, not with every version.
+# Packs the large network for hearing words at four bits a number and attaches it to the release speech-1. The app fetches the
+# smaller file in speech-2, which scripts/word-model/small.py makes out of this one.
 on:
   release:
     types: [published]
@@ -8,7 +8,7 @@ permissions:
   contents: write
 jobs:
   pack:
-    if: startsWith(github.event.release.tag_name, 'speech-')
+    if: github.event.release.tag_name == 'speech-1'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

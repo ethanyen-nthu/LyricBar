@@ -7,7 +7,7 @@ import LyricBarCore
 import Network
 
 /// The large network for hearing words (`SpeechNet`), used for songs in Chinese, Japanese and Korean, and for others while the Mac is
-/// plugged in. It is many times the size of the app, so it is only fetched when somebody turns it on in Settings, and thrown away
+/// plugged in. It is several times the size of the app, so it is only fetched when somebody turns it on in Settings, and thrown away
 /// when they turn it off. The small networks, which are in the app, do the work without it.
 ///
 /// It comes from LyricBar's own releases on GitHub, is compared with its known fingerprint before it is used, and is not
@@ -22,11 +22,14 @@ final class SpeechModelStore: ObservableObject {
 
     @Published private(set) var state: State = .missing
 
-    /// A new network gets a new name, and the old one is thrown away.
-    private nonisolated static let name = "speech-1.model"
-    private static let size = 190_643_776
-    private static let fingerprint = "05bfb298bd1ba8836e70a14157735b55fd92059177e93734cb3e1c0c9aa3f264"
-    private static let source = URL(string: "https://github.com/ethanyen-nthu/LyricBar/releases/download/speech-1/speech-1.model")!
+    /// A new network gets a new name.
+    private nonisolated static let name = "speech-2.model"
+    /// The same network, stored less tightly, as versions up to 0.7.69 fetched it (190 MB). It hears as well, so who has it keeps it:
+    /// nothing is fetched again unasked. Turning the setting off and on again brings the small one.
+    private nonisolated static let olderName = "speech-1.model"
+    private static let size = 77_869_344
+    private static let fingerprint = "74f74aa1e95989e569a3360c497eb28df6503c4c986add5497d35e6f145fbebd"
+    private static let source = URL(string: "https://github.com/ethanyen-nthu/LyricBar/releases/download/speech-2/speech-2.model")!
 
     /// Only Macs with an Apple chip are fast enough for it.
     nonisolated static var isForThisMac: Bool {
@@ -43,8 +46,8 @@ final class SpeechModelStore: ObservableObject {
 
     /// Where the network is, when it is there.
     nonisolated static var file: URL? {
-        guard isForThisMac, let file = folder?.appendingPathComponent(name), FileManager.default.fileExists(atPath: file.path) else { return nil }
-        return file
+        guard isForThisMac, let folder else { return nil }
+        return [name, olderName].map { folder.appendingPathComponent($0) }.first { FileManager.default.fileExists(atPath: $0.path) }
     }
 
     private var work: Task<Void, Never>?
@@ -102,7 +105,8 @@ final class SpeechModelStore: ObservableObject {
         work?.cancel()
         work = nil
         state = .missing
-        if let file = Self.folder?.appendingPathComponent(Self.name) { try? FileManager.default.removeItem(at: file) }
+        guard let folder = Self.folder else { return }
+        for name in [Self.name, Self.olderName] { try? FileManager.default.removeItem(at: folder.appendingPathComponent(name)) }
     }
 
     /// Whether this Mac is on a network that does not cost by the amount, or is asked to be careful with it.
@@ -128,7 +132,7 @@ final class SpeechModelStore: ObservableObject {
     func fetch(into folder: URL) async throws -> URL {
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let free = try folder.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey]).volumeAvailableCapacityForImportantUsage ?? .max
-        guard free > 2_000_000_000 else { throw Problem(errorDescription: "less than 2 GB are free on this Mac") }
+        guard free > 1_000_000_000 else { throw Problem(errorDescription: "less than 1 GB is free on this Mac") }
         state = .fetching(0)
         var request = URLRequest(url: Self.source)
         request.allowsExpensiveNetworkAccess = false

@@ -338,7 +338,7 @@ struct Preferences: Codable, Equatable {
     var youTubeAlign = true
     /// On unless turned off (macOS asks for System Audio Recording and Speech Recognition the first time). Listen to the music itself (on this Mac, with Apple's speech recognition) and start or move the lyrics to when the words are really sung.
     var listenToAlign = true
-    /// Hear the words with the large network too (Macs with an Apple chip). It is 190 MB to fetch, so only who asks for it gets it.
+    /// Hear the words with the large network too (Macs with an Apple chip). It is 78 MB to fetch, so only who asks for it gets it.
     /// (Up to 0.7.67 this was `useSpeechModel`, on for everybody; what was saved under that name was nobody's choice.)
     var getSpeechModel = false
     /// Skip a YouTube video that lists no music, has no music hashtags and is not in the Music category (a podcast, a lecture), instead of looking up lyrics for it.

@@ -14,6 +14,6 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Fetch the network
-        run: curl -sLo speech.model https://github.com/ethanyen-nthu/LyricBar/releases/download/speech-1/speech-1.model
+        run: curl -sLo speech.model https://github.com/ethanyen-nthu/LyricBar/releases/download/speech-2/speech-2.model
       - name: Run it
         run: sysctl -n machdep.cpu.brand_string hw.ncpu; LYRICBAR_SPEECH="$PWD/speech.model" swift test -c release -Xswiftc -enable-testing --filter SpeechNetTests 2>&1 | tee out.txt | grep -E "SPEECH|error|Executed" ; grep -q "0 failures" out.txt

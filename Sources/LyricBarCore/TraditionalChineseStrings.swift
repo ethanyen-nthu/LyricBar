@@ -987,7 +987,7 @@ enum TraditionalChineseStrings {
         ("It could not be fetched just now. LyricBar tries again later.", "目前無法取得，LyricBar 稍後會再試。"),
         ("The time set for this song did not fit, so LyricBar lined it up by listening", "這首歌設定的時間不符，LyricBar 已改用聆聽對齊"),
         ("Found lyrics that fit what is sung", "找到符合演唱內容的歌詞"),
-        ("A larger network listens too, so fewer words end up in the wrong place, mostly in Chinese, Japanese and Korean songs. Turning this on downloads 190 MB. Turning it off deletes them again.", "再加上一個較大的網路一起聽，放錯位置的字更少，對中文、日文和韓文歌曲最有幫助。開啟後會下載 190 MB，關閉後會刪除。"),
+        ("A larger network listens too, so fewer words end up in the wrong place, mostly in Chinese, Japanese and Korean songs. Turning this on downloads 78 MB. Turning it off deletes them again.", "再加上一個較大的網路一起聽，放錯位置的字更少，對中文、日文和韓文歌曲最有幫助。開啟後會下載 78 MB，關閉後會刪除。"),
         ("Not downloaded.", "尚未下載。"),
         ("The download starts when this Mac is on Wi-Fi or a cable.", "這台 Mac 連上 Wi-Fi 或有線網路後就會開始下載。"),
     ]

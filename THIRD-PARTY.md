@@ -96,8 +96,8 @@ common (code under the Apache License 2.0, data under
 
 ## Hearing words more exactly: Omnilingual ASR
 
-On Macs with an Apple chip LyricBar fetches `speech-1.model` from its own releases once. It is the 300M CTC model of
+On Macs with an Apple chip LyricBar fetches `speech-2.model` from its own releases when somebody turns that on in Settings. It is the 300M CTC model of
 [Omnilingual ASR](https://github.com/facebookresearch/omnilingual-asr), Copyright 2025 (c) Meta Platforms, Inc. and affiliates, under the
 [Apache License 2.0](https://www.apache.org/licenses/LICENSE-2.0) (the notice is next to the file), as converted by
-[sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx). Changed: its numbers are rounded to four bits (`scripts/word-model/big.py`). The code
+[sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx). Changed: its numbers are rounded to about two bits each (`scripts/word-model/small.py`). The code
 that runs it is LyricBar's own.

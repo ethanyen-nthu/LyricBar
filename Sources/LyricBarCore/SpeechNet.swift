@@ -7,8 +7,8 @@ import Foundation
 /// A large network that writes down speech in many languages (Omnilingual ASR, 300M, CTC, by Meta; Apache License 2.0). It is
 /// not asked what is sung, which the lyrics say already, but how likely every letter or character is at every moment.
 ///
-/// The voice goes in alone, as `WordNet` takes it out of the song. The numbers stay in their file, four bits each, and are
-/// unpacked one layer at a time, so that the network takes little memory. `scripts/word-model/big.py` makes the file.
+/// The voice goes in alone, as `WordNet` takes it out of the song. The numbers stay in their file, about two bits each, and are
+/// unpacked one layer at a time, so that the network takes little memory. `scripts/word-model/small.py` makes the file.
 public final class SpeechNet {
     public static let sampleRate = 16_000.0
     /// Samples and seconds from one step to the next.
@@ -17,7 +17,7 @@ public final class SpeechNet {
     /// "Nothing new", and the gap between two words.
     public static let nothing = 0, gap = 4
 
-    private enum Kind: UInt8 { case floats, bytes, nibbles, text }
+    private enum Kind: UInt8 { case floats, bytes, nibbles, text, coded }
     private struct Entry {
         var kind: Kind
         var rows: Int
@@ -56,8 +56,9 @@ public final class SpeechNet {
             case .bytes: bytes = size / 32 * 34
             case .nibbles: bytes = size / 32 * 18
             case .text: bytes = size
+            case .coded: bytes = 16 + rows * 9 + columns * 4
             }
-            guard place >= 0, place % 16 == 0, place + bytes <= data.count, kind == .floats || kind == .text || size % 32 == 0 else { return nil }
+            guard place >= 0, place % 16 == 0, place + bytes <= data.count, kind == .floats || kind == .text || kind == .coded || size % 32 == 0 else { return nil }
             found[name] = Entry(kind: kind, rows: rows, columns: columns, at: place)
         }
         entries = found
@@ -109,6 +110,7 @@ public final class SpeechNet {
         data.withUnsafeBytes { all in
             let from = all.baseAddress! + entry.at
             guard entry.kind != .floats else { memcpy(out, from, size * 4); return }
+            guard entry.kind != .coded else { Self.decode(entry, from, end: all.baseAddress! + all.count, into: out); return }
             // First what each group of 32 is to be multiplied by, then the groups.
             var steps = [Float](repeating: 0, count: blocks)
             steps.withUnsafeMutableBufferPointer { steps in
@@ -130,6 +132,72 @@ public final class SpeechNet {
                     let row = UnsafeRawPointer(packed + b * 32), to = UnsafeMutableRawPointer(out + b * 32), step = steps[b]
                     to.storeBytes(of: SIMD16<Float>(row.loadUnaligned(as: SIMD16<Int8>.self)) * step, as: SIMD16<Float>.self)
                     (to + 64).storeBytes(of: SIMD16<Float>((row + 16).loadUnaligned(as: SIMD16<Int8>.self)) * step, as: SIMD16<Float>.self)
+                }
+            }
+        }
+    }
+
+    /// Numbers written in as few bits as their odds allow (rANS): whole ones, to be multiplied by a step for their row and one
+    /// for their column. Rows that are about as busy share their odds. Every block of rows stands alone, so all cores can help.
+    private static func decode(_ entry: Entry, _ from: UnsafeRawPointer, end: UnsafeRawPointer, into out: UnsafeMutablePointer<Float>) {
+        let rows = entry.rows, columns = entry.columns
+        let head = from.assumingMemoryBound(to: UInt32.self)
+        let perBlock = Int(head[0]), blocks = Int(head[1]), kinds = Int(head[2])
+        guard perBlock > 0, blocks == (rows + perBlock - 1) / perBlock, (1...256).contains(kinds) else { return }
+        let steps = (from + 16).assumingMemoryBound(to: Float.self), columnSteps = steps + rows
+        let kind = UnsafeRawPointer(columnSteps + columns).assumingMemoryBound(to: UInt8.self)
+        // For each of 4096 places: which number it stands for, how many places that number has, and how far into them this one is.
+        let places = UnsafeMutablePointer<UInt32>.allocate(capacity: kinds * 4096)
+        defer { places.deallocate() }
+        places.initialize(repeating: 0, count: kinds * 4096)
+        let odds = UnsafeRawPointer(kind + (rows + 3) / 4 * 4).assumingMemoryBound(to: UInt16.self)
+        var at = 0
+        for k in 0..<kinds {
+            // The first number that has odds, how many have, the odds of the mark for all others, and then theirs.
+            guard UnsafeRawPointer(odds + at + 3) <= end else { return }
+            let first = Int(odds[at]), many = Int(odds[at + 1])
+            guard first + many <= 254, UnsafeRawPointer(odds + at + 3 + many) <= end else { return }
+            var place = 0
+            for i in 0...many {
+                let number = i == many ? 254 : first + i, count = Int(odds[at + (i == many ? 2 : 3 + i)])
+                guard place + count <= 4096 else { return }
+                for j in 0..<count { places[k * 4096 + place + j] = UInt32(number) << 24 | UInt32(count - 1) << 12 | UInt32(j) }
+                place += count
+            }
+            at += 3 + many
+        }
+        let starts = UnsafeRawPointer(odds + (at + 1) / 2 * 2).assumingMemoryBound(to: UInt32.self)
+        guard UnsafeRawPointer(starts + blocks + 1) <= end else { return }
+        DispatchQueue.concurrentPerform(iterations: blocks) { b in
+            guard from + Int(starts[b]) + 32 <= end else { return }
+            let first = (from + Int(starts[b])).assumingMemoryBound(to: UInt32.self)
+            var words = UnsafeRawPointer(first + 8).assumingMemoryBound(to: UInt16.self)
+            withUnsafeTemporaryAllocation(of: UInt32.self, capacity: 8) { states in
+                for i in 0..<8 { states[i] = first[i] }
+                for r in (b * perBlock)..<min(rows, (b + 1) * perBlock) {
+                    // The file ends with room for one row more than there is, so that this is all there is to check.
+                    guard UnsafeRawPointer(words + columns * 2) <= end, Int(kind[r]) < kinds else { return }
+                    let table = places + Int(kind[r]) * 4096, step = steps[r], to = out + r * columns
+                    for c in 0..<columns {
+                        let i = c & 7
+                        var state = states[i]
+                        let place = table[Int(state & 4095)]
+                        state = (((place >> 12) & 4095) + 1) &* (state >> 12) &+ (place & 4095)
+                        if state < 65536 {
+                            state = state << 16 | UInt32(words.pointee)
+                            words += 1
+                        }
+                        states[i] = state
+                        var number = Int32(place >> 24) &- 127
+                        if number == 127 {
+                            number = Int32(Int16(bitPattern: words.pointee))
+                            words += 1
+                        }
+                        to[c] = Float(number)
+                    }
+                    var by = step
+                    vDSP_vsmul(to, 1, &by, to, 1, vDSP_Length(columns))
+                    vDSP_vmul(to, 1, columnSteps, 1, to, 1, vDSP_Length(columns))
                 }
             }
         }

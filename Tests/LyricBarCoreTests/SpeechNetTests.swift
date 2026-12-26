@@ -6,8 +6,8 @@ import XCTest
 @testable import LyricBarCore
 
 final class SpeechNetTests: XCTestCase {
-    /// The same numbers as the network gives when it is run by its makers' own tools, on a hummed tune.
-    func testTheLargeNetworkIsTheSameAsTheOriginal() throws {
+    /// The same numbers as the script that packed it says, on a hummed tune.
+    func testTheLargeNetworkIsReadAsItWasPacked() throws {
         guard let path = ProcessInfo.processInfo.environment["LYRICBAR_SPEECH"] else { throw XCTSkip("set LYRICBAR_SPEECH to the packed network") }
         let net = try XCTUnwrap(SpeechNet(file: URL(fileURLWithPath: path)))
         var phase = 0.0
@@ -28,8 +28,8 @@ final class SpeechNetTests: XCTestCase {
         print(String(format: "SPEECH the large network took %.2f s for 4 s", Date().timeIntervalSince(began)))
         XCTAssertEqual(out.count, 199 * 6)
         let expected: [Int: [Float]] = [
-            5: [-0.298, -7.268, -7.074, -8.351, -10.099, -13.455], 50: [-0.051, -7.119, -9.55, -10.686, -11.089, -14.207],
-            100: [-0.044, -6.958, -9.968, -11.15, -10.897, -14.435], 190: [-0.129, -5.769, -8.948, -9.824, -9.207, -14.546],
+            5: [-0.245, -5.836, -9.527, -10.2, -11.446, -13.341], 50: [-0.076, -6.205, -10.526, -10.87, -11.234, -14.79],
+            100: [-0.085, -5.807, -10.078, -10.762, -11.159, -14.924], 190: [-0.164, -7.639, -9.336, -10.477, -10.227, -14.459],
         ]
         for (t, row) in expected { for i in 0..<6 { XCTAssertEqual(out[t * 6 + i], row[i], accuracy: 0.1, "step \(t), \(i)") } }
         XCTAssertEqual(net.spelled(["Déjà 我們 don't"]).map { $0.map(\.count) }, [[4, 1, 1, 4]])

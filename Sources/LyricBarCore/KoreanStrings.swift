@@ -987,7 +987,7 @@ enum KoreanStrings {
         ("It could not be fetched just now. LyricBar tries again later.", "지금은 받지 못했습니다. LyricBar가 나중에 다시 시도합니다."),
         ("The time set for this song did not fit, so LyricBar lined it up by listening", "이 곡에 설정된 시간이 맞지 않아 LyricBar가 듣고 맞췄습니다"),
         ("Found lyrics that fit what is sung", "부르는 내용에 맞는 가사를 찾았습니다"),
-        ("A larger network listens too, so fewer words end up in the wrong place, mostly in Chinese, Japanese and Korean songs. Turning this on downloads 190 MB. Turning it off deletes them again.", "더 큰 네트워크가 함께 들어 잘못 놓이는 단어가 줄어듭니다. 중국어, 일본어, 한국어 노래에서 특히 도움이 됩니다. 켜면 190 MB를 내려받고, 끄면 삭제합니다."),
+        ("A larger network listens too, so fewer words end up in the wrong place, mostly in Chinese, Japanese and Korean songs. Turning this on downloads 78 MB. Turning it off deletes them again.", "더 큰 네트워크가 함께 들어 잘못 놓이는 단어가 줄어듭니다. 중국어, 일본어, 한국어 노래에서 특히 도움이 됩니다. 켜면 78 MB를 내려받고, 끄면 삭제합니다."),
         ("Not downloaded.", "내려받지 않았습니다."),
         ("The download starts when this Mac is on Wi-Fi or a cable.", "이 Mac이 Wi-Fi나 유선에 연결되면 내려받기를 시작합니다."),
     ]

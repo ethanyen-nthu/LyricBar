@@ -47,18 +47,9 @@ jobs:
               time.sleep(2)
           PY
           ls songs | wc -l
-      - uses: actions/cache@v4
-        id: speech
-        with:
-          path: speech.model
-          key: speech-${{ hashFiles('scripts/word-model/big.py') }}
-      - name: Pack the large network
-        if: steps.speech.outputs.cache-hit != 'true' && github.event_name == 'workflow_dispatch'
-        run: |
-          python3 -m venv v && v/bin/pip install -q onnx numpy
-          name=sherpa-onnx-omnilingual-asr-1600-languages-300M-ctc-int8-2025-11-12
-          curl -sL "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/$name.tar.bz2" | tar xj
-          v/bin/python scripts/word-model/big.py "$name" speech.model 4
+      - name: Fetch the large network
+        if: github.event_name == 'workflow_dispatch'
+        run: curl -sfLo speech.model https://github.com/ethanyen-nthu/LyricBar/releases/download/speech-2/speech-2.model
       - name: Hear their words
         env:
           LYRICBAR_SPEECH: ${{ github.event_name == 'workflow_dispatch' && format('{0}/speech.model', github.workspace) || '' }}

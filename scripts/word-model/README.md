@@ -46,6 +46,17 @@ These are finished records in English, French, German and Spanish. Covers and li
 
 ## The larger network
 
+The app fetches it at 78 MB (`speech-2.model`). `small.py` makes it out of what `big.py` packs (190 MB): numbers that matter little are rounded more, and what the rounding leaves over is made up for by the numbers after it. Both hear nearly the same, in words within 0.3 seconds (original programs):
+
+| | 365 MB, the original | 190 MB | 78 MB |
+| --- | --- | --- | --- |
+| 6 songs | 97.7% | 97.5% | 97.3% |
+| Mandarin, 4 recordings of GTSinger | 97.2% | 97.3% | 97.2% |
+| Japanese, 4 recordings | 79.6% | 79.6% | 78.6% |
+| Korean, 4 recordings | 83.7% | 84.0% | 83.2% |
+
+At 58 MB the songs fell to 96.9% and Japanese to 76.2%. The figures below were measured with the 190 MB file.
+
 `big.py` packs Omnilingual ASR (300M, CTC, Apache License 2.0) for `SpeechNet.swift`. It hears letters and characters, the small one speech sounds, and they make different mistakes: it says where each word probably starts, and the small one's fit is drawn there. All figures are words within 0.3 seconds.
 
 | | Small one | Both |

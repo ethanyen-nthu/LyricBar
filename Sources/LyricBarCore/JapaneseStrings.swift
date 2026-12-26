@@ -987,7 +987,7 @@ enum JapaneseStrings {
         ("It could not be fetched just now. LyricBar tries again later.", "今は取得できませんでした。LyricBar が後でもう一度試します。"),
         ("The time set for this song did not fit, so LyricBar lined it up by listening", "この曲に設定された時間が合わなかったため、LyricBar が聴いて合わせました"),
         ("Found lyrics that fit what is sung", "歌っている内容に合う歌詞が見つかりました"),
-        ("A larger network listens too, so fewer words end up in the wrong place, mostly in Chinese, Japanese and Korean songs. Turning this on downloads 190 MB. Turning it off deletes them again.", "より大きなネットワークも一緒に聴き、ずれる言葉が減ります。特に中国語・日本語・韓国語の曲で効果があります。オンにすると 190 MB をダウンロードし、オフにすると削除します。"),
+        ("A larger network listens too, so fewer words end up in the wrong place, mostly in Chinese, Japanese and Korean songs. Turning this on downloads 78 MB. Turning it off deletes them again.", "より大きなネットワークも一緒に聴き、ずれる言葉が減ります。特に中国語・日本語・韓国語の曲で効果があります。オンにすると 78 MB をダウンロードし、オフにすると削除します。"),
         ("Not downloaded.", "ダウンロードしていません。"),
         ("The download starts when this Mac is on Wi-Fi or a cable.", "この Mac が Wi-Fi または有線につながるとダウンロードを始めます。"),
     ]
