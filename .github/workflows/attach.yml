@@ -1,0 +1,15 @@
+name: Attach the speech network
+# Puts the file on this branch into the release speech-2. The branch can go once that is done.
+on:
+  push:
+    branches: [speech-file]
+permissions:
+  contents: write
+jobs:
+  attach:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: sha256sum -c speech-2.model.sha256 && gh release upload speech-2 speech-2.model speech-2.model.sha256 speech-LICENSE.txt --clobber
+        env:
+          GH_TOKEN: ${{ github.token }}
