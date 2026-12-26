@@ -33,7 +33,7 @@ final class SingingListener {
     /// Does the counting away from the main thread, so nothing on the screen waits for it.
     private actor Worker {
         private var finder: SingingFinder
-        private let ear: WordEar?
+        private var ear: WordEar?
         private let sounds: [[[Int]]]
         private let pace: [[Double]]
         private let lateness: [Double]

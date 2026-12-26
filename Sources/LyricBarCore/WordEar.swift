@@ -61,6 +61,8 @@ public final class WordEar {
     private let sampleRate: Double
     private var hearings: [Hearing]
     private var reading: Reading?
+    /// What `together` last said, until more is heard: it is asked several times over.
+    private var both: [Float]?
     /// Seconds the large network may take for one stretch.
     private let patience: Double
     /// Whether the large network listens too. It stops when this Mac is too slow for it.
@@ -153,6 +155,7 @@ public final class WordEar {
     }
 
     private func hear(_ sound: [Float], steps: Int, _ h: Int, isPeek: Bool = false) {
+        both = nil
         var sum = 0.0
         for sample in sound { sum += Double(sample * sample) }
         let level = (sum / Double(sound.count)).squareRoot()
@@ -202,6 +205,7 @@ public final class WordEar {
 
     /// What all hearings say together, on the steps of the first.
     private func together() -> [Float] {
+        if let both { return both }
         var out = hearings[0].likely
         for other in hearings.dropFirst() {
             for at in hearings[0].isHeard.indices where hearings[0].isHeard[at] {
@@ -213,6 +217,7 @@ public final class WordEar {
                 }
             }
         }
+        both = out
         return out
     }
 
