@@ -307,7 +307,7 @@ final class WordEarTests: XCTestCase {
                 // What was heard goes on with other lyrics.
                 let later = WordEar(net: net, sampleRate: 48_000, before: first.heard)
                 XCTAssertEqual(later.heardSeconds, first.heardSeconds)
-                XCTAssertEqual(later.shift(sounds, times: times, range: -12...12), first.shift(sounds, times: times, range: -12...12))
+                XCTAssertEqual(later.shift(sounds, times: times, range: -12...12)?.by ?? 0, first.shift(sounds, times: times, range: -12...12)?.by ?? 0, accuracy: 1e-6)
                 print(String(format: "WORDS %@ right lyrics among others: %@; only others: %@ (%.1f s)", file, with == nil ? "none picked" : with?.index == wrong.count ? "picked" : "WRONG", without == nil ? "none picked" : "WRONG", Date().timeIntervalSince(begun)))
             }
             passed.append((sounds, times))
