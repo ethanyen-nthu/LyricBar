@@ -268,13 +268,14 @@ public final class WordEar {
         /// When what the lyrics have at `time` is sung.
         public func sung(_ time: Double) -> Double { time * stretch + by }
 
-        /// Whether that is so even after less than 35 seconds, when one verse can still pass for another: a third of the songs
-        /// after 30 seconds, and none wrongly.
+        /// Whether that is so even after less than 35 seconds, when one verse can still pass for another: 12 of 16 songs after
+        /// 30 seconds, and none wrongly.
         public var isClearEarly: Bool { isClear && leadPerSound > 0.6 && agreement >= 0.7 }
 
         /// On 79 songs, about nine in ten were found after 42 seconds of singing, among all shifts from 20 seconds early to a minute
         /// and a half late, and none wrongly; another song's lyrics were given a place three times in 621. Lyrics that run
-        /// 6% too fast or too slow were found in six of ten songs, and none of 120 from another song (`scripts/word-model`).
+        /// 6% too fast or too slow were found in 26 of 32 tries after a minute, none wrongly, and another song's never in 120
+        /// (`scripts/word-model`).
         public var isClear: Bool {
             agreement >= 0.5 && (stretch == 1 ? lead > 100 && leadPerSound > 0.5 : lead > 80 && leadPerSound > 0.4)
         }

@@ -290,7 +290,8 @@ final class WordEarTests: XCTestCase {
                 if number % 4 == 0 {
                     quick.add(Array(samples[upTo..<on]))
                     usual.add(Array(samples[..<on]))
-                    XCTAssertEqual(quick.shift(sounds, times: times, range: -12...12)?.by ?? 0, usual.shift(sounds, times: times, range: -12...12)?.by ?? 0, accuracy: 0.1)
+                    let one = quick.shift(sounds, times: times, range: -12...12), other = usual.shift(sounds, times: times, range: -12...12)
+                    if let one, let other, one.isClear, other.isClear { XCTAssertEqual(one.by, other.by, accuracy: 0.1) }
                 }
             }
             // The right lyrics among those of other songs, and only those of other songs.

@@ -28,6 +28,22 @@ Chinese, Japanese and Korean were tried on 24 recordings of [GTSinger](https://h
 
 What it cannot do: the first time a song plays, a line is heard only as it is sung, so its words are placed for the next time (a chorus gains at once). Rap, choirs and voices behind heavy effects do worse, and songs that play faster or slower than normal are not listened to.
 
+## Where the lyrics belong
+
+`WordEar.shift` tries every shift on what was heard so far, and then whether the lines lie on a slope: a cover is seldom sung at the speed of the original. On the 16 songs above, with the app's own code:
+
+| | Found | Wrongly |
+|---|---|---|
+| 37 seconds late, after 30 s of singing | 12 of 16 (9 s late in this one) | 0 |
+| after 42 s | 13 of 16 | 0 |
+| after 60 s | 14 of 16 | 0 |
+| Lyrics 6% too fast or too slow and 8 s off, after 60 s | 26 of 32 | 0 |
+| A scene of 15 s in the middle, after 50 s | 12 of 16 | 0 |
+| The right lyrics among those of five other songs, after 55 s | 11 of 13 | 0 |
+| Only those of five other songs | none taken | 0 of 13 |
+
+These are finished records in English, French, German and Spanish. Covers and live versions in other languages have not been measured.
+
 ## The larger network
 
 `big.py` packs Omnilingual ASR (300M, CTC, Apache License 2.0) for `SpeechNet.swift`. It hears letters and characters, the small one speech sounds, and they make different mistakes: it says where each word probably starts, and the small one's fit is drawn there. All figures are words within 0.3 seconds.
