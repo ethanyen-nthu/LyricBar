@@ -63,9 +63,10 @@ final class SelfTestRunner {
         await check("Updates", "a built app, zipped and unpacked as an update is, passes the signature check the updater runs") { try await self.updateVerification() }
 
         // First, while the app is still as it was at launch: nothing is playing.
+        // The window steps aside a while after the launch, so nothing that takes long may come before this.
+        await check("Launch", "with nothing playing the window says what it waits for, then steps aside") { await self.launchWithNothingPlaying() }
         await check("Lyrics", "this copy of the app hears when words are said") { await self.hearsWords() }
         await check("Updates", "the large network for hearing words can be fetched, is the right one, and runs") { try await self.speechNetwork() }
-        await check("Launch", "with nothing playing the window says what it waits for, then steps aside") { await self.launchWithNothingPlaying() }
 
         // Listening is on for a new install; the checks below have no audio to listen to, and with it on a song that has
         // just started waits for a first line that never comes.
