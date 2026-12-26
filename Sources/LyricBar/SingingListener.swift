@@ -245,14 +245,13 @@ final class SingingListener {
 /// The networks that make out sung words, read from the app's own files when a song needs them and let go afterwards.
 enum WordModel {
     private static let lock = NSLock()
-    static let lexicon: WordSounds.Lexicon? = Bundle.main.url(forResource: "words", withExtension: "sounds")
-        .flatMap { try? String(contentsOf: $0, encoding: .utf8) }.map { WordSounds.Lexicon(text: $0) }
+    static let lexicon: WordSounds.Lexicon? = Embedded.sounds.map { WordSounds.Lexicon(text: $0) }
     private static weak var loaded: WordNet?
 
     static func shared() -> WordNet? {
         lock.lock(); defer { lock.unlock() }
         if let loaded { return loaded }
-        guard let file = Bundle.main.url(forResource: "words", withExtension: "model"), let data = try? Data(contentsOf: file) else { return nil }
+        guard let data = Embedded.words else { return nil }
         let net = WordNet(model: data)
         loaded = net
         return net

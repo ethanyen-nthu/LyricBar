@@ -550,6 +550,7 @@ final class LyricsController: ObservableObject {
         }
         if let id = snapshot?.trackID {
             out.append("Listening to the music to line the lyrics up: \(store.prefs.listenToAlign ? (listenNotes[id] ?? "not started yet") : "off in Settings")")
+            out.append("Small networks for hearing words: \(WordModel.shared() == nil ? "MISSING from this copy of the app" : "in the app")\(WordModel.lexicon == nil ? ", pronunciations missing" : "")")
             out.append("Large network for hearing words: \(store.prefs.useSpeechModel ? SpeechModelStore.shared.note : "off in Settings")")
             if let note = singingNotes[id] { out.append("Following the singing: \(note)") }
             if let note = wordNotes[id] { out.append("Hearing the words: \(note)") }

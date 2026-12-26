@@ -1,0 +1,49 @@
+name: Published app
+
+# Downloads the app as a user gets it, after the signer has replaced the files (docs/SIGNING.md), and runs its self-test. What is
+# built here and what is published are two different builds: 0.7.61 to 0.7.65 passed every test here and could not hear a word,
+# because the signed build lacked the networks.
+on:
+  workflow_run:
+    workflows: [Release]
+    types: [completed]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+      - name: Wait for the signed files
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for i in $(seq 1 80); do
+            release="$(gh api "repos/${GITHUB_REPOSITORY}/releases/latest")"
+            tag="$(jq -r .tag_name <<<"$release")"
+            by="$(jq -r '[.assets[] | select(.name | endswith(".dmg")) | .uploader.login][0] // ""' <<<"$release")"
+            [ -n "$by" ] && [ "$by" != "github-actions[bot]" ] && break
+            sleep 20
+          done
+          echo "$tag, uploaded by $by"
+          echo "VERSION=${tag#v}" >> "$GITHUB_ENV"
+          echo "TAG=$tag" >> "$GITHUB_ENV"
+      - name: Download and open it
+        run: |
+          curl -sfLO "https://github.com/${GITHUB_REPOSITORY}/releases/download/${TAG}/LyricBar-${VERSION}.dmg"
+          hdiutil attach "LyricBar-${VERSION}.dmg" -mountpoint /tmp/lyricbar -nobrowse -quiet
+          cp -R /tmp/lyricbar/LyricBar.app .
+          defaults read "$PWD/LyricBar.app/Contents/Info" CFBundleShortVersionString
+          codesign --verify --strict --verbose=2 LyricBar.app
+          spctl --assess --type execute --verbose=2 LyricBar.app || true
+      - name: Run its self-test
+        run: |
+          set +e
+          LyricBar.app/Contents/MacOS/LyricBar --self-test report.md
+          status=$?
+          cat report.md | tee -a "$GITHUB_STEP_SUMMARY"
+          exit $status

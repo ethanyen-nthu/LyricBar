@@ -21,10 +21,8 @@ cp "$BIN_DIR/LyricBar" "$APP/Contents/MacOS/LyricBar"
 sed "s/__VERSION__/${VERSION}/g" Resources/Info.plist > "$APP/Contents/Info.plist"
 printf 'APPL????' > "$APP/Contents/PkgInfo"
 
-# The networks that hear when each word is sung (scripts/word-model).
-cp Resources/words.model "$APP/Contents/Resources/words.model"
-cp Resources/words.sounds "$APP/Contents/Resources/words.sounds"
-cp THIRD-PARTY.md "$APP/Contents/Resources/THIRD-PARTY.md"
+# The signed releases are not made by this script but by the signer repository (docs/SIGNING.md), so
+# nothing the app needs may be copied in here: Package.swift puts it into the program.
 
 # App icon: Resources/AppIcon.png (1024x1024) -> AppIcon.icns
 ICONSET="build/AppIcon.iconset"

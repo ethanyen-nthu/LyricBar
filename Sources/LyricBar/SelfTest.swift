@@ -2,6 +2,7 @@
 // Copyright (C) 2026 Ethanyen-nthu
 
 import AppKit
+import AVFoundation
 import JavaScriptCore
 import SwiftUI
 import LyricBarCore
@@ -62,6 +63,7 @@ final class SelfTestRunner {
         await check("Updates", "a built app, zipped and unpacked as an update is, passes the signature check the updater runs") { try await self.updateVerification() }
 
         // First, while the app is still as it was at launch: nothing is playing.
+        await check("Lyrics", "this copy of the app hears when words are said") { await self.hearsWords() }
         await check("Updates", "the large network for hearing words can be fetched, is the right one, and runs") { try await self.speechNetwork() }
         await check("Launch", "with nothing playing the window says what it waits for, then steps aside") { await self.launchWithNothingPlaying() }
 
@@ -142,6 +144,48 @@ final class SelfTestRunner {
         await check("Music sites", "a song from another music site is looked up by name") { await self.webPlayerLookup() }
 
         finish(took: Date().timeIntervalSince(started))
+    }
+
+    /// Lines read out by the Mac's own voice at times that are known, and heard the way a song is.
+    private func hearsWords() async -> Outcome {
+        guard WordModel.shared() != nil else { return .fail("the networks for hearing words are missing from the app") }
+        guard WordModel.lexicon != nil else { return .fail("the pronunciations are missing from the app") }
+        let texts = ["the paper boats are leaving", "silver birds above the harbour", "nobody remembers winter", "seven lanterns on the table",
+                     "carry me across the river", "all the windows look like water", "morning trains are never early", "someone left the garden open",
+                     "yellow leaves along the highway", "tell the captain we are ready"]
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("hearing-test-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let result = await Task.detached { () -> (heard: Int, off: [Double], problem: String?) in
+            let rate = 48_000.0
+            var sound = [Float](repeating: 0, count: Int(rate * 3)), times: [Double] = []
+            for (i, text) in texts.enumerated() {
+                let file = folder.appendingPathComponent("\(i).wav"), say = Process()
+                say.executableURL = URL(fileURLWithPath: "/usr/bin/say")
+                say.arguments = ["-r", "150", "-o", file.path, "--data-format=LEF32@48000", text]
+                do { try say.run() } catch { return (0, [], "the Mac's voice did not start: \(error)") }
+                say.waitUntilExit()
+                guard let audio = try? AVAudioFile(forReading: file), audio.length > 0,
+                      let buffer = AVAudioPCMBuffer(pcmFormat: audio.processingFormat, frameCapacity: AVAudioFrameCount(audio.length)),
+                      (try? audio.read(into: buffer)) != nil, let samples = buffer.floatChannelData?[0], audio.processingFormat.sampleRate == rate else { return (0, [], "the Mac's voice gave no sound") }
+                let voice = Array(UnsafeBufferPointer(start: samples, count: Int(buffer.frameLength)))
+                let loud = voice.firstIndex { abs($0) > 0.02 } ?? 0
+                times.append(Double(sound.count + loud) / rate)
+                sound += voice + [Float](repeating: 0, count: Int(rate * 1.5))
+            }
+            guard let net = WordModel.shared() else { return (0, [], "the networks went missing") }
+            let ear = WordEar(net: net, sampleRate: rate)
+            ear.begin(at: 0)
+            for from in Swift.stride(from: 0, to: sound.count, by: 24_000) { _ = ear.add(Array(sound[from..<min(from + 24_000, sound.count)])) }
+            ear.finish()
+            // Half a second early, as lyrics often are.
+            let found = ear.believed(WordSounds.sounds(of: texts, lexicon: WordModel.lexicon), times: times.map { $0 - 0.5 })
+            return (found.count, found.compactMap { i, line in line.starts.first.map { $0 - times[i] } }, nil)
+        }.value
+        if let problem = result.problem { return .fail(problem) }
+        let near = result.off.filter { abs($0) < 0.35 }.count
+        guard near >= 8 else { return .fail("heard \(result.heard) of \(texts.count) lines, \(near) of them where they were said") }
+        return .pass("\(near) of \(texts.count) spoken lines were heard within 0.35 s of where they started")
     }
 
     private func speechNetwork() async throws -> Outcome {
