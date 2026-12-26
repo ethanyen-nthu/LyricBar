@@ -215,7 +215,7 @@ final class ScreenshotRunner {
             window.close()
         }
         store.prefs.topBarWordMode = .off
-        await island()
+        await island(store.prefs)
 
         // The interface in the other languages: every page in Traditional Chinese, a few in
         // Simplified Chinese, Japanese and Korean (to check that longer text still fits).
@@ -385,7 +385,7 @@ final class ScreenshotRunner {
     }
 
     /// The island on a menu bar with a notch: a line, one changing into the next, a break, and a song without lyrics.
-    private func island() async {
+    private func island(_ prefs: Preferences) async {
         final class Step: ObservableObject { @Published var now = 1; @Published var quiet = false }
         struct Stage: View {
             @ObservedObject var step: Step
@@ -406,7 +406,7 @@ final class ScreenshotRunner {
                 .ignoresSafeArea()
             }
         }
-        var p = store.prefs
+        var p = prefs
         p.topBarWordMode = .highlight
         p.topBarFontSize = 14
         let step = Step()
