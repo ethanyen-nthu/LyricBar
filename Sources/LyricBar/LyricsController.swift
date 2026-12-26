@@ -1427,7 +1427,9 @@ final class LyricsController: ObservableObject {
         let known = songTimings[id].flatMap { $0.fingerprint == mark ? $0 : nil } ?? SongTiming(fingerprint: mark, shift: 0, sureness: 0)
         let hearWords = duration > 0 && duration <= 1200 && (force || known.share(of: plain) < 0.85)
         // What the person chose, or timed, is theirs.
-        let isTheirs = force || chosen || pickedByHand(id) || (store.prefs.trackOffsets[id] ?? 0) != 0 || currentRecord.map { [0, LyricsFolder.recordID, DescriptionLyrics.recordID].contains($0.id) } != false
+        let source: Int = currentRecord?.id ?? 0
+        let isFromThem = source == 0 || source == LyricsFolder.recordID || source == DescriptionLyrics.recordID
+        let isTheirs: Bool = force || chosen || isFromThem || pickedByHand(id) || (store.prefs.trackOffsets[id] ?? 0) != 0
         singingTask = Task { [weak self] in
             // Lined up by captions already: only the words are listened for.
             var placed = false
