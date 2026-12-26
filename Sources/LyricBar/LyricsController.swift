@@ -48,6 +48,8 @@ final class LyricsController: ObservableObject {
     @Published private(set) var translations: [Int: String] = [:]
     @Published private(set) var translationState: LyricTranslationState = .off
     @Published private(set) var demoMode = false
+    /// For the self-test: the sample song then shows only where a real one would.
+    var sampleKeepsToSettings = false
     @Published private(set) var toast: String?
     /// True after "Resync" until a line is clicked: that line is the one being sung right now.
     @Published private(set) var resyncPicking = false
@@ -469,7 +471,7 @@ final class LyricsController: ObservableObject {
         guard prefs.appEnabled else { return false }
         // One set of lyrics at a time: the top bar takes over while it is showing.
         if prefs.showTopBar && prefs.hideFloatingBehindTopBar && topBarActive { return false }
-        if demoMode { return true }
+        if demoMode, !sampleKeepsToSettings { return true }
         guard prefs.showOverlay else { return false }
         return hasSomethingToShow(prefs: prefs)
     }

@@ -1606,7 +1606,11 @@ final class SelfTestRunner {
             return Double(usage.ru_utime.tv_sec + usage.ru_stime.tv_sec) + Double(usage.ru_utime.tv_usec + usage.ru_stime.tv_usec) / 1_000_000
         }
         let before = store.prefs
-        defer { store.prefs = before }
+        controller.sampleKeepsToSettings = true
+        defer {
+            store.prefs = before
+            controller.sampleKeepsToSettings = false
+        }
         var shares: [(name: String, share: Double)] = []
         func measure(_ name: String) async {
             await settle(1.5)
