@@ -1,6 +1,6 @@
 cask "lyricbar" do
-  version "0.7.65"
-  sha256 "57161cfe599665f2f3cd346fca2b937298a2426905adc71204b5140b57b52c47"
+  version "0.7.66"
+  sha256 "e24e5a4480a8f01a6f4e0947af6e7db1a30419d71f75962a0e02243b697d30f6"
 
   url "https://github.com/ethanyen-nthu/LyricBar/releases/download/v#{version}/LyricBar-#{version}.zip"
   name "LyricBar"
