@@ -465,7 +465,7 @@ public final class WordNet {
                     vDSP_vmul(v, 1, square, 1, v, 1, count)
                     vDSP_vsmsa(v, 1, &times, &add, v, 1, count)
                     // The bend from a table: it is wanted seventeen million times for one stretch. Beyond its end everything stays as it is.
-                    vDSP_vtabi(v, 1, &perOne, &middle, bent.baseAddress!, 1, vDSP_Length(bent.count), row, 1, count)
+                    vDSP_vtabi(v, 1, &perOne, &middle, bent.baseAddress!, vDSP_Length(bent.count), row, 1, count)
                     vDSP_vthr(v, 1, &end, v, 1, count)
                     vDSP_vsadd(v, 1, &back, v, 1, count)
                     vDSP_vadd(row, 1, v, 1, row, 1, count)
