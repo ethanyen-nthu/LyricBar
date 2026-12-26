@@ -22,7 +22,7 @@ sed "s/__VERSION__/${VERSION}/g" Resources/Info.plist > "$APP/Contents/Info.plis
 printf 'APPL????' > "$APP/Contents/PkgInfo"
 
 # The signed releases are not made by this script but by the signer repository (docs/SIGNING.md), so
-# nothing the app needs may be copied in here: Package.swift puts it into the program.
+# nothing the app needs may be copied in here: Sources/LyricBarFiles puts it into the program.
 
 # App icon: Resources/AppIcon.png (1024x1024) -> AppIcon.icns
 ICONSET="build/AppIcon.iconset"

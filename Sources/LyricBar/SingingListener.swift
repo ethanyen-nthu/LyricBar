@@ -2,6 +2,7 @@
 // Copyright (C) 2026 Ethanyen-nthu
 
 import Foundation
+import IOKit.ps
 import LyricBarCore
 
 /// Follows the singing in a song while it plays and says where its lyrics belong (`SingingFinder`, which is tested).
@@ -43,8 +44,8 @@ final class SingingListener {
             let net = texts == nil ? nil : WordModel.shared()
             let lateness = WordSounds.lateness(of: texts ?? [])
             // The large network is five times the work of the small ones. In Chinese, Japanese and Korean it puts two to five words
-            // in a hundred right that they do not, in other languages not even one in two hundred.
-            let speech = lateness.contains { $0 > 0 } ? WordModel.speech() : nil
+            // in a hundred right that they do not, in other languages about one: not worth the battery there.
+            let speech = lateness.contains { $0 > 0 } || WordModel.isOnMains ? WordModel.speech() : nil
             ear = net.map { WordEar(net: $0, sampleRate: sampleRate, speech: speech, lyrics: texts ?? [], before: before) }
             sounds = net == nil ? [] : WordSounds.sounds(of: texts ?? [], lexicon: WordModel.lexicon)
             self.lateness = lateness
@@ -310,6 +311,12 @@ enum WordModel {
         let net = WordNet(model: data)
         loaded = net
         return net
+    }
+
+    /// Whether this Mac is plugged in, or has no battery.
+    static var isOnMains: Bool {
+        let power = IOPSCopyPowerSourcesInfo().takeRetainedValue()
+        return IOPSGetProvidingPowerSourceType(power).takeUnretainedValue() as String == kIOPMACPowerKey
     }
 
     private static weak var speechLoaded: SpeechNet?
