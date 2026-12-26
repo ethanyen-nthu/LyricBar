@@ -215,6 +215,7 @@ final class ScreenshotRunner {
             window.close()
         }
         store.prefs.topBarWordMode = .off
+        await island()
 
         // The interface in the other languages: every page in Traditional Chinese, a few in
         // Simplified Chinese, Japanese and Korean (to check that longer text still fits).
@@ -381,5 +382,50 @@ final class ScreenshotRunner {
         } catch {
             print("failed \(name): \(error.localizedDescription)")
         }
+    }
+
+    /// The island on a menu bar with a notch: a line, one changing into the next, a break, and a song without lyrics.
+    private func island() async {
+        final class Step: ObservableObject { @Published var now = 1; @Published var quiet = false }
+        struct Stage: View {
+            @ObservedObject var step: Step
+            let p: Preferences
+            var body: some View {
+                let texts = ["Salt on the rail, a city behind us", "Every light is a name I remember", "Hold the line, hold the line", "♪", "We are only passing through"]
+                let lines = ((step.now - 1)...(step.now + 1)).filter(texts.indices.contains).map {
+                    IslandPiece(id: $0, text: texts[$0], place: $0 < step.now ? .gone : $0 == step.now ? .now : .next)
+                }
+                let song = [IslandPiece(id: -1, text: "Night Ferry", place: .now, isTitle: true), IslandPiece(id: -2, text: "Lantern Hours", place: .next, isTitle: true)]
+                ZStack(alignment: .top) {
+                    LinearGradient(colors: [Color(white: 0.42), Color(white: 0.3)], startPoint: .top, endPoint: .bottom)
+                    IslandBar(p: p, pieces: step.quiet ? song : lines, metrics: TopBarMetrics(leftWidth: 507, gap: 186, hasNotch: true, height: 32),
+                              progress: TopBarProgress(isPlaying: false, fraction: { 0.5 }),
+                              wait: step.now == 3 && !step.quiet ? IslandWait(isPlaying: false, left: { 0.6 }) : nil)
+                        .frame(height: 32)
+                }
+                .ignoresSafeArea()
+            }
+        }
+        var p = store.prefs
+        p.topBarWordMode = .highlight
+        p.topBarFontSize = 14
+        let step = Step()
+        let window = NSWindow(contentRect: NSRect(x: 60, y: 300, width: 1200, height: 90), styleMask: [.borderless], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = FlatHostingView(rootView: Stage(step: step, p: p))
+        window.orderFrontRegardless()
+        defer { window.close() }
+        await settle(0.8)
+        snapshot(window, name: "island-line")
+        step.now = 2
+        await settle(0.12)
+        snapshot(window, name: "island-moving")
+        await settle(0.9)
+        step.now = 3
+        await settle(1)
+        snapshot(window, name: "island-break")
+        step.quiet = true
+        await settle(1)
+        snapshot(window, name: "island-song")
     }
 }

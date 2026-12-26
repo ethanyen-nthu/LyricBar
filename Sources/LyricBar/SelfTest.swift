@@ -82,6 +82,7 @@ final class SelfTestRunner {
         await check("Lyrics", "the demo song shows lyrics and lines advance on time") { await self.lineTiming(label: "demo song") }
         await check("Lyrics", "diagnostics report is complete") { await self.diagnostics() }
         await check("Windows", "top bar shows with its switch") { await self.topBarWindow() }
+        await check("Windows", "the island shows around the camera") { await self.islandWindow() }
         await check("Windows", "top bar word-by-word modes (off, light up, reveal) all draw") { await self.wordModes() }
         await check("Work", "how much of a processor LyricBar needs") { await self.work(seconds: 6) }
         await check("Windows", "a closed group in Settings opens by clicking anywhere on its row, and closes again") { await self.groupClick() }
@@ -1541,6 +1542,28 @@ final class SelfTestRunner {
         return .pass("shows with its switch and hides without it; \(inLayer ? "in the system layer" : "ordinary window level (layer: \(LockScreenSpace.shared.status))"), drawn by the system: \(drawn ? "yes" : "no"); steps aside while locked and while the full-screen lyrics are open")
     }
 
+    private func islandWindow() async -> Outcome {
+        let before = store.prefs
+        defer { store.prefs = before }
+        controller.setDemo(true)
+        store.prefs.show(.strip, true)
+        store.prefs.show(.island, true)
+        await settle(1.5)
+        guard store.prefs.shows(.island), !store.prefs.shows(.strip) else { return .fail("turning it on did not turn the strip off") }
+        guard !store.prefs.topBarOnlyWhenMenuBarHidden else { return .fail("it waits for the menu bar to hide") }
+        guard app.testingWindows.topBar?.isVisible == true else { return .fail("not on screen with its switch on") }
+        let pieces = controller.islandPieces
+        guard pieces.contains(where: { $0.place == .now && !$0.text.isEmpty }), Set(pieces.map(\.id)).count == pieces.count else { return .fail("it has nothing to say: \(pieces)") }
+        let wide: CGFloat = 1512
+        let shape = IslandBar(p: store.prefs, pieces: pieces, metrics: TopBarMetrics(leftWidth: 663, gap: 186, hasNotch: true, height: 32)).shape
+        let all = shape.left + shape.gap + shape.right
+        guard all < wide * 0.85, shape.left > 28 else { return .fail("it is \(Int(all)) pt wide on a screen of \(Int(wide))") }
+        store.prefs.show(.island, false)
+        await settle(0.6)
+        guard app.testingWindows.topBar?.isVisible != true else { return .fail("still on screen with its switch off") }
+        return .pass("shows and hides with its switch, takes the place of the strip, and is \(Int(all)) pt wide on a screen of \(Int(wide))")
+    }
+
     /// Clicks the empty middle of a drop-down's row, far from its title and its arrow.
     private func groupClick() async -> Outcome {
         final class Seen { var open = false }
@@ -1637,6 +1660,8 @@ final class SelfTestRunner {
         await measure("top bar")
         store.prefs.topBarOnlyWhenMenuBarHidden = true
         await measure("top bar only over a hidden menu bar")
+        store.prefs.show(.island, true)
+        await measure("island")
         store.prefs.showTopBar = false
         store.prefs.showOverlay = true
         store.prefs.overlayWordByWord = true

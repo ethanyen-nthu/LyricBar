@@ -222,7 +222,7 @@ final class OverlayWindowController: NSObject {
             panel.orderFrontRegardless()
             NSAnimationContext.runAnimationGroup { context in
                 context.duration = 0.25
-                panel.animator().alphaValue = isEditing ? 1 : store.prefs.overlayOpacity
+                panel.animator().alphaValue = 1
             }
         } else {
             NSAnimationContext.runAnimationGroup { context in
@@ -261,7 +261,7 @@ final class OverlayWindowController: NSObject {
         panel.isMovableByWindowBackground = !(p.lockPosition || p.clickThrough)
         // Clicking a line jumps the song there, but never while the layout is being edited.
         hosting?.seekEnabled = p.clickToSeek && !p.clickThrough && !isEditing
-        if isShown { panel.alphaValue = isEditing ? 1 : p.overlayOpacity }
+        if isShown { panel.alphaValue = 1 }
 
         // Leave the frame alone while the user is dragging an edge.
         guard !interacting else { return }

@@ -93,9 +93,11 @@ final class TopBarLayout: ObservableObject {
     @Published var hasNotch = false
     /// Height of the bar in points.
     @Published var height: CGFloat = 32
+    /// What the menu bar's icons leave free on the right of the notch.
+    @Published var rightRoom: CGFloat = .infinity
 
     var metrics: TopBarMetrics {
-        TopBarMetrics(leftWidth: leftWidth, gap: gap, hasNotch: hasNotch, height: height)
+        TopBarMetrics(leftWidth: leftWidth, gap: gap, hasNotch: hasNotch, height: height, rightRoom: rightRoom)
     }
 }
 
@@ -105,6 +107,7 @@ struct TopBarMetrics: Equatable {
     var gap: CGFloat
     var hasNotch: Bool
     var height: CGFloat
+    var rightRoom: CGFloat = .infinity
 }
 
 /// The band at the top of the screen: the current line on the left of the notch, the next
@@ -132,6 +135,7 @@ final class TopBarController: NSObject {
     private let layoutModel = TopBarLayout()
     private let onScreen = WindowShown()
     private var probe: (time: TimeInterval, reading: MenuBarReading) = (0, .unchecked)
+    private var roomTime: TimeInterval = 0
     // What the last look found while the pointer was away from the top edge. Reaching
     // for the menu bar icon moves the pointer up, which changes the picture.
     private var decision = "not decided yet"
@@ -200,7 +204,7 @@ final class TopBarController: NSObject {
         startTimer()
 
         let wasAtTop = pointerAtTop
-        let atTop = p.topBarHideOnHover ? updatePointerAtTop(on: screen) : false
+        let atTop = p.topBarHideOnHover ? updatePointerAtTop(on: screen, within: islandSpan(p)) : false
         if !p.topBarHideOnHover { pointerAtTop = false }
 
         let hasContent = controller.demoMode || controller.hasSomethingToShow(prefs: p)
@@ -284,14 +288,44 @@ final class TopBarController: NSObject {
 
     /// True while the pointer is at the very top of the screen (to reveal the menu bar)
     /// and until it has moved clearly below it, so the lyrics don't flicker back.
-    private func updatePointerAtTop(on screen: NSScreen) -> Bool {
+    private func updatePointerAtTop(on screen: NSScreen, within span: ClosedRange<CGFloat>?) -> Bool {
         let mouse = NSEvent.mouseLocation
         let frame = screen.frame
         let onScreen = mouse.x >= frame.minX && mouse.x <= frame.maxX && mouse.y >= frame.minY && mouse.y <= frame.maxY + 1
         let fromTop = max(0, frame.maxY - mouse.y)
-        let release = barHeight(on: screen, p: store.prefs) + 12
-        pointerAtTop = onScreen && fromTop <= (pointerAtTop ? release : 3)
+        let release = barHeight(on: screen) + 12
+        let near = span?.contains(mouse.x - frame.minX) ?? true
+        pointerAtTop = onScreen && near && fromTop <= (pointerAtTop ? release : 3)
         return pointerAtTop
+    }
+
+    /// Where the island is over the menu bar, from the left of the screen. Nil for the strip, and in full-screen apps, where
+    /// pointing anywhere at the top brings the menu bar down.
+    private func islandSpan(_ p: Preferences) -> ClosedRange<CGFloat>? {
+        guard p.topBarStyle == .island, !p.topBarOnlyWhenMenuBarHidden else { return nil }
+        let shape = IslandBar(p: p, pieces: controller.islandPieces, metrics: layoutModel.metrics, cover: controller.artwork).shape
+        return (shape.middle - shape.gap / 2 - shape.left)...(shape.middle + shape.gap / 2 + shape.right)
+    }
+
+    /// The free space between the notch and the first menu bar icon. The icons are windows of their own, one level above the menu bar.
+    private func measureRightRoom(on screen: NSScreen, from notchRight: CGFloat) {
+        let now = ProcessInfo.processInfo.systemUptime
+        guard now - roomTime > 2, let primary = NSScreen.screens.first,
+              let infos = CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as? [[String: Any]] else { return }
+        roomTime = now
+        let level = Int(CGWindowLevelForKey(.statusWindow)), top = primary.frame.height - screen.frame.maxY
+        var first = CGFloat.infinity
+        for info in infos {
+            guard (info[kCGWindowLayer as String] as? NSNumber)?.intValue == level,
+                  let dictionary = info[kCGWindowBounds as String] as? NSDictionary,
+                  let bounds = CGRect(dictionaryRepresentation: dictionary as CFDictionary),
+                  abs(bounds.minY - top) < 12, bounds.height < 60, bounds.width < 400, bounds.width > 4 else { continue }
+            let x = bounds.minX - screen.frame.minX
+            if x >= notchRight, x < screen.frame.width { first = min(first, x) }
+        }
+        // A step at a time, so that a clock that changes its width does not move the island.
+        let room = first == .infinity ? first : ((first - notchRight - 44) / 20).rounded(.down) * 20
+        if layoutModel.rightRoom != room { layoutModel.rightRoom = room }
     }
 
     // MARK: Placement
@@ -335,14 +369,13 @@ final class TopBarController: NSObject {
         return NSScreen.screens.first
     }
 
-    private func barHeight(on screen: NSScreen, p: Preferences) -> CGFloat {
-        if !p.topBarAutoHeight { return CGFloat(min(max(p.topBarHeight, 12), 90)) }
-        return max(NSStatusBar.system.thickness, screen.safeAreaInsets.top)
+    private func barHeight(on screen: NSScreen) -> CGFloat {
+        max(NSStatusBar.system.thickness, screen.safeAreaInsets.top)
     }
 
     /// Across the whole top edge, split at the camera notch if there is one.
     private func layout(on screen: NSScreen, p: Preferences) {
-        let height = barHeight(on: screen, p: p)
+        let height = barHeight(on: screen)
         let frame = screen.frame
         let rect = NSRect(x: frame.minX, y: frame.maxY - height, width: frame.width, height: height)
         if !NSEqualRects(rect, panel.frame) {
@@ -363,6 +396,11 @@ final class TopBarController: NSObject {
         if layoutModel.gap != gap { layoutModel.gap = gap }
         if layoutModel.hasNotch != hasNotch { layoutModel.hasNotch = hasNotch }
         if layoutModel.height != height { layoutModel.height = height }
+        if p.topBarStyle == .island, !p.topBarOnlyWhenMenuBarHidden, isShown {
+            measureRightRoom(on: screen, from: left + gap)
+        } else if layoutModel.rightRoom != .infinity {
+            layoutModel.rightRoom = .infinity
+        }
     }
 
     // MARK: Diagnostics
@@ -381,7 +419,7 @@ final class TopBarController: NSObject {
 
     func diagnosticLines() -> [String] {
         let p = store.prefs
-        var first = "Top bar: \(p.showTopBar ? "on" : "off")"
+        var first = "Top bar: \(p.showTopBar ? (p.topBarStyle == .island ? "on, as an island" : "on") : "off")"
         if p.showTopBar {
             let onlyHidden = p.topBarOnlyWhenMenuBarHidden ? "yes" : "no"
             let onHover = p.topBarHideOnHover ? "yes" : "no"
@@ -467,17 +505,28 @@ struct TopBarView: View {
 
     var body: some View {
         let p = store.prefs
+        Group {
+            if p.topBarStyle == .island {
+                IslandBar(p: p, pieces: controller.islandPieces, metrics: layout.metrics, cover: controller.artwork,
+                          progress: p.topBarWordMode == .off ? nil : controller.topBarProgress(), wait: controller.islandWait())
+            } else {
+                strip(p)
+            }
+        }
+        .ignoresSafeArea()
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(tr("Lyrics"))
+        .accessibilityValue(controller.currentText ?? controller.placeholder ?? "")
+        .accessibilityAddTraits(.updatesFrequently)
+    }
+
+    private func strip(_ p: Preferences) -> some View {
         let current = controller.currentText ?? controller.placeholder ?? ""
         let next = p.topBarShowNext ? (controller.nextText ?? "") : ""
         let pair = (p.topBarShowNext && p.topBarAlternate) ? controller.linePair : nil
         let progress = p.topBarWordMode == .off ? nil : controller.topBarProgress()
 
-        TopBarBar(p: p, current: current, next: next, pair: pair, metrics: layout.metrics, progress: progress)
-            .ignoresSafeArea()
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel(tr("Lyrics"))
-            .accessibilityValue(current)
-            .accessibilityAddTraits(.updatesFrequently)
+        return TopBarBar(p: p, current: current, next: next, pair: pair, metrics: layout.metrics, progress: progress)
     }
 }
 
@@ -509,10 +558,9 @@ struct TopBarBar: View {
             }
             content
         }
-        .opacity(min(max(p.topBarOpacity, 0.1), 1))
-        .animation(p.topBarAnimate ? Animation.lbReduced(.easeInOut(duration: 0.22)) : nil, value: current)
-        .animation(p.topBarAnimate ? Animation.lbReduced(.easeInOut(duration: 0.22)) : nil, value: next)
-        .animation(p.topBarAnimate ? Animation.lbReduced(.easeInOut(duration: 0.22)) : nil, value: pair)
+        .animation(Animation.lbReduced(.easeInOut(duration: 0.22)), value: current)
+        .animation(Animation.lbReduced(.easeInOut(duration: 0.22)), value: next)
+        .animation(Animation.lbReduced(.easeInOut(duration: 0.22)), value: pair)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .clipped()
     }
@@ -521,20 +569,15 @@ struct TopBarBar: View {
     private var content: some View {
         let bright = p.topBarTextColor.color
         let dim = p.topBarNextColor.color
-        // Next to the notch, or out toward the screen edges.
-        let hug = p.topBarHugNotch
-        let leftAlignment: Alignment = hug ? .trailing : .leading
-        let rightAlignment: Alignment = hug ? .leading : .trailing
-
         if let pair {
             // Each line keeps its side. Only the bright one changes, so nothing has to be
             // found again by eye.
             HStack(spacing: 0) {
-                line(pair.left, color: pair.focus == .left ? bright : dim, alignment: leftAlignment,
+                line(pair.left, color: pair.focus == .left ? bright : dim, alignment: .trailing,
                      sung: pair.focus == .left)
                     .frame(width: metrics.leftWidth)
                 Color.clear.frame(width: metrics.gap)
-                line(pair.right, color: pair.focus == .right ? bright : dim, alignment: rightAlignment,
+                line(pair.right, color: pair.focus == .right ? bright : dim, alignment: .leading,
                      sung: pair.focus == .right)
                     .frame(maxWidth: .infinity)
             }
@@ -542,14 +585,14 @@ struct TopBarBar: View {
             // The current line ends at the notch and the next one starts at it, so the
             // eye only has to jump across the notch, not across the screen.
             HStack(spacing: 0) {
-                line(current, color: bright, alignment: leftAlignment, sung: true)
+                line(current, color: bright, alignment: .trailing, sung: true)
                     .frame(width: metrics.leftWidth)
                 Color.clear.frame(width: metrics.gap)
-                line(next, color: dim, alignment: rightAlignment)
+                line(next, color: dim, alignment: .leading)
                     .frame(maxWidth: .infinity)
             }
         } else {
-            line(current, color: bright, alignment: p.topBarAlign.alignment, sung: true)
+            line(current, color: bright, alignment: .center, sung: true)
         }
     }
 
@@ -575,9 +618,8 @@ struct TopBarBar: View {
                         .minimumScaleFactor(0.6)
                 }
             }
-            .padding(.horizontal, CGFloat(p.topBarSideInset))
+            .padding(.horizontal, 14)
             .shadow(color: .black.opacity(shadowOpacity), radius: 3, x: 0, y: 1)
-            .offset(y: -CGFloat(p.topBarTextOffset))
             .id(text)
             .transition(.opacity)
         }

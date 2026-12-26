@@ -139,9 +139,9 @@ private struct GeneralPage: View {
         return (.waiting, tr("Hidden: no lyrics for this song"))
     }
 
-    private var topBarStatus: (ModeState, String) {
+    private func topBarStatus(_ style: TopBarStyle) -> (ModeState, String) {
         let p = store.prefs
-        guard p.showTopBar else { return (.off, tr("Off")) }
+        guard p.shows(style) else { return (.off, tr("Off")) }
         if controller.topBarActive { return (.showing, tr("Showing now")) }
         if !controller.hasSomethingToShow(prefs: p) { return (.waiting, tr("Waiting for lyrics")) }
         if p.topBarOnlyWhenMenuBarHidden {
@@ -152,7 +152,7 @@ private struct GeneralPage: View {
 
     var body: some View {
         let floating = floatingStatus
-        let topBar = topBarStatus
+        let topBar = topBarStatus(.strip), island = topBarStatus(.island)
 
         SettingsPage(tr("General"), tr("What is on, and when lyrics hide. Each place lyrics show has its own page on the left.")) {
             if controller.accessMissing && controller.playerRunning {
@@ -170,7 +170,7 @@ private struct GeneralPage: View {
                 )
             }
 
-            SettingsSection(tr("Where do you want lyrics?"), footnote: tr("Turn on as many as you like. The look and layout of each is on its own page."), card: false) {
+            SettingsSection(tr("Where do you want lyrics?"), footnote: tr("The island and the top bar share a place, so only one of them is on. The look of each is on its own page."), card: false) {
                 VStack(spacing: 10) {
                     ModeCard(
                         kind: .floating,
@@ -180,11 +180,18 @@ private struct GeneralPage: View {
                         isOn: $store.prefs.showOverlay
                     )
                     ModeCard(
+                        kind: .island,
+                        title: tr("Island"),
+                        detail: tr("The line and the next one around the camera, no bigger than their words. The rest of the menu bar stays free."),
+                        state: island.0, status: island.1,
+                        isOn: Binding(get: { store.prefs.shows(.island) }, set: { store.prefs.show(.island, $0) })
+                    )
+                    ModeCard(
                         kind: .topBar,
                         title: tr("Top bar"),
-                        detail: tr("Lyrics across the top of the screen, on either side of the camera notch."),
+                        detail: tr("A strip across the whole top of the screen, for full-screen apps."),
                         state: topBar.0, status: topBar.1,
-                        isOn: $store.prefs.showTopBar
+                        isOn: Binding(get: { store.prefs.shows(.strip) }, set: { store.prefs.show(.strip, $0) })
                     )
                 }
             }
@@ -746,17 +753,7 @@ private struct FloatingLook: View {
                     ColorRow(title: tr("Background color"), selection: store.colorBinding(\.backgroundColor), opacity: false)
                     SliderRow(title: tr("Background opacity"), value: $store.prefs.backgroundOpacity, range: 0...1, step: 0.01, suffix: "%", scaled: true)
                     SliderRow(title: tr("Corner radius"), value: $store.prefs.cornerRadius, range: 0...50)
-                    ToggleRow(title: tr("Edge highlight"), detail: tr("A thin light edge around the window."), isOn: $store.prefs.showBorder)
-                    if store.prefs.showBorder {
-                        ColorRow(title: tr("Edge color"), selection: store.colorBinding(\.borderColor))
-                    }
                 }
-                SliderRow(title: tr("Space inside the window"), value: $store.prefs.padding, range: 0...50)
-                SliderRow(
-                    title: tr("Fade the whole window"),
-                    detail: tr("Makes the text and background more see-through together."),
-                    value: $store.prefs.overlayOpacity, range: 0.2...1, step: 0.01, suffix: "%", scaled: true
-                )
             }
 
             CollapsibleSection(tr("Effects")) {
@@ -766,7 +763,6 @@ private struct FloatingLook: View {
                     isOn: $store.prefs.overlayWordByWord
                 )
                 ToggleRow(title: tr("Text shadow"), isOn: $store.prefs.textShadow)
-                ToggleRow(title: tr("Soft fade at top and bottom"), isOn: $store.prefs.edgeFade)
                 ToggleRow(title: tr("Album art"), isOn: $store.prefs.showAlbumArt)
                 if store.prefs.showAlbumArt {
                     Row(tr("Album art on the")) {
@@ -792,7 +788,7 @@ private struct FloatingLook: View {
 // MARK: - Top bar
 
 private enum TopBarPart: String, Hashable {
-    case show, text, colors, size
+    case show, look
 }
 
 private struct TopBarPage: View {
@@ -813,9 +809,7 @@ private struct TopBarPage: View {
                 selection: $part,
                 options: [
                     (value: TopBarPart.show, title: tr("Show")),
-                    (value: TopBarPart.text, title: tr("Text")),
-                    (value: TopBarPart.colors, title: tr("Colors")),
-                    (value: TopBarPart.size, title: tr("Size")),
+                    (value: TopBarPart.look, title: tr("Look")),
                 ]
             )
 
@@ -824,13 +818,23 @@ private struct TopBarPage: View {
                 case .show:
                 SettingsSection(
                     tr("Show"),
-                    footnote: p.topBarOnlyWhenMenuBarHidden ? nil : tr("Always: the bar covers the menu bar and its icons. Point at the top edge to see them.")
+                    footnote: p.topBarOnlyWhenMenuBarHidden || p.topBarStyle == .island ? nil : tr("Always: the bar covers the menu bar and its icons. Point at the top edge to see them.")
                 ) {
                     ToggleRow(
                         title: tr("Show lyrics in the top bar"),
                         detail: controller.topBarActive ? tr("Showing now") : nil,
                         isOn: $store.prefs.showTopBar
                     )
+                    Row(tr("Shape"), detail: tr("The island is as wide as the words and leaves the rest of the menu bar free. The strip goes across the whole screen.")) {
+                        SegmentedPicker(
+                            selection: Binding(get: { store.prefs.topBarStyle }, set: { style in
+                                let on = store.prefs.showTopBar
+                                store.prefs.show(style, true)
+                                store.prefs.showTopBar = on
+                            }),
+                            options: [(value: .island, title: tr("Island")), (value: .strip, title: tr("Strip"))]
+                        )
+                    }
                     Row(tr("When it appears"), detail: tr("The menu bar hides in full-screen apps.")) {
                         SegmentedPicker(
                             selection: $store.prefs.topBarOnlyWhenMenuBarHidden,
@@ -851,47 +855,24 @@ private struct TopBarPage: View {
                     }
                 }
 
-                SettingsSection(tr("Lines")) {
-                    ToggleRow(
-                        title: tr("Show the next line"),
-                        detail: tr("On a Mac with a notch it goes on the other side of the notch, so the two lines read across it."),
-                        isOn: $store.prefs.topBarShowNext
-                    )
-                    if p.topBarShowNext {
+                if p.topBarStyle == .strip {
+                    SettingsSection(tr("Lines")) {
                         ToggleRow(
-                            title: tr("Keep each line on its side"),
-                            detail: tr("Lines stay where they are and only the white highlight swings left and right, so your eyes don't have to find a new line."),
-                            isOn: $store.prefs.topBarAlternate
+                            title: tr("Show the next line"),
+                            detail: tr("On a Mac with a notch it goes on the other side of the notch, so the two lines read across it."),
+                            isOn: $store.prefs.topBarShowNext
                         )
-                    }
-                    if p.topBarShowNext || Self.screenHasNotch {
-                        Row(tr("Lines sit"), detail: tr("Next to the notch, or out toward the screen edges.")) {
-                            SegmentedPicker(
-                                selection: $store.prefs.topBarHugNotch,
-                                options: [(value: true, title: tr("Next to the notch")), (value: false, title: tr("At the edges"))]
-                            )
-                        }
-                    } else {
-                        Row(tr("Text position")) {
-                            SegmentedPicker(
-                                selection: $store.prefs.topBarAlign,
-                                options: TextAlignChoice.allCases.map { (value: $0, title: $0.title) }
+                        if p.topBarShowNext {
+                            ToggleRow(
+                                title: tr("Keep each line on its side"),
+                                detail: tr("Lines stay where they are and only the white highlight swings left and right, so your eyes don't have to find a new line."),
+                                isOn: $store.prefs.topBarAlternate
                             )
                         }
                     }
-                    ToggleRow(
-                        title: tr("Show ♪ in instrumental breaks"),
-                        detail: tr("Shared with the floating window."),
-                        isOn: $store.prefs.showNoteForGaps
-                    )
-                    ToggleRow(
-                        title: tr("Romanization"),
-                        detail: tr("A small Latin line under non-Latin lyrics. Needs a bar about 32 pt tall. Shared with the floating window."),
-                        isOn: $store.prefs.showRomanization
-                    )
                 }
 
-                case .text:
+                case .look:
                 SettingsSection(tr("Text")) {
                     StepperRow(title: tr("Size"), value: $store.prefs.topBarFontSize, range: 9...32, unit: tr(" pt"))
                     ToggleRow(
@@ -919,12 +900,6 @@ private struct TopBarPage: View {
                             )
                         }
                     }
-                    ToggleRow(
-                        title: tr("Text shadow"),
-                        detail: tr("Only used when the bar has no solid color. Shared with the floating window."),
-                        isOn: $store.prefs.textShadow
-                    )
-                    ToggleRow(title: tr("Fade between lines"), isOn: $store.prefs.topBarAnimate)
                     Row(
                         tr("Word by word"),
                         detail: tr("Light up brightens each word as it is sung. Reveal shows each word only when it is sung. Needs timed lyrics: lyrics with word timing are followed exactly, others at the pace the song is sung.")
@@ -937,57 +912,31 @@ private struct TopBarPage: View {
                     }
                 }
 
-                case .colors:
                 SettingsSection(tr("Colors")) {
-                    ToggleRow(
-                        title: tr("Solid bar across the top"),
-                        detail: tr("Pure black by default, so it blends with the notch."),
-                        isOn: $store.prefs.topBarShowBackground
-                    )
-                    if p.topBarShowBackground {
+                    if p.topBarStyle == .strip {
+                        ToggleRow(
+                            title: tr("Solid bar across the top"),
+                            detail: tr("Pure black by default, so it blends with the notch."),
+                            isOn: $store.prefs.topBarShowBackground
+                        )
+                    }
+                    if p.topBarShowBackground || p.topBarStyle == .island {
                         ColorRow(title: tr("Bar color"), selection: store.colorBinding(\.topBarBackgroundColor))
                     }
                     ColorRow(title: tr("Current line"), selection: store.colorBinding(\.topBarTextColor), opacity: false)
-                    if p.topBarShowNext {
+                    if p.topBarShowNext || p.topBarStyle == .island {
                         ColorRow(title: tr("Next line"), selection: store.colorBinding(\.topBarNextColor))
                     }
-                    SliderRow(title: tr("Opacity"), value: $store.prefs.topBarOpacity, range: 0.2...1, step: 0.05, suffix: "%", scaled: true)
                     Row(tr("Colors")) {
                         Button(tr("Reset to black and white")) {
                             store.prefs.topBarBackgroundColor = RGBAColor(hex: 0x000000)
                             store.prefs.topBarTextColor = RGBAColor(hex: 0xFFFFFF)
                             store.prefs.topBarNextColor = RGBAColor(hex: 0xFFFFFF, alpha: 0.45)
-                            store.prefs.topBarOpacity = 1
                         }
                         .buttonStyle(PillButtonStyle())
                     }
                 }
 
-                case .size:
-                SettingsSection(tr("Size and position")) {
-                    Row(tr("Bar height")) {
-                        SegmentedPicker(
-                            selection: $store.prefs.topBarAutoHeight,
-                            options: [(value: true, title: tr("Match the menu bar")), (value: false, title: tr("Custom"))]
-                        )
-                    }
-                    if !p.topBarAutoHeight {
-                        SliderRow(title: tr("Height"), value: $store.prefs.topBarHeight, range: 14...60, suffix: " pt")
-                    }
-                    SliderRow(title: tr("Text height"), detail: tr("Moves the text up or down inside the bar."), value: $store.prefs.topBarTextOffset, range: -12...12, format: "%+.0f", suffix: " pt")
-                    SliderRow(title: tr("Distance from the notch and edges"), value: $store.prefs.topBarSideInset, range: 0...80, suffix: " pt")
-                    Row(tr("Layout")) {
-                        Button(tr("Reset size and position")) {
-                            store.prefs.topBarAutoHeight = true
-                            store.prefs.topBarHeight = 32
-                            store.prefs.topBarTextOffset = 0
-                            store.prefs.topBarSideInset = 14
-                            store.prefs.topBarAlign = .center
-                            store.prefs.topBarHugNotch = true
-                        }
-                        .buttonStyle(PillButtonStyle())
-                    }
-                }
                 }
             }
         }
@@ -1024,12 +973,15 @@ private struct TopBarPreview: View {
     private func preview(step: Int) -> some View {
         let p = store.prefs
         let notch = TopBarPage.screenHasNotch
-        let height = CGFloat(p.topBarAutoHeight ? (notch ? 32 : 24) : p.topBarHeight)
+        let height: CGFloat = notch ? 32 : 24
         let notchWidth: CGFloat = notch ? 120 : 0
         let texts = Array(DemoLyrics.texts.prefix(4))
         let current = texts[step]
         let next = p.topBarShowNext ? texts[step + 1] : ""
         let pair = (p.topBarShowNext && p.topBarAlternate) ? LinePair.make(texts: texts, current: step) : nil
+        let pieces = ((step - 1)...(step + 1)).filter(texts.indices.contains).map {
+            IslandPiece(id: $0, text: texts[$0], place: $0 < step ? .gone : $0 == step ? .now : .next)
+        }
 
         return GeometryReader { geo in
             let width = geo.size.width
@@ -1040,8 +992,14 @@ private struct TopBarPreview: View {
                 Rectangle()
                     .fill(Color.white.opacity(0.10))
                     .frame(height: height)
-                TopBarBar(p: p, current: current, next: next, pair: pair, metrics: metrics, progress: sampleProgress)
-                    .frame(width: width, height: height)
+                Group {
+                    if p.topBarStyle == .island {
+                        IslandBar(p: p, pieces: pieces, metrics: metrics, progress: p.topBarWordMode == .off ? nil : sampleProgress)
+                    } else {
+                        TopBarBar(p: p, current: current, next: next, pair: pair, metrics: metrics, progress: sampleProgress)
+                    }
+                }
+                .frame(width: width, height: height)
                 if notch {
                     // Drawn taller and moved up, so only the bottom corners show.
                     RoundedRectangle(cornerRadius: UI.radius, style: .continuous)
@@ -1686,7 +1644,6 @@ private struct LyricsPage: View {
             #endif
 
             SettingsSection(tr("Sources"), footnote: tr("Lyrics come from LRCLIB. With Kugou or Better Lyrics on, lyrics that match LRCLIB's are swapped for the word-timed copy. Unsynced lyrics are spread evenly across the song, so their timing is only approximate.")) {
-                ToggleRow(title: tr("Use unsynced lyrics as a fallback"), isOn: $store.prefs.fallbackUnsynced)
                 ToggleRow(
                     title: tr("Hand-timed word-by-word lyrics from AMLL TTML DB"),
                     detail: tr("A free, public-domain library of lyrics timed word by word by hand and checked by reviewers. The list of songs is downloaded and searched on your Mac; only the one lyric file it needs is fetched from GitHub."),

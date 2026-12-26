@@ -148,14 +148,10 @@ enum SettingsIndex {
             row("Background", "blur glass transparent solid 背景"),
             row("Background opacity", "transparency see through 透明度", or: "Background"),
             row("Corner radius", "round rounded corners", or: "Background"),
-            row("Edge highlight", "border outline stroke", or: "Background"),
-            row("Space inside the window", "padding margin inset"),
-            row("Fade the whole window", "opacity transparency transparent dim 透明"),
         ]),
         on(.floating, "look", "Effects", [
             row("Word by word", "karaoke highlight sung follow"),
             row("Text shadow", "drop shadow readable glow"),
-            row("Soft fade at top and bottom", "edge gradient mask"),
             row("Album art", "cover artwork picture image 封面"),
             row("Album art on the", "cover side left right", or: "Album art"),
             row("Song title and artist", "header name track info"),
@@ -184,6 +180,7 @@ enum SettingsIndex {
         ]),
         on(.topBar, "show", "Show", [
             row("Show lyrics in the top bar", "notch menu bar strip on off 瀏海"),
+            row("Shape", "island notch dynamic pill strip style 瀏海 動態島"),
             row("When it appears", "always full screen only menu bar hidden"),
             row("Step aside when I point at the top", "mouse hover hide menu", or: "When it appears"),
             row("Follow the app in front", "monitor screen display active", or: "When it appears"),
@@ -191,34 +188,20 @@ enum SettingsIndex {
         on(.topBar, "show", "Lines", [
             row("Show the next line", "two lines upcoming"),
             row("Keep each line on its side", "swing alternate", or: "Show the next line"),
-            row("Lines sit", "notch edge near position", or: "Show the next line"),
-            row("Text position", "left right center side", or: "Show the next line"),
-            row("Show ♪ in instrumental breaks", "note music gap"),
-            row("Romanization", "pinyin romaji latin"),
         ]),
-        on(.topBar, "text", "Text", [
+        on(.topBar, "look", "Text", [
             row("Use a different font here", "typeface own"),
             row("Font", "typeface family letters", or: "Use a different font here"),
             row("Style", "font serif rounded", or: "Use a different font here"),
             row("Weight", "font bold thin", or: "Use a different font here"),
-            row("Text shadow", "drop shadow readable"),
-            row("Fade between lines", "animation transition"),
             row("Word by word", "karaoke highlight sung"),
         ]),
-        on(.topBar, "colors", "Colors", [
+        on(.topBar, "look", "Colors", [
             row("Solid bar across the top", "background black fill"),
-            row("Opacity", "transparency see through", or: "Solid bar across the top"),
             row("Bar color", "colour background", or: "Solid bar across the top"),
             row("Current line", "text color colour highlight sung"),
             row("Next line", "text color colour upcoming", or: "Current line"),
             row("Colors", "colour text highlight reset"),
-        ]),
-        on(.topBar, "size", "Size and position", [
-            row("Bar height", "automatic tall thick"),
-            row("Height", "tall bar size", or: "Bar height"),
-            row("Text height", "vertical offset move up down", or: "Bar height"),
-            row("Distance from the notch and edges", "margin gap spacing padding"),
-            row("Layout", "reset default position"),
         ]),
         on(.lockScreen, nil, "Show", [
             row("Show lyrics", "lock screen locked on off 鎖定畫面"),
@@ -311,7 +294,6 @@ enum SettingsIndex {
             row("Show in the floating window", "translation overlay", or: "Translate lyrics"),
         ]),
         on(.lyrics, nil, "Sources", [
-            row("Use unsynced lyrics as a fallback", "plain text no timing"),
             row("Hand-timed word-by-word lyrics from AMLL TTML DB", "karaoke source"),
             row("Word-by-word lyrics from Kugou", "karaoke source chinese 酷狗"),
             row("Apple Music's word-by-word lyrics from Better Lyrics", "karaoke source"),

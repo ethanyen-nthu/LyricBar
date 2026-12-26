@@ -87,6 +87,7 @@ struct LyricsCanvas: View {
     var progress: TopBarProgress?
 
     static let spaceName = "lyricsCanvas"
+    private static let padding: CGFloat = 22
 
     var body: some View {
         let p = prefs
@@ -98,7 +99,7 @@ struct LyricsCanvas: View {
                 lyricsColumn(p)
                 if p.showAlbumArt, p.albumArtSide == .right, let artwork { albumArt(artwork, p) }
             }
-            .padding(p.padding)
+            .padding(Self.padding)
             // A tight shadow for crisp edges and a wide one for lift, instead of one muddy blur.
             .shadow(color: .black.opacity(p.textShadow ? 0.38 : 0), radius: p.textShadow ? 1.2 : 0, x: 0, y: 0.5)
             .shadow(color: .black.opacity(p.textShadow ? 0.34 : 0), radius: p.textShadow ? 9 : 0, x: 0, y: 2)
@@ -137,7 +138,7 @@ struct LyricsCanvas: View {
     }
 
     private func artSize(_ p: Preferences) -> CGFloat {
-        min(max(size.height - p.padding * 2, 40), 112)
+        min(max(size.height - Self.padding * 2, 40), 112)
     }
 
     // MARK: Background
@@ -211,20 +212,16 @@ struct LyricsCanvas: View {
         .animation(.lbReduced(.easeInOut(duration: 0.32)), value: activeIndex)
         .animation(.lbOut(0.22), value: placeholder)
         .mask {
-            if p.edgeFade {
-                LinearGradient(
-                    stops: [
-                        .init(color: .clear, location: 0),
-                        .init(color: .black, location: 0.12),
-                        .init(color: .black, location: 0.88),
-                        .init(color: .clear, location: 1),
-                    ],
-                    startPoint: .top,
-                    endPoint: .bottom
-                )
-            } else {
-                Rectangle()
-            }
+            LinearGradient(
+                stops: [
+                    .init(color: .clear, location: 0),
+                    .init(color: .black, location: 0.12),
+                    .init(color: .black, location: 0.88),
+                    .init(color: .clear, location: 1),
+                ],
+                startPoint: .top,
+                endPoint: .bottom
+            )
         }
     }
 

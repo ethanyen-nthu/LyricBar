@@ -1314,7 +1314,7 @@ enum ModeState {
 
 /// A tiny picture of a screen with the spot where the lyrics go lit up.
 struct ModePictogram: View {
-    enum Kind { case floating, topBar }
+    enum Kind { case floating, topBar, island }
     let kind: Kind
     var active: Bool
 
@@ -1332,6 +1332,15 @@ struct ModePictogram: View {
                 }
                 .padding(.bottom, 9)
                 .frame(maxWidth: .infinity)
+            case .island:
+                HStack(spacing: 0) {
+                    Capsule().fill(lit).frame(width: 13, height: 3)
+                    Color.clear.frame(width: 16)
+                    Capsule().fill(lit.opacity(0.45)).frame(width: 13, height: 3)
+                }
+                .frame(width: 54, height: 12)
+                .background(UnevenRoundedRectangle(bottomLeadingRadius: 5, bottomTrailingRadius: 5, style: .continuous).fill(Color.black))
+                .environment(\.colorScheme, .dark)
             case .topBar:
                 VStack(spacing: 0) {
                     ZStack {

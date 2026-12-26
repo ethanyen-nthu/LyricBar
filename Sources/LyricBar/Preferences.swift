@@ -136,6 +136,15 @@ enum FontWeightChoice: String, Codable, CaseIterable, Identifiable {
         case .heavy: return .heavy
         }
     }
+    var nsWeight: NSFont.Weight {
+        switch self {
+        case .regular: return .regular
+        case .medium: return .medium
+        case .semibold: return .semibold
+        case .bold: return .bold
+        case .heavy: return .heavy
+        }
+    }
 }
 
 enum FontDesignChoice: String, Codable, CaseIterable, Identifiable {
@@ -151,6 +160,14 @@ enum FontDesignChoice: String, Codable, CaseIterable, Identifiable {
         }
     }
     var design: Font.Design {
+        switch self {
+        case .standard: return .default
+        case .rounded: return .rounded
+        case .serif: return .serif
+        case .monospaced: return .monospaced
+        }
+    }
+    var nsDesign: NSFontDescriptor.SystemDesign {
         switch self {
         case .standard: return .default
         case .rounded: return .rounded
@@ -458,6 +475,7 @@ struct Preferences: Codable, Equatable {
 
     // Top bar: one line of lyrics in the band at the top of the screen
     var showTopBar = false
+    var topBarStyle = TopBarStyle.strip
     var topBarOnlyWhenMenuBarHidden = true
     var topBarHideOnHover = true
     var topBarFontSize = 15
@@ -467,25 +485,28 @@ struct Preferences: Codable, Equatable {
     var topBarBackgroundColor = RGBAColor(hex: 0x000000)
     var topBarTextColor = RGBAColor(hex: 0xFFFFFF)
     var topBarNextColor = RGBAColor(hex: 0xFFFFFF, alpha: 0.45)
-    var topBarOpacity = 1.0
-    var topBarAutoHeight = true
-    var topBarHeight = 32.0
-    var topBarTextOffset = 0.0          // points; positive moves the text up
-    var topBarSideInset = 14.0          // space between the text and the notch or screen edge
-    var topBarAlign = TextAlignChoice.center
     /// Put the top bar on the screen with the app in front, instead of the one chosen under
     /// Position. A full-screen app on a second display is where the menu bar is hidden.
     var topBarFollowsActiveDisplay = false
-    var topBarHugNotch = true           // lines end and start at the notch, not at the screen edges
     var topBarOwnFont = false           // false: the font comes from Appearance
     var topBarFontFamily = "System"
     var topBarFontDesign = FontDesignChoice.standard
     var topBarFontWeight = FontWeightChoice.semibold
-    var topBarAnimate = true
     var topBarWordMode = TopBarWordMode.highlight
     /// Keep the floating window out of the way while the top bar shows. Off by default:
     /// turning on a way of showing lyrics should show them.
     var hideFloatingBehindTopBar = false
+
+    /// The strip and the island share a place, so turning one on turns the other off.
+    func shows(_ style: TopBarStyle) -> Bool { showTopBar && topBarStyle == style }
+    mutating func show(_ style: TopBarStyle, _ on: Bool) {
+        if on, topBarStyle != style {
+            topBarStyle = style
+            // The island is made for the menu bar; the strip covers all of it.
+            topBarOnlyWhenMenuBarHidden = style == .strip
+        }
+        if on || topBarStyle == style { showTopBar = on }
+    }
 
     // Appearance (defaults are the "Noir" theme)
     var fontFamily = "System"
@@ -498,16 +519,13 @@ struct Preferences: Codable, Equatable {
     var inactiveScale = 0.74
     var lineSpacing = 10.0
     var textShadow = true
-    var edgeFade = true
     var showBackground = true
     var blurBackground = true
     var backgroundColor = RGBAColor(hex: 0x0B0B0D)
     var backgroundOpacity = 0.42
     var cornerRadius = 22.0
-    var padding = 22.0
     var showBorder = true
     var borderColor = RGBAColor(hex: 0xFFFFFF, alpha: 0.16)
-    var overlayOpacity = 1.0
     var overlayWidth = 760.0
     var overlayHeight = 180.0
     var showAlbumArt = false
@@ -548,7 +566,6 @@ struct Preferences: Codable, Equatable {
     /// A language code from `LyricTranslation.targets`; empty follows the interface language.
     var translationTarget = ""
     var translationInOverlay = true
-    var fallbackUnsynced = true
     var showNoteForGaps = true
     /// Also look on NetEase Cloud Music when LRCLIB has nothing. On for a new install, because it
     /// finds songs LRCLIB lacks; it sends the song's name and artist to a second service, and the
@@ -652,6 +669,7 @@ extension Preferences {
         checkForUpdates = c.value(.checkForUpdates, checkForUpdates)
         autoInstallUpdates = c.value(.autoInstallUpdates, autoInstallUpdates)
         showTopBar = c.value(.showTopBar, showTopBar)
+        topBarStyle = c.value(.topBarStyle, topBarStyle)
         topBarOnlyWhenMenuBarHidden = c.value(.topBarOnlyWhenMenuBarHidden, topBarOnlyWhenMenuBarHidden)
         topBarHideOnHover = c.value(.topBarHideOnHover, topBarHideOnHover)
         topBarFontSize = c.value(.topBarFontSize, topBarFontSize)
@@ -659,18 +677,10 @@ extension Preferences {
         topBarShowNext = c.value(.topBarShowNext, topBarShowNext)
         topBarAlternate = c.value(.topBarAlternate, topBarAlternate)
         hideFloatingBehindTopBar = c.value(.hideFloatingBehindTopBar, hideFloatingBehindTopBar)
-        topBarOpacity = c.value(.topBarOpacity, topBarOpacity)
-        topBarAutoHeight = c.value(.topBarAutoHeight, topBarAutoHeight)
-        topBarHeight = c.value(.topBarHeight, topBarHeight)
-        topBarTextOffset = c.value(.topBarTextOffset, topBarTextOffset)
-        topBarSideInset = c.value(.topBarSideInset, topBarSideInset)
-        topBarAlign = c.value(.topBarAlign, topBarAlign)
-        topBarHugNotch = c.value(.topBarHugNotch, topBarHugNotch)
         topBarOwnFont = c.value(.topBarOwnFont, topBarOwnFont)
         topBarFontFamily = c.value(.topBarFontFamily, topBarFontFamily)
         topBarFontDesign = c.value(.topBarFontDesign, topBarFontDesign)
         topBarFontWeight = c.value(.topBarFontWeight, topBarFontWeight)
-        topBarAnimate = c.value(.topBarAnimate, topBarAnimate)
         topBarWordMode = c.value(.topBarWordMode, topBarWordMode)
         topBarBackgroundColor = c.value(.topBarBackgroundColor, topBarBackgroundColor)
         topBarTextColor = c.value(.topBarTextColor, topBarTextColor)
@@ -744,7 +754,6 @@ extension Preferences {
         accent = c.value(.accent, Self.accentBefore0754(decoder) ?? accent)
         fontFamily = c.value(.fontFamily, fontFamily)
         fontDesign = c.value(.fontDesign, fontDesign)
-        edgeFade = c.value(.edgeFade, edgeFade)
         showBorder = c.value(.showBorder, showBorder)
         borderColor = c.value(.borderColor, borderColor)
         fontSize = c.value(.fontSize, fontSize)
@@ -760,8 +769,6 @@ extension Preferences {
         backgroundColor = c.value(.backgroundColor, backgroundColor)
         backgroundOpacity = c.value(.backgroundOpacity, backgroundOpacity)
         cornerRadius = c.value(.cornerRadius, cornerRadius)
-        padding = c.value(.padding, padding)
-        overlayOpacity = c.value(.overlayOpacity, overlayOpacity)
         overlayWidth = c.value(.overlayWidth, overlayWidth)
         overlayHeight = c.value(.overlayHeight, overlayHeight)
         showAlbumArt = c.value(.showAlbumArt, showAlbumArt)
@@ -787,7 +794,6 @@ extension Preferences {
         translateLyrics = c.value(.translateLyrics, translateLyrics)
         translationTarget = c.value(.translationTarget, translationTarget)
         translationInOverlay = c.value(.translationInOverlay, translationInOverlay)
-        fallbackUnsynced = c.value(.fallbackUnsynced, fallbackUnsynced)
         showNoteForGaps = c.value(.showNoteForGaps, showNoteForGaps)
         appEnabled = c.value(.appEnabled, appEnabled)
         hotKeysEnabled = c.value(.hotKeysEnabled, hotKeysEnabled)
@@ -838,11 +844,8 @@ final class PreferencesStore: ObservableObject {
     func resetAppearance() {
         LyricTheme.noir.apply(to: &prefs)
         prefs.textAlign = .center
-        prefs.edgeFade = true
-        prefs.overlayOpacity = 1
         prefs.overlayWidth = 760
         prefs.overlayHeight = 180
-        prefs.padding = 22
         prefs.albumArtSide = .left
     }
 

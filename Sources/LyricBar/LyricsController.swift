@@ -206,14 +206,7 @@ final class LyricsController: ObservableObject {
         monitor.$lastError.map { $0 != nil }.removeDuplicates().assign(to: &$playerReadFailed)
 
         store.$prefs
-            .map(\.fallbackUnsynced)
-            .removeDuplicates()
-            .dropFirst()
-            .sink { [weak self] _ in self?.reapplyRecord() }
-            .store(in: &cancellables)
-
-        store.$prefs
-            .map(\.showAlbumArt)
+            .map { $0.showAlbumArt || $0.shows(.island) }
             .removeDuplicates()
             .sink { [weak self] _ in
                 // Run after the property has actually changed.
@@ -324,6 +317,34 @@ final class LyricsController: ObservableObject {
             fraction: { clock?.fraction(at: position() + drawLead) ?? 0 },
             secondsIn: { position() - lineTime }
         )
+    }
+
+    /// What the island shows: the line being sung and the next one; before the first line, and without lyrics, the song itself.
+    var islandPieces: [IslandPiece] {
+        let title = IslandPiece(id: -1, text: snapshot?.title ?? placeholder ?? "", place: .now, isTitle: snapshot != nil)
+        guard hasLyrics else {
+            return [title] + (snapshot.map { [IslandPiece(id: -2, text: $0.artist, place: .next, isTitle: true)] } ?? [])
+        }
+        let now = itemIndex ?? -1
+        return ((now - 1)...(now + 1)).compactMap { i in
+            let place: IslandPiece.Place = i < now ? .gone : i == now ? .now : .next
+            if i == -1 { var first = title; first.place = place; return first }
+            guard items.indices.contains(i) else { return nil }
+            return IslandPiece(id: items[i].id, text: text(of: items[i]) ?? "", place: place)
+        }
+    }
+
+    /// The time left until the next line, while a ♪ is shown.
+    func islandWait() -> IslandWait? {
+        guard status == .synced, let snap = snapshot, let next = items.indices.first(where: { $0 > (itemIndex ?? -1) && !items[$0].isNote }) else { return nil }
+        let from: TimeInterval
+        if let at = itemIndex, items.indices.contains(at) {
+            guard items[at].isNote else { return nil }
+            from = items[at].time
+        } else { from = 0 }
+        let whole = items[next].time - from, end = items[next].time, offset = effectiveOffset(for: snap.trackID)
+        guard whole > 2 else { return nil }
+        return IslandWait(isPlaying: snap.isPlaying) { min(max((end - snap.position(at: ProcessInfo.processInfo.systemUptime) + offset) / whole, 0), 1) }
     }
 
     func setTopBarActive(_ active: Bool) {
@@ -460,7 +481,7 @@ final class LyricsController: ObservableObject {
         case .estimated: return t("Unsynced lyrics (approximate timing)")
         case .instrumental: return t("Instrumental")
         case .notFound: return t("No lyrics found")
-        case .untimed: return t("Only text-only lyrics exist (turn on unsynced lyrics in Settings → Lyrics)")
+        case .untimed: return t("Only lyrics without times exist")
         case .error(let message): return String(format: t("Error: %@"), message)
         }
     }
@@ -1105,7 +1126,7 @@ final class LyricsController: ObservableObject {
     private func show(_ record: LRCLIBRecord, trackID: String) {
         currentRecord = record
         let duration = snapshot?.duration ?? (record.duration ?? 0)
-        if let lyrics = Lyrics.make(from: record, duration: duration, allowUnsynced: store.prefs.fallbackUnsynced) {
+        if let lyrics = Lyrics.make(from: record, duration: duration, allowUnsynced: true) {
             if lyrics.isInstrumental {
                 lines = []
                 status = .instrumental
@@ -2494,7 +2515,7 @@ final class LyricsController: ObservableObject {
     }
 
     private func refreshArtwork() {
-        guard store.prefs.showAlbumArt || artworkWanted || panelWantsArtwork || songPageWantsArtwork else {
+        guard store.prefs.showAlbumArt || store.prefs.shows(.island) || artworkWanted || panelWantsArtwork || songPageWantsArtwork else {
             if artwork != nil { artwork = nil }
             artworkURL = nil
             return
