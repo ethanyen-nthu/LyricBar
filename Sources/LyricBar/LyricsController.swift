@@ -1442,6 +1442,11 @@ final class LyricsController: ObservableObject {
             var taken: Double?
             var byWords = false, isSloped = false
             var others: [LRCLIBRecord] = []
+            let askOthers: @MainActor () async -> [[LyricLine]] = { [weak self] in
+                guard let self else { return [] }
+                others = await self.lyricsToHear(for: id)
+                return others.map { WordPace.filled(LRC.parse($0.syncedLyrics ?? "")) }
+            }
             let why = await SingingListener.shared.follow(
                 song: id, lyrics: plain, duration: duration, range: range,
                 reading: { [weak self] in
@@ -1475,8 +1480,8 @@ final class LyricsController: ObservableObject {
                 shifted: { [weak self] found, seconds in
                     guard let self, !Task.isCancelled, self.loadedTrackID == id, !placed else { return }
                     byWords = true
-                    self.singingNotes[id] = String(format: "%+.2f s%@ by the words, after %.0f s of the song", found.by,
-                                                   found.stretch == 1 ? "" : String(format: " and %+.1f%% slower", (found.stretch - 1) * 100), seconds)
+                    let speed: String = found.stretch == 1 ? "" : String(format: " and %+.1f%% slower", (found.stretch - 1) * 100)
+                    self.singingNotes[id] = String(format: "%+.2f s", found.by) + speed + String(format: " by the words, after %.0f s of the song", seconds)
                     guard self.repair?.part == nil else { return }
                     if found.stretch == 1 {
                         self.takeSinging(SingingFinder.Answer(shift: found.by, sureness: 0.99, heard: seconds), mark: mark, for: id)
@@ -1487,11 +1492,12 @@ final class LyricsController: ObservableObject {
                 },
                 drifted: { [weak self] line, by in self?.takeDrift(from: line, by: by, mark: mark, for: id) },
                 whole: { [weak self] in self?.takeWholeWords($0, plain: plain, mark: mark, for: id) },
-                others: placed || isTheirs ? nil : { [weak self] in
-                    others = await self?.lyricsToHear(for: id) ?? []
-                    return others.map { WordPace.filled(LRC.parse($0.syncedLyrics ?? "")) }
-                },
-                picked: { [weak self] which in self?.takeOtherLyrics(others.indices.contains(which) ? others[which] : nil, for: id) }
+                others: (placed || isTheirs) ? nil : askOthers,
+                picked: { [weak self] which in
+                    guard let self else { return }
+                    let record: LRCLIBRecord? = others.indices.contains(which) ? others[which] : nil
+                    self.takeOtherLyrics(record, for: id)
+                }
             )
             guard let self, !Task.isCancelled, self.loadedTrackID == id else { return }
             self.singingNotes[id] = (self.singingNotes[id].map { $0 + "; " } ?? "") + "ended: " + why
