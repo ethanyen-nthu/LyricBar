@@ -1651,7 +1651,7 @@ private struct LyricsPage: View {
                     )
                     if store.prefs.listenToAlign {
                         ListeningLanguagesRow()
-                        if SpeechModelStore.isForThisMac { SpeechModelRow(isOn: $store.prefs.useSpeechModel) }
+                        if SpeechModelStore.isForThisMac { SpeechModelRow(isOn: $store.prefs.getSpeechModel) }
                         RememberedTimingRow(controller: controller, timings: controller.songTimings)
                     }
                 }
