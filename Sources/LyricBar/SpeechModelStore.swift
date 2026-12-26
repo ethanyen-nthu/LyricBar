@@ -6,8 +6,8 @@ import Foundation
 import LyricBarCore
 import Network
 
-/// The large network for hearing words (`SpeechNet`). It is eight times the size of the app, so the app fetches it by itself,
-/// once, while nobody waits for it: until it is there the small networks do the work alone. Nothing has to be clicked.
+/// The large network for hearing words (`SpeechNet`), used for songs in Chinese, Japanese and Korean. It is many times the size of
+/// the app, so the app fetches it by itself, once, when such a song plays, while nobody waits for it: until it is there the small networks do the work alone. Nothing has to be clicked.
 ///
 /// It comes from LyricBar's own releases on GitHub, is compared with its known fingerprint before it is used, and is not
 /// fetched over a phone's hotspot or in Low Data Mode.
@@ -49,13 +49,27 @@ final class SpeechModelStore: ObservableObject {
     private var work: Task<Void, Never>?
     private var cancellable: AnyCancellable?
 
-    /// Follows the setting: fetches the network when it is wanted and missing, throws it away when it is not.
+    private static let neededKey = "speechModelNeeded"
+    private var isWanted = false
+    /// Whether a song in Chinese, Japanese or Korean was ever listened to: the others do without.
+    private var isNeeded = UserDefaults.standard.bool(forKey: SpeechModelStore.neededKey)
+
+    /// Follows the setting: fetches the network when it is wanted, needed and missing, throws it away when it is not wanted.
     func follow(_ wanted: AnyPublisher<Bool, Never>) {
         guard Self.isForThisMac else { return }
         cancellable = wanted.removeDuplicates().sink { [weak self] on in
             guard let self else { return }
-            if on { self.start() } else { self.discard() }
+            self.isWanted = on
+            if !on { self.discard() } else if self.isNeeded || Self.file != nil { self.start() }
         }
+    }
+
+    /// A song it is of use for is listened to.
+    func need() {
+        guard !isNeeded, isWanted else { return }
+        isNeeded = true
+        UserDefaults.standard.set(true, forKey: Self.neededKey)
+        start()
     }
 
     private func start() {
@@ -144,7 +158,7 @@ final class SpeechModelStore: ObservableObject {
     /// What it says under the setting.
     var words: String {
         switch state {
-        case .missing: return tr("Not on this Mac.")
+        case .missing: return tr("Not on this Mac: no such song was listened to yet.")
         case .waiting: return tr("LyricBar gets it by itself when this Mac is on Wi-Fi or a cable.")
         case .fetching(let done): return String(format: tr("On its way: %.0f%% of %.0f MB."), done * 100, Double(Self.size) / 1_000_000)
         case .ready: return tr("On this Mac and in use.")
@@ -156,7 +170,7 @@ final class SpeechModelStore: ObservableObject {
     var note: String {
         guard Self.isForThisMac else { return "not for this Mac (Intel)" }
         switch state {
-        case .missing: return "not here"
+        case .missing: return "not here (no song it is of use for yet)"
         case .waiting: return "waiting for a network that may be used"
         case .fetching(let done): return String(format: "being fetched, %.0f%%", done * 100)
         case .ready: return "here"

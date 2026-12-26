@@ -151,6 +151,7 @@ final class SelfTestRunner {
     private func hearsWords() async -> Outcome {
         guard WordModel.shared() != nil else { return .fail("the networks for hearing words are missing from the app") }
         guard WordModel.lexicon != nil else { return .fail("the pronunciations are missing from the app") }
+        guard Embedded.inFile("__words") == Embedded.words else { return .fail("the half of the program for Intel does not find the networks") }
         let texts = ["the paper boats are leaving", "silver birds above the harbour", "nobody remembers winter", "seven lanterns on the table",
                      "carry me across the river", "all the windows look like water", "morning trains are never early", "someone left the garden open",
                      "yellow leaves along the highway", "tell the captain we are ready"]

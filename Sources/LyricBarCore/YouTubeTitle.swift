@@ -24,8 +24,10 @@ public enum YouTubeTitle {
     /// YouTube Music shows the song and its artists in the player bar: the byline reads
     /// "Artist • Album • 2019", or "Artist • 3.4M views • 120K likes" for a video.
     public static func fromMusicBar(title: String, byline: String) -> Guess? {
-        let song = tidy(removeNoise(from: title))
+        var song = tidy(removeNoise(from: title))
         guard !song.isEmpty else { return nil }
+        // What somebody uploaded, and not a release: "K.D 翻唱《Song》【a line of it】Cover Artist" sets the song's name apart.
+        if musicBarAlbum(byline: byline) == nil, let named = bracketedSong(in: song)?.title { song = named }
         let artist = byline
             .components(separatedBy: "•")
             .first

@@ -31,7 +31,7 @@ public final class WordEar {
     public static let speeds = [1.0, 0.9]
 
     /// One way of hearing the song.
-    private struct Hearing {
+    fileprivate struct Hearing: Sendable {
         let speed: Double
         var resampler: Resampler
         /// Sound of the stretch being heard, `margin` steps of silence before its start.
@@ -67,8 +67,16 @@ public final class WordEar {
     public var reads: Bool { reading != nil }
     private var isHeard: [Bool] { hearings[0].isHeard }
 
-    /// With `speech` and the lyrics, the large network listens as well.
-    public init(net: WordNet, sampleRate: Double, speeds: [Double] = WordEar.speeds, speech: SpeechNet? = nil, lyrics: [String] = [], patience: Double = 9) {
+    /// What was heard so far, whatever lyrics it was compared with: the sounds only.
+    public struct Heard: Sendable {
+        fileprivate let hearings: [Hearing]
+    }
+
+    /// For another ear that goes on with other lyrics for the same song.
+    public var heard: Heard { Heard(hearings: hearings) }
+
+    /// With `speech` and the lyrics, the large network listens as well. `before` is what was heard of this song already.
+    public init(net: WordNet, sampleRate: Double, speeds: [Double] = WordEar.speeds, speech: SpeechNet? = nil, lyrics: [String] = [], patience: Double = 9, before: Heard? = nil) {
         self.net = net
         self.patience = patience
         self.sampleRate = sampleRate
@@ -78,7 +86,16 @@ public final class WordEar {
             let places = Dictionary(uniqueKeysWithValues: chosen.enumerated().map { ($0.element, $0.offset) })
             reading = Reading(net: speech, chosen: chosen, spelled: spelled.map { $0.map { $0.compactMap { places[$0] } } })
         }
-        hearings = speeds.map { Hearing(speed: $0, resampler: Resampler(from: sampleRate, to: WordNet.sampleRate / $0)) }
+        hearings = speeds.map { speed in
+            var hearing = Hearing(speed: speed, resampler: Resampler(from: sampleRate, to: WordNet.sampleRate / speed))
+            if let old = before?.hearings.first(where: { $0.speed == speed }) {
+                hearing.power = old.power
+                hearing.counted = old.counted
+                hearing.likely = old.likely
+                hearing.isHeard = old.isHeard
+            }
+            return hearing
+        }
     }
 
     /// Seconds of the song that were heard.
@@ -223,55 +240,129 @@ public final class WordEar {
 
     // MARK: Where the lyrics belong
 
-    /// Where the lyrics belong, as far as the words say.
+    /// Where the lyrics belong, as far as the words say: a line is sung at its time times `stretch`, and `by` seconds later.
     public struct Shift: Equatable, Sendable {
         /// Seconds the lines are sung later than their times.
         public var by: Double
+        /// How much slower than the lyrics say this version is sung: a cover seldom keeps the speed of the original.
+        public var stretch = 1.0
         /// How much better they fit there than anywhere else, all sounds together and for each.
         public var lead: Double
         public var leadPerSound: Double
-        /// How many of the sounds are in lines that all ask for the same shift.
+        /// How many of the sounds are in lines that all ask for the same shift, or lie on the same slope.
         public var agreement: Double
 
+        /// When what the lyrics have at `time` is sung.
+        public func sung(_ time: Double) -> Double { time * stretch + by }
+
         /// On 79 songs, about nine in ten were found after 42 seconds of singing, among all shifts from 20 seconds early to a minute
-        /// and a half late, and none wrongly; another song's lyrics were given a place three times in 621.
-        public var isClear: Bool { lead > 100 && leadPerSound > 0.5 && agreement >= 0.5 }
+        /// and a half late, and none wrongly; another song's lyrics were given a place three times in 621. Lyrics that run
+        /// 6% too fast or too slow were found in six of ten songs, and none of 120 from another song (`scripts/word-model`).
+        public var isClear: Bool {
+            agreement >= 0.5 && (stretch == 1 ? lead > 100 && leadPerSound > 0.5 : lead > 80 && leadPerSound > 0.4)
+        }
     }
 
     /// How much later than their times the lines are sung, by trying all shifts in `range` on what was heard so far (up to
     /// `until`), and how clearly that beats any other. Nil while there is too little to go by. With `since` only what was
     /// sung after that counts, and only the lines from `line` on: whether the song has gone another way since then.
-    public func shift(_ sounds: [[[Int]]], times: [Double], range: ClosedRange<Double>, since: Double = 0, line: Int = 0, until: Double = .infinity) -> Shift? {
+    /// With `stretching`, lines that come sooner and sooner, or later and later, than their times are followed too.
+    public func shift(
+        _ sounds: [[[Int]]], times: [Double], range: ClosedRange<Double>, since: Double = 0, line: Int = 0, until: Double = .infinity, stretching: Bool = false
+    ) -> Shift? {
         guard sounds.count == times.count, isHeard.contains(true) else { return nil }
         let likely = together(), step = 1.5
-        let counts = sounds.map { $0.reduce(0) { $0 + $1.count } }
+        let counts = sounds.map { Double($0.reduce(0) { $0 + $1.count }) }
         let ends = times.indices.map { i in times[(i + 1)...].first { $0 > times[i] } ?? times[i] + 4 }
         func wasHeard(_ time: Double) -> Bool {
             let at = Int(time / Self.gridSeconds)
             return time > since && time < until && at < isHeard.count && isHeard[at]
         }
-        var tried: [(value: Double, at: Double, by: Double, sounds: Double, agreement: Double)] = []
-        for at in Swift.stride(from: range.lowerBound, through: range.upperBound, by: step) {
-            let which = times.indices.filter { $0 >= line && counts[$0] > 0 && wasHeard(times[$0] + at - 0.5) && wasHeard(min(ends[$0], times[$0] + 12) + at + 0.5) }
-            guard which.count >= 3 else { continue }
-            let found = placeAll(which.map { sounds[$0] }, which.map { times[$0] + at }, pace: nil, 1.6, likely)
-            guard !found.isEmpty else { continue }
-            // Every sound counts for as much as it fits better than sounds do by chance.
-            let value = found.reduce(0.0) { $0 + Double(counts[which[$1.key]]) * (max($1.value.score, -9) + 5.5) }
-            let moves = found.compactMap { n, line in line.score > -4 ? line.starts.first.map { $0 - times[which[n]] } : nil }.sorted()
-            let by = moves.isEmpty ? at : moves[moves.count / 2]
-            var all = 0.0, agreeing = 0.0
+        /// The lines that were heard when they are sung at `place(time)`, where they are, and how much better than by chance they fit.
+        func trying(slack: Double, _ place: (Double) -> Double) -> (value: Double, sounds: Double, lines: [(i: Int, start: Double, score: Double)])? {
+            let which = times.indices.filter { $0 >= line && counts[$0] > 0 && wasHeard(place(times[$0]) - 0.5) && wasHeard(place(min(ends[$0], times[$0] + 12)) + 0.5) }
+            guard which.count >= 3 else { return nil }
+            let found = placeAll(which.map { sounds[$0] }, which.map { place(times[$0]) }, pace: nil, slack, likely)
+            guard !found.isEmpty else { return nil }
+            var value = 0.0, all = 0.0
             for (n, line) in found {
-                let count = Double(counts[which[n]])
-                all += count
-                if let first = line.starts.first, abs(first - times[which[n]] - by) < 0.5 { agreeing += count }
+                value += counts[which[n]] * (max(line.score, -9) + 5.5)
+                all += counts[which[n]]
             }
-            tried.append((value, at, by, all, agreeing / max(all, 1)))
+            return (value, all, found.compactMap { n, line in line.starts.first.map { (which[n], $0, line.score) } })
         }
-        guard let best = tried.max(by: { $0.value < $1.value }), best.value > 0 else { return nil }
-        let second = tried.filter { abs($0.at - best.at) > 3 * step }.map(\.value).max() ?? 0
-        let lead = best.value - max(second, 0)
-        return Shift(by: best.by, lead: lead, leadPerSound: lead / max(best.sounds, 1), agreement: best.agreement)
+        func agreeing(_ lines: [(i: Int, start: Double, score: Double)], _ place: (Double) -> Double) -> Double {
+            lines.reduce(0) { $0 + (abs($1.start - place(times[$1.i])) < 0.5 ? counts[$1.i] : 0) }
+        }
+        var tried: [(value: Double, at: Double, sounds: Double, lines: [(i: Int, start: Double, score: Double)])] = []
+        for at in Swift.stride(from: range.lowerBound, through: range.upperBound, by: step) {
+            if let one = trying(slack: 1.6, { $0 + at }) { tried.append((one.value, at, one.sounds, one.lines)) }
+        }
+        tried.sort { $0.value > $1.value }
+        guard let best = tried.first, best.value > 0 else { return nil }
+        func lead(_ one: (value: Double, at: Double, sounds: Double, lines: [(i: Int, start: Double, score: Double)])) -> Double {
+            one.value - max(0, tried.first { abs($0.at - one.at) > 3 * step }?.value ?? 0)
+        }
+        let moves = best.lines.compactMap { $0.score > -4 ? $0.start - times[$0.i] : nil }.sorted()
+        let by = moves.isEmpty ? best.at : moves[moves.count / 2]
+        let plain = Shift(by: by, lead: lead(best), leadPerSound: lead(best) / max(best.sounds, 1), agreement: agreeing(best.lines) { $0 + by } / max(best.sounds, 1))
+        guard stretching else { return plain }
+
+        // The lines of a version sung at another speed are each heard near one of the shifts, and lie on a slope.
+        var fits: [(value: Double, shift: Shift)] = []
+        for one in tried.prefix(4) where one.value > 0 {
+            guard let slope = Self.slope(one.lines.filter { $0.score > -4 }.map { (times[$0.i], $0.start, counts[$0.i]) }),
+                  let again = trying(slack: 1, { $0 * slope.stretch + slope.by }) else { continue }
+            let agreement = agreeing(again.lines) { $0 * slope.stretch + slope.by } / max(again.sounds, 1)
+            fits.append((again.value, Shift(by: slope.by, stretch: slope.stretch, lead: lead(one), leadPerSound: lead(one) / max(one.sounds, 1), agreement: agreement)))
+        }
+        guard let fit = fits.max(by: { $0.value < $1.value })?.shift, fit.isClear else { return plain }
+        // Lines that agree on one shift as they are need no slope, which so few of them would only guess at.
+        return plain.isClear && (abs(fit.stretch - 1) < Self.smallestStretch || plain.agreement >= fit.agreement) ? plain : fit
+    }
+
+    /// A version is only called slower or faster from here on: it makes three seconds in four minutes.
+    static let smallestStretch = 0.012
+
+    /// The straight line most of these places lie on: `sung` is about `time * stretch + by`. Nil when too few do.
+    static func slope(_ places: [(time: Double, sung: Double, weight: Double)]) -> (stretch: Double, by: Double)? {
+        guard places.count >= 4 else { return nil }
+        var best: (value: Double, stretch: Double, by: Double)?
+        for n in 0...50 {
+            let stretch = 0.88 + Double(n) * 0.005
+            let rest = places.map { $0.sung - $0.time * stretch }, by = rest.sorted()[rest.count / 2]
+            let value = zip(places, rest).reduce(0.0) { $0 + (abs($1.1 - by) < 0.4 ? $1.0.weight : 0) } - 30 * abs(stretch - 1)
+            if best.map({ value > $0.value }) ?? true { best = (value, stretch, by) }
+        }
+        guard let best else { return nil }
+        let near = places.filter { abs($0.sung - $0.time * best.stretch - best.by) < 0.5 }
+        guard near.count >= 4, let first = near.map(\.time).min(), let last = near.map(\.time).max(), last - first > 15 else { return (best.stretch, best.by) }
+        let all = near.reduce(0) { $0 + $1.weight }
+        let x = near.reduce(0) { $0 + $1.time * $1.weight } / all, y = near.reduce(0) { $0 + $1.sung * $1.weight } / all
+        let over = near.reduce(0) { $0 + $1.weight * ($1.time - x) * ($1.sung - y) }, under = near.reduce(0) { $0 + $1.weight * ($1.time - x) * ($1.time - x) }
+        let exact = over / under
+        return (0.87...1.15).contains(exact) ? (exact, y - x * exact) : (best.stretch, best.by)
+    }
+
+    /// The speed this version is sung at, from lines whose words were heard over a longer stretch. Nil when they do not lie on
+    /// one slope, as when a verse is left out.
+    public static func slope(of heard: [Int: Line], times: [Double]) -> Shift? {
+        let places = heard.compactMap { i, line -> (time: Double, sung: Double, weight: Double)? in
+            guard line.score > -4, times.indices.contains(i), let first = line.starts.first else { return nil }
+            return (times[i], first, 1)
+        }
+        guard places.count >= 10, let from = places.map(\.time).min(), let to = places.map(\.time).max(), to - from > 50, let slope = slope(places) else { return nil }
+        let near = Double(places.filter { abs($0.sung - $0.time * slope.stretch - slope.by) < 0.5 }.count) / Double(places.count)
+        guard near >= 0.7 else { return nil }
+        return Shift(by: slope.by, stretch: slope.stretch, lead: 0, leadPerSound: 0, agreement: near)
+    }
+
+    /// Which of several lyrics are the ones that are sung, and where they belong: the ones that fit far better than any others.
+    /// Nil when none does.
+    public func pick(_ choices: [(sounds: [[[Int]]], times: [Double])], range: ClosedRange<Double>) -> (index: Int, shift: Shift)? {
+        let found = choices.enumerated().compactMap { n, one in shift(one.sounds, times: one.times, range: range, stretching: true).map { (index: n, shift: $0) } }
+        guard let best = found.filter({ $0.shift.isClear }).max(by: { $0.shift.lead < $1.shift.lead }) else { return nil }
+        return best
     }
 
     /// How much better the lines fit than the same lines in another order do. How well singing fits its words at all differs

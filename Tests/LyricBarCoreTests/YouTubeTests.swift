@@ -111,6 +111,15 @@ final class YouTubeTitleTests: XCTestCase {
         XCTAssertNil(YouTubeTitle.musicBarAlbum(byline: "Some Singer • 2020"))
     }
 
+    func testMusicBarOfAnUploadedCoverTakesTheNameInBrackets() {
+        let cover = YouTubeTitle.fromMusicBar(title: "某歌手 翻唱《小紙船》【一句歌詞，那樣清晰...】♫Cover另一人", byline: "某歌手 • 1.2M views • 10K likes")
+        XCTAssertEqual(cover?.title, "小紙船")
+        XCTAssertEqual(cover?.artist, "某歌手")
+        // A bracket that only adds to the name, and a release, keep their names.
+        XCTAssertEqual(YouTubeTitle.fromMusicBar(title: "小紙船【一句歌詞】", byline: "某歌手 • 9 views")?.title, "小紙船【一句歌詞】")
+        XCTAssertEqual(YouTubeTitle.fromMusicBar(title: "歌「小紙船」", byline: "某歌手 • 某專輯 • 2020")?.title, "歌「小紙船」")
+    }
+
     /// The player bar of real YouTube Music pages, saved on 14 December 2026.
     func testMusicBarOfRealPages() {
         let pages: [(title: String, byline: String, song: String, artist: String)] = [

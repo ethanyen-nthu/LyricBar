@@ -982,12 +982,13 @@ enum TraditionalChineseStrings {
         ("Many labels write the lyrics under their music videos on YouTube", "許多唱片公司會把歌詞寫在 YouTube 音樂影片的說明裡"),
         ("A community database of Vocaloid songs, text only", "Vocaloid 歌曲的社群資料庫，只有文字"),
         ("Hear words as exactly as possible", "盡可能精準地聽出每個字"),
-        ("A larger network listens too, so fewer words end up in the wrong place. It takes 190 MB, which LyricBar gets by itself.", "再加上一個較大的網路一起聽，放錯位置的字更少。需要 190 MB，LyricBar 會自己取得。"),
-        ("Not on this Mac.", "尚未在這台 Mac 上。"),
         ("LyricBar gets it by itself when this Mac is on Wi-Fi or a cable.", "這台 Mac 連上 Wi-Fi 或網路線時，LyricBar 會自己取得。"),
         ("On its way: %.0f%% of %.0f MB.", "取得中：%.0f%%，共 %.0f MB。"),
         ("On this Mac and in use.", "已在這台 Mac 上使用中。"),
         ("It could not be fetched just now. LyricBar tries again later.", "目前無法取得，LyricBar 稍後會再試。"),
         ("The time set for this song did not fit, so LyricBar lined it up by listening", "這首歌設定的時間不符，LyricBar 已改用聆聽對齊"),
+        ("Found lyrics that fit what is sung", "找到符合演唱內容的歌詞"),
+        ("Not on this Mac: no such song was listened to yet.", "還沒下載：尚未聽過這類歌曲。"),
+        ("For songs in Chinese, Japanese and Korean, a larger network listens too, so fewer words end up in the wrong place. It takes 190 MB, which LyricBar gets by itself when such a song plays.", "播放中文、日文和韓文歌曲時，再加上一個較大的網路一起聽，放錯位置的字更少。需要 190 MB，播放這類歌曲時 LyricBar 會自己取得。"),
     ]
 }

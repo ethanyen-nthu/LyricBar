@@ -149,6 +149,55 @@ public enum LyricsVersions {
         return made.map { $0.version }
     }
 
+    /// Other lyrics that could be the ones sung when `current` do not fit what is heard: copies of a song of this name, by whoever
+    /// and of whatever length, each with words or a timing of its own. A cover or a live version is often filed under its singer
+    /// and with its own pauses. The likeliest first: the same artist, then what most copies agree on. Hearing decides.
+    public static func toHear(insteadOf current: LRCLIBRecord, names: [String], among records: [LRCLIBRecord], limit: Int = 8) -> [LRCLIBRecord] {
+        let wanted = Set((names + [current.trackName ?? ""]).map(baseName).filter { $0.count >= 2 })
+        let artist = ChineseScript.matchKey(current.artistName ?? "")
+        func lines(_ record: LRCLIBRecord) -> [(text: String, time: Double)] {
+            LRC.parse(record.syncedLyrics ?? "").map { (ChineseScript.matchKey($0.text), $0.time) }.filter { !$0.0.isEmpty }
+        }
+        var groups: [(record: LRCLIBRecord, lines: [(text: String, time: Double)], copies: Int, isSameArtist: Bool)] = []
+        let own = lines(current)
+        var seen: Set<Int> = [current.id]
+        for record in records where record.hasSynced && seen.insert(record.id).inserted {
+            guard wanted.contains(where: { baseName(record.trackName ?? "") == $0 }) else { continue }
+            let mine = lines(record)
+            guard mine.count >= 8, !isSameCopy(own, mine) else { continue }
+            let isSameArtist = artistsCompatible(ChineseScript.matchKey(record.artistName ?? ""), artist)
+            if let n = groups.firstIndex(where: { isSameCopy($0.lines, mine) }) {
+                groups[n].copies += 1
+                if isSameArtist { groups[n].isSameArtist = true }
+            } else {
+                groups.append((record, mine, 1, isSameArtist))
+            }
+        }
+        return groups.enumerated().sorted { a, b in
+            if a.element.isSameArtist != b.element.isSameArtist { return a.element.isSameArtist }
+            if a.element.copies != b.element.copies { return a.element.copies > b.element.copies }
+            return a.offset < b.offset
+        }.prefix(limit).map(\.element.record)
+    }
+
+    /// The same words at the same times, apart from all of them being earlier or later.
+    static func isSameCopy(_ a: [(text: String, time: Double)], _ b: [(text: String, time: Double)]) -> Bool {
+        // A line that comes back is compared with the same time it comes.
+        func numbered(_ lines: [(text: String, time: Double)]) -> [String: Double] {
+            var counts: [String: Int] = [:], out: [String: Double] = [:]
+            for line in lines {
+                counts[line.text, default: 0] += 1
+                out["\(line.text)#\(counts[line.text] ?? 0)"] = line.time
+            }
+            return out
+        }
+        let one = numbered(a), other = numbered(b)
+        let moves = one.compactMap { key, time in other[key].map { $0 - time } }.sorted()
+        guard moves.count * 10 >= max(a.count, b.count) * 6, !moves.isEmpty else { return false }
+        let middle = moves[moves.count / 2]
+        return moves.filter { abs($0 - middle) < 1 }.count * 10 >= moves.count * 8
+    }
+
     /// Of the versions in `choices`, the one to use when the video says it is `wanted`: the
     /// version whose copies say they are that language, or failing that one that is not said to
     /// be the other. Nil when `current` already fits or nothing better is there.

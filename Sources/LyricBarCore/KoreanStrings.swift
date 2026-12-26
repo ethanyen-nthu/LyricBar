@@ -982,12 +982,13 @@ enum KoreanStrings {
         ("Many labels write the lyrics under their music videos on YouTube", "많은 음반사가 YouTube 뮤직비디오 설명에 가사를 적어 둬요"),
         ("A community database of Vocaloid songs, text only", "보컬로이드 노래 커뮤니티 데이터베이스, 텍스트만"),
         ("Hear words as exactly as possible", "가사를 최대한 정확하게 듣기"),
-        ("A larger network listens too, so fewer words end up in the wrong place. It takes 190 MB, which LyricBar gets by itself.", "더 큰 네트워크가 함께 들어, 잘못 놓이는 단어가 줄어듭니다. 190 MB가 필요하며 LyricBar가 알아서 받습니다."),
-        ("Not on this Mac.", "아직 이 Mac에 없습니다."),
         ("LyricBar gets it by itself when this Mac is on Wi-Fi or a cable.", "이 Mac이 Wi-Fi나 유선에 연결되면 LyricBar가 알아서 받습니다."),
         ("On its way: %.0f%% of %.0f MB.", "받는 중: %.0f%%(전체 %.0f MB)."),
         ("On this Mac and in use.", "이 Mac에 있으며 사용 중입니다."),
         ("It could not be fetched just now. LyricBar tries again later.", "지금은 받지 못했습니다. LyricBar가 나중에 다시 시도합니다."),
         ("The time set for this song did not fit, so LyricBar lined it up by listening", "이 곡에 설정된 시간이 맞지 않아 LyricBar가 듣고 맞췄습니다"),
+        ("Found lyrics that fit what is sung", "부르는 내용에 맞는 가사를 찾았습니다"),
+        ("Not on this Mac: no such song was listened to yet.", "이 Mac에 아직 없습니다. 해당하는 노래를 아직 듣지 않았습니다."),
+        ("For songs in Chinese, Japanese and Korean, a larger network listens too, so fewer words end up in the wrong place. It takes 190 MB, which LyricBar gets by itself when such a song plays.", "중국어, 일본어, 한국어 노래에서는 더 큰 네트워크가 함께 들어 잘못 놓이는 단어가 줄어듭니다. 190 MB가 필요하며, 그런 노래를 재생하면 LyricBar가 알아서 받습니다."),
     ]
 }

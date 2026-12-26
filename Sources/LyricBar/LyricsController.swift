@@ -888,7 +888,8 @@ final class LyricsController: ObservableObject {
                 // against a different cut, so its lines come early or late. Show it, but look
                 // for a closer one, at most once an hour.
                 // A match the person picked by hand is theirs and is never replaced.
-                let pickedByHand = cache.load(key: Self.handPickedKey(id)) != nil
+                let heard = self?.wasHeard(cached, for: id) == true
+                let pickedByHand = heard || cache.load(key: Self.handPickedKey(id)) != nil
                 let offInLength = cached.hasSynced && !LyricsProvider.lengthFits(cached, query)
                 let studioTimed = cache.load(key: Self.studioTimedKey(id)) != nil
                 let recheckLength = offInLength && !pickedByHand && !studioTimed && (cache.age(key: id) ?? 0) > 3600
@@ -1415,14 +1416,19 @@ final class LyricsController: ObservableObject {
         singingNotes[id] = nil
         let video = id.hasPrefix("youtube:")
         let performance = video && YouTubeTitle.isPerformance(browser.videoText(for: String(id.dropFirst("youtube:".count)))?.title ?? "")
+        // Lyrics that were chosen by what is sung can be timed to any recording of the song.
+        let chosen = pickedByEar.contains(id)
         let range = ShiftCheck.allowed(
-            performance ? -60...90 : video ? LyricAlignment.range : AudioListening.songRange,
-            lines: plain.map { (time: $0.time, text: $0.text) }, duration: snapshot?.duration ?? 0)
+            performance || chosen ? -60...90 : video ? LyricAlignment.range : AudioListening.songRange,
+            lines: plain.map { (time: $0.time, text: $0.text) }, duration: chosen ? 0 : snapshot?.duration ?? 0)
         let duration = snapshot?.duration ?? 0
+        if WordSounds.lateness(of: plain.map(\.text)).contains(where: { $0 > 0 }) { SpeechModelStore.shared.need() }
         let mark = SongTiming.fingerprint(of: plain)
         // Words heard before need not be heard again. Ones that came with the lyrics are heard too, to see whether they fit this recording.
         let known = songTimings[id].flatMap { $0.fingerprint == mark ? $0 : nil } ?? SongTiming(fingerprint: mark, shift: 0, sureness: 0)
         let hearWords = duration > 0 && duration <= 1200 && (force || known.share(of: plain) < 0.85)
+        // What the person chose, or timed, is theirs.
+        let isTheirs = force || chosen || pickedByHand(id) || (store.prefs.trackOffsets[id] ?? 0) != 0 || currentRecord.map { [0, LyricsFolder.recordID, DescriptionLyrics.recordID].contains($0.id) } != false
         singingTask = Task { [weak self] in
             // Lined up by captions already: only the words are listened for.
             var placed = false
@@ -1433,9 +1439,10 @@ final class LyricsController: ObservableObject {
                 if placed, !hearWords { return }
             }
             var taken: Double?
-            var byWords = false
+            var byWords = false, isSloped = false
+            var others: [LRCLIBRecord] = []
             let why = await SingingListener.shared.follow(
-                lyrics: plain, duration: duration, range: range,
+                song: id, lyrics: plain, duration: duration, range: range,
                 reading: { [weak self] in
                     guard let self, self.loadedTrackID == id, let snap = self.snapshot, snap.trackID == id else { return nil }
                     return AudioListener.Reading(
@@ -1455,7 +1462,7 @@ final class LyricsController: ObservableObject {
                     return true
                 },
                 settled: { [weak self] timing in
-                    guard let self, !Task.isCancelled, self.loadedTrackID == id, !placed else { return }
+                    guard let self, !Task.isCancelled, self.loadedTrackID == id, !placed, !isSloped else { return }
                     self.takeWholeSong(timing, for: id)
                 },
                 hearWords: hearWords,
@@ -1464,15 +1471,26 @@ final class LyricsController: ObservableObject {
                     return SongTiming.expected(plain, timing: self.repair, shownLater: self.effectiveShift(for: id))
                 },
                 words: { [weak self] in self?.takeWords($0, plain: plain, mark: mark, for: id) },
-                shifted: { [weak self] shift, seconds in
+                shifted: { [weak self] found, seconds in
                     guard let self, !Task.isCancelled, self.loadedTrackID == id, !placed else { return }
                     byWords = true
-                    self.singingNotes[id] = String(format: "%+.2f s by the words, after %.0f s of the song", shift, seconds)
+                    self.singingNotes[id] = String(format: "%+.2f s%@ by the words, after %.0f s of the song", found.by,
+                                                   found.stretch == 1 ? "" : String(format: " and %+.1f%% slower", (found.stretch - 1) * 100), seconds)
                     guard self.repair?.part == nil else { return }
-                    self.takeSinging(SingingFinder.Answer(shift: shift, sureness: 0.99, heard: seconds), mark: mark, for: id)
+                    if found.stretch == 1 {
+                        self.takeSinging(SingingFinder.Answer(shift: found.by, sureness: 0.99, heard: seconds), mark: mark, for: id)
+                    } else {
+                        isSloped = true
+                        self.takeSlope(found, plain: plain, mark: mark, for: id)
+                    }
                 },
                 drifted: { [weak self] line, by in self?.takeDrift(from: line, by: by, mark: mark, for: id) },
-                whole: { [weak self] in self?.takeWholeWords($0, plain: plain, mark: mark, for: id) }
+                whole: { [weak self] in self?.takeWholeWords($0, plain: plain, mark: mark, for: id) },
+                others: placed || isTheirs ? nil : { [weak self] in
+                    others = await self?.lyricsToHear(for: id) ?? []
+                    return others.map { WordPace.filled(LRC.parse($0.syncedLyrics ?? "")) }
+                },
+                picked: { [weak self] which in self?.takeOtherLyrics(others.indices.contains(which) ? others[which] : nil, for: id) }
             )
             guard let self, !Task.isCancelled, self.loadedTrackID == id else { return }
             self.singingNotes[id] = (self.singingNotes[id].map { $0 + "; " } ?? "") + "ended: " + why
@@ -1481,6 +1499,58 @@ final class LyricsController: ObservableObject {
 
     /// Lyrics that are text only get the time of every word from the song itself: it is heard once, and from the next
     /// time on they are timed.
+    /// Songs whose lyrics were chosen by what is sung, among others of the same name.
+    private var pickedByEar: Set<String> = []
+
+    private func pickedByHand(_ id: String) -> Bool { cache.load(key: Self.handPickedKey(id)) != nil }
+
+    /// Other lyrics this song could have: every copy of a song of its name with words or a timing of its own.
+    private func lyricsToHear(for id: String) async -> [LRCLIBRecord] {
+        guard let record = currentRecord, let snap = snapshot, snap.trackID == id, record.id != 0 else { return [] }
+        let title = TrackQuery(title: snap.title, artist: snap.artist, album: snap.album, duration: snap.duration).cleaned().title
+        var names = LyricsVersions.searchNames(for: title)
+        for name in LyricsVersions.searchNames(for: record.trackName ?? "") where !names.contains(name) { names.append(name) }
+        singingNotes[id] = "the words do not fit so far, looking for other lyrics"
+        var pool: [LRCLIBRecord] = []
+        // By the singer's name first: a search by a common title alone gives twenty other songs.
+        for (name, artist) in names.prefix(3).map({ ($0, record.artistName) }) + names.prefix(4).map({ ($0, nil) }) {
+            guard !Task.isCancelled, loadedTrackID == id else { return [] }
+            if let found = try? await provider.client.search(title: name, artist: artist, query: nil) { pool += found }
+        }
+        let found = LyricsVersions.toHear(insteadOf: record, names: names, among: pool)
+        EventLog.shared.note("lyrics: the words do not fit what is sung so far; \(found.count) other lyrics of this name will be compared")
+        return found
+    }
+
+    /// What is sung are the words of `record`, or nil: the ones in use, only further away than was looked.
+    private func takeOtherLyrics(_ record: LRCLIBRecord?, for id: String) {
+        guard loadedTrackID == id, let used = currentRecord else { return }
+        pickedByEar.insert(id)
+        guard let record else {
+            EventLog.shared.note("lyrics: they belong further away than was looked")
+            listenAttempted.remove(id)
+            startListening(for: id)
+            return
+        }
+        EventLog.shared.note("lyrics: #\(record.id) (starts \"\(LyricsVersions.firstSungLine(record))\") fits what is sung and #\(used.id) does not, so it is used")
+        forgetAlignment(for: id)
+        songTimings.forget(id)
+        cache.remove(key: Self.studioTimedKey(id))
+        cache.remove(key: Self.speedScaledKey(id))
+        cache.save(record, key: id)
+        cache.save(record, key: Self.heardPickedKey(id))
+        apply(record: record, trackID: id)
+        showToast(tr("Found lyrics that fit what is sung"), seconds: 3)
+    }
+
+    /// Whether these lyrics were heard in this song and put right by it: then no other copy is wanted, which would have to be
+    /// heard all over again.
+    private func wasHeard(_ record: LRCLIBRecord, for id: String) -> Bool {
+        if cache.load(key: Self.heardPickedKey(id))?.id == record.id { return true }
+        guard let timing = songTimings[id], let lines = Lyrics.make(from: record, duration: snapshot?.duration ?? 0, allowUnsynced: false)?.lines else { return false }
+        return timing.fingerprint == SongTiming.fingerprint(of: lines) && timing.share(of: lines) >= 0.5
+    }
+
     private func timeByHearing(_ record: LRCLIBRecord, for id: String) {
         guard #available(macOS 14.2, *), store.prefs.listenToAlign, !demoMode, status == .estimated || status == .untimed, !listenAttempted.contains(id),
               let duration = snapshot?.duration, duration >= 60, duration <= 900, let text = record.plainLyrics else { return }
@@ -1543,6 +1613,27 @@ final class LyricsController: ObservableObject {
         heardOffsets[id] = abs(timing.shift) < 0.01 ? nil : timing.shift
         wordsPlaced.insert(id)
         restretchLines()
+    }
+
+    /// This version is sung slower or faster than the lyrics say, as a cover often is.
+    private func takeSlope(_ found: WordEar.Shift, plain: [LyricLine], mark: String, for id: String) {
+        let old = songTimings[id].flatMap { $0.fingerprint == mark ? $0 : nil }
+        let timing = SongTiming.sloped(plain, found, words: old?.words)
+        guard loadedTrackID == id, SongTiming.fingerprint(of: plainLines) == mark, ownTimeGivesWay(to: timing.shift, for: id) else { return }
+        listenTask?.cancel()
+        listenTask = nil
+        holdingFirstLine.remove(id)
+        if listeningTrack == id { listeningTrack = nil }
+        songTimings.keep(timing, for: id)
+        EventLog.shared.note(String(format: "lyrics lined up by the words: this version is sung %.1f%% %@, %+.2f s in the middle", abs(found.stretch - 1) * 100, found.stretch > 1 ? "slower" : "faster", timing.shift))
+        dropLengthGuess(for: id)
+        autoOffsets[id] = nil
+        remembered.remove(id)
+        heardOffsets[id] = abs(timing.shift) < 0.01 ? nil : timing.shift
+        wordsPlaced.insert(id)
+        listenNotes[id] = String(format: "lined up by the words, %.1f%% %@", abs(found.stretch - 1) * 100, found.stretch > 1 ? "slower" : "faster")
+        restretchLines()
+        showToast(tr("Lined up by listening"))
     }
 
     /// From this line on the song goes another way than the lyrics say: a scene in the middle of a video, a part cut out.
@@ -1907,6 +1998,7 @@ final class LyricsController: ObservableObject {
         cache.remove(key: Self.speedScaledKey(id))
         cache.save(record, key: id)
         cache.save(record, key: Self.handPickedKey(id))
+        cache.remove(key: Self.heardPickedKey(id))
         cache.removeMiss(key: Self.missKey(id))
         apply(record: record, trackID: id)
     }
@@ -1959,6 +2051,7 @@ final class LyricsController: ObservableObject {
     private static let appVersion = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "dev"
 
     /// Where the note that a match was picked by hand is kept.
+    private static func heardPickedKey(_ trackID: String) -> String { "heard-picked-" + trackID }
     private static func handPickedKey(_ trackID: String) -> String { "hand-picked-" + trackID }
 
     /// Where the note is kept that a video's lyrics are the studio recording's (the copy's length is that recording's).
@@ -1989,6 +2082,8 @@ final class LyricsController: ObservableObject {
             forgetAlignment(for: id)
             cache.remove(key: id)
             cache.remove(key: Self.handPickedKey(id))
+            cache.remove(key: Self.heardPickedKey(id))
+            pickedByEar.remove(id)
             cache.remove(key: Self.studioTimedKey(id))
             cache.remove(key: Self.speedScaledKey(id))
             cache.remove(key: Self.studioCheckedKey(id))

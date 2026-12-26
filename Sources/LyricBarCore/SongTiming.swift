@@ -49,6 +49,16 @@ public struct SongTiming: Codable, Equatable, Sendable {
         self.savedAt = savedAt
     }
 
+    /// Lines sung faster or slower than their times say, and shifted: all of them by what is right in the middle of the song, and
+    /// each by what is left.
+    public static func sloped(_ lines: [LyricLine], _ found: WordEar.Shift, words: [Int: [Double]]? = nil) -> SongTiming {
+        let moves = lines.map { found.sung($0.time) - $0.time }, sorted = moves.sorted()
+        let middle = sorted.isEmpty ? found.by : sorted[sorted.count / 2]
+        var timing = SongTiming(fingerprint: fingerprint(of: lines), shift: middle, sureness: 0.99, words: words)
+        for (i, move) in moves.enumerated() { timing.moves[i] = move - middle }
+        return timing
+    }
+
     /// Whether single lines, and not only all of them together, are put somewhere else.
     public var changesLines: Bool { part != nil || !moves.isEmpty || absent?.isEmpty == false || words?.isEmpty == false }
 

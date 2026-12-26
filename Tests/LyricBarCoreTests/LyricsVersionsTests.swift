@@ -5,6 +5,24 @@ import XCTest
 @testable import LyricBarCore
 
 final class LyricsVersionsTests: XCTestCase {
+    func testOtherLyricsToCompareWithWhatIsSung() {
+        func copy(_ id: Int, _ name: String, _ artist: String, words: String = "line", late: Double = 0, pause: Double = 0) -> LRCLIBRecord {
+            let text = (0..<12).map { i -> String in
+                let time = 10 + Double(i) * 5 + late + (i >= 5 ? pause : 0)
+                return String(format: "[%02d:%05.2f]%@ number %d", Int(time) / 60, time.truncatingRemainder(dividingBy: 60), words, i)
+            }.joined(separator: "\n")
+            return LRCLIBRecord(id: id, trackName: name, artistName: artist, albumName: nil, duration: 200, plainLyrics: nil, syncedLyrics: text)
+        }
+        let used = copy(1, "Paper Boats", "One Singer")
+        let found = LyricsVersions.toHear(insteadOf: used, names: ["Paper Boats"], among: [
+            used, copy(2, "Paper Boats", "One Singer", late: 7), copy(3, "Paper Boats (Live)", "One Singer", pause: 20),
+            copy(4, "Paper Boats", "Somebody Else", words: "other"), copy(5, "Paper Boats", "A Third", words: "other", late: 2),
+            copy(6, "Silver Birds", "One Singer", words: "birds"), copy(7, "Paper Boats", "A Fourth", words: "single"),
+        ])
+        // The same words at the same pace say nothing new, and another song's name is another song.
+        XCTAssertEqual(found.map(\.id), [3, 4, 7])
+    }
+
     private func lrc(_ lines: [String]) -> String {
         lines.enumerated().map { i, text in String(format: "[%02d:%02d.00]%@", (10 + i * 5) / 60, (10 + i * 5) % 60, text) }.joined(separator: "\n")
     }

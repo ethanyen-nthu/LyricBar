@@ -21,6 +21,8 @@ struct TitleCase {
 
 enum TitleCorpus {
     static let cases: [TitleCase] = [
+        // A cover on YouTube Music, with a line of the lyrics and the first singer in its title.
+        TitleCase(raw: "K.D 翻唱《蒲公英的約定》【一起長大的約定，那樣清晰...】♫Cover周杰倫", channel: "K.D", titles: ["蒲公英的約定", "蒲公英的约定"], artists: ["周杰倫", "周杰伦", "Jay Chou", "K.D"], seconds: 230, source: .musicBar, byline: "K.D • 1.2M views • 10K likes", required: false, note: "a cover; the lyrics are filed under the first singer"),
         // Names written as hashtags, and a song followed by a note and a line of its lyrics.
         TitleCase(raw: "【纯享】#单依纯 《#想你时风起》再现极致转音 OST间与你同温《#我的人间烟火》杨洋王楚然极致情深 | 2023天猫双11惊喜夜 11.11 Gala | MangoTV", channel: "湖南卫视芒果TV官方频道 China HunanTV Official Channel", titles: ["想你时风起"], artists: ["单依纯", "單依純", "Yichun Shan", "Shan Yichun"], seconds: 184),
         TitleCase(raw: "【纯享】#汪苏泷 #单依纯《#如果爱忘了》若曾经的爱被遗忘 那就好好珍惜眼前人｜声生不息·家年华 Circle Of Sound EP12｜MangoTV", channel: "湖南卫视芒果TV官方频道 China HunanTV Official Channel", titles: ["如果爱忘了"], artists: ["汪苏泷", "单依纯", "Silence Wang", "戚薇", "Stephy Qi"], seconds: 262),
