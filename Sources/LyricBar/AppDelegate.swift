@@ -251,6 +251,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationWillTerminate(_ notification: Notification) {
         // The apps' own sound comes back at once, not when macOS notices LyricBar has gone.
         SoundEffects.shared.stop()
+        controller.songTimings.saveNow()
         // A YouTube tab LyricBar slowed down or sped up goes back to normal speed.
         controller.browser.restoreSpeed(wait: 2.5)
     }

@@ -600,18 +600,24 @@ private func classify(_ message: String, number: Int, browser: VideoBrowser) -> 
     return .other(browser, "\(number): \(message)")
 }
 
+/// The question asked every second, one for each browser: making it ready takes longer than asking. Only touched on `browserQueue`.
+private var keptScans: [VideoBrowser: (source: String, script: NSAppleScript)] = [:]
+
 private func scanBlocking(_ browsers: [VideoBrowser], fetch: CaptionFetchRequest?, web: Bool, extraSites: [String]) -> BrowserScan {
     var result = BrowserScan()
     let started = ProcessInfo.processInfo.systemUptime
     let js = BrowserVideoScript.readerJS(fetch: fetch)
     for browser in browsers {
         result.checked.append(browser)
-        guard let script = NSAppleScript(source: BrowserVideoScript.scan(browser, js: js, sites: web, extraSites: extraSites)) else {
+        let source = BrowserVideoScript.scan(browser, js: js, sites: web, extraSites: extraSites)
+        guard let script = keptScans[browser].flatMap({ $0.source == source ? $0.script : nil }) ?? NSAppleScript(source: source) else {
             result.problems.append(.other(browser, "the script could not be created"))
             continue
         }
         var error: NSDictionary?
         let desc = script.executeAndReturnError(&error)
+        // One that failed is made anew: the browser may have been closed and opened since.
+        keptScans[browser] = error == nil ? (source, script) : nil
         if let error {
             let code = (error["NSAppleScriptErrorNumber"] as? Int) ?? 0
             let message = (error["NSAppleScriptErrorMessage"] as? String) ?? "unknown error"

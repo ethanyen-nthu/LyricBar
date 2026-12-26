@@ -49,15 +49,34 @@ final class SongTimingStore: ObservableObject {
 
     private func changed() {
         if count != songs.count { count = songs.count }
-        guard let file else { return }
+        // A song's answer comes in many times over: they are written together, at most twice a minute.
+        guard file != nil, saving == nil else { return }
+        saving = Task { [weak self] in
+            try? await Task.sleep(nanoseconds: 30_000_000_000)
+            guard !Task.isCancelled else { return }
+            self?.save(waiting: false)
+        }
+    }
+
+    /// Writes what is not written yet, before LyricBar quits.
+    func saveNow() {
+        guard saving != nil else { return }
+        save(waiting: true)
+    }
+
+    private func save(waiting: Bool) {
         saving?.cancel()
+        saving = nil
+        guard let file else { return }
         let songs = songs
-        saving = Task.detached(priority: .utility) {
-            // A song's answer comes in several times in a row: only the last is written.
-            try? await Task.sleep(nanoseconds: 1_000_000_000)
-            guard !Task.isCancelled, let data = try? JSONEncoder().encode(songs) else { return }
+        let write: @Sendable () -> Void = {
+            guard let data = try? JSONEncoder().encode(songs) else { return }
             try? FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
             try? data.write(to: file, options: .atomic)
         }
+        if waiting { Self.disk.sync(execute: write) } else { Self.disk.async(execute: write) }
     }
+
+    /// One write after the other.
+    private static let disk = DispatchQueue(label: "app.lyricbar.timings", qos: .utility)
 }

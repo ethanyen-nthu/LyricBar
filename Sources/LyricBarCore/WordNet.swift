@@ -167,7 +167,8 @@ public final class WordNet {
         if step == 1 {
             (to + first).update(from: from + first, count: end - first)
         } else {
-            for i in first..<end { to[i] = from[i * step] }
+            var one: Float = 1
+            if end > first { vDSP_vsmul(from + first * step, step, &one, to + first, 1, vDSP_Length(end - first)) }
         }
     }
 
@@ -207,8 +208,8 @@ public final class WordNet {
                                 }
                                 multiply(weights.baseAddress!, columns.baseAddress!, product.baseAddress!, m: outs, n: places, p: depth)
                                 for o in 0..<outs {
-                                    let to = result.baseAddress! + (o * outHeight + top) * outWidth, from = product.baseAddress! + o * places, add = bias[o]
-                                    for i in 0..<places { to[i] = from[i] + add }
+                                    var add = bias[o]
+                                    vDSP_vsadd(product.baseAddress! + o * places, 1, &add, result.baseAddress! + (o * outHeight + top) * outWidth, 1, vDSP_Length(places))
                                 }
                                 top += count
                             }
@@ -256,11 +257,11 @@ public final class WordNet {
                                     }
                                     multiply(weights.baseAddress!, columns.baseAddress!, product.baseAddress!, m: outs, n: places, p: depth)
                                     for o in 0..<outs {
-                                        let add = bias[o]
+                                        var add = bias[o]
                                         for r in 0..<count {
                                             let to = result.baseAddress! + (o * height * 2 + 2 * (top + r) + corner.y) * wide + corner.x
                                             let from = product.baseAddress! + (o * count + r) * width
-                                            for i in 0..<width { to[i * 2] = from[i] + add }
+                                            vDSP_vsadd(from, 1, &add, to, 2, vDSP_Length(width))
                                         }
                                     }
                                     top += count
@@ -279,8 +280,19 @@ public final class WordNet {
         let size = x.count / a.count
         x.withUnsafeMutableBufferPointer { x in
             for channel in a.indices {
-                let row = x.baseAddress! + channel * size, times = a[channel], add = c[channel]
-                for i in 0..<size { row[i] = row[i] * times + add }
+                let row = x.baseAddress! + channel * size
+                var times = a[channel], add = c[channel]
+                vDSP_vsmsa(row, 1, &times, &add, row, 1, vDSP_Length(size))
+            }
+        }
+    }
+
+    /// Makes what is below zero smaller, or nothing.
+    private static func soften(_ x: inout [Float], by share: Float) {
+        x.withUnsafeMutableBufferPointer { x in
+            for i in 0..<x.count {
+                let v = x[i]
+                x[i] = v < 0 ? v * share : v
             }
         }
     }
@@ -345,7 +357,7 @@ public final class WordNet {
             kept.append((x, channels, h, w))
             guard i < 5 else { break }
             Self.scale(&x, by: numbers("n\(i).a"), plus: numbers("n\(i).c"))
-            for j in x.indices where x[j] < 0 { x[j] *= 0.2 }
+            Self.soften(&x, by: 0.2)
         }
         for i in 0..<6 {
             let bias = numbers("d\(i).b")
@@ -353,7 +365,7 @@ public final class WordNet {
             channels = bias.count
             h *= 2
             w *= 2
-            for j in x.indices where x[j] < 0 { x[j] = 0 }
+            Self.soften(&x, by: 0)
             Self.scale(&x, by: numbers("n\(6 + i).a"), plus: numbers("n\(6 + i).c"))
             if i < 5 {
                 let side = kept[4 - i]
@@ -394,7 +406,7 @@ public final class WordNet {
                           kernel: (3, 3), step: 1, before: 1, outHeight: bands, outWidth: frames)
         }
         x = look(x, from: 1, "e0")
-        for i in x.indices where x[i] < 0 { x[i] = 0 }
+        Self.soften(&x, by: 0)
         var y = x
         Self.settle(&y, channels: channels, bands: bands, frames: frames, by: numbers("l1.a"), plus: numbers("l1.c"))
         y = look(y, from: channels, "e1")
@@ -434,6 +446,9 @@ public final class WordNet {
 
     /// Brings the bands of every moment to the same size, and bends what is below zero (GELU).
     private static func settle(_ x: inout [Float], channels: Int, bands: Int, frames: Int, by a: [Float], plus c: [Float]) {
+        let v = UnsafeMutablePointer<Float>.allocate(capacity: frames), count = vDSP_Length(frames)
+        defer { v.deallocate() }
+        var perOne: Float = 128, middle: Float = 768, end: Float = 6, back: Float = -6
         bends.withUnsafeBufferPointer { bent in x.withUnsafeMutableBufferPointer { x in
             var mean = [Float](repeating: 0, count: frames), square = mean
             for channel in 0..<channels {
@@ -444,13 +459,16 @@ public final class WordNet {
                 for f in 0..<bands { let row = base + f * frames; for t in 0..<frames { let d = row[t] - mean[t]; square[t] += d * d } }
                 for t in 0..<frames { square[t] = 1 / (square[t] / Float(bands) + 1e-5).squareRoot() }
                 for f in 0..<bands {
-                    let row = base + f * frames, times = a[f], add = c[f]
-                    for t in 0..<frames {
-                        let v = (row[t] - mean[t]) * square[t] * times + add
-                        // The bend from a table: it is wanted seventeen million times for one stretch.
-                        let at = min(max((v + 6) * 128, 0), 1535.99), whole = Int(at), part = at - Float(whole)
-                        row[t] = v >= 6 ? v : v <= -6 ? 0 : bent[whole] + (bent[whole + 1] - bent[whole]) * part
-                    }
+                    let row = base + f * frames
+                    var times = a[f], add = c[f]
+                    vDSP_vsub(mean, 1, row, 1, v, 1, count)
+                    vDSP_vmul(v, 1, square, 1, v, 1, count)
+                    vDSP_vsmsa(v, 1, &times, &add, v, 1, count)
+                    // The bend from a table: it is wanted seventeen million times for one stretch. Beyond its end everything stays as it is.
+                    vDSP_vtabi(v, 1, &perOne, &middle, bent.baseAddress!, 1, vDSP_Length(bent.count), row, 1, count)
+                    vDSP_vthr(v, 1, &end, v, 1, count)
+                    vDSP_vsadd(v, 1, &back, v, 1, count)
+                    vDSP_vadd(row, 1, v, 1, row, 1, count)
                 }
             }
         } }
