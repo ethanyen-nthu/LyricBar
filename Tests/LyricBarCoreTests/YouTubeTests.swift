@@ -116,7 +116,7 @@ final class YouTubeTitleTests: XCTestCase {
         XCTAssertEqual(cover?.title, "小紙船")
         XCTAssertEqual(cover?.artist, "某歌手")
         // A bracket that only adds to the name, and a release, keep their names.
-        XCTAssertEqual(YouTubeTitle.fromMusicBar(title: "小紙船【一句歌詞】", byline: "某歌手 • 9 views")?.title, "小紙船【一句歌詞】")
+        XCTAssertEqual(YouTubeTitle.fromMusicBar(title: "小紙船【那樣清晰】", byline: "某歌手 • 9 views")?.title, "小紙船【那樣清晰】")
         XCTAssertEqual(YouTubeTitle.fromMusicBar(title: "歌「小紙船」", byline: "某歌手 • 某專輯 • 2020")?.title, "歌「小紙船」")
     }
 
