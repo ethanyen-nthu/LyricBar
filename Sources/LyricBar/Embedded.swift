@@ -34,8 +34,12 @@ enum Embedded {
     private static func section(_ segment: String, _ name: String, of file: Data) -> Data? {
         func number(_ at: Int, big: Bool = false) -> Int? {
             guard at >= 0, at + 4 <= file.count else { return nil }
-            let value = (0..<4).reduce(UInt32(0)) { $0 | UInt32(file[file.startIndex + at + $1]) << UInt32(8 * (big ? 3 - $1 : $1)) }
-            return Int(value)
+            var value = 0
+            for i in 0..<4 {
+                let byte = Int(file[file.startIndex + at + i])
+                value |= byte << (8 * (big ? 3 - i : i))
+            }
+            return value
         }
         func text(_ at: Int) -> String? {
             guard at >= 0, at + 16 <= file.count else { return nil }

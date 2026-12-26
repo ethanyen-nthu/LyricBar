@@ -1418,10 +1418,9 @@ final class LyricsController: ObservableObject {
         let performance = video && YouTubeTitle.isPerformance(browser.videoText(for: String(id.dropFirst("youtube:".count)))?.title ?? "")
         // Lyrics that were chosen by what is sung can be timed to any recording of the song.
         let chosen = pickedByEar.contains(id)
-        let range = ShiftCheck.allowed(
-            performance || chosen ? -60...90 : video ? LyricAlignment.range : AudioListening.songRange,
-            lines: plain.map { (time: $0.time, text: $0.text) }, duration: chosen ? 0 : snapshot?.duration ?? 0)
-        let duration = snapshot?.duration ?? 0
+        let duration: Double = snapshot?.duration ?? 0
+        let widest: ClosedRange<Double> = performance || chosen ? -60...90 : (video ? LyricAlignment.range : AudioListening.songRange)
+        let range: ClosedRange<Double> = ShiftCheck.allowed(widest, lines: plain.map { (time: $0.time, text: $0.text) }, duration: chosen ? 0 : duration)
         if WordSounds.lateness(of: plain.map(\.text)).contains(where: { $0 > 0 }) { SpeechModelStore.shared.need() }
         let mark = SongTiming.fingerprint(of: plain)
         // Words heard before need not be heard again. Ones that came with the lyrics are heard too, to see whether they fit this recording.
