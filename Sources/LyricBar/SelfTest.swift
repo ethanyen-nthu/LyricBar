@@ -191,6 +191,9 @@ final class SelfTestRunner {
     }
 
     private func speechNetwork() async throws -> Outcome {
+        // It is large: nobody gets it without asking, whatever an older version had saved.
+        let saved = try JSONDecoder().decode(Preferences.self, from: Data(#"{"useSpeechModel":true}"#.utf8))
+        guard !Preferences().getSpeechModel, !saved.getSpeechModel else { return .fail("the large network would be fetched unasked") }
         guard SpeechModelStore.isForThisMac else { return .pass("this Mac has an Intel chip and does without") }
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent("speech-test-\(UUID().uuidString)", isDirectory: true)
         defer { try? FileManager.default.removeItem(at: folder) }
@@ -204,7 +207,7 @@ final class SelfTestRunner {
             return (out.count, Date().timeIntervalSince(began))
         }.value
         guard steps == SpeechNet.steps(of: 384_000) else { return .fail("fetched, but it does not run (\(steps) steps)") }
-        return .pass(String(format: "fetched in %.0f s; 24 s of sound took %.1f s", fetched, took))
+        return .pass(String(format: "only when asked for; fetched in %.0f s; 24 s of sound took %.1f s", fetched, took))
     }
 
     private func listeningOnByDefault() -> Outcome {

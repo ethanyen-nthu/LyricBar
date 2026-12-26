@@ -74,7 +74,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             self.controller.announce(String(format: tr("Now following %@, it's the one playing"), other.displayName))
         }
         if Self.screenshotFolder() == nil, Self.selfTestReport() == nil {
-            SpeechModelStore.shared.follow(store.$prefs.map { $0.listenToAlign && $0.useSpeechModel }.eraseToAnyPublisher())
+            // Older versions fetched it unasked. Where it is already, it stays in use, and the setting says so.
+            if SpeechModelStore.isLeftFromBefore() { store.prefs.getSpeechModel = true }
+            SpeechModelStore.shared.follow(store.$prefs.map(\.getSpeechModel).eraseToAnyPublisher())
         }
         store.$prefs
             .map(\.followPlayingApp)

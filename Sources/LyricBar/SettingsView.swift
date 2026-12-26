@@ -1564,7 +1564,7 @@ struct SpeechModelRow: View {
     var body: some View {
         ToggleRow(
             title: tr("Hear words as exactly as possible"),
-            detail: tr("For songs in Chinese, Japanese and Korean, a larger network listens too, so fewer words end up in the wrong place. It takes 190 MB, which LyricBar gets by itself when such a song plays.") + (isOn ? " " + model.words : ""),
+            detail: tr("A larger network listens too, so fewer words end up in the wrong place, mostly in Chinese, Japanese and Korean songs. Turning this on downloads 190 MB. Turning it off deletes them again.") + (isOn ? " " + model.words : ""),
             isOn: $isOn
         )
     }

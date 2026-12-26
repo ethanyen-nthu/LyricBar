@@ -982,13 +982,13 @@ enum JapaneseStrings {
         ("Many labels write the lyrics under their music videos on YouTube", "多くのレーベルが YouTube のミュージックビデオの説明欄に歌詞を書いています"),
         ("A community database of Vocaloid songs, text only", "ボカロ曲のコミュニティデータベース（文字のみ）"),
         ("Hear words as exactly as possible", "できるだけ正確に言葉を聴き取る"),
-        ("LyricBar gets it by itself when this Mac is on Wi-Fi or a cable.", "この Mac が Wi-Fi か有線につながっているときに、LyricBar が自動で取得します。"),
         ("On its way: %.0f%% of %.0f MB.", "取得中：%.0f%%（全 %.0f MB）。"),
         ("On this Mac and in use.", "この Mac にあり、使用中です。"),
         ("It could not be fetched just now. LyricBar tries again later.", "今は取得できませんでした。LyricBar が後でもう一度試します。"),
         ("The time set for this song did not fit, so LyricBar lined it up by listening", "この曲に設定された時間が合わなかったため、LyricBar が聴いて合わせました"),
         ("Found lyrics that fit what is sung", "歌っている内容に合う歌詞が見つかりました"),
-        ("Not on this Mac: no such song was listened to yet.", "この Mac にはまだありません：該当する曲をまだ聴いていません。"),
-        ("For songs in Chinese, Japanese and Korean, a larger network listens too, so fewer words end up in the wrong place. It takes 190 MB, which LyricBar gets by itself when such a song plays.", "中国語・日本語・韓国語の曲では、より大きなネットワークも一緒に聴き、ずれる言葉が減ります。190 MB 必要で、そうした曲を再生したときに LyricBar が自動で入手します。"),
+        ("A larger network listens too, so fewer words end up in the wrong place, mostly in Chinese, Japanese and Korean songs. Turning this on downloads 190 MB. Turning it off deletes them again.", "より大きなネットワークも一緒に聴き、ずれる言葉が減ります。特に中国語・日本語・韓国語の曲で効果があります。オンにすると 190 MB をダウンロードし、オフにすると削除します。"),
+        ("Not downloaded.", "ダウンロードしていません。"),
+        ("The download starts when this Mac is on Wi-Fi or a cable.", "この Mac が Wi-Fi または有線につながるとダウンロードを始めます。"),
     ]
 }

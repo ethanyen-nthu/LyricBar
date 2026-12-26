@@ -551,7 +551,7 @@ final class LyricsController: ObservableObject {
         if let id = snapshot?.trackID {
             out.append("Listening to the music to line the lyrics up: \(store.prefs.listenToAlign ? (listenNotes[id] ?? "not started yet") : "off in Settings")")
             out.append("Small networks for hearing words: \(WordModel.shared() == nil ? "MISSING from this copy of the app" : "in the app")\(WordModel.lexicon == nil ? ", pronunciations missing" : "")")
-            out.append("Large network for hearing words: \(store.prefs.useSpeechModel ? SpeechModelStore.shared.note : "off in Settings")")
+            out.append("Large network for hearing words: \(store.prefs.getSpeechModel ? SpeechModelStore.shared.note : "off, as it is unless somebody turns it on")")
             if let note = singingNotes[id] { out.append("Following the singing: \(note)") }
             if let note = wordNotes[id] { out.append("Hearing the words: \(note)") }
             if let timing = songTimings[id] {
@@ -1421,7 +1421,6 @@ final class LyricsController: ObservableObject {
         let duration: Double = snapshot?.duration ?? 0
         let widest: ClosedRange<Double> = performance || chosen ? -60...90 : (video ? LyricAlignment.range : AudioListening.songRange)
         let range: ClosedRange<Double> = ShiftCheck.allowed(widest, lines: plain.map { (time: $0.time, text: $0.text) }, duration: chosen ? 0 : duration)
-        if WordSounds.lateness(of: plain.map(\.text)).contains(where: { $0 > 0 }) { SpeechModelStore.shared.need() }
         let mark = SongTiming.fingerprint(of: plain)
         // Words heard before need not be heard again. Ones that came with the lyrics are heard too, to see whether they fit this recording.
         let known = songTimings[id].flatMap { $0.fingerprint == mark ? $0 : nil } ?? SongTiming(fingerprint: mark, shift: 0, sureness: 0)
