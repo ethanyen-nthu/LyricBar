@@ -964,10 +964,11 @@ enum TraditionalChineseStrings {
         ("The download starts when this Mac is on Wi-Fi or a cable.", "這台 Mac 連上 Wi-Fi 或有線網路後就會開始下載。"),
         ("The island and the top bar share a place, so only one of them is on. The look of each is on its own page.", "動態島和頂端列在同一個位置，所以一次只開一個。各自的外觀在自己的頁面。"),
         ("Island", "動態島"),
-        ("The line and the next one around the camera, no bigger than their words. The rest of the menu bar stays free.", "目前這句和下一句在鏡頭兩側，只和文字一樣寬，選單列其他地方都空著。"),
+        ("The line and the next one around the camera, as wide as the longest line of the song.", "目前這句和下一句在鏡頭兩側，和這首歌最長的一句一樣寬。"),
         ("A strip across the whole top of the screen, for full-screen apps.", "橫跨整個螢幕頂端的長條，適合全螢幕 App。"),
         ("Shape", "形狀"),
         ("Strip", "長條"),
-        ("As wide as the words, or across the whole screen.", "只和文字一樣寬，或橫跨整個螢幕。"),
+        ("As wide as the longest line, or across the whole screen.", "和最長的一句一樣寬，或橫跨整個螢幕。"),
+        ("Always show it", "一律顯示"),
     ]
 }

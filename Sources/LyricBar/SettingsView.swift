@@ -150,6 +150,11 @@ private struct GeneralPage: View {
         return (.waiting, tr("Waiting"))
     }
 
+    private func alwaysShow(_ style: TopBarStyle) -> (() -> Void)? {
+        guard store.prefs.shows(style), store.prefs.topBarOnlyWhenMenuBarHidden, !controller.topBarActive else { return nil }
+        return { store.prefs.topBarOnlyWhenMenuBarHidden = false }
+    }
+
     var body: some View {
         let floating = floatingStatus
         let topBar = topBarStatus(.strip), island = topBarStatus(.island)
@@ -182,16 +187,18 @@ private struct GeneralPage: View {
                     ModeCard(
                         kind: .island,
                         title: tr("Island"),
-                        detail: tr("The line and the next one around the camera, no bigger than their words. The rest of the menu bar stays free."),
+                        detail: tr("The line and the next one around the camera, as wide as the longest line of the song."),
                         state: island.0, status: island.1,
-                        isOn: Binding(get: { store.prefs.shows(.island) }, set: { store.prefs.show(.island, $0) })
+                        isOn: Binding(get: { store.prefs.shows(.island) }, set: { store.prefs.show(.island, $0) }),
+                        alwaysShow: alwaysShow(.island)
                     )
                     ModeCard(
                         kind: .topBar,
                         title: tr("Top bar"),
                         detail: tr("A strip across the whole top of the screen, for full-screen apps."),
                         state: topBar.0, status: topBar.1,
-                        isOn: Binding(get: { store.prefs.shows(.strip) }, set: { store.prefs.show(.strip, $0) })
+                        isOn: Binding(get: { store.prefs.shows(.strip) }, set: { store.prefs.show(.strip, $0) }),
+                        alwaysShow: alwaysShow(.strip)
                     )
                 }
             }
@@ -825,7 +832,7 @@ private struct TopBarPage: View {
                         detail: controller.topBarActive ? tr("Showing now") : nil,
                         isOn: $store.prefs.showTopBar
                     )
-                    Row(tr("Shape"), detail: tr("As wide as the words, or across the whole screen.")) {
+                    Row(tr("Shape"), detail: tr("As wide as the longest line, or across the whole screen.")) {
                         SegmentedPicker(
                             selection: Binding(get: { store.prefs.topBarStyle }, set: { style in
                                 let on = store.prefs.showTopBar
@@ -855,20 +862,20 @@ private struct TopBarPage: View {
                     }
                 }
 
-                if p.topBarStyle == .strip {
-                    SettingsSection(tr("Lines")) {
+                SettingsSection(tr("Lines")) {
+                    if p.topBarStyle == .strip {
                         ToggleRow(
                             title: tr("Show the next line"),
                             detail: tr("On a Mac with a notch it goes on the other side of the notch, so the two lines read across it."),
                             isOn: $store.prefs.topBarShowNext
                         )
-                        if p.topBarShowNext {
-                            ToggleRow(
-                                title: tr("Keep each line on its side"),
-                                detail: tr("Lines stay where they are and only the white highlight swings left and right, so your eyes don't have to find a new line."),
-                                isOn: $store.prefs.topBarAlternate
-                            )
-                        }
+                    }
+                    if p.topBarShowNext || p.topBarStyle == .island {
+                        ToggleRow(
+                            title: tr("Keep each line on its side"),
+                            detail: tr("Lines stay where they are and only the white highlight swings left and right, so your eyes don't have to find a new line."),
+                            isOn: $store.prefs.topBarAlternate
+                        )
                     }
                 }
 
@@ -979,7 +986,8 @@ private struct TopBarPreview: View {
         let current = texts[step]
         let next = p.topBarShowNext ? texts[step + 1] : ""
         let pair = (p.topBarShowNext && p.topBarAlternate) ? LinePair.make(texts: texts, current: step) : nil
-        let pieces = IslandPiece.around(step, texts: texts, isNote: { _ in false }, title: IslandPiece(id: -1, text: "", isLeft: true, isNow: true))
+        let pieces = IslandPiece.around(step, texts: texts, isNote: { _ in false }, title: IslandPiece(id: -1, text: "", isLeft: true, isNow: true),
+                                        takesTurns: p.topBarAlternate)
 
         return GeometryReader { geo in
             let width = geo.size.width
@@ -992,7 +1000,7 @@ private struct TopBarPreview: View {
                     .frame(height: height)
                 Group {
                     if p.topBarStyle == .island {
-                        IslandBar(p: p, pieces: pieces, metrics: metrics, progress: p.topBarWordMode == .off ? nil : sampleProgress)
+                        IslandBar(p: p, pieces: pieces, metrics: metrics, longest: texts.max { $0.count < $1.count } ?? "", progress: p.topBarWordMode == .off ? nil : sampleProgress)
                     } else {
                         TopBarBar(p: p, current: current, next: next, pair: pair, metrics: metrics, progress: sampleProgress)
                     }

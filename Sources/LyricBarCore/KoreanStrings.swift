@@ -964,10 +964,11 @@ enum KoreanStrings {
         ("The download starts when this Mac is on Wi-Fi or a cable.", "이 Mac이 Wi-Fi나 유선에 연결되면 내려받기를 시작합니다."),
         ("The island and the top bar share a place, so only one of them is on. The look of each is on its own page.", "아일랜드와 상단 막대는 같은 자리를 쓰므로 하나만 켤 수 있습니다. 모양은 각 페이지에서 바꿉니다."),
         ("Island", "아일랜드"),
-        ("The line and the next one around the camera, no bigger than their words. The rest of the menu bar stays free.", "카메라 양옆에 지금 줄과 다음 줄을 글자 너비만큼만 보여 줍니다. 메뉴 막대의 나머지는 그대로입니다."),
+        ("The line and the next one around the camera, as wide as the longest line of the song.", "카메라 양옆에 지금 줄과 다음 줄을 보여 줍니다. 너비는 노래에서 가장 긴 줄에 맞춥니다."),
         ("A strip across the whole top of the screen, for full-screen apps.", "화면 위쪽 전체를 가로지르는 띠로, 전체 화면 앱에 알맞습니다."),
         ("Shape", "형태"),
         ("Strip", "띠"),
-        ("As wide as the words, or across the whole screen.", "글자 너비만큼, 또는 화면 전체."),
+        ("As wide as the longest line, or across the whole screen.", "가장 긴 줄의 너비, 또는 화면 전체."),
+        ("Always show it", "항상 표시"),
     ]
 }

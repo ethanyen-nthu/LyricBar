@@ -10,7 +10,8 @@ enum TopBarStyle: String, Codable, CaseIterable {
     case strip, island
 }
 
-/// One text on the island. The lines take turns, left, right, left, right, and each stays where it is while it is sung.
+/// One text on the island. The lines take turns, left, right, left, right, and each stays where it is while it is sung; or the one
+/// being sung is always on the left.
 struct IslandPiece: Equatable {
     var id: Int
     var text: String
@@ -20,16 +21,16 @@ struct IslandPiece: Equatable {
     var isNow: Bool
     /// The song's name and artist, when there is no line to show.
     var isTitle = false
-    /// The same line of the same song.
-    var key: String { "\(id) \(text)" }
+    /// The same line of the same song, on the same side.
+    var key: String { "\(id) \(isLeft) \(text)" }
 
     /// The line being sung and the next one somebody sings, which is there during a break too. `now` is -1 before the first
     /// line, when the title has the left side.
-    static func around(_ now: Int, texts: [String], isNote: (Int) -> Bool, title: IslandPiece) -> [IslandPiece] {
+    static func around(_ now: Int, texts: [String], isNote: (Int) -> Bool, title: IslandPiece, takesTurns: Bool) -> [IslandPiece] {
         let before = texts.indices.prefix(max(now, 0)).reduce(0) { $0 + (isNote($1) ? 0 : 1) }
         let isSung = texts.indices.contains(now) && !isNote(now)
         // The first line is on the right, the second on the left. A break has the side of the line before it.
-        let isLeft = (before % 2 == 1) == isSung
+        let isLeft = !takesTurns || (before % 2 == 1) == isSung
         var pieces = [texts.indices.contains(now) ? IslandPiece(id: now, text: texts[now], isLeft: isLeft, isNow: true) : title]
         if let next = texts.indices.first(where: { $0 > now && !isNote($0) }) {
             pieces.append(IslandPiece(id: next, text: texts[next], isLeft: !isLeft, isNow: false))
@@ -45,13 +46,13 @@ struct IslandWait {
     var left: () -> Double
 }
 
-/// The lyrics around the camera: the line being sung on one side of it and the next one on the other. Only the light changes sides.
-/// No taller than the menu bar and no wider than its words, in letters of one size for the whole song.
+/// The lyrics around the camera: the line being sung on one side of it and the next one on the other. No taller than the menu bar,
+/// and as wide as the longest line, so that neither its outline nor its letters change during a song.
 struct IslandBar: View {
     let p: Preferences
     let pieces: [IslandPiece]
     let metrics: TopBarMetrics
-    /// The song's longest line, which decides the size of the letters.
+    /// The song's longest line, which decides the size of the letters and of the island.
     var longest = ""
     var cover: NSImage?
     var progress: TopBarProgress?
@@ -72,7 +73,11 @@ struct IslandBar: View {
         var size = CGFloat(p.topBarFontSize)
         let need = textWidth(longest, size)
         if need > room { size = max(size * 0.8, (size * room / need * 2).rounded(.down) / 2) }
-        let left = width(pieces.first { $0.isLeft }, size, room), right = width(pieces.first { !$0.isLeft }, size, room)
+        var left = width(pieces.first { $0.isLeft }, size, room), right = width(pieces.first { !$0.isLeft }, size, room)
+        if !longest.isEmpty {
+            left = max(left, right, min(textWidth(longest, size), room))
+            right = left
+        }
         func side(_ words: CGFloat) -> CGFloat { words > 0 ? words + Self.margin * 2 : Self.margin }
         return Layout(size: size, left: left, right: right, shape: IslandShape(left: side(left), right: side(right), gap: gap, middle: middle))
     }
@@ -89,7 +94,7 @@ struct IslandBar: View {
             if let wait { IslandEdge(shape: shape, color: p.topBarTextColor.color, wait: wait) }
             ForEach(pieces, id: \.key) { piece in
                 line(piece, size: l.size)
-                    .frame(width: max(piece.isLeft ? l.left : l.right, 1), height: metrics.height, alignment: .leading)
+                    .frame(width: max(piece.isLeft ? l.left : l.right, 1), height: metrics.height, alignment: piece.isLeft ? .trailing : .leading)
                     .offset(x: piece.isLeft ? fromLeft : fromRight)
                     // The old line is gone before the new one comes, so they are never on top of each other.
                     .transition(.asymmetric(insertion: .opacity.animation(.easeOut(duration: 0.25).delay(0.15)),

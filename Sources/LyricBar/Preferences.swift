@@ -476,7 +476,9 @@ struct Preferences: Codable, Equatable {
     // Top bar: one line of lyrics in the band at the top of the screen
     var showTopBar = false
     var topBarStyle = TopBarStyle.strip
+    /// For the style in use. The other one keeps its own answer below, so that trying the island does not hide the strip.
     var topBarOnlyWhenMenuBarHidden = true
+    private var otherStyleOnlyWhenMenuBarHidden = false
     var topBarHideOnHover = true
     var topBarFontSize = 15
     var topBarShowBackground = true
@@ -502,8 +504,7 @@ struct Preferences: Codable, Equatable {
     mutating func show(_ style: TopBarStyle, _ on: Bool) {
         if on, topBarStyle != style {
             topBarStyle = style
-            // The island is made for the menu bar; the strip covers all of it.
-            topBarOnlyWhenMenuBarHidden = style == .strip
+            swap(&topBarOnlyWhenMenuBarHidden, &otherStyleOnlyWhenMenuBarHidden)
         }
         if on || topBarStyle == style { showTopBar = on }
     }
@@ -671,6 +672,11 @@ extension Preferences {
         showTopBar = c.value(.showTopBar, showTopBar)
         topBarStyle = c.value(.topBarStyle, topBarStyle)
         topBarOnlyWhenMenuBarHidden = c.value(.topBarOnlyWhenMenuBarHidden, topBarOnlyWhenMenuBarHidden)
+        otherStyleOnlyWhenMenuBarHidden = c.value(.otherStyleOnlyWhenMenuBarHidden, false)
+        // 0.7.70 and 0.7.71 lost "Always" when someone tried the island and went back, and then no lyrics were on screen at all.
+        if c.contains(.topBarStyle), !c.contains(.otherStyleOnlyWhenMenuBarHidden), topBarStyle == .strip, showTopBar, !showOverlay {
+            topBarOnlyWhenMenuBarHidden = false
+        }
         topBarHideOnHover = c.value(.topBarHideOnHover, topBarHideOnHover)
         topBarFontSize = c.value(.topBarFontSize, topBarFontSize)
         topBarShowBackground = c.value(.topBarShowBackground, topBarShowBackground)

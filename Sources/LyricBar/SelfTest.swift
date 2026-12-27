@@ -121,6 +121,7 @@ final class SelfTestRunner {
         await check("Real song", "a song's timing, found by listening, is there from the first second the next time, and can be forgotten") { await self.rememberedTiming() }
         await check("Real song", "a time set by hand gives way to what is sung when it is far off, and stays when it was set after listening") { await self.ownTimeAgainstHearing() }
         await check("Real song", "hide when paused hides the window and the menu says why") { await self.pausedHides() }
+        await check("Real song", "a top bar that waits for the menu bar to hide says so, and one click shows it") { await self.waitingTopBar() }
         await check("Real song", "Time-the-lyrics window opens") { await self.syncEditorReal() }
         await check("Real song", "per-song timing nudges, resets and follows lyricbar://offset") { await self.offsets() }
         await check("Real song", "a song with no lyrics: notice, then hidden, and the menu says why") { await self.noLyricsSong() }
@@ -1556,20 +1557,40 @@ final class SelfTestRunner {
         guard pieces.contains(where: { $0.isNow && !$0.text.isEmpty }), Set(pieces.map(\.isLeft)).count == pieces.count else { return .fail("it has nothing to say: \(pieces)") }
         // Left, right, left, right (a break, 4, has the side of the line before it), and every line stays on the side where it waited.
         let title = IslandPiece(id: -1, text: "Song", isLeft: true, isNow: true)
-        let steps = (-1...6).map { IslandPiece.around($0, texts: (0...6).map { "Line \($0)" }, isNote: { $0 == 4 }, title: title) }
+        let steps = (-1...6).map { IslandPiece.around($0, texts: (0...6).map { "Line \($0)" }, isNote: { $0 == 4 }, title: title, takesTurns: true) }
         let sides = steps.map { $0.first { $0.isNow }?.isLeft == true ? "L" : "R" }.joined()
         guard sides == "LRLRLLRL" else { return .fail("the lines do not take turns: \(sides)") }
         for (a, b) in zip(steps, steps.dropFirst()) {
             for piece in a { if let later = b.first(where: { $0.id == piece.id }), later.isLeft != piece.isLeft { return .fail("line \(piece.id) changed sides") } }
         }
         let wide: CGFloat = 1512
-        let shape = IslandBar(p: store.prefs, pieces: pieces, metrics: TopBarMetrics(leftWidth: 663, gap: 186, hasNotch: true, height: 32)).shape
+        func island(_ pieces: [IslandPiece], _ longest: String) -> IslandShape {
+            IslandBar(p: store.prefs, pieces: pieces, metrics: TopBarMetrics(leftWidth: 663, gap: 186, hasNotch: true, height: 32), longest: longest).shape
+        }
+        let widths = Set(steps.map { island($0, "The longest line of the song").left })
+        guard widths.count == 1 else { return .fail("its outline changes from line to line: \(widths)") }
+        let shape = island(pieces, controller.longestLine)
         let all = shape.left + shape.gap + shape.right
         guard all < wide * 0.85, max(shape.left, shape.right) > 28 else { return .fail("it is \(Int(all)) pt wide on a screen of \(Int(wide))") }
         store.prefs.show(.island, false)
         await settle(0.6)
         guard app.testingWindows.topBar?.isVisible != true else { return .fail("still on screen with its switch off") }
-        return .pass("shows and hides with its switch, takes the place of the strip, and is \(Int(all)) pt wide on a screen of \(Int(wide))")
+        // Trying the island and going back must leave the strip as it was: 0.7.70 hid it behind the menu bar.
+        for hidden in [false, true] {
+            store.prefs.show(.strip, true)
+            store.prefs.topBarOnlyWhenMenuBarHidden = hidden
+            store.prefs.show(.island, true)
+            store.prefs.show(.strip, true)
+            guard store.prefs.topBarOnlyWhenMenuBarHidden == hidden else { return .fail("trying the island changed when the strip appears") }
+        }
+        store.prefs.topBarOnlyWhenMenuBarHidden = false
+        await settle(1)
+        guard app.testingWindows.topBar?.isVisible == true else { return .fail("the strip is not on screen after going back to it") }
+        func opened(_ json: String) -> Bool? { try? JSONDecoder().decode(Preferences.self, from: Data(json.utf8)).topBarOnlyWhenMenuBarHidden }
+        let saved = #""showTopBar":true,"showOverlay":false,"topBarOnlyWhenMenuBarHidden":true"#
+        guard opened("{\(saved),\"topBarStyle\":\"strip\"}") == false else { return .fail("a strip that 0.7.70 hid stays hidden") }
+        guard opened("{\(saved)}") == true else { return .fail("a strip that somebody wants in full-screen apps only is shown always") }
+        return .pass("shows and hides with its switch, takes the place of the strip and gives it back as it was, and is \(Int(all)) pt wide on a screen of \(Int(wide))")
     }
 
     /// Clicks the empty middle of a drop-down's row, far from its title and its arrow.
@@ -2349,6 +2370,25 @@ final class SelfTestRunner {
         guard hidden else { return .fail("still on screen with the switch off") }
         guard app.overlay?.window.isVisible == true else { return .fail("did not come back when switched on again") }
         return .pass("shows, hides and comes back")
+    }
+
+    private func waitingTopBar() async -> Outcome {
+        let before = store.prefs
+        defer { store.prefs = before }
+        playBlindingLights(at: 60)
+        store.prefs.showOverlay = false
+        store.prefs.show(.strip, true)
+        store.prefs.topBarOnlyWhenMenuBarHidden = true
+        await settle(1.5)
+        guard app.testingWindows.topBar?.isVisible != true else { return .skip("the menu bar is hidden here, so it shows") }
+        let texts = menuTexts(), offer = tr("Always show it")
+        guard texts.contains(tr("The top bar only appears in full-screen apps (Settings → Top bar)")) else { return .fail("the menu does not say why nothing is on screen") }
+        guard texts.contains(offer) else { return .fail("the menu does not offer to show it") }
+        store.prefs.topBarOnlyWhenMenuBarHidden = false
+        await settle(1.5)
+        guard app.testingWindows.topBar?.isVisible == true else { return .fail("still not on screen when set to Always") }
+        guard !menuTexts().contains(offer) else { return .fail("the menu still offers to show it") }
+        return .pass("the menu says why and offers to show it, and then it is on screen")
     }
 
     private func pausedHides() async -> Outcome {

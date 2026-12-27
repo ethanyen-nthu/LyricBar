@@ -325,7 +325,8 @@ final class LyricsController: ObservableObject {
         guard hasLyrics else {
             return [title] + (snapshot.map { [IslandPiece(id: -2, text: $0.artist, isLeft: false, isNow: false, isTitle: true)] } ?? [])
         }
-        return IslandPiece.around(itemIndex ?? -1, texts: items.map { text(of: $0) ?? "" }, isNote: { items[$0].isNote }, title: title)
+        return IslandPiece.around(itemIndex ?? -1, texts: items.map { text(of: $0) ?? "" }, isNote: { items[$0].isNote }, title: title,
+                                  takesTurns: store.prefs.topBarAlternate)
     }
 
     /// The line that takes the most room; a Chinese, Japanese or Korean character is as wide as two letters.
@@ -458,10 +459,15 @@ final class LyricsController: ObservableObject {
         if prefs.hideWhenNoLyrics && !hasLyrics && !noticeActive && status != .loading && status != .idle {
             return tr("The lyrics window stays hidden for songs without lyrics (Settings → General)")
         }
-        if !prefs.showOverlay && prefs.showTopBar && prefs.topBarOnlyWhenMenuBarHidden && !topBarActive && hasLyrics {
+        if waitsForFullScreen(prefs: prefs) {
             return tr("The top bar only appears in full-screen apps (Settings → Top bar)")
         }
         return nil
+    }
+
+    /// There are lyrics, but the only place they may show is a top bar that waits for the menu bar to hide.
+    func waitsForFullScreen(prefs: Preferences) -> Bool {
+        prefs.showTopBar && prefs.topBarOnlyWhenMenuBarHidden && !prefs.showOverlay && !topBarActive && hasLyrics
     }
 
     /// Text to show instead of lyrics when there are none to show.

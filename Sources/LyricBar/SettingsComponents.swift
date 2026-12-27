@@ -1376,6 +1376,8 @@ struct ModeCard: View {
     let state: ModeState
     let status: String
     @Binding var isOn: Bool
+    /// Makes it show now, when only a setting keeps it hidden.
+    var alwaysShow: (() -> Void)?
 
     private var dot: Color {
         switch state {
@@ -1413,6 +1415,11 @@ struct ModeCard: View {
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 .padding(.top, 2)
+                if let alwaysShow {
+                    Button(tr("Always show it"), action: alwaysShow)
+                        .buttonStyle(PillButtonStyle())
+                        .padding(.top, 4)
+                }
             }
             Spacer(minLength: 12)
             Toggle(title, isOn: $isOn)

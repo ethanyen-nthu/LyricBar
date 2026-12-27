@@ -393,7 +393,7 @@ final class ScreenshotRunner {
             var body: some View {
                 let texts = ["Salt on the rail, a city behind us", "Every light is a name I remember", "Hold the line, hold the line", "♪", "We are only passing through", "And nobody on the water knows how long the night will be"]
                 let title = IslandPiece(id: -1, text: "Night Ferry", isLeft: true, isNow: true, isTitle: true)
-                let lines = IslandPiece.around(step.now, texts: texts, isNote: { $0 == 3 }, title: title)
+                let lines = IslandPiece.around(step.now, texts: texts, isNote: { $0 == 3 }, title: title, takesTurns: true)
                 let song = [title, IslandPiece(id: -2, text: "Lantern Hours", isLeft: false, isNow: false, isTitle: true)]
                 ZStack(alignment: .top) {
                     LinearGradient(colors: [Color(white: 0.42), Color(white: 0.3)], startPoint: .top, endPoint: .bottom)

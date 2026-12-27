@@ -239,6 +239,7 @@ final class MenuBarController: NSObject, NSMenuDelegate, NSPopoverDelegate {
         }
         if let reason = c.hiddenReason(prefs: p) {
             menu.addItem(note(reason))
+            if c.waitsForFullScreen(prefs: p) { menu.addItem(item(tr("Always show it"), #selector(alwaysShowTopBar), symbol: "eye")) }
         }
         if let other = c.otherPlayingApp, c.snapshot?.isPlaying != true {
             let follow = item(String(format: tr("Follow %@, it's playing"), other.displayName), #selector(followOtherApp(_:)), symbol: "music.note")
@@ -407,6 +408,7 @@ final class MenuBarController: NSObject, NSMenuDelegate, NSPopoverDelegate {
 
     @objc private func toggleOverlay() { app.store.prefs.showOverlay.toggle() }
     @objc private func toggleTopBar() { app.store.prefs.showTopBar.toggle() }
+    @objc private func alwaysShowTopBar() { app.store.prefs.topBarOnlyWhenMenuBarHidden = false }
     @objc private func toggleClickThrough() { app.store.prefs.clickThrough.toggle() }
     @objc private func toggleFullScreen() { app.toggleFullScreen() }
     @objc private func toggleLock() { app.store.prefs.lockPosition.toggle() }

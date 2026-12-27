@@ -156,6 +156,9 @@ private struct PanelNotices: View {
                     .foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .fixedSize(horizontal: false, vertical: true)
+                if controller.waitsForFullScreen(prefs: store.prefs) {
+                    notice(tr("Always show it"), symbol: "eye") { store.prefs.topBarOnlyWhenMenuBarHidden = false }
+                }
             }
         }
     }

@@ -964,10 +964,11 @@ enum JapaneseStrings {
         ("The download starts when this Mac is on Wi-Fi or a cable.", "この Mac が Wi-Fi または有線につながるとダウンロードを始めます。"),
         ("The island and the top bar share a place, so only one of them is on. The look of each is on its own page.", "アイランドとトップバーは同じ場所を使うため、オンにできるのは片方だけです。見た目はそれぞれのページで変えられます。"),
         ("Island", "アイランド"),
-        ("The line and the next one around the camera, no bigger than their words. The rest of the menu bar stays free.", "カメラの両側に今の行と次の行。文字の幅だけを使い、メニューバーの残りは空いたままです。"),
+        ("The line and the next one around the camera, as wide as the longest line of the song.", "カメラの両側に今の行と次の行。幅は曲のいちばん長い行に合わせます。"),
         ("A strip across the whole top of the screen, for full-screen apps.", "画面上端いっぱいの帯。フルスクリーンのアプリ向けです。"),
         ("Shape", "形"),
         ("Strip", "帯"),
-        ("As wide as the words, or across the whole screen.", "文字の幅だけ、または画面全体。"),
+        ("As wide as the longest line, or across the whole screen.", "いちばん長い行の幅、または画面全体。"),
+        ("Always show it", "常に表示する"),
     ]
 }
