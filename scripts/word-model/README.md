@@ -26,6 +26,8 @@ What made the difference since the first version (86% then): each song is heard 
 
 Chinese, Japanese and Korean were tried on 24 recordings of [GTSinger](https://huggingface.co/datasets/AaronZ345/GTSinger) (a single voice, with music from other songs mixed in as loud as the voice; used for testing only): 96% of the characters within 0.3 seconds in Mandarin, 82% in Korean, 77% in Japanese. Real records in these languages have not been measured.
 
+The two small networks take 8.1 MB in the app (`tight.py`, 13.6 MB before). In words within 0.3 seconds after hearing a song once, before and after: 92.8% and 92.7% on 32 of the songs, 96.0% and 95.6% in Mandarin, 78.7% and 79.2% in Korean, 74.8% and 74.5% in Japanese (8 recordings each).
+
 What it cannot do: the first time a song plays, a line is heard only as it is sung, so its words are placed for the next time (a chorus gains at once). Rap, choirs and voices behind heavy effects do worse, and songs that play faster or slower than normal are not listened to.
 
 ## Where the lyrics belong
