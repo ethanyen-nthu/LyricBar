@@ -1,0 +1,19 @@
+name: Profile
+on:
+  push:
+    branches: [profile]
+jobs:
+  size:
+    runs-on: macos-15
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          grep -A6 "build-app" .github/workflows/release.yml | head -12
+          UNIVERSAL=1 bash scripts/build-app.sh 0.7.70 | tail -3
+          bash scripts/make-dmg.sh 0.7.70 | tail -1
+          lipo -info build/LyricBar.app/Contents/MacOS/LyricBar
+          echo "SIZE app $(du -sk build/LyricBar.app | cut -f1) KB, program $(stat -f %z build/LyricBar.app/Contents/MacOS/LyricBar), zip $(stat -f %z build/LyricBar-0.7.70.zip), dmg $(stat -f %z build/LyricBar-0.7.70.dmg)"
+          for f in ULFO ULMO; do hdiutil convert build/LyricBar-0.7.70.dmg -format $f -o $f.dmg >/dev/null; echo "SIZE $f $(stat -f %z $f.dmg)"; done
+          find build/LyricBar.app -type f -size +50k -exec stat -f "SIZE file %z %N" {} \;
+          size -m build/LyricBar.app/Contents/MacOS/LyricBar | grep -E "Segment|Section __(text|const|cstring|swift)" | sed "s/^/SIZE /"
