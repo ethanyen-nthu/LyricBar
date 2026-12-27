@@ -106,7 +106,7 @@ Click the icon and this drops down: back, play or pause and next, a bar to jump 
 
 ### Island around the notch, top bar, lock screen, and settings
 
-<p align="center"><img src="docs/screenshots/island.png" width="800" alt="The island: a slim black shape around the camera notch, with the line being sung on its left and the next line on its right"></p>
+<p align="center"><img src="docs/screenshots/island.png" width="800" alt="The island: a slim black shape around the camera notch, with the line being sung on one side and the next line on the other"></p>
 
 <table>
   <tr>
@@ -130,7 +130,7 @@ Click the icon and this drops down: back, play or pause and next, a bar to jump 
 
 - **Floating lyrics** that stay above your other apps. Drag them anywhere, resize them, restyle them with five themes or your own fonts and colors, over a glass-like blurred background if you like.
 - **Full-screen lyrics** for a second monitor, a TV or a party: the whole display, four looks (**colour glow**, **big type**, **cover stage** and **abstract art**) that take their colours from the album cover, with the current line lighting up word by word. Pick how the sung words light up (light up, smooth fill, the cover's colours), how the current line moves (still, breathing glow, slow zoom, float), how many lines show, the text size and font. Tick what to show: song and artist, a small album cover, a progress bar, time played and left, a clock, a translated line, and dots that fill up during instrumental breaks. Calm or lively motion. Press `⌥⌘F`, `Esc` to leave.
-- **An island around the camera**: as tall as the menu bar and only as wide as the words. The line being sung is on the left and the next one on the right; when its turn comes it passes behind the camera to the left. A thin light along the edge runs down to the next line during a break. It keeps out of the way of the app's menus and the menu bar icons, and steps aside when you point at it.
+- **An island around the camera**: as tall as the menu bar and only as wide as the words. The lines take turns, left, right, left, right, and each stays where it is; the next one is already there while a line is sung. The letters have one size for the whole song. A thin light along the edge runs down to the next line during a break, and the island steps aside when you point at it.
 - **Top bar lyrics** that use the black strip around the camera notch in full-screen apps: the current line on one side, the next line on the other, and the white highlight can swing between them so the lines never move under your eyes.
 - **Spotify or Apple Music**: pick which one LyricBar follows in **Settings → Music**, with each app's own icon and whether it is connected.
 - **Over full-screen apps** and on every Space.

@@ -1553,7 +1553,15 @@ final class SelfTestRunner {
         guard !store.prefs.topBarOnlyWhenMenuBarHidden else { return .fail("it waits for the menu bar to hide") }
         guard app.testingWindows.topBar?.isVisible == true else { return .fail("not on screen with its switch on") }
         let pieces = controller.islandPieces
-        guard pieces.contains(where: { $0.place == .now && !$0.text.isEmpty }), Set(pieces.map(\.id)).count == pieces.count else { return .fail("it has nothing to say: \(pieces)") }
+        guard pieces.contains(where: { $0.isNow && !$0.text.isEmpty }), Set(pieces.map(\.isLeft)).count == pieces.count else { return .fail("it has nothing to say: \(pieces)") }
+        // Left, right, left, right (a break, 4, has the side of the line before it), and every line stays on the side where it waited.
+        let title = IslandPiece(id: -1, text: "Song", isLeft: true, isNow: true)
+        let steps = (-1...6).map { IslandPiece.around($0, texts: (0...6).map { "Line \($0)" }, isNote: { $0 == 4 }, title: title) }
+        let sides = steps.map { $0.first { $0.isNow }?.isLeft == true ? "L" : "R" }.joined()
+        guard sides == "LRLRLLRL" else { return .fail("the lines do not take turns: \(sides)") }
+        for (a, b) in zip(steps, steps.dropFirst()) {
+            for piece in a { if let later = b.first(where: { $0.id == piece.id }), later.isLeft != piece.isLeft { return .fail("line \(piece.id) changed sides") } }
+        }
         let wide: CGFloat = 1512
         let shape = IslandBar(p: store.prefs, pieces: pieces, metrics: TopBarMetrics(leftWidth: 663, gap: 186, hasNotch: true, height: 32)).shape
         let all = shape.left + shape.gap + shape.right

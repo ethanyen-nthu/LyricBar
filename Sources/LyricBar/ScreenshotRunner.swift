@@ -391,15 +391,13 @@ final class ScreenshotRunner {
             @ObservedObject var step: Step
             let p: Preferences
             var body: some View {
-                let texts = ["Salt on the rail, a city behind us", "Every light is a name I remember", "Hold the line, hold the line", "♪", "We are only passing through"]
-                let next = step.now == 2 ? 4 : step.now + 1
-                let lines = [step.now - 1, step.now, next].map {
-                    IslandPiece(id: $0, text: texts[$0], place: $0 < step.now ? .gone : $0 == step.now ? .now : .next)
-                }
-                let song = [IslandPiece(id: -1, text: "Night Ferry", place: .now, isTitle: true), IslandPiece(id: -2, text: "Lantern Hours", place: .next, isTitle: true)]
+                let texts = ["Salt on the rail, a city behind us", "Every light is a name I remember", "Hold the line, hold the line", "♪", "We are only passing through", "And nobody on the water knows how long the night will be"]
+                let title = IslandPiece(id: -1, text: "Night Ferry", isLeft: true, isNow: true, isTitle: true)
+                let lines = IslandPiece.around(step.now, texts: texts, isNote: { $0 == 3 }, title: title)
+                let song = [title, IslandPiece(id: -2, text: "Lantern Hours", isLeft: false, isNow: false, isTitle: true)]
                 ZStack(alignment: .top) {
                     LinearGradient(colors: [Color(white: 0.42), Color(white: 0.3)], startPoint: .top, endPoint: .bottom)
-                    IslandBar(p: p, pieces: step.quiet ? song : lines, metrics: TopBarMetrics(leftWidth: 507, gap: 186, hasNotch: true, height: 32),
+                    IslandBar(p: p, pieces: step.quiet ? song : lines, metrics: TopBarMetrics(leftWidth: 507, gap: 186, hasNotch: true, height: 32), longest: texts[5],
                               progress: TopBarProgress(isPlaying: false, fraction: { 0.5 }),
                               wait: step.now == 3 && !step.quiet ? IslandWait(isPlaying: false, left: { 0.6 }) : nil)
                         .frame(height: 32)
@@ -425,6 +423,9 @@ final class ScreenshotRunner {
         step.now = 3
         await settle(1)
         snapshot(window, name: "island-break")
+        step.now = 4
+        await settle(1)
+        snapshot(window, name: "island-long")
         step.quiet = true
         await settle(1)
         snapshot(window, name: "island-song")

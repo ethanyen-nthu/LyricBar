@@ -10,15 +10,32 @@ enum TopBarStyle: String, Codable, CaseIterable {
     case strip, island
 }
 
-/// One text on the island. It keeps its number while it goes from "next" to "now", so it is seen to move there.
-struct IslandPiece: Identifiable, Equatable {
-    /// Right of the camera, left of it, or gone.
-    enum Place { case next, now, gone }
+/// One text on the island. The lines take turns, left, right, left, right, and each stays where it is while it is sung.
+struct IslandPiece: Equatable {
     var id: Int
     var text: String
-    var place: Place
+    /// Left of the camera, or right of it.
+    var isLeft: Bool
+    /// Being sung now, or waiting for its turn.
+    var isNow: Bool
     /// The song's name and artist, when there is no line to show.
     var isTitle = false
+    /// The same line of the same song.
+    var key: String { "\(id) \(text)" }
+
+    /// The line being sung and the next one somebody sings, which is there during a break too. `now` is -1 before the first
+    /// line, when the title has the left side.
+    static func around(_ now: Int, texts: [String], isNote: (Int) -> Bool, title: IslandPiece) -> [IslandPiece] {
+        let before = texts.indices.prefix(max(now, 0)).reduce(0) { $0 + (isNote($1) ? 0 : 1) }
+        let isSung = texts.indices.contains(now) && !isNote(now)
+        // The first line is on the right, the second on the left. A break has the side of the line before it.
+        let isLeft = (before % 2 == 1) == isSung
+        var pieces = [texts.indices.contains(now) ? IslandPiece(id: now, text: texts[now], isLeft: isLeft, isNow: true) : title]
+        if let next = texts.indices.first(where: { $0 > now && !isNote($0) }) {
+            pieces.append(IslandPiece(id: next, text: texts[next], isLeft: !isLeft, isNow: false))
+        }
+        return pieces
+    }
 }
 
 /// Time until the next line, while the music plays on its own.
@@ -28,12 +45,14 @@ struct IslandWait {
     var left: () -> Double
 }
 
-/// The lyrics around the camera: the line being sung on the left of it, the next one on the right. When its turn comes the next
-/// line goes behind the camera and comes out on the left. No taller than the menu bar and no wider than its words.
+/// The lyrics around the camera: the line being sung on one side of it and the next one on the other. Only the light changes sides.
+/// No taller than the menu bar and no wider than its words, in letters of one size for the whole song.
 struct IslandBar: View {
     let p: Preferences
     let pieces: [IslandPiece]
     let metrics: TopBarMetrics
+    /// The song's longest line, which decides the size of the letters.
+    var longest = ""
     var cover: NSImage?
     var progress: TopBarProgress?
     var wait: IslandWait?
@@ -41,58 +60,51 @@ struct IslandBar: View {
     private static let margin: CGFloat = 14, coverSide: CGFloat = 20
 
     private struct Layout {
-        var size: CGFloat, left: CGFloat, right: CGFloat, leftRoom: CGFloat
+        var size: CGFloat, left: CGFloat, right: CGFloat
         var shape: IslandShape
     }
 
     private var layout: Layout {
-        let size = CGFloat(p.topBarFontSize)
         let gap = metrics.hasNotch ? metrics.gap : 28
         // Where the camera is; without one, the middle.
         let middle = metrics.hasNotch ? metrics.leftWidth + metrics.gap / 2 : metrics.leftWidth
-        let leftRoom = max(60, (middle - gap / 2) * 0.72), rightRoom = max(0, min(leftRoom, metrics.rightRoom))
-        let left = width(pieces.first { $0.place == .now }, size, leftRoom)
-        let right = rightRoom < 90 ? 0 : width(pieces.first { $0.place == .next }, size, rightRoom)
-        let shape = IslandShape(left: left + Self.margin * 2, right: right > 0 ? right + Self.margin * 2 : Self.margin, gap: gap, middle: middle)
-        return Layout(size: size, left: left, right: right, leftRoom: leftRoom, shape: shape)
+        let room = max(60, middle - gap / 2 - Self.margin * 2 - 12)
+        var size = CGFloat(p.topBarFontSize)
+        let need = textWidth(longest, size)
+        if need > room { size = max(size * 0.8, (size * room / need * 2).rounded(.down) / 2) }
+        let left = width(pieces.first { $0.isLeft }, size, room), right = width(pieces.first { !$0.isLeft }, size, room)
+        func side(_ words: CGFloat) -> CGFloat { words > 0 ? words + Self.margin * 2 : Self.margin }
+        return Layout(size: size, left: left, right: right, shape: IslandShape(left: side(left), right: side(right), gap: gap, middle: middle))
     }
 
     /// Where it is, for whoever has to stay out of its way.
     var shape: IslandShape { layout.shape }
 
     var body: some View {
-        let l = layout, size = l.size, left = l.left, right = l.right, leftRoom = l.leftRoom, shape = l.shape
-        let gap = shape.gap, middle = shape.middle
+        let l = layout, shape = l.shape
+        let fromLeft = shape.middle - shape.gap / 2 - Self.margin - l.left, fromRight = shape.middle + shape.gap / 2 + Self.margin
 
         ZStack(alignment: .topLeading) {
             shape.fill(p.topBarBackgroundColor.color)
             if let wait { IslandEdge(shape: shape, color: p.topBarTextColor.color, wait: wait) }
-            ForEach(pieces) { piece in
-                let own = piece.place == .next ? right : piece.place == .now ? left : width(piece, size, leftRoom)
-                line(piece, size: size)
-                    .frame(width: max(own, 1), height: metrics.height, alignment: .leading)
-                    .opacity(piece.place == .gone || (piece.place == .next && right == 0) ? 0 : 1)
-                    .offset(x: x(of: piece.place, width: own, middle: middle, gap: gap))
-                    .transition(.opacity)
+            ForEach(pieces, id: \.key) { piece in
+                line(piece, size: l.size)
+                    .frame(width: max(piece.isLeft ? l.left : l.right, 1), height: metrics.height, alignment: .leading)
+                    .offset(x: piece.isLeft ? fromLeft : fromRight)
+                    // The old line is gone before the new one comes, so they are never on top of each other.
+                    .transition(.asymmetric(insertion: .opacity.animation(.easeOut(duration: 0.25).delay(0.15)),
+                                            removal: .opacity.animation(.easeOut(duration: 0.12))))
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .clipped()
-        .animation(.lbReduced(.spring(response: 0.5, dampingFraction: 0.92)), value: pieces)
-    }
-
-    private func x(of place: IslandPiece.Place, width: CGFloat, middle: CGFloat, gap: CGFloat) -> CGFloat {
-        switch place {
-        case .next: return middle + gap / 2 + Self.margin
-        case .now: return middle - gap / 2 - Self.margin - width
-        case .gone: return middle - gap / 2 - Self.margin - width - 40
-        }
+        .animation(.lbReduced(.spring(response: 0.45, dampingFraction: 1)), value: pieces)
     }
 
     @ViewBuilder
     private func line(_ piece: IslandPiece, size: CGFloat) -> some View {
         HStack(spacing: 8) {
-            if piece.isTitle, piece.place == .now, let cover {
+            if piece.isTitle, piece.isNow, let cover {
                 Image(nsImage: cover)
                     .resizable()
                     .aspectRatio(contentMode: .fill)
@@ -100,24 +112,27 @@ struct IslandBar: View {
                     .clipShape(RoundedRectangle(cornerRadius: 5, style: .continuous))
             }
             Group {
-                if piece.place == .now, !piece.isTitle, p.topBarWordMode != .off, let progress {
+                if piece.isNow, !piece.isTitle, p.topBarWordMode != .off, let progress {
                     TopBarWords(text: piece.text, color: p.topBarTextColor.color, mode: p.topBarWordMode, progress: progress, label: "island")
                 } else {
-                    Text(piece.text).foregroundStyle(piece.place == .next ? p.topBarNextColor.color : p.topBarTextColor.color)
+                    Text(piece.text).foregroundStyle(piece.isNow ? p.topBarTextColor.color : p.topBarNextColor.color)
                 }
             }
             .font(Font(font(size)))
             .lineLimit(1)
-            .minimumScaleFactor(0.75)
+            .minimumScaleFactor(0.6)
         }
     }
 
     /// How wide a text is drawn: the island is cut to it, so it has to be known before.
     private func width(_ piece: IslandPiece?, _ size: CGFloat, _ room: CGFloat) -> CGFloat {
         guard let piece, !piece.text.isEmpty else { return 0 }
-        let text = (piece.text as NSString).size(withAttributes: [.font: font(size)]).width.rounded(.up) + 2
-        let extra = piece.isTitle && piece.place == .now && cover != nil ? Self.coverSide + 8 : 0
-        return min(text + extra, room)
+        let extra = piece.isTitle && piece.isNow && cover != nil ? Self.coverSide + 8 : 0
+        return min(textWidth(piece.text, size) + extra, room)
+    }
+
+    private func textWidth(_ text: String, _ size: CGFloat) -> CGFloat {
+        (text as NSString).size(withAttributes: [.font: font(size)]).width.rounded(.up) + 2
     }
 
     private func font(_ size: CGFloat) -> NSFont {

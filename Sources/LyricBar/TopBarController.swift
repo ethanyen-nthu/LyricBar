@@ -93,11 +93,9 @@ final class TopBarLayout: ObservableObject {
     @Published var hasNotch = false
     /// Height of the bar in points.
     @Published var height: CGFloat = 32
-    /// What the menu bar's icons leave free on the right of the notch.
-    @Published var rightRoom: CGFloat = .infinity
 
     var metrics: TopBarMetrics {
-        TopBarMetrics(leftWidth: leftWidth, gap: gap, hasNotch: hasNotch, height: height, rightRoom: rightRoom)
+        TopBarMetrics(leftWidth: leftWidth, gap: gap, hasNotch: hasNotch, height: height)
     }
 }
 
@@ -107,7 +105,6 @@ struct TopBarMetrics: Equatable {
     var gap: CGFloat
     var hasNotch: Bool
     var height: CGFloat
-    var rightRoom: CGFloat = .infinity
 }
 
 /// The band at the top of the screen: the current line on the left of the notch, the next
@@ -135,7 +132,6 @@ final class TopBarController: NSObject {
     private let layoutModel = TopBarLayout()
     private let onScreen = WindowShown()
     private var probe: (time: TimeInterval, reading: MenuBarReading) = (0, .unchecked)
-    private var roomTime: TimeInterval = 0
     // What the last look found while the pointer was away from the top edge. Reaching
     // for the menu bar icon moves the pointer up, which changes the picture.
     private var decision = "not decided yet"
@@ -303,29 +299,9 @@ final class TopBarController: NSObject {
     /// pointing anywhere at the top brings the menu bar down.
     private func islandSpan(_ p: Preferences) -> ClosedRange<CGFloat>? {
         guard p.topBarStyle == .island, !p.topBarOnlyWhenMenuBarHidden else { return nil }
-        let shape = IslandBar(p: p, pieces: controller.islandPieces, metrics: layoutModel.metrics, cover: controller.artwork).shape
+        let shape = IslandBar(p: p, pieces: controller.islandPieces, metrics: layoutModel.metrics,
+                              longest: controller.longestLine, cover: controller.artwork).shape
         return (shape.middle - shape.gap / 2 - shape.left)...(shape.middle + shape.gap / 2 + shape.right)
-    }
-
-    /// The free space between the notch and the first menu bar icon. The icons are windows of their own, one level above the menu bar.
-    private func measureRightRoom(on screen: NSScreen, from notchRight: CGFloat) {
-        let now = ProcessInfo.processInfo.systemUptime
-        guard now - roomTime > 2, let primary = NSScreen.screens.first,
-              let infos = CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as? [[String: Any]] else { return }
-        roomTime = now
-        let level = Int(CGWindowLevelForKey(.statusWindow)), top = primary.frame.height - screen.frame.maxY
-        var first = CGFloat.infinity
-        for info in infos {
-            guard (info[kCGWindowLayer as String] as? NSNumber)?.intValue == level,
-                  let dictionary = info[kCGWindowBounds as String] as? NSDictionary,
-                  let bounds = CGRect(dictionaryRepresentation: dictionary as CFDictionary),
-                  abs(bounds.minY - top) < 12, bounds.height < 60, bounds.width < 400, bounds.width > 4 else { continue }
-            let x = bounds.minX - screen.frame.minX
-            if x >= notchRight, x < screen.frame.width { first = min(first, x) }
-        }
-        // A step at a time, so that a clock that changes its width does not move the island.
-        let room = first == .infinity ? first : ((first - notchRight - 44) / 20).rounded(.down) * 20
-        if layoutModel.rightRoom != room { layoutModel.rightRoom = room }
     }
 
     // MARK: Placement
@@ -396,11 +372,6 @@ final class TopBarController: NSObject {
         if layoutModel.gap != gap { layoutModel.gap = gap }
         if layoutModel.hasNotch != hasNotch { layoutModel.hasNotch = hasNotch }
         if layoutModel.height != height { layoutModel.height = height }
-        if p.topBarStyle == .island, !p.topBarOnlyWhenMenuBarHidden, isShown {
-            measureRightRoom(on: screen, from: left + gap)
-        } else if layoutModel.rightRoom != .infinity {
-            layoutModel.rightRoom = .infinity
-        }
     }
 
     // MARK: Diagnostics
@@ -507,7 +478,7 @@ struct TopBarView: View {
         let p = store.prefs
         Group {
             if p.topBarStyle == .island {
-                IslandBar(p: p, pieces: controller.islandPieces, metrics: layout.metrics, cover: controller.artwork,
+                IslandBar(p: p, pieces: controller.islandPieces, metrics: layout.metrics, longest: controller.longestLine, cover: controller.artwork,
                           progress: p.topBarWordMode == .off ? nil : controller.topBarProgress(), wait: controller.islandWait())
             } else {
                 strip(p)

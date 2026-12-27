@@ -321,20 +321,26 @@ final class LyricsController: ObservableObject {
 
     /// What the island shows: the line being sung and the next one; before the first line, and without lyrics, the song itself.
     var islandPieces: [IslandPiece] {
-        let title = IslandPiece(id: -1, text: snapshot?.title ?? placeholder ?? "", place: .now, isTitle: snapshot != nil)
+        let title = IslandPiece(id: -1, text: snapshot?.title ?? placeholder ?? "", isLeft: true, isNow: true, isTitle: snapshot != nil)
         guard hasLyrics else {
-            return [title] + (snapshot.map { [IslandPiece(id: -2, text: $0.artist, place: .next, isTitle: true)] } ?? [])
+            return [title] + (snapshot.map { [IslandPiece(id: -2, text: $0.artist, isLeft: false, isNow: false, isTitle: true)] } ?? [])
         }
-        let now = itemIndex ?? -1
-        // The next line somebody sings, so that it is there during a break too.
-        let next = items.indices.first { $0 > now && !items[$0].isNote }
-        return [now - 1, now, next].compactMap { $0 }.compactMap { i in
-            let place: IslandPiece.Place = i < now ? .gone : i == now ? .now : .next
-            if i == -1 { var first = title; first.place = place; return first }
-            guard items.indices.contains(i) else { return nil }
-            return IslandPiece(id: items[i].id, text: text(of: items[i]) ?? "", place: place)
-        }
+        return IslandPiece.around(itemIndex ?? -1, texts: items.map { text(of: $0) ?? "" }, isNote: { items[$0].isNote }, title: title)
     }
+
+    /// The line that takes the most room; a Chinese, Japanese or Korean character is as wide as two letters.
+    var longestLine: String {
+        if longest.of != lines {
+            func width(_ line: LyricLine) -> Int {
+                var sum = 0
+                for c in line.text.unicodeScalars { sum += c.value > 0x2E7F ? 2 : 1 }
+                return sum
+            }
+            longest = (lines, lines.max { width($0) < width($1) }?.text ?? "")
+        }
+        return longest.line
+    }
+    private var longest: (of: [LyricLine], line: String) = ([], "")
 
     /// The time left until the next line, while a ♪ is shown.
     func islandWait() -> IslandWait? {

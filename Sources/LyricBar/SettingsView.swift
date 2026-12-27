@@ -979,9 +979,7 @@ private struct TopBarPreview: View {
         let current = texts[step]
         let next = p.topBarShowNext ? texts[step + 1] : ""
         let pair = (p.topBarShowNext && p.topBarAlternate) ? LinePair.make(texts: texts, current: step) : nil
-        let pieces = ((step - 1)...(step + 1)).filter(texts.indices.contains).map {
-            IslandPiece(id: $0, text: texts[$0], place: $0 < step ? .gone : $0 == step ? .now : .next)
-        }
+        let pieces = IslandPiece.around(step, texts: texts, isNote: { _ in false }, title: IslandPiece(id: -1, text: "", isLeft: true, isNow: true))
 
         return GeometryReader { geo in
             let width = geo.size.width
