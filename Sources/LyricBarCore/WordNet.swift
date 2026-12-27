@@ -67,49 +67,36 @@ public final class WordNet {
         }
     }
 
+    /// What `scripts/word-model/tight.py` writes: the names, kinds, sizes and places of the tables, then the tables.
     private static func read(_ data: Data, into tables: inout [String: Table]) -> Bool {
-        var at = 0
-        let bytes = [UInt8](data)
-        func number() -> Int? {
-            guard at + 4 <= bytes.count else { return nil }
-            defer { at += 4 }
-            return Int(UInt32(bytes[at]) | UInt32(bytes[at + 1]) << 8 | UInt32(bytes[at + 2]) << 16 | UInt32(bytes[at + 3]) << 24)
-        }
-        func floats(_ count: Int) -> [Float]? {
-            guard count >= 0, at + count * 4 <= bytes.count else { return nil }
-            var out = [Float](repeating: 0, count: count)
-            out.withUnsafeMutableBytes { target in
-                bytes.withUnsafeBytes { target.copyMemory(from: UnsafeRawBufferPointer(rebasing: $0[at..<(at + count * 4)])) }
-            }
-            at += count * 4
-            return out
-        }
-        guard bytes.count > 8, Array(bytes[0..<4]) == Array("LBW1".utf8) else { return false }
-        at = 4
-        guard let count = number(), count < 1000 else { return false }
-        for _ in 0..<count {
-            guard at < bytes.count else { return false }
-            let length = Int(bytes[at])
-            guard at + 1 + length + 1 <= bytes.count, let name = String(bytes: bytes[(at + 1)..<(at + 1 + length)], encoding: .utf8) else { return false }
-            at += 1 + length
-            let small = bytes[at] == 1
-            at += 1
-            guard let rows = number(), let columns = number(), rows * columns < 40_000_000 else { return false }
-            if small {
-                guard let scales = floats(rows), at + rows * columns <= bytes.count else { return false }
+        // A copy, so that the numbers lie where the processor can read them.
+        [UInt8](data).withUnsafeBytes { all -> Bool in
+            guard all.count > 8, all.prefix(4).elementsEqual("LBW2".utf8) else { return false }
+            let count = Int(all.loadUnaligned(fromByteOffset: 4, as: UInt32.self))
+            guard count == 78 else { return false }
+            var at = 8
+            for _ in 0..<count {
+                guard at < all.count, at + 18 + Int(all[at]) <= all.count else { return false }
+                let name = String(decoding: all[(at + 1)..<(at + 1 + Int(all[at]))], as: UTF8.self)
+                at += 1 + Int(all[at])
+                let isPacked = all[at] == 1
+                let rows = Int(all.loadUnaligned(fromByteOffset: at + 1, as: UInt32.self)), columns = Int(all.loadUnaligned(fromByteOffset: at + 5, as: UInt32.self))
+                let place = Int(all.loadUnaligned(fromByteOffset: at + 9, as: UInt64.self))
+                at += 17
+                guard rows > 0, columns > 0, rows <= 40_000_000 / columns, place % 16 == 0, place + (isPacked ? 16 + rows * 5 : rows * columns * 4) <= all.count else { return false }
                 var values = [Float](repeating: 0, count: rows * columns)
-                for r in 0..<rows {
-                    let scale = scales[r], from = at + r * columns
-                    for c in 0..<columns { values[r * columns + c] = Float(Int8(bitPattern: bytes[from + c])) * scale }
+                values.withUnsafeMutableBufferPointer { values in
+                    let from = all.baseAddress! + place
+                    if isPacked {
+                        PackedTable.unpack(from, end: from + (all.count - place), rows: rows, columns: columns, into: values.baseAddress!)
+                    } else {
+                        memcpy(values.baseAddress!, from, rows * columns * 4)
+                    }
                 }
-                at += rows * columns
-                tables[name] = Table(rows: rows, columns: columns, values: values)
-            } else {
-                guard let values = floats(rows * columns) else { return false }
                 tables[name] = Table(rows: rows, columns: columns, values: values)
             }
+            return true
         }
-        return at == bytes.count && count == 78
     }
 
     private static func corners(of kernel: Table) -> [Corner] {

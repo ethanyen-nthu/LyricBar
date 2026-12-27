@@ -967,7 +967,7 @@ enum JapaneseStrings {
         ("The line and the next one around the camera, no bigger than their words. The rest of the menu bar stays free.", "カメラの両側に今の行と次の行。文字の幅だけを使い、メニューバーの残りは空いたままです。"),
         ("A strip across the whole top of the screen, for full-screen apps.", "画面上端いっぱいの帯。フルスクリーンのアプリ向けです。"),
         ("Shape", "形"),
-        ("The island is as wide as the words and leaves the rest of the menu bar free. The strip goes across the whole screen.", "アイランドは文字の幅だけで、メニューバーの残りは空きます。帯は画面全体に広がります。"),
         ("Strip", "帯"),
+        ("As wide as the words, or across the whole screen.", "文字の幅だけ、または画面全体。"),
     ]
 }

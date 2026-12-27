@@ -4,7 +4,7 @@ LyricBar itself is GPL-3.0. These parts come from other projects, under their ow
 
 ## Taking the voice out of a song: Spleeter
 
-`Resources/words.model` holds the vocals half of the 2-stem model of [Spleeter](https://github.com/deezer/spleeter), with its numbers rounded to 8 bits. The code that runs it is LyricBar's own. Its makers describe the code and the models as released under the MIT licence ([Hennequin et al., *Spleeter: a fast and efficient music source separation tool with pre-trained models*, JOSS 2020](https://doi.org/10.21105/joss.02154)).
+`Resources/words.model` holds the vocals half of the 2-stem model of [Spleeter](https://github.com/deezer/spleeter), with its numbers rounded to three bits on average (`scripts/word-model/tight.py`). The code that runs it is LyricBar's own. Its makers describe the code and the models as released under the MIT licence ([Hennequin et al., *Spleeter: a fast and efficient music source separation tool with pre-trained models*, JOSS 2020](https://doi.org/10.21105/joss.02154)).
 
 ```
 MIT License

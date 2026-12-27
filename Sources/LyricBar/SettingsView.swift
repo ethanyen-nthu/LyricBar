@@ -825,7 +825,7 @@ private struct TopBarPage: View {
                         detail: controller.topBarActive ? tr("Showing now") : nil,
                         isOn: $store.prefs.showTopBar
                     )
-                    Row(tr("Shape"), detail: tr("The island is as wide as the words and leaves the rest of the menu bar free. The strip goes across the whole screen.")) {
+                    Row(tr("Shape"), detail: tr("As wide as the words, or across the whole screen.")) {
                         SegmentedPicker(
                             selection: Binding(get: { store.prefs.topBarStyle }, set: { style in
                                 let on = store.prefs.showTopBar

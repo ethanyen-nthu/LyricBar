@@ -326,7 +326,9 @@ final class LyricsController: ObservableObject {
             return [title] + (snapshot.map { [IslandPiece(id: -2, text: $0.artist, place: .next, isTitle: true)] } ?? [])
         }
         let now = itemIndex ?? -1
-        return ((now - 1)...(now + 1)).compactMap { i in
+        // The next line somebody sings, so that it is there during a break too.
+        let next = items.indices.first { $0 > now && !items[$0].isNote }
+        return [now - 1, now, next].compactMap { $0 }.compactMap { i in
             let place: IslandPiece.Place = i < now ? .gone : i == now ? .now : .next
             if i == -1 { var first = title; first.place = place; return first }
             guard items.indices.contains(i) else { return nil }

@@ -967,7 +967,7 @@ enum KoreanStrings {
         ("The line and the next one around the camera, no bigger than their words. The rest of the menu bar stays free.", "카메라 양옆에 지금 줄과 다음 줄을 글자 너비만큼만 보여 줍니다. 메뉴 막대의 나머지는 그대로입니다."),
         ("A strip across the whole top of the screen, for full-screen apps.", "화면 위쪽 전체를 가로지르는 띠로, 전체 화면 앱에 알맞습니다."),
         ("Shape", "형태"),
-        ("The island is as wide as the words and leaves the rest of the menu bar free. The strip goes across the whole screen.", "아일랜드는 글자 너비만큼이라 메뉴 막대의 나머지가 비어 있습니다. 띠는 화면 전체를 가로지릅니다."),
         ("Strip", "띠"),
+        ("As wide as the words, or across the whole screen.", "글자 너비만큼, 또는 화면 전체."),
     ]
 }

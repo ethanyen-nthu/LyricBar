@@ -967,7 +967,7 @@ enum TraditionalChineseStrings {
         ("The line and the next one around the camera, no bigger than their words. The rest of the menu bar stays free.", "目前這句和下一句在鏡頭兩側，只和文字一樣寬，選單列其他地方都空著。"),
         ("A strip across the whole top of the screen, for full-screen apps.", "橫跨整個螢幕頂端的長條，適合全螢幕 App。"),
         ("Shape", "形狀"),
-        ("The island is as wide as the words and leaves the rest of the menu bar free. The strip goes across the whole screen.", "動態島只和文字一樣寬，選單列其他地方空著。長條會橫跨整個螢幕。"),
         ("Strip", "長條"),
+        ("As wide as the words, or across the whole screen.", "只和文字一樣寬，或橫跨整個螢幕。"),
     ]
 }

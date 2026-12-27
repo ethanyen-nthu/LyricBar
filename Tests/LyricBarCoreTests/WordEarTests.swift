@@ -59,7 +59,7 @@ final class WordEarTests: XCTestCase {
 
     func testABrokenModelFileIsRefused() {
         XCTAssertNil(WordNet(model: Data()))
-        XCTAssertNil(WordNet(model: Data("LBW1 and then nothing that makes sense".utf8)))
+        XCTAssertNil(WordNet(model: Data("LBW2 and then nothing that makes sense".utf8)))
     }
 
     func testHowWordsSound() {
