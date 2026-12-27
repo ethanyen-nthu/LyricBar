@@ -13,7 +13,9 @@ let package = Package(
         // Pure-Foundation logic: LRC parsing, lyric sync, LRCLIB client, cache.
         .target(name: "LyricBarCore"),
         // The macOS app: Spotify bridge, overlay, menu bar, settings.
-        .executableTarget(name: "LyricBar", dependencies: ["LyricBarCore", "LyricBarFiles"]),
+        // Without the names of its functions, which only a debugger reads: they were a third of the app.
+        .executableTarget(name: "LyricBar", dependencies: ["LyricBarCore", "LyricBarFiles"],
+                          linkerSettings: [.unsafeFlags(["-Xlinker", "-x", "-Xlinker", "-S", "-Xlinker", "-no_exported_symbols"], .when(configuration: .release))]),
         // The networks and lists the app needs, put into the program itself. They are looked for from the top of the repository.
         .target(name: "LyricBarFiles", cSettings: [.unsafeFlags(["-I", Context.packageDirectory])]),
         .testTarget(name: "LyricBarCoreTests", dependencies: ["LyricBarCore"]),
