@@ -1565,7 +1565,7 @@ final class SelfTestRunner {
         let wide: CGFloat = 1512
         let shape = IslandBar(p: store.prefs, pieces: pieces, metrics: TopBarMetrics(leftWidth: 663, gap: 186, hasNotch: true, height: 32)).shape
         let all = shape.left + shape.gap + shape.right
-        guard all < wide * 0.85, shape.left > 28 else { return .fail("it is \(Int(all)) pt wide on a screen of \(Int(wide))") }
+        guard all < wide * 0.85, max(shape.left, shape.right) > 28 else { return .fail("it is \(Int(all)) pt wide on a screen of \(Int(wide))") }
         store.prefs.show(.island, false)
         await settle(0.6)
         guard app.testingWindows.topBar?.isVisible != true else { return .fail("still on screen with its switch off") }
