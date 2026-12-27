@@ -392,7 +392,8 @@ final class ScreenshotRunner {
             let p: Preferences
             var body: some View {
                 let texts = ["Salt on the rail, a city behind us", "Every light is a name I remember", "Hold the line, hold the line", "♪", "We are only passing through"]
-                let lines = ((step.now - 1)...(step.now + 1)).filter(texts.indices.contains).map {
+                let next = step.now == 2 ? 4 : step.now + 1
+                let lines = [step.now - 1, step.now, next].map {
                     IslandPiece(id: $0, text: texts[$0], place: $0 < step.now ? .gone : $0 == step.now ? .now : .next)
                 }
                 let song = [IslandPiece(id: -1, text: "Night Ferry", place: .now, isTitle: true), IslandPiece(id: -2, text: "Lantern Hours", place: .next, isTitle: true)]

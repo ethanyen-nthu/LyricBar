@@ -18,7 +18,7 @@ mkdir -p "$STAGE"
 cp -R "$APP" "$STAGE/"
 ln -s /Applications "$STAGE/Applications"
 
-hdiutil create -volname "LyricBar" -srcfolder "$STAGE" -ov -format UDZO "build/LyricBar-${VERSION}.dmg"
+hdiutil create -volname "LyricBar" -srcfolder "$STAGE" -ov -format ULMO "build/LyricBar-${VERSION}.dmg"
 ditto -c -k --keepParent "$APP" "build/LyricBar-${VERSION}.zip"
 rm -rf "$STAGE"
 
