@@ -146,8 +146,6 @@ final class Updater: ObservableObject {
         return nil
     }
 
-    var releaseNotes: String? { release?.body }
-
     // MARK: Checking
 
     /// Looks for an update if it has been a few hours since the last look.

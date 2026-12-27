@@ -346,7 +346,6 @@ final class PlayerMonitor: ObservableObject {
     /// The app being followed. Change it with `select`.
     @Published private(set) var app: MusicApp = .spotify
     private var started = false
-    private var notificationObserver: NSObjectProtocol?
 
     @Published private(set) var snapshot: PlaybackSnapshot?
     @Published private(set) var playerRunning = false

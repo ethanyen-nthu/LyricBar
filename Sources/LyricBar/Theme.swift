@@ -183,10 +183,6 @@ enum UI {
     /// One corner radius for everything that has corners.
     static let radius: CGFloat = 7
 
-    /// Light across the top of a window. Kept for the few places that still want it; the windows
-    /// themselves no longer have a sheen.
-    static let sheen = Color(nsColor: adaptive(dark: (1, 1, 1, 0.07), light: (1, 1, 1, 0.45)))
-
     /// The outline of a tile: one hairline all the way round (a gradient of one color, so every
     /// `strokeBorder(UI.edge)` keeps working).
     static let edge = LinearGradient(

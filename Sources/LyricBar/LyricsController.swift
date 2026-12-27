@@ -1995,11 +1995,6 @@ final class LyricsController: ObservableObject {
         }
     }
 
-    private func reapplyRecord() {
-        guard let record = currentRecord, let id = loadedTrackID else { return }
-        apply(record: record, trackID: id)
-    }
-
     // MARK: Versions of the lyrics
 
     /// Mandarin or Cantonese, when the song's title or the video says which. Nothing here hears

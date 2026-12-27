@@ -1619,24 +1619,3 @@ private struct MusicAppCard: View {
         .accessibilityAddTraits(selected ? .isSelected : AccessibilityTraits())
     }
 }
-
-/// A row that opens and closes the rows under it.
-struct DisclosureRow: View {
-    let title: String
-    var detail: String?
-    @Binding var isOpen: Bool
-
-    var body: some View {
-        Button {
-            withAnimation(.lbOut(0.16)) { isOpen.toggle() }
-        } label: {
-            Row(title, detail: detail) {
-                Image(systemName: "chevron.right")
-                    .font(.system(size: 11, weight: .semibold))
-                    .foregroundStyle(UI.textTertiary)
-                    .rotationEffect(.degrees(isOpen ? 90 : 0))
-            }
-        }
-        .buttonStyle(.plain)
-    }
-}
