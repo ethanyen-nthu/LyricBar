@@ -18,8 +18,6 @@ public enum WordSounds {
     static let nothing = 71
     private static let places = Dictionary(uniqueKeysWithValues: names.enumerated().map { ($0.element, $0.offset) })
 
-    static func number(_ name: String) -> Int? { places[name] }
-
     /// The sounds of every piece of every line, as `LineProgress.tokens` cuts it. A piece without any (a comma) has none.
     public static func sounds(of lines: [String], lexicon: Lexicon? = nil) -> [[[Int]]] {
         let tongue = Tongue(of: lines)

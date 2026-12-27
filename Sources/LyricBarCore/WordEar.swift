@@ -231,11 +231,6 @@ public final class WordEar {
     /// `slack` seconds; `sounds` its pieces (`WordSounds`); `pace` how long after its line each piece should start. Lines
     /// nobody heard are left out.
     /// `lines` says which of the lyrics given at the start these are; all of them when nil.
-    public func place(_ sounds: [[[Int]]], times: [Double], pace: [[Double]] = [], slack: Double = 3, lines: [Int]? = nil) -> [Int: Line] {
-        let likely = together()
-        return place(sounds, times, pace, slack, lines, likely, first: placeAll(sounds, times, pace: nil, slack, likely))
-    }
-
     private func place(_ sounds: [[[Int]]], _ times: [Double], _ pace: [[Double]], _ slack: Double, _ lines: [Int]?, _ likely: [Float], first: [Int: Line]) -> [Int: Line] {
         // How far off all lines are together is no reason to doubt any of them.
         let moves = first.compactMap { i, line in line.score > -4 ? line.starts.first.map { $0 - times[i] } : nil }.sorted()

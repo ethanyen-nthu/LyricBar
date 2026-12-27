@@ -63,12 +63,6 @@ public final class Translator: @unchecked Sendable {
         self.language = language == .system ? UILanguage.resolve(.system) : language
     }
 
-    public var current: UILanguage {
-        lock.lock()
-        defer { lock.unlock() }
-        return language
-    }
-
     /// The text for `english` in the language in use, or the English itself when the
     /// language is English or there is no translation yet.
     public func tr(_ english: String) -> String {

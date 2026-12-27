@@ -15,7 +15,6 @@ final class LayoutEditor: ObservableObject {
 
     func begin() { isEditing = true }
     func end() { isEditing = false }
-    func toggle() { isEditing.toggle() }
 }
 
 // MARK: - Outline and handles drawn over the lyrics window
