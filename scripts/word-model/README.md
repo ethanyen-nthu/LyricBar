@@ -57,14 +57,14 @@ The app fetches it at 78 MB (`speech-2.model`). `small.py` makes it out of what 
 | Japanese, 4 recordings | 79.6% | 79.6% | 78.6% |
 | Korean, 4 recordings | 83.7% | 84.0% | 83.2% |
 
-At 58 MB the songs fell to 96.9% and Japanese to 76.2%. The figures below were measured with the 190 MB file.
+At 58 MB the songs fell to 96.9% and Japanese to 76.2%. The figures below were measured with the 190 MB file, except for the first two rows.
 
 `big.py` packs Omnilingual ASR (300M, CTC, Apache License 2.0) for `SpeechNet.swift`. It hears letters and characters, the small one speech sounds, and they make different mistakes: it says where each word probably starts, and the small one's fit is drawn there. All figures are words within 0.3 seconds.
 
 | | Small one | Both |
 | --- | --- | --- |
-| The 16 songs above, the app's own code | 95.0% | 95.5% |
-| The same, lyrics with no times | 95.9% | 96.4% |
+| The 16 songs above, the app's own code (as shipped, 8.1 MB and 78 MB) | 94.8% | 95.2% |
+| The same, lyrics with no times | 95.9% | 96.0% |
 | 28 songs, original programs | 94.3% | 95.9% |
 | Mandarin, 4 recordings of GTSinger | 94.8% | 97.2% |
 | Japanese, 4 recordings | 74.5% | 79.6% |
