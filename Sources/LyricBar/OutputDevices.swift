@@ -103,6 +103,25 @@ enum OutputDevices {
         }
     }
 
+    /// Whether a device is the Mac's own speakers, and not headphones in its socket.
+    static func isOwnSpeaker(_ device: AudioObjectID) -> Bool {
+        guard transport(device) == "built in" else { return false }
+        var address = AudioObjectPropertyAddress(
+            mSelector: kAudioDevicePropertyStreams, mScope: kAudioObjectPropertyScopeOutput, mElement: kAudioObjectPropertyElementMain
+        )
+        var stream = AudioObjectID(kAudioObjectUnknown)
+        var size = UInt32(MemoryLayout<AudioObjectID>.size)
+        // Only the first stream is asked for, and a device with more of them still answers with that one.
+        guard AudioObjectGetPropertyData(device, &address, 0, nil, &size, &stream) == noErr else { return true }
+        address = AudioObjectPropertyAddress(
+            mSelector: kAudioStreamPropertyTerminalType, mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain
+        )
+        var kind: UInt32 = 0
+        size = UInt32(MemoryLayout<UInt32>.size)
+        guard AudioObjectGetPropertyData(stream, &address, 0, nil, &size, &kind) == noErr else { return true }
+        return kind != kAudioStreamTerminalTypeHeadphones && kind != kAudioStreamTerminalTypeLine
+    }
+
     private static func text(_ device: AudioObjectID, _ selector: AudioObjectPropertySelector) -> String? {
         var address = AudioObjectPropertyAddress(mSelector: selector, mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain)
         var value: Unmanaged<CFString>?

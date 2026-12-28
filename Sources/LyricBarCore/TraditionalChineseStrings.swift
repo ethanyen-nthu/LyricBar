@@ -970,8 +970,8 @@ enum TraditionalChineseStrings {
         ("Strip", "長條"),
         ("As wide as the longest line, or across the whole screen.", "和最長的一句一樣寬，或橫跨整個螢幕。"),
         ("Always show it", "一律顯示"),
-        ("Kicks and bass notes hit hard, and the space between them stays clear.", "大鼓和低音更有衝擊力，拍與拍之間依然乾淨。"),
-        ("How hard it hits", "衝擊力"),
+        ("Strong, deep bass, from drum hits to long notes, with the voice kept clear.", "從鼓點到長音都有強勁深沉的低音，人聲依然清楚。"),
+        ("How strong it is", "強度"),
         ("Harmony", "和聲"),
         ("A second voice that sings along, made from the singer's own. It moves everything in the centre of the mix, so it is clearest on songs with a strong voice and few instruments.", "用歌手自己的聲音做出第二個聲部一起唱。混音中央的所有聲音都會跟著移動，所以人聲突出、樂器少的歌最清楚。"),
         ("Third above", "高三度"),
@@ -984,5 +984,7 @@ enum TraditionalChineseStrings {
         ("Always the same distance from the singer.", "和歌手永遠保持相同的音程。"),
         ("It joins in as soon as LyricBar knows this song's key, usually after a few seconds.", "LyricBar 一知道這首歌的調就會加入，通常只要幾秒。"),
         ("It follows the notes of this song's key: %@.", "跟著這首歌的調：%@。"),
+        ("Tuned for your Mac's own speakers. They cannot play the deepest notes, so overtones are added that let you hear them. Headphones go deeper.", "已針對 Mac 內建喇叭調校。內建喇叭放不出最低的音，所以加入泛音讓你聽得到。用耳機會更深沉。"),
+        ("Tuned for headphones and bigger speakers.", "已針對耳機和較大的喇叭調校。"),
     ]
 }

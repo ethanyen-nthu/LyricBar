@@ -54,12 +54,13 @@ struct SoundPage: View {
             SoundCard(
                 symbol: "speaker.wave.3",
                 title: tr("Bass boost"),
-                detail: tr("Kicks and bass notes hit hard, and the space between them stays clear."),
+                detail: tr("Strong, deep bass, from drum hits to long notes, with the voice kept clear."),
                 isOn: settings.bassOn
             ) {
-                LabeledSlider(title: tr("How hard it hits"), text: String(format: "%.0f%%", store.prefs.audioEffects.bassAmount * 100)) {
+                LabeledSlider(title: tr("How strong it is"), text: String(format: "%.0f%%", store.prefs.audioEffects.bassAmount * 100)) {
                     LBSlider(value: settings.bassAmount, range: 0.1...1, step: 0.05)
                 }
+                BassNote()
             }
 
             SoundCard(
@@ -247,7 +248,7 @@ private extension SoundLook {
 
     var detail: String {
         switch self {
-        case .bass: return tr("Kicks and bass notes hit hard, and the space between them stays clear.")
+        case .bass: return tr("Strong, deep bass, from drum hits to long notes, with the voice kept clear.")
         case .dreamy: return tr("Plenty of reverb and a softer top: the sound of slowed and reverb songs, at normal speed.")
         case .club: return tr("Bass up and everything else muffled, as if the party is in the next room.")
         case .lofi: return tr("Warm, narrow and a little wobbly, like an old tape in a small room.")
@@ -775,6 +776,20 @@ private struct PitchControls: View {
                 .fixedSize(horizontal: false, vertical: true)
             SongKeyRow()
         }
+    }
+}
+
+/// What the bass boost does on the output in use.
+private struct BassNote: View {
+    @ObservedObject private var list = OutputDeviceList.shared
+
+    var body: some View {
+        Text(list.current.map(OutputDevices.isOwnSpeaker) == true
+            ? tr("Tuned for your Mac's own speakers. They cannot play the deepest notes, so overtones are added that let you hear them. Headphones go deeper.")
+            : tr("Tuned for headphones and bigger speakers."))
+            .font(.system(size: 11.5))
+            .foregroundStyle(UI.textSecondary)
+            .fixedSize(horizontal: false, vertical: true)
     }
 }
 

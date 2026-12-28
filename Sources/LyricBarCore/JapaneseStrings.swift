@@ -970,8 +970,8 @@ enum JapaneseStrings {
         ("Strip", "帯"),
         ("As wide as the longest line, or across the whole screen.", "いちばん長い行の幅、または画面全体。"),
         ("Always show it", "常に表示する"),
-        ("Kicks and bass notes hit hard, and the space between them stays clear.", "キックとベースが力強く響き、その合間はすっきりしたままです。"),
-        ("How hard it hits", "ヒットの強さ"),
+        ("Strong, deep bass, from drum hits to long notes, with the voice kept clear.", "ドラムから長い音まで力強く深い低音。声はくっきりしたままです。"),
+        ("How strong it is", "強さ"),
         ("Harmony", "ハーモニー"),
         ("A second voice that sings along, made from the singer's own. It moves everything in the centre of the mix, so it is clearest on songs with a strong voice and few instruments.", "歌手の声から作ったもう一つの声が一緒に歌います。ミックスの中央にある音はすべて一緒に動くので、声が前に出て楽器の少ない曲で最もきれいに聞こえます。"),
         ("Third above", "3度上"),
@@ -984,5 +984,7 @@ enum JapaneseStrings {
         ("Always the same distance from the singer.", "歌手との音程はいつも同じです。"),
         ("It joins in as soon as LyricBar knows this song's key, usually after a few seconds.", "この曲のキーがわかりしだい加わります。たいてい数秒です。"),
         ("It follows the notes of this song's key: %@.", "この曲のキーの音に合わせます: %@。"),
+        ("Tuned for your Mac's own speakers. They cannot play the deepest notes, so overtones are added that let you hear them. Headphones go deeper.", "Mac の内蔵スピーカー向けに調整しています。いちばん低い音は出せないので、聞こえるように倍音を加えます。ヘッドフォンならもっと深く響きます。"),
+        ("Tuned for headphones and bigger speakers.", "ヘッドフォンと大きめのスピーカー向けに調整しています。"),
     ]
 }

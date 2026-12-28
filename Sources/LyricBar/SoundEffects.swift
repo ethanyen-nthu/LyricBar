@@ -146,6 +146,24 @@ final class SoundEffects: ObservableObject {
         return songKey?.semitones(toMajor: s.pitchKey) ?? 0
     }
 
+    /// The sound comes from the Mac's own speakers, seen each time the effects start, which they do when the output changes.
+    private var onSmallSpeakers = false
+
+    /// What is on, for the log: a report about an effect is hard to follow without knowing when it was switched.
+    private var lastOn = ""
+    private func noteWhatIsOn(_ s: AudioEffectSettings) {
+        let on: [(Bool, String)] = [
+            (s.bassOn, "bass boost \(Int(s.bassAmount * 100))%"), (s.harmonyOn, "harmony \(s.harmony.rawValue)"), (s.equalizerOn, "equalizer"),
+            (s.eightDOn, "8D"), (s.reverbOn, "reverb"), (s.lofiOn, "lo-fi"), (s.muffleOn, "muffled"), (s.vocalCutOn, "vocal remover"),
+            (s.wideOn, "wider"), (s.pitchOn, "pitch"), (s.blockNoiseOn, "block noise"),
+        ]
+        let names = on.filter(\.0).map(\.1)
+        let kinds = names.map { $0.prefix { !$0.isNumber } }.joined()
+        guard kinds != lastOn else { return }
+        lastOn = kinds
+        EventLog.shared.note("sound effects set to: \(names.isEmpty ? "none" : names.joined(separator: ", "))")
+    }
+
     /// The major key with the notes that are heard now, for a harmony to stay in.
     var harmonyScale: Int? { songKey?.shifted(by: semitones).scale }
 
@@ -153,6 +171,7 @@ final class SoundEffects: ObservableObject {
     private func resolved(_ settings: AudioEffectSettings) -> AudioEffectSettings {
         var out = settings.pitchOn && settings.pitchToKey ? settings.resolvingPitch(to: semitones) : settings
         out.harmonyScale = harmonyScale
+        out.onSmallSpeakers = onSmallSpeakers
         return out
     }
 
@@ -213,6 +232,7 @@ final class SoundEffects: ObservableObject {
     private func apply() {
         guard let store else { return }
         let settings = store.prefs.audioEffects
+        noteWhatIsOn(settings)
         // The sound stays routed through LyricBar for as long as an effect is switched on, even
         // while the sliders are flat. Taking the path down and building it again each time a
         // slider left or came back to zero is what made the sound glitch.
@@ -244,6 +264,7 @@ final class SoundEffects: ObservableObject {
 
     @available(macOS 14.2, *)
     private func begin(_ settings: AudioEffectSettings) {
+        onSmallSpeakers = DefaultOutput.device().map(OutputDevices.isOwnSpeaker) ?? false
         let ready = resolved(settings)
         let new = AudioEffectsEngine(settings: ready)
         watchHardware()

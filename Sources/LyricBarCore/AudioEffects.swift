@@ -15,7 +15,7 @@ public struct AudioEffectSettings: Equatable, Codable, Sendable {
     public var equalizerOn = false
     /// Decibels for each band, bass first.
     public var gains = [Double](repeating: 0, count: AudioEffectSettings.bandCount)
-    /// Harder hitting kicks and bass (`BassBoost`), and how hard, 0 to 1.
+    /// Stronger bass (`BassBoost`), and how strong, 0 to 1.
     public var bassOn = false
     public var bassAmount = 0.8
     public var eightDOn = false
@@ -60,6 +60,8 @@ public struct AudioEffectSettings: Equatable, Codable, Sendable {
     public var harmonyAmount = 0.6
     /// The major key whose notes the song uses (0 is C). The app fills it in for the song playing; it is not saved.
     public var harmonyScale: Int?
+    /// The sound comes from a Mac's own speakers, which cannot play deep bass. The app fills it in; it is not saved.
+    public var onSmallSpeakers = false
     /// Covers up the noise around the listener (`NoiseBlocker`).
     public var blockNoiseOn = false
     /// How much the quiet parts of the music are lifted, 0 to 1.

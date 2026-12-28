@@ -970,8 +970,8 @@ enum KoreanStrings {
         ("Strip", "띠"),
         ("As wide as the longest line, or across the whole screen.", "가장 긴 줄의 너비, 또는 화면 전체."),
         ("Always show it", "항상 표시"),
-        ("Kicks and bass notes hit hard, and the space between them stays clear.", "킥과 베이스가 강하게 치고, 그 사이는 깨끗하게 유지됩니다."),
-        ("How hard it hits", "타격감"),
+        ("Strong, deep bass, from drum hits to long notes, with the voice kept clear.", "드럼부터 긴 음까지 강하고 깊은 저음, 목소리는 또렷하게."),
+        ("How strong it is", "강도"),
         ("Harmony", "화음"),
         ("A second voice that sings along, made from the singer's own. It moves everything in the centre of the mix, so it is clearest on songs with a strong voice and few instruments.", "가수의 목소리로 만든 두 번째 목소리가 함께 노래합니다. 믹스 가운데의 모든 소리가 함께 움직이므로, 목소리가 또렷하고 악기가 적은 노래에서 가장 깨끗하게 들립니다."),
         ("Third above", "3도 위"),
@@ -984,5 +984,7 @@ enum KoreanStrings {
         ("Always the same distance from the singer.", "가수와의 음정이 항상 같습니다."),
         ("It joins in as soon as LyricBar knows this song's key, usually after a few seconds.", "이 노래의 키를 알게 되면 바로 함께합니다. 보통 몇 초면 됩니다."),
         ("It follows the notes of this song's key: %@.", "이 노래의 키에 맞춥니다: %@."),
+        ("Tuned for your Mac's own speakers. They cannot play the deepest notes, so overtones are added that let you hear them. Headphones go deeper.", "Mac 내장 스피커에 맞게 조정했습니다. 가장 낮은 음은 낼 수 없어서, 들리도록 배음을 더합니다. 헤드폰에서는 더 깊게 울립니다."),
+        ("Tuned for headphones and bigger speakers.", "헤드폰과 더 큰 스피커에 맞게 조정했습니다."),
     ]
 }

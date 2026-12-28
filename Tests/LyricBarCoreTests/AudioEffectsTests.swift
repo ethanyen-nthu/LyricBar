@@ -778,7 +778,19 @@ final class AudioEffectsTests: XCTestCase {
         return 2 * (re * re + im * im).squareRoot() / Double(range.count)
     }
 
-    func testTheBassBoostMakesHitsJumpOutAndLeavesTheRestAlone() {
+    private func bass(_ amount: Double, small: Bool = false, _ input: [Float]) -> [Float] {
+        var s = AudioEffectSettings()
+        s.bassOn = true
+        s.bassAmount = amount
+        s.onSmallSpeakers = small
+        let p = AudioEffectsProcessor(sampleRate: rate)
+        p.configure(s)
+        let out = run(p, input)
+        XCTAssertTrue(out.allSatisfy { $0.isFinite && abs($0) <= 1 })
+        return out
+    }
+
+    func testTheBassBoostRaisesHitsAndLeavesTheVoiceNearlyAlone() {
         // A kick every half second, with a steady tone where a singer would be.
         var input = stereoSine(1_000, seconds: 4, amplitude: 0.08)
         for i in 0..<(input.count / 2) {
@@ -787,31 +799,40 @@ final class AudioEffectsTests: XCTestCase {
             input[i * 2] += kick
             input[i * 2 + 1] += kick
         }
-        var last = 0.0
-        for amount in [0.4, 0.8, 1.0] {
-            var s = AudioEffectSettings()
-            s.bassOn = true
-            s.bassAmount = amount
-            let p = AudioEffectsProcessor(sampleRate: rate)
-            p.configure(s)
-            let out = run(p, input)
-            func change(_ f: Double, _ from: Double, _ to: Double) -> Double { decibels(tone(out, f, from: from, to: to) / tone(input, f, from: from, to: to)) }
-            let hit = change(60, 3.0, 3.1), gap = change(60, 3.3, 3.4), voice = change(1_000, 3.3, 3.4)
-            XCTAssertGreaterThan(hit, last + 0.4, "stronger with the slider")
-            XCTAssertGreaterThan(hit - voice, amount == 0.4 ? 7 : 9, "hit \(hit), voice \(voice)")
-            XCTAssertGreaterThan(hit - gap, 2, "hit \(hit), between hits \(gap)")
-            XCTAssertGreaterThan(voice, -4.2)
-            XCTAssertTrue(out.allSatisfy { $0.isFinite && abs($0) <= 1 })
-            last = hit
+        for small in [false, true] {
+            for amount in [0.4, 0.8, 1.0] {
+                let out = bass(amount, small: small, input)
+                let hit = decibels(tone(out, 60, from: 3.0, to: 3.1) / tone(input, 60, from: 3.0, to: 3.1))
+                let voice = decibels(tone(out, 1_000, from: 3.3, to: 3.4) / tone(input, 1_000, from: 3.3, to: 3.4))
+                XCTAssertGreaterThan(hit, amount == 0.4 ? 7 : 10)
+                XCTAssertGreaterThan(voice, -5)
+            }
         }
-        // A bass note that is held is raised a little and does not boom.
-        var s = AudioEffectSettings()
-        s.bassOn = true
-        s.bassAmount = 1
-        let p = AudioEffectsProcessor(sampleRate: rate)
-        p.configure(s)
-        let held = run(p, stereoSine(60, seconds: 3.5, amplitude: 0.2))
-        XCTAssertLessThan(decibels(tone(held, 60, from: 3, to: 3.4) / 0.2), 4)
+    }
+
+    func testTheBassBoostRaisesLongSoftBassToo() {
+        // The first version raised hits only: this note came out 1 dB louder.
+        var last = 3.0
+        for amount in [0.4, 0.8, 1.0] {
+            let gain = decibels(tone(bass(amount, stereoSine(100, seconds: 3.5, amplitude: 0.05)), 100, from: 3, to: 3.4) / 0.05)
+            XCTAssertGreaterThan(gain, last + 2, "at \(amount)")
+            last = gain
+        }
+        XCTAssertGreaterThan(last, 17)
+        // Bass that is loud already is raised as far as it goes cleanly, and its overtones stay well under it.
+        let loud = bass(1, stereoSine(100, seconds: 3.5, amplitude: 0.4))
+        XCTAssertLessThan(tone(loud, 300, from: 3, to: 3.4), tone(loud, 100, from: 3, to: 3.4) * 0.35)
+    }
+
+    func testSmallSpeakersGetTheOvertonesOfADeepNote() {
+        let note = stereoSine(50, seconds: 3.5, amplitude: 0.05)
+        let mac = bass(0.8, small: true, note), headphones = bass(0.8, note)
+        // 100 Hz, which they can play, is as loud as the note itself was.
+        XCTAssertGreaterThan(tone(mac, 100, from: 3, to: 3.4), 0.04)
+        XCTAssertLessThan(tone(headphones, 100, from: 3, to: 3.4), 0.025)
+        XCTAssertGreaterThan(tone(headphones, 50, from: 3, to: 3.4), tone(mac, 50, from: 3, to: 3.4))
+        // Nothing of it reaches the voice.
+        XCTAssertLessThan(tone(mac, 1_000, from: 3, to: 3.4), 0.001)
     }
 
     func testTheOldBassBoostCurveBecomesTheNewOne() throws {
