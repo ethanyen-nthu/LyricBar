@@ -983,6 +983,6 @@ enum JapaneseStrings {
         ("How loud it sings", "ハーモニーの音量"),
         ("Always the same distance from the singer.", "歌手との音程はいつも同じです。"),
         ("It joins in as soon as LyricBar knows this song's key, usually after a few seconds.", "この曲のキーがわかりしだい加わります。たいてい数秒です。"),
-        ("It follows the notes of this song's key: %@. If that key is wrong, change it under Pitch.", "この曲のキーの音に合わせます: %@。キーが違うときは「ピッチ」で変えられます。"),
+        ("It follows the notes of this song's key: %@.", "この曲のキーの音に合わせます: %@。"),
     ]
 }

@@ -983,6 +983,6 @@ enum KoreanStrings {
         ("How loud it sings", "화음 음량"),
         ("Always the same distance from the singer.", "가수와의 음정이 항상 같습니다."),
         ("It joins in as soon as LyricBar knows this song's key, usually after a few seconds.", "이 노래의 키를 알게 되면 바로 함께합니다. 보통 몇 초면 됩니다."),
-        ("It follows the notes of this song's key: %@. If that key is wrong, change it under Pitch.", "이 노래의 키에 맞춥니다: %@. 키가 틀리면 피치에서 바꿀 수 있습니다."),
+        ("It follows the notes of this song's key: %@.", "이 노래의 키에 맞춥니다: %@."),
     ]
 }

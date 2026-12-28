@@ -983,6 +983,6 @@ enum TraditionalChineseStrings {
         ("How loud it sings", "和聲音量"),
         ("Always the same distance from the singer.", "和歌手永遠保持相同的音程。"),
         ("It joins in as soon as LyricBar knows this song's key, usually after a few seconds.", "LyricBar 一知道這首歌的調就會加入，通常只要幾秒。"),
-        ("It follows the notes of this song's key: %@. If that key is wrong, change it under Pitch.", "跟著這首歌的調：%@。如果調不對，可以在「音高」裡更改。"),
+        ("It follows the notes of this song's key: %@.", "跟著這首歌的調：%@。"),
     ]
 }

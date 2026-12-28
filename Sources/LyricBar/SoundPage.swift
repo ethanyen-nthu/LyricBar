@@ -740,19 +740,6 @@ private struct PitchControls: View {
         return text
     }
 
-    private var keyOptions: [(value: Int, title: String)] {
-        [(value: -1, title: tr("Found by listening"))]
-            + (0..<12).map { (value: $0, title: SongKey(tonic: $0, minor: false).title) }
-            + (0..<12).map { (value: $0 + 12, title: SongKey(tonic: $0, minor: true).title) }
-    }
-
-    private var chosenKey: Binding<Int> {
-        Binding(
-            get: { effects.songKey.map { $0.byHand ? $0.tonic + ($0.minor ? 12 : 0) : -1 } ?? -1 },
-            set: { effects.setSongKey($0 < 0 ? nil : SongKey(tonic: $0 % 12, minor: $0 >= 12, byHand: true)) }
-        )
-    }
-
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             SegmentedPicker(
@@ -786,6 +773,30 @@ private struct PitchControls: View {
                 .font(.system(size: 11.5))
                 .foregroundStyle(UI.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)
+            SongKeyRow()
+        }
+    }
+}
+
+/// The key of the song playing: how it was found, and the way to put it right.
+private struct SongKeyRow: View {
+    @ObservedObject private var effects = SoundEffects.shared
+
+    private var keyOptions: [(value: Int, title: String)] {
+        [(value: -1, title: tr("Found by listening"))]
+            + (0..<12).map { (value: $0, title: SongKey(tonic: $0, minor: false).title) }
+            + (0..<12).map { (value: $0 + 12, title: SongKey(tonic: $0, minor: true).title) }
+    }
+
+    private var chosenKey: Binding<Int> {
+        Binding(
+            get: { effects.songKey.map { $0.byHand ? $0.tonic + ($0.minor ? 12 : 0) : -1 } ?? -1 },
+            set: { effects.setSongKey($0 < 0 ? nil : SongKey(tonic: $0 % 12, minor: $0 >= 12, byHand: true)) }
+        )
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
             if !effects.otherKeys.isEmpty, effects.songKey?.byHand != true {
                 VStack(alignment: .leading, spacing: 8) {
                     Text(tr("Sounds wrong? It could also be"))
@@ -831,7 +842,7 @@ private struct HarmonyControls: View {
     private var note: String {
         guard settings.harmony.needsKey else { return tr("Always the same distance from the singer.") }
         guard let key = effects.songKey else { return tr("It joins in as soon as LyricBar knows this song's key, usually after a few seconds.") }
-        return String(format: tr("It follows the notes of this song's key: %@. If that key is wrong, change it under Pitch."), key.title)
+        return String(format: tr("It follows the notes of this song's key: %@."), key.title)
     }
 
     var body: some View {
@@ -850,6 +861,8 @@ private struct HarmonyControls: View {
                 .font(.system(size: 11.5))
                 .foregroundStyle(UI.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)
+            // With Pitch set to a key the same row is in its card.
+            if settings.harmony.needsKey, !settings.pitchOn { SongKeyRow() }
         }
     }
 }
