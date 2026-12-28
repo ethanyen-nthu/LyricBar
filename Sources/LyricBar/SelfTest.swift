@@ -2035,6 +2035,7 @@ final class SelfTestRunner {
         guard effects.songKey == nil, effects.semitones == 0 else { return .fail("a song whose key is not known was moved") }
         effects.setSongKey(SongKey(tonic: 4, minor: false, byHand: true))   // E major
         guard effects.semitones == -2 else { return .fail("E major to D major moved by \(effects.semitones), not -2") }
+        guard effects.harmonyScale == 2 else { return .fail("a harmony would sing in \(effects.harmonyScale.map(String.init) ?? "no key"), not in D major") }
         play("Paper Harbour", "Lantern Hours", seconds: 180, at: 10)
         await settle(0.4)
         guard effects.songKey == nil, effects.semitones == 0 else { return .fail("the next song kept the last one's key") }

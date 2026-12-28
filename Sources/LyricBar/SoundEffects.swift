@@ -146,9 +146,14 @@ final class SoundEffects: ObservableObject {
         return songKey?.semitones(toMajor: s.pitchKey) ?? 0
     }
 
+    /// The major key with the notes that are heard now, for a harmony to stay in.
+    var harmonyScale: Int? { songKey?.shifted(by: semitones).scale }
+
     /// The settings as the sound needs them: with a key to move to, the number of steps for this song.
     private func resolved(_ settings: AudioEffectSettings) -> AudioEffectSettings {
-        settings.pitchOn && settings.pitchToKey ? settings.resolvingPitch(to: semitones) : settings
+        var out = settings.pitchOn && settings.pitchToKey ? settings.resolvingPitch(to: semitones) : settings
+        out.harmonyScale = harmonyScale
+        return out
     }
 
     private func reconfigure() {

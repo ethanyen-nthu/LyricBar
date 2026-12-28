@@ -52,6 +52,17 @@ struct SoundPage: View {
             }
 
             SoundCard(
+                symbol: "speaker.wave.3",
+                title: tr("Bass boost"),
+                detail: tr("Kicks and bass notes hit hard, and the space between them stays clear."),
+                isOn: settings.bassOn
+            ) {
+                LabeledSlider(title: tr("How hard it hits"), text: String(format: "%.0f%%", store.prefs.audioEffects.bassAmount * 100)) {
+                    LBSlider(value: settings.bassAmount, range: 0.1...1, step: 0.05)
+                }
+            }
+
+            SoundCard(
                 symbol: "slider.vertical.3",
                 title: tr("Equalizer"),
                 detail: tr("Ten bands, from deep bass to air."),
@@ -169,6 +180,15 @@ struct SoundPage: View {
             }
 
             SoundCard(
+                symbol: "music.mic",
+                title: tr("Harmony"),
+                detail: tr("A second voice that sings along, made from the singer's own. It moves everything in the centre of the mix, so it is clearest on songs with a strong voice and few instruments."),
+                isOn: settings.harmonyOn
+            ) {
+                HarmonyControls(settings: settings)
+            }
+
+            SoundCard(
                 symbol: "tuningfork",
                 title: tr("Pitch"),
                 detail: tr("Lower or raise everything your Mac plays, at the same speed, or have every song played in the key you pick."),
@@ -215,6 +235,7 @@ struct SoundPage: View {
 private extension SoundLook {
     var title: String {
         switch self {
+        case .bass: return tr("Bass boost")
         case .dreamy: return tr("Dreamy")
         case .club: return tr("Next room")
         case .lofi: return tr("Lo-fi")
@@ -226,6 +247,7 @@ private extension SoundLook {
 
     var detail: String {
         switch self {
+        case .bass: return tr("Kicks and bass notes hit hard, and the space between them stays clear.")
         case .dreamy: return tr("Plenty of reverb and a softer top: the sound of slowed and reverb songs, at normal speed.")
         case .club: return tr("Bass up and everything else muffled, as if the party is in the next room.")
         case .lofi: return tr("Warm, narrow and a little wobbly, like an old tape in a small room.")
@@ -560,6 +582,7 @@ private struct QualityRows: View {
     /// The effects that change the music on purpose, and so cover some of its detail.
     private var covering: [String] {
         [
+            settings.bassOn ? tr("Bass boost") : nil, settings.harmonyOn ? tr("Harmony") : nil,
             settings.eightDOn ? tr("8D audio") : nil, settings.reverbOn ? tr("Reverb") : nil, settings.lofiOn ? tr("Lo-fi") : nil,
             settings.muffleOn ? tr("Muffled") : nil, settings.vocalCutOn ? tr("Vocal remover") : nil,
             settings.wideOn ? tr("Wider sound") : nil, settings.pitchOn ? tr("Pitch") : nil,
@@ -594,6 +617,8 @@ private struct QualityRows: View {
         ) {
             Button(tr("Turn these off")) {
                 withAnimation(.lbOut(0.28)) {
+                    settings.bassOn = false
+                    settings.harmonyOn = false
                     settings.eightDOn = false
                     settings.reverbOn = false
                     settings.lofiOn = false
@@ -787,6 +812,48 @@ private struct PitchControls: View {
     }
 }
 
+/// Which voice sings along, and how loud.
+private struct HarmonyControls: View {
+    @Binding var settings: AudioEffectSettings
+    @ObservedObject private var effects = SoundEffects.shared
+
+    private func title(_ voice: HarmonyVoice) -> String {
+        switch voice {
+        case .thirdAbove: return tr("Third above")
+        case .thirdBelow: return tr("Third below")
+        case .fifthAbove: return tr("Fifth above")
+        case .octaveAbove: return tr("Octave up")
+        case .octaveBelow: return tr("Octave down")
+        case .choir: return tr("Choir")
+        }
+    }
+
+    private var note: String {
+        guard settings.harmony.needsKey else { return tr("Always the same distance from the singer.") }
+        guard let key = effects.songKey else { return tr("It joins in as soon as LyricBar knows this song's key, usually after a few seconds.") }
+        return String(format: tr("It follows the notes of this song's key: %@. If that key is wrong, change it under Pitch."), key.title)
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            WrapLayout(spacing: 7) {
+                ForEach(HarmonyVoice.allCases, id: \.self) { voice in
+                    ChipButton(title: title(voice), selected: settings.harmony == voice) {
+                        withAnimation(.lbOut(0.2)) { settings.harmony = voice }
+                    }
+                }
+            }
+            LabeledSlider(title: tr("How loud it sings"), text: String(format: "%.0f%%", settings.harmonyAmount * 100)) {
+                LBSlider(value: $settings.harmonyAmount, range: 0.1...1, step: 0.05)
+            }
+            Text(note)
+                .font(.system(size: 11.5))
+                .foregroundStyle(UI.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+}
+
 private struct LabeledSlider<Control: View>: View {
     let title: String
     let text: String
@@ -843,7 +910,6 @@ private struct PresetChips: View {
     static func title(of preset: EQPreset) -> String {
         switch preset {
         case .flat: return tr("Flat")
-        case .bass: return tr("Bass boost")
         case .treble: return tr("Treble boost")
         case .vocal: return tr("Vocal")
         case .rock: return tr("Rock")

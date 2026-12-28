@@ -185,11 +185,13 @@ final class ScreenshotRunner {
         store.prefs.audioEffects.pitchKey = 2
         store.prefs.audioEffects.blockNoiseOn = true
         store.prefs.audioEffects.background = .rain
+        store.prefs.audioEffects.bassOn = true
+        store.prefs.audioEffects.harmonyOn = true
         SoundEffects.shared.setSongKey(SongKey(tonic: 9, minor: true))
         for language in [UILanguage.english, UILanguage.traditionalChinese, UILanguage.japanese] {
             store.prefs.language = language
             await settle(0.4)
-            let window = AuxWindow(title: tr("LyricBar Settings"), size: CGSize(width: 840, height: 1500)) {
+            let window = AuxWindow(title: tr("LyricBar Settings"), size: CGSize(width: 840, height: 2300)) {
                 SettingsView(store: store, controller: controller, router: router)
             }
             window.show()

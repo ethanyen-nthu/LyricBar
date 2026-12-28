@@ -56,8 +56,11 @@ final class PitchShifter {
     func apply(_ s: AudioEffectSettings) {
         // Under a twentieth of a semitone nothing can be heard, and the two heads at the same speed as the
         // writer would only add a comb filter.
-        let active = s.pitchOn && abs(s.pitchSemitones) >= 0.05
-        goal = s.pitchSemitones
+        set(on: s.pitchOn && abs(s.pitchSemitones) >= 0.05, semitones: s.pitchSemitones)
+    }
+
+    func set(on active: Bool, semitones newGoal: Double) {
+        goal = newGoal
         // Switched on from silence, it starts where it is meant to be instead of gliding there.
         if active && !on && mix == 0 { semitones = goal }
         on = active

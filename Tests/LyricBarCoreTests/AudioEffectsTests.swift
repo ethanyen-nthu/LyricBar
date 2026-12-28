@@ -201,7 +201,7 @@ final class AudioEffectsTests: XCTestCase {
         let processor = AudioEffectsProcessor(sampleRate: rate)
         var s = AudioEffectSettings()
         s.equalizerOn = true
-        s.gains = EQPreset.bass.gains
+        s.gains = EQPreset.loudness.gains
         processor.configure(s)
         var data = stereoSine(220, seconds: 1.0, amplitude: 0.2)
         let frames = data.count / 2
@@ -214,7 +214,7 @@ final class AudioEffectsTests: XCTestCase {
                 let n = min(256, frames - done)
                 if done % 2048 == 0 {
                     toggle.toggle()
-                    s.gains = toggle ? EQPreset.rock.gains : EQPreset.bass.gains
+                    s.gains = toggle ? EQPreset.rock.gains : EQPreset.loudness.gains
                     processor.configure(s)
                 }
                 processor.process(buffer.baseAddress! + done * 2, frames: n, channels: 2)
@@ -316,7 +316,7 @@ final class AudioEffectsTests: XCTestCase {
         let processor = AudioEffectsProcessor(sampleRate: rate)
         var s = AudioEffectSettings()
         s.equalizerOn = true
-        s.gains = EQPreset.bass.gains
+        s.gains = EQPreset.loudness.gains
         processor.configure(s)
         var mono: [Float] = (0..<64).map { Float($0) / 100 }
         let before = mono
@@ -539,7 +539,7 @@ final class AudioEffectsTests: XCTestCase {
     }
 
     func testSwitchingTheCharacterEffectsOnDuringMusicDoesNotClick() {
-        for pick in 0..<4 {
+        for pick in 0..<6 {
             let p = AudioEffectsProcessor(sampleRate: rate)
             var base = AudioEffectSettings()
             base.equalizerOn = true
@@ -553,6 +553,8 @@ final class AudioEffectsTests: XCTestCase {
             case 0: on.lofiOn = true; on.lofiAmount = 1
             case 1: on.muffleOn = true; on.muffleAmount = 1
             case 2: on.vocalCutOn = true
+            case 3: on.bassOn = true; on.bassAmount = 1
+            case 4: on.harmonyOn = true; on.harmony = .fifthAbove; on.harmonyAmount = 0.6
             default: on.wideOn = true; on.wideAmount = 1
             }
             p.configure(on)
@@ -574,11 +576,15 @@ final class AudioEffectsTests: XCTestCase {
         on.muffleOn = true
         on.vocalCutOn = true
         on.wideOn = true
+        on.bassOn = true
+        on.harmonyOn = true
+        on.harmony = .choir
+        on.harmonyScale = 0
         let p = AudioEffectsProcessor(sampleRate: rate)
         p.configure(on)
         _ = run(p, stereoSine(500, seconds: 0.5))
         var off = on
-        off.lofiOn = false; off.muffleOn = false; off.vocalCutOn = false; off.wideOn = false
+        off.lofiOn = false; off.muffleOn = false; off.vocalCutOn = false; off.wideOn = false; off.bassOn = false; off.harmonyOn = false
         p.configure(off)
         _ = run(p, stereoSine(500, seconds: 0.5))   // the fades finish
         let input = stereoSine(700, seconds: 0.5)
@@ -588,7 +594,7 @@ final class AudioEffectsTests: XCTestCase {
     }
 
     func testTheLooksAreDistinctRecognisedAndOnlyWhileUntouched() throws {
-        XCTAssertEqual(SoundLook.allCases.count, 6)
+        XCTAssertEqual(SoundLook.allCases.count, 7)
         for look in SoundLook.allCases {
             XCTAssertTrue(look.settings.isActive, "\(look) changes the sound")
             XCTAssertEqual(SoundLook.matching(look.settings), look)
@@ -756,5 +762,114 @@ final class AudioEffectsTests: XCTestCase {
         var karaoke = SoundLook.karaoke.settings
         karaoke.keepVolume = false
         XCTAssertEqual(SoundLook.matching(karaoke), .karaoke)
+    }
+
+    // MARK: Bass boost and harmony
+
+    /// How loud one tone is in a stretch of the left channel.
+    private func tone(_ data: [Float], _ frequency: Double, from: Double, to: Double) -> Double {
+        var re = 0.0, im = 0.0
+        let range = Int(from * rate)..<min(Int(to * rate), data.count / 2)
+        for i in range {
+            let angle = 2 * Double.pi * frequency * Double(i) / rate
+            re += Double(data[i * 2]) * cos(angle)
+            im += Double(data[i * 2]) * sin(angle)
+        }
+        return 2 * (re * re + im * im).squareRoot() / Double(range.count)
+    }
+
+    func testTheBassBoostMakesHitsJumpOutAndLeavesTheRestAlone() {
+        // A kick every half second, with a steady tone where a singer would be.
+        var input = stereoSine(1_000, seconds: 4, amplitude: 0.08)
+        for i in 0..<(input.count / 2) {
+            let t = (Double(i) / rate).truncatingRemainder(dividingBy: 0.5)
+            let kick = Float(0.35 * sin(2 * Double.pi * 60 * t) * exp(-t / 0.12))
+            input[i * 2] += kick
+            input[i * 2 + 1] += kick
+        }
+        var last = 0.0
+        for amount in [0.4, 0.8, 1.0] {
+            var s = AudioEffectSettings()
+            s.bassOn = true
+            s.bassAmount = amount
+            let p = AudioEffectsProcessor(sampleRate: rate)
+            p.configure(s)
+            let out = run(p, input)
+            func change(_ f: Double, _ from: Double, _ to: Double) -> Double { decibels(tone(out, f, from: from, to: to) / tone(input, f, from: from, to: to)) }
+            let hit = change(60, 3.0, 3.1), gap = change(60, 3.3, 3.4), voice = change(1_000, 3.3, 3.4)
+            XCTAssertGreaterThan(hit, last + 0.4, "stronger with the slider")
+            XCTAssertGreaterThan(hit - voice, amount == 0.4 ? 7 : 9, "hit \(hit), voice \(voice)")
+            XCTAssertGreaterThan(hit - gap, 2, "hit \(hit), between hits \(gap)")
+            XCTAssertGreaterThan(voice, -4.2)
+            XCTAssertTrue(out.allSatisfy { $0.isFinite && abs($0) <= 1 })
+            last = hit
+        }
+        // A bass note that is held is raised a little and does not boom.
+        var s = AudioEffectSettings()
+        s.bassOn = true
+        s.bassAmount = 1
+        let p = AudioEffectsProcessor(sampleRate: rate)
+        p.configure(s)
+        let held = run(p, stereoSine(60, seconds: 3.5, amplitude: 0.2))
+        XCTAssertLessThan(decibels(tone(held, 60, from: 3, to: 3.4) / 0.2), 4)
+    }
+
+    func testTheOldBassBoostCurveBecomesTheNewOne() throws {
+        let old = try JSONDecoder().decode(AudioEffectSettings.self, from: Data(#"{"equalizerOn":true,"gains":[6,5,4,2,0,0,0,0,0,0]}"#.utf8))
+        XCTAssertTrue(old.bassOn && old.equalizerOn)
+        XCTAssertEqual(old.gains, EQPreset.flat.gains)
+        let off = try JSONDecoder().decode(AudioEffectSettings.self, from: Data(#"{"equalizerOn":false,"gains":[6,5,4,2,0,0,0,0,0,0]}"#.utf8))
+        XCTAssertFalse(off.bassOn)
+        let own = try JSONDecoder().decode(AudioEffectSettings.self, from: Data(#"{"equalizerOn":true,"gains":[6,5,4,3,0,0,0,0,0,0]}"#.utf8))
+        XCTAssertFalse(own.bassOn)
+        XCTAssertEqual(own.gains[3], 3)
+    }
+
+    /// Plays a note through a harmony and says how loud each of these other notes is beside it.
+    private func harmony(_ voice: HarmonyVoice, scale: Int?, of note: Double, notes: [Double]) -> [Double] {
+        var s = AudioEffectSettings()
+        s.harmonyOn = true
+        s.harmony = voice
+        s.harmonyAmount = 1
+        s.harmonyScale = scale
+        let p = AudioEffectsProcessor(sampleRate: rate)
+        p.configure(s)
+        let out = run(p, stereoSine(note, seconds: 2, amplitude: 0.2))
+        // The shifter spreads a note a little, so its neighbourhood is looked at.
+        return notes.map { f in stride(from: -18.0, through: 18, by: 1).map { tone(out, f + $0, from: 1, to: 2) }.max() ?? 0 }
+    }
+
+    func testAThirdFollowsTheKeyOfTheSong() {
+        let (a4, c5, cSharp5, e5, eFlat5, f5, d5) = (440.0, 523.25, 554.37, 659.26, 622.25, 698.46, 587.33)
+        // In C major: from A up to C, three steps; from C up to E, four; from D up to F, three.
+        for (note, right, wrong) in [(a4, c5, cSharp5), (c5, e5, eFlat5), (d5, f5, 739.99)] {
+            let heard = harmony(.thirdAbove, scale: 0, of: note, notes: [right, wrong])
+            XCTAssertGreaterThan(heard[0], 0.05, "from \(note)")
+            XCTAssertGreaterThan(heard[0], heard[1] * 2.5, "from \(note): \(heard)")
+        }
+        // The same A in A major goes to C sharp.
+        let sharp = harmony(.thirdAbove, scale: 9, of: a4, notes: [cSharp5, c5])
+        XCTAssertGreaterThan(sharp[0], sharp[1] * 2.5, "\(sharp)")
+        let below = harmony(.thirdBelow, scale: 0, of: c5, notes: [a4, 415.3])
+        XCTAssertGreaterThan(below[0], below[1] * 2.5, "\(below)")
+    }
+
+    func testFifthsOctavesAndTheChoirAndAThirdWithoutAKey() {
+        XCTAssertGreaterThan(harmony(.fifthAbove, scale: nil, of: 440, notes: [659.26])[0], 0.05)
+        XCTAssertGreaterThan(harmony(.octaveAbove, scale: nil, of: 440, notes: [880])[0], 0.05)
+        XCTAssertGreaterThan(harmony(.octaveBelow, scale: nil, of: 440, notes: [220])[0], 0.05)
+        let choir = harmony(.choir, scale: 0, of: 523.25, notes: [659.26, 783.99])
+        XCTAssertGreaterThan(choir.min() ?? 0, 0.03, "\(choir)")
+        XCTAssertLessThan(harmony(.thirdAbove, scale: nil, of: 440, notes: [523.25])[0], 0.005, "it waits for the key")
+        // Every voice is one the settings can keep, and the song's key is not kept with them.
+        for voice in HarmonyVoice.allCases {
+            var s = AudioEffectSettings()
+            s.harmonyOn = true
+            s.harmony = voice
+            s.harmonyScale = 4
+            let again = try? JSONDecoder().decode(AudioEffectSettings.self, from: JSONEncoder().encode(s))
+            XCTAssertEqual(again?.harmony, voice)
+            XCTAssertNil(again?.harmonyScale)
+        }
     }
 }

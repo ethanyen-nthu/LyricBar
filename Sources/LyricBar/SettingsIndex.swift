@@ -114,6 +114,8 @@ enum SettingsIndex {
             row("Clearest sound", "quality better detail clean lossless hifi 音質"),
             row("What limits it now", "quality bluetooth aac lossless spotify very high normalize call microphone 音質"),
             row("Noise cancelling on your AirPods", "anc active noise cancellation transparency 降噪", or: "Block out noise"),
+            row("Bass boost", "punch kick sub low end 808 thump drums heavy 低音 重低音"),
+            row("Harmony", "harmonize harmonies choir third fifth octave second voice backing vocals sing along 和聲 合聲 合唱"),
             row("Equalizer", "eq bass treble boost bands frequency preset rock pop loudness 低音 高音"),
             row("8D audio", "surround spatial rotate circle headphones 3d 環繞"),
             row("Reverb", "echo hall room cathedral space 混響 迴音"),

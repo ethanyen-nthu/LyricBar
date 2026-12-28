@@ -15,6 +15,9 @@ public struct AudioEffectSettings: Equatable, Codable, Sendable {
     public var equalizerOn = false
     /// Decibels for each band, bass first.
     public var gains = [Double](repeating: 0, count: AudioEffectSettings.bandCount)
+    /// Harder hitting kicks and bass (`BassBoost`), and how hard, 0 to 1.
+    public var bassOn = false
+    public var bassAmount = 0.8
     public var eightDOn = false
     /// Seconds for the sound to go once around the head.
     public var eightDSeconds = 8.0
@@ -51,6 +54,12 @@ public struct AudioEffectSettings: Equatable, Codable, Sendable {
     /// works out how far that is for the song playing and hands the sound `resolvingPitch(to:)`.
     public var pitchToKey = false
     public var pitchKey = 0
+    /// A voice in harmony with the singer (`Harmonizer`), and how loud it is, 0 to 1.
+    public var harmonyOn = false
+    public var harmony = HarmonyVoice.thirdAbove
+    public var harmonyAmount = 0.6
+    /// The major key whose notes the song uses (0 is C). The app fills it in for the song playing; it is not saved.
+    public var harmonyScale: Int?
     /// Covers up the noise around the listener (`NoiseBlocker`).
     public var blockNoiseOn = false
     /// How much the quiet parts of the music are lifted, 0 to 1.
@@ -67,7 +76,7 @@ public struct AudioEffectSettings: Equatable, Codable, Sendable {
     public init() {}
 
     private enum CodingKeys: String, CodingKey {
-        case equalizerOn, gains, eightDOn, eightDSeconds, eightDDepth, eightDRoom
+        case equalizerOn, gains, bassOn, bassAmount, harmonyOn, harmony, harmonyAmount, eightDOn, eightDSeconds, eightDDepth, eightDRoom
         case reverbOn, reverbAmount, reverbSize
         case lofiOn, lofiAmount, muffleOn, muffleAmount, vocalCutOn, vocalCutAmount, wideOn, wideAmount
         case pitchOn, pitchSemitones, pitchToKey, pitchKey, blockNoiseOn, quietLift, background, backgroundLevel, noiseDefaults
@@ -78,6 +87,16 @@ public struct AudioEffectSettings: Equatable, Codable, Sendable {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         equalizerOn = try c.decodeIfPresent(Bool.self, forKey: .equalizerOn) ?? false
         gains = try c.decodeIfPresent([Double].self, forKey: .gains) ?? gains
+        bassOn = try c.decodeIfPresent(Bool.self, forKey: .bassOn) ?? false
+        bassAmount = try c.decodeIfPresent(Double.self, forKey: .bassAmount) ?? 0.8
+        // Up to 0.7.72 the bass boost was this curve, and hits came out 1 dB louder.
+        if gains == [6, 5, 4, 2, 0, 0, 0, 0, 0, 0] {
+            gains = EQPreset.flat.gains
+            bassOn = equalizerOn
+        }
+        harmonyOn = try c.decodeIfPresent(Bool.self, forKey: .harmonyOn) ?? false
+        harmony = (try c.decodeIfPresent(String.self, forKey: .harmony)).flatMap { HarmonyVoice(rawValue: $0) } ?? .thirdAbove
+        harmonyAmount = try c.decodeIfPresent(Double.self, forKey: .harmonyAmount) ?? 0.6
         eightDOn = try c.decodeIfPresent(Bool.self, forKey: .eightDOn) ?? false
         eightDSeconds = try c.decodeIfPresent(Double.self, forKey: .eightDSeconds) ?? 8
         eightDDepth = try c.decodeIfPresent(Double.self, forKey: .eightDDepth) ?? 1
@@ -121,6 +140,8 @@ public struct AudioEffectSettings: Equatable, Codable, Sendable {
         if g.count > Self.bandCount { g = Array(g.prefix(Self.bandCount)) }
         while g.count < Self.bandCount { g.append(0) }
         out.gains = g.map { clean($0, Self.gainRange, 0) }
+        out.bassAmount = clean(bassAmount, 0...1, 0.8)
+        out.harmonyAmount = clean(harmonyAmount, 0...1, 0.6)
         out.eightDSeconds = clean(eightDSeconds, Self.secondsRange, 8)
         out.eightDDepth = clean(eightDDepth, 0...1, 1)
         out.eightDRoom = clean(eightDRoom, 0...1, 0.3)
@@ -140,6 +161,8 @@ public struct AudioEffectSettings: Equatable, Codable, Sendable {
     /// Switches every effect off, keeping the equalizer curve and every slider where it was.
     public mutating func switchAllOff() {
         equalizerOn = false
+        bassOn = false
+        harmonyOn = false
         eightDOn = false
         reverbOn = false
         lofiOn = false
@@ -158,6 +181,9 @@ public struct AudioEffectSettings: Equatable, Codable, Sendable {
         return out
     }
 
+    /// Whether a second voice is there now: a third waits for the song's key.
+    var isHarmonyHeard: Bool { harmonyOn && harmonyAmount > 0 && (harmonyScale != nil || !harmony.needsKey) }
+
     /// Whether the noise cover changes anything.
     private var blocksNoise: Bool { blockNoiseOn && (quietLift > 0 || (background != .off && backgroundLevel > 0)) }
 
@@ -166,19 +192,20 @@ public struct AudioEffectSettings: Equatable, Codable, Sendable {
         (equalizerOn && gains.contains { abs($0) >= 0.05 }) || eightDOn || (reverbOn && reverbAmount > 0)
             || (lofiOn && lofiAmount > 0) || (muffleOn && muffleAmount > 0)
             || (vocalCutOn && vocalCutAmount > 0) || (wideOn && wideAmount > 0) || (pitchOn && abs(pitchSemitones) >= 0.05)
-            || blocksNoise
+            || blocksNoise || (bassOn && bassAmount > 0) || isHarmonyHeard
     }
 
     /// Whether either effect is switched on, even if it does not change the sound yet. The sound
     /// stays routed through LyricBar while this is true, so moving a slider away from flat never
     /// has to rebuild the audio path (which is what made the sound glitch).
-    public var isOn: Bool { equalizerOn || eightDOn || reverbOn || lofiOn || muffleOn || vocalCutOn || wideOn || pitchOn || blockNoiseOn }
+    public var isOn: Bool { equalizerOn || bassOn || harmonyOn || eightDOn || reverbOn || lofiOn || muffleOn || vocalCutOn || wideOn || pitchOn || blockNoiseOn }
 
     /// Which effects are switched on, so a change of them (not of a slider) starts the volume match afresh.
     var onSignature: [Bool] {
         [equalizerOn && gains.contains { abs($0) >= 0.05 }, eightDOn, reverbOn && reverbAmount > 0,
          lofiOn && lofiAmount > 0, muffleOn && muffleAmount > 0, vocalCutOn && vocalCutAmount > 0, wideOn && wideAmount > 0,
-         pitchOn && abs(pitchSemitones) >= 0.05, blockNoiseOn && quietLift > 0]
+         pitchOn && abs(pitchSemitones) >= 0.05, blockNoiseOn && quietLift > 0,
+         bassOn && bassAmount > 0, isHarmonyHeard]
     }
 
     /// How much the whole sound is turned down so that boosts do not make loud music clip, in
@@ -212,12 +239,11 @@ public struct AudioEffectSettings: Equatable, Codable, Sendable {
 
 /// Starting points for the equalizer.
 public enum EQPreset: String, CaseIterable, Codable, Sendable {
-    case flat, bass, treble, vocal, rock, electronic, loudness, pop, acoustic
+    case flat, treble, vocal, rock, electronic, loudness, pop, acoustic
 
     public var gains: [Double] {
         switch self {
         case .flat: return [0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
-        case .bass: return [6, 5, 4, 2, 0, 0, 0, 0, 0, 0]
         case .treble: return [0, 0, 0, 0, 0, 0, 2, 4, 5, 6]
         case .vocal: return [-2, -2, -1, 1, 3, 4, 3, 1, 0, -1]
         case .rock: return [5, 4, 2, -1, -2, -1, 2, 4, 5, 5]
@@ -266,8 +292,8 @@ struct EQBandDesign {
 /// sound; `configure` may be called from any thread, `process` from the audio thread, and neither
 /// waits for the other.
 ///
-/// The chain is: auto level, ten filter bands, the 8D rotation (with a small room), then a
-/// look-ahead limiter that keeps the result from ever passing full scale without the harsh
+/// The chain is: auto level, pitch, ten filter bands, harmony, the character effects, the 8D rotation (with a small
+/// room), reverb, bass boost, then a look-ahead limiter that keeps the result from ever passing full scale without the harsh
 /// distortion of plain clipping.
 public final class AudioEffectsProcessor {
     public let sampleRate: Double
@@ -338,6 +364,8 @@ public final class AudioEffectsProcessor {
     private var hall: Reverb
     /// Lo-fi, muffled, the vocal remover and the widener.
     private let character: CharacterEffects
+    private let bass: BassBoost
+    private let harmony: Harmonizer
     /// Lowers or raises the pitch, ahead of everything else.
     private let pitch: PitchShifter
     /// Lifts the quiet parts and adds the background sound, after everything else.
@@ -396,6 +424,8 @@ public final class AudioEffectsProcessor {
         let easing = 1 - exp(-(Double(block) / rate) / 0.008)
         character = CharacterEffects(sampleRate: rate, ease: easing)
         pitch = PitchShifter(sampleRate: rate, ease: easing)
+        bass = BassBoost(sampleRate: rate, ease: easing)
+        harmony = Harmonizer(sampleRate: rate, ease: easing)
         blocker = NoiseBlocker(sampleRate: rate, ease: easing)
         chunk = block
         ease = easing
@@ -498,6 +528,8 @@ public final class AudioEffectsProcessor {
                 hall.tune(size: next.settings.reverbSize)
                 character.apply(next.settings)
                 pitch.apply(next.settings)
+                bass.apply(next.settings)
+                harmony.apply(next.settings)
                 blocker.apply(next.settings)
                 for band in 0..<Self.bands { gainGoal[band] = next.gains[band] }
                 preampGoalDB = next.preampDB
@@ -510,8 +542,10 @@ public final class AudioEffectsProcessor {
             stepControls()
             character.step(chunk: count)
             pitch.step(chunk: count)
+            if bass.isRunning { bass.step(chunk: count) }
+            if harmony.isRunning { harmony.step(chunk: count) }
             blocker.step(chunk: count)
-            let running = settings.isOn || anyUsed || eightMix > 0 || hallMix > 0 || preampNowDB != 0 || character.isRunning || pitch.isRunning || blocker.isRunning || matchNowDB != 0
+            let running = settings.isOn || anyUsed || eightMix > 0 || hallMix > 0 || preampNowDB != 0 || character.isRunning || pitch.isRunning || bass.isRunning || harmony.isRunning || blocker.isRunning || matchNowDB != 0
             if running {
                 if !wasRunning { clearLimiter() }
                 render(data + done * channels, frames: count, channels: channels)
@@ -647,6 +681,8 @@ public final class AudioEffectsProcessor {
         let hallGain = settings.reverbAmount * hallMix * Self.hallScale
         let characterOn = character.isRunning
         let pitchOn = pitch.isRunning
+        let bassOn = bass.isRunning
+        let harmonyOn = harmony.isRunning
         let lifting = blocker.isLifting
         let soundOn = blocker.isPlayingSound
         let match = matchGain
@@ -682,6 +718,7 @@ public final class AudioEffectsProcessor {
                 }
             }
 
+            if harmonyOn { harmony.process(&l, &r) }
             if characterOn { character.process(&l, &r) }
 
             if eight {
@@ -727,6 +764,7 @@ public final class AudioEffectsProcessor {
                 r += Double(wet.right) * hallGain
             }
 
+            if bassOn { bass.process(&l, &r) }
             if lifting { blocker.liftQuiet(&l, &r) }
 
             wetSquares += l * l + r * r

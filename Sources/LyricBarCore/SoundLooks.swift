@@ -10,12 +10,14 @@ import Foundation
 /// None of them changes the speed of a song. "Dreamy" is the reverb-heavy, softened-top sound of
 /// "slowed + reverb" tracks without the slowing, which a live sound cannot be given.
 public enum SoundLook: String, CaseIterable, Sendable {
-    case dreamy, club, lofi, karaoke, concert, eightD
+    case bass, dreamy, club, lofi, karaoke, concert, eightD
 
     /// Every effect, set the way this look wants it (and the ones it does not use, off).
     public var settings: AudioEffectSettings {
         var s = AudioEffectSettings()
         switch self {
+        case .bass:
+            s.bassOn = true
         case .dreamy:
             s.equalizerOn = true
             s.gains = [2, 1.5, 1, 0, 0, -0.5, -1.5, -3, -4.5, -6]
