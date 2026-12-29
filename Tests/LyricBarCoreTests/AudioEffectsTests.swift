@@ -987,15 +987,15 @@ final class AudioEffectsTests: XCTestCase {
         for other in [44_100.0, 96_000] {
             var s = AudioEffectSettings()
             s.harmonyOn = true
-            s.harmony = .octaveAbove
+            s.harmony = .fifthAbove
             s.harmonyAmount = 1
             let p = AudioEffectsProcessor(sampleRate: other)
             p.configure(s)
-            // Played at another rate the same numbers are another note, an octave above which is still twice as high.
+            // Played at another rate the same numbers are another note, a fifth above which is still half as high again.
             let out = run(p, sung(300, seconds: 2))
             XCTAssertTrue(out.allSatisfy { $0.isFinite && abs($0) <= 1 })
-            let plain = sung(300, seconds: 2)
-            XCTAssertGreaterThan(tone(out, 600, from: 1, to: 2), tone(plain, 600, from: 1, to: 2) * 0.85 + 0.03)
+            let heard = stride(from: 446.0, through: 454, by: 1).map { tone(out, $0, from: 1, to: 2) }.max() ?? 0
+            XCTAssertGreaterThan(heard, 0.12, "at \(other)")
         }
     }
 
