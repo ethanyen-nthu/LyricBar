@@ -3,46 +3,100 @@
 
 import Foundation
 
-/// Makes the bass strong: held notes as much as drum hits, and on speakers that cannot play it.
+/// Makes the bass strong, from held notes to drum hits, without moving the rest of the music.
 ///
-/// - A low shelf raises everything below about 120 Hz, by up to 25 dB, and a little more at the moment a hit starts. It
-///   raises quiet bass most: what is loud already only goes as far as it can without distorting.
+/// - The sound is split at 170 Hz, steeply (48 dB an octave). Only what is under it is raised, by up to 24 dB, and a little
+///   more at the moment a hit starts.
+/// - The rest is turned down by up to 6 dB, by the same amount all the time, which makes the room the bass needs.
+/// - The bass is held to the room the rest leaves, looking 6 ms ahead. So it is always the bass that gives way.
 /// - Overtones of the deepest notes are added. The ear puts the missing note back from them, which is how a small speaker
-///   can sound deep. A Mac's own speakers get four times as much of them, and nothing below 60 Hz, which would only cost them power.
-/// - A dip at 400 Hz keeps the voice clear of it all.
+///   can sound deep. A Mac's own speakers get four times as much of them, and nothing below 70 Hz, which would only cost them power.
 ///
-/// Measured as loudness to the ear, on 16 songs from ballads to a held 808 at the default 80%, through speakers like a
-/// MacBook Pro's: the bass is 1.8 times as loud and the rest 0.92 times. The first version, in 0.7.73, raised hits only and
-/// reached 1.16 times, and the +6 dB equalizer curve before it 1.04.
+/// The version in 0.7.74 raised a wide shelf that followed the level of the bass, and it reached into the voice: at 80% a
+/// steady 300 Hz tone inside the music (16 songs) swung by 8.5 dB, which sounds squashed. Here it swings by 2.1 dB. Beside
+/// the rest of the music, by loudness to the ear on speakers like a MacBook Pro's, the bass is 2.1 times as strong at 80%
+/// and 2.4 times at 100%, where that version had 1.95 and 2.05.
 final class BassBoost {
     /// A state-variable filter, whose memory stays right while its gain moves.
     private struct Filter {
-        var a1 = 0.0, a2 = 0.0, a3 = 0.0
+        var a1 = 0.0, a2 = 0.0, a3 = 0.0, damping = 0.0
         var s1L = 0.0, s2L = 0.0, s1R = 0.0, s2R = 0.0
-        var bandL = 0.0, lowL = 0.0, bandR = 0.0, lowR = 0.0
 
         init(_ hertz: Double, damping: Double, rate: Double) {
             let g = tan(Double.pi * hertz / rate)
+            self.damping = damping
             a1 = 1 / (1 + g * (g + damping))
             a2 = g * a1
             a3 = g * a2
         }
 
+        /// The band and the low part of each side.
         @inline(__always)
-        mutating func take(_ l: Double, _ r: Double) {
-            var v3 = l - s2L
-            bandL = a1 * s1L + a2 * v3
-            lowL = s2L + a2 * s1L + a3 * v3
+        private mutating func take(_ l: Double, _ r: Double) -> (bandL: Double, lowL: Double, bandR: Double, lowR: Double) {
+            let vL = l - s2L
+            let bandL = a1 * s1L + a2 * vL
+            let lowL = s2L + a2 * s1L + a3 * vL
             s1L = 2 * bandL - s1L
             s2L = 2 * lowL - s2L
-            v3 = r - s2R
-            bandR = a1 * s1R + a2 * v3
-            lowR = s2R + a2 * s1R + a3 * v3
+            let vR = r - s2R
+            let bandR = a1 * s1R + a2 * vR
+            let lowR = s2R + a2 * s1R + a3 * vR
             s1R = 2 * bandR - s1R
             s2R = 2 * lowR - s2R
+            return (bandL, lowL, bandR, lowR)
+        }
+
+        @inline(__always)
+        mutating func low(_ l: inout Double, _ r: inout Double) {
+            let p = take(l, r)
+            l = p.lowL
+            r = p.lowR
+        }
+
+        /// Without its low part, `much` of the way.
+        @inline(__always)
+        mutating func high(_ l: inout Double, _ r: inout Double, much: Double = 1) {
+            let p = take(l, r)
+            l -= much * (damping * p.bandL + p.lowL)
+            r -= much * (damping * p.bandR + p.lowR)
         }
 
         mutating func clear() { (s1L, s2L, s1R, s2R) = (0, 0, 0, 0) }
+    }
+
+    /// Two fourth-order Butterworth filters in a row: with its opposite it adds up to the same loudness at every pitch.
+    private struct Steep {
+        var a: Filter, b: Filter, c: Filter, d: Filter
+
+        init(_ hertz: Double, rate: Double) {
+            a = Filter(hertz, damping: 1.847759, rate: rate)
+            b = Filter(hertz, damping: 0.765367, rate: rate)
+            c = a
+            d = b
+        }
+
+        @inline(__always)
+        mutating func low(_ l: inout Double, _ r: inout Double) {
+            a.low(&l, &r)
+            b.low(&l, &r)
+            c.low(&l, &r)
+            d.low(&l, &r)
+        }
+
+        @inline(__always)
+        mutating func high(_ l: inout Double, _ r: inout Double) {
+            a.high(&l, &r)
+            b.high(&l, &r)
+            c.high(&l, &r)
+            d.high(&l, &r)
+        }
+
+        mutating func clear() {
+            a.clear()
+            b.clear()
+            c.clear()
+            d.clear()
+        }
     }
 
     private let rate: Double
@@ -53,11 +107,9 @@ final class BassBoost {
     private var amount = 0.0
     private var amountGoal = 0.0
 
-    private static let flat = 2.0.squareRoot()
-    private var shelf: Filter
+    private var under: Steep
+    private var over: Steep
     private var deep: Filter
-    private var dip: Filter
-    private static let dipDamping = 1.25
 
     // How loud the low end is: `fast` follows a hit, `slow` what it stands out from.
     private var fast = 0.0, slow = 0.0
@@ -68,30 +120,73 @@ final class BassBoost {
     private let toBass: Double, fromBass: Double, toVoice: Double, levelUp: Double, levelDown: Double
 
     // The gains, and where each is heading.
-    private var bandGain = 0.0, lowGain = 0.0, dipGain = 0.0, cut = 0.0, overtones = 0.0, room = 1.0
-    private var bandGoal = 0.0, lowGoal = 0.0, dipGoal = 0.0, cutGoal = 0.0, overtonesGoal = 0.0, roomGoal = 1.0
+    private var lift = 1.0, room = 1.0, cut = 0.0, overtones = 0.0, wet = 0.0
+    private var liftGoal = 1.0, roomGoal = 1.0, cutGoal = 0.0, overtonesGoal = 0.0
     private let glide: Double
-    /// The most the added bass may reach, on its own.
-    private static let ceiling = 0.7
+
+    /// The bass may always have this much of full scale, whatever the rest takes, both together this much, and the
+    /// bass this much when it is alone.
+    private static let least = 0.75, most = 1.2, alone = 0.95
+    /// Above this the sum eases to full scale. Only the tops of a few waves get there.
+    private static let knee = 0.7
+
+    // Holding the bass to its room: what waits for the look ahead, the gain each frame needs, and the lowest of them, kept
+    // as a queue in which every gain is higher than the one before it.
+    private let ahead: Int
+    private let waiting: UnsafeMutablePointer<Double>   // rest left, right, bass left, right
+    private let held: UnsafeMutablePointer<Double>
+    private let queueGain: UnsafeMutablePointer<Double>
+    private let queueTime: UnsafeMutablePointer<Int>
+    private var queueStart = 0, queueCount = 0
+    private var time = 0
+    private var position = 0
+    private var sum: Double
+    private var hold = 1.0
+    private let letGo: Double
+    private var restPeak = 0.0, bassPeak = 0.0
+    private let restFall: Double, bassFall: Double
+    private var bassWait = 0
+    private let bassKeep: Int
 
     init(sampleRate: Double, ease: Double) {
         rate = sampleRate
         self.ease = ease
         func smooth(_ seconds: Double) -> Double { 1 - exp(-1 / (sampleRate * seconds)) }
         func alpha(_ hertz: Double) -> Double { 1 - exp(-2 * Double.pi * hertz / sampleRate) }
-        shelf = Filter(120, damping: Self.flat, rate: sampleRate)
-        deep = Filter(60, damping: Self.flat, rate: sampleRate)
-        dip = Filter(400, damping: Self.dipDamping, rate: sampleRate)
-        fastUp = smooth(0.001)
-        fastDown = smooth(0.07)
+        under = Steep(170, rate: sampleRate)
+        over = under
+        deep = Filter(70, damping: 2.0.squareRoot(), rate: sampleRate)
+        fastUp = smooth(0.002)
+        fastDown = smooth(0.09)
         slowUp = smooth(0.3)
         slowDown = smooth(0.8)
-        toBass = alpha(130)
+        toBass = alpha(120)
         fromBass = alpha(90)
-        toVoice = alpha(450)
-        levelUp = smooth(0.002)
-        levelDown = smooth(0.06)
-        glide = smooth(0.002)
+        toVoice = alpha(300)
+        levelUp = smooth(0.004)
+        levelDown = smooth(0.08)
+        glide = smooth(0.008)
+        letGo = smooth(0.1)
+        restFall = exp(-1 / (sampleRate * 0.12))
+        bassFall = exp(-1 / (sampleRate * 0.03))
+        bassKeep = Int(sampleRate * 0.012)
+        ahead = max(8, Int(sampleRate * 0.006))
+        waiting = .allocate(capacity: ahead * 4)
+        waiting.initialize(repeating: 0, count: ahead * 4)
+        held = .allocate(capacity: ahead)
+        held.initialize(repeating: 1, count: ahead)
+        queueGain = .allocate(capacity: ahead)
+        queueGain.initialize(repeating: 1, count: ahead)
+        queueTime = .allocate(capacity: ahead)
+        queueTime.initialize(repeating: 0, count: ahead)
+        sum = Double(ahead)
+    }
+
+    deinit {
+        waiting.deallocate()
+        held.deallocate()
+        queueGain.deallocate()
+        queueTime.deallocate()
     }
 
     /// True while it is on or still fading out.
@@ -104,6 +199,21 @@ final class BassBoost {
         if on && mix == 0 { amount = amountGoal }
     }
 
+    private func clear() {
+        under.clear()
+        over.clear()
+        deep.clear()
+        (fast, slow, level, b1, b2, b3) = (0, 0, 0, 0, 0, 0)
+        (h1, h2, t1, t2) = (0, 0, 0, 0)
+        (lift, room, cut, overtones, wet) = (1, 1, 0, 0, 0)
+        (restPeak, bassPeak, bassWait) = (0, 0, 0)
+        for i in 0..<(ahead * 4) { waiting[i] = 0 }
+        for i in 0..<ahead { held[i] = 1 }
+        (queueStart, queueCount, time, position) = (0, 0, 0, 0)
+        sum = Double(ahead)
+        hold = 1
+    }
+
     /// One small step of the fade, and the gains that follow from how loud the low end is now.
     func step(chunk: Int) {
         let mixStep = Double(chunk) / (0.06 * rate)
@@ -111,42 +221,30 @@ final class BassBoost {
         if mix != goal {
             let gap = goal - mix
             mix = abs(gap) <= mixStep ? goal : mix + (gap > 0 ? mixStep : -mixStep)
-            if mix == 0 {
-                shelf.clear()
-                deep.clear()
-                dip.clear()
-                (fast, slow, level, b1, b2, b3) = (0, 0, 0, 0, 0, 0)
-                (h1, h2, t1, t2) = (0, 0, 0, 0)
-                (bandGain, lowGain, dipGain, cut, overtones, room) = (0, 0, 0, 0, 0, 1)
-            }
+            if mix == 0 { clear() }
         }
         guard mix > 0 else { return }
         amount += (amountGoal - amount) * ease
-        let much = amount * mix
-        let jump = fast > 1e-5 ? min(1, max(0, (fast - 1.3 * slow) / fast) * 2.5) : 0
-        var decibels = (25 + 7 * jump) * much
-        if fast > 1e-4 { decibels = min(decibels, 20 * log10(1.2 / fast + 1)) }
-        let A = pow(10, decibels / 40)
-        bandGoal = Self.flat * (A - 1)
-        lowGoal = A * A - 1
-        let D = pow(10, -6 * much / 20)
-        dipGoal = Self.dipDamping * (D - 1)
-        cutGoal = small ? mix : 0
-        overtonesGoal = (small ? 10 : 2.5) * much
-        roomGoal = pow(10, -much / 20)
+        let jump = fast > 1e-5 ? min(1, max(0, (fast - 1.4 * slow) / fast) * 2.5) : 0
+        liftGoal = pow(10, (24 + 4 * jump) * amount / 20)
+        roomGoal = pow(10, -6 * amount * amount.squareRoot() / 20)
+        cutGoal = small ? 1 : 0
+        overtonesGoal = (small ? 12 : 3) * amount
+        // Over a long time the running total would drift.
+        if position < chunk {
+            sum = 0
+            for i in 0..<ahead { sum += held[i] }
+        }
     }
 
     /// One frame.
     @inline(__always)
     func process(_ l: inout Double, _ r: inout Double) {
+        lift += glide * (liftGoal - lift)
         room += glide * (roomGoal - room)
-        bandGain += glide * (bandGoal - bandGain)
-        lowGain += glide * (lowGoal - lowGain)
-        dipGain += glide * (dipGoal - dipGain)
         cut += glide * (cutGoal - cut)
         overtones += glide * (overtonesGoal - overtones)
-        l *= room
-        r *= room
+        wet += glide * (mix - wet)
 
         // The overtones, in proportion to the bass whatever its level: both halves of the wave turned the same way give
         // the even ones, its top cut off the odd ones.
@@ -164,21 +262,81 @@ final class BassBoost {
         t1 += toVoice * (h - t1)
         t2 += toVoice * (t1 - t2)
 
-        deep.take(l, r)
-        l -= cut * (Self.flat * deep.bandL + deep.lowL)
-        r -= cut * (Self.flat * deep.bandR + deep.lowR)
+        var restL = l, restR = r
+        deep.high(&restL, &restR, much: cut)
+        var bassL = restL, bassR = restR
+        under.low(&bassL, &bassR)
+        over.high(&restL, &restR)
 
-        shelf.take(l, r)
-        let now = abs(shelf.lowL + shelf.lowR) * 0.5 + abs(shelf.bandL + shelf.bandR) * Self.flat * 0.25
+        // Deep sound has no direction, so most of it goes to both sides alike.
+        let middle = (bassL + bassR) * 0.5
+        let now = abs(middle)
         fast += (now > fast ? fastUp : fastDown) * (now - fast)
         slow += (now > slow ? slowUp : slowDown) * (now - slow)
-        // Deep sound has no direction, so most of what is added goes to both sides alike.
-        let addL = bandGain * shelf.bandL + lowGain * shelf.lowL
-        let addR = bandGain * shelf.bandR + lowGain * shelf.lowR
-        let both = (addL + addR) * 0.35 + overtones * t2
+        let shared = middle * 0.7 * lift + overtones * t2
+        bassL = bassL * 0.3 * lift + shared
+        bassR = bassR * 0.3 * lift + shared
+        restL *= room
+        restR *= room
 
-        dip.take(l, r)
-        l += dipGain * dip.bandL + Self.ceiling * tanh((addL * 0.3 + both) / Self.ceiling)
-        r += dipGain * dip.bandR + Self.ceiling * tanh((addR * 0.3 + both) / Self.ceiling)
+        // The gain that keeps the bass within the room the rest leaves.
+        let restNow = max(abs(restL), abs(restR))
+        restPeak = restNow > restPeak ? restNow : restPeak * restFall
+        let bassNow = max(abs(bassL), abs(bassR))
+        if bassNow >= bassPeak {
+            bassPeak = bassNow
+            bassWait = bassKeep
+        } else if bassWait > 0 {
+            bassWait -= 1
+        } else {
+            bassPeak *= bassFall
+        }
+        let free = min(Self.alone, max(Self.least, Self.most - restPeak))
+        let need = bassPeak > free ? free / bassPeak : 1
+
+        // The lowest gain needed in the look ahead, let go slowly, spread over it.
+        if queueCount > 0, queueTime[queueStart] <= time - ahead {
+            queueStart = queueStart + 1 == ahead ? 0 : queueStart + 1
+            queueCount -= 1
+        }
+        while queueCount > 0 {
+            var last = queueStart + queueCount - 1
+            if last >= ahead { last -= ahead }
+            if queueGain[last] < need { break }
+            queueCount -= 1
+        }
+        var end = queueStart + queueCount
+        if end >= ahead { end -= ahead }
+        queueGain[end] = need
+        queueTime[end] = time
+        queueCount += 1
+        time += 1
+        let lowest = queueGain[queueStart]
+        hold = lowest < hold ? lowest : hold + (lowest - hold) * letGo
+        sum += hold - held[position]
+        held[position] = hold
+        let gain = sum / Double(ahead)
+
+        let slot = waiting + position * 4
+        let outL = slot[0] + slot[2] * gain
+        let outR = slot[1] + slot[3] * gain
+        slot[0] = restL
+        slot[1] = restR
+        slot[2] = bassL
+        slot[3] = bassR
+        position = position + 1 == ahead ? 0 : position + 1
+
+        // Music that was too loud before it came here is left to the limiter at the end.
+        let scale = max(1, restPeak)
+        l += wet * (Self.soften(outL, scale) - l)
+        r += wet * (Self.soften(outR, scale) - r)
+    }
+
+    @inline(__always)
+    private static func soften(_ x: Double, _ scale: Double) -> Double {
+        let a = abs(x) / scale
+        if a <= knee { return x }
+        let y = (knee + (1 - knee) * tanh((a - knee) / (1 - knee))) * scale
+        return x < 0 ? -y : y
     }
 }
