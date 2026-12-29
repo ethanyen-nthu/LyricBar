@@ -31,9 +31,10 @@ jobs:
             wc -l random.tsv
             export LYRICBAR_SONGS="$PWD/random.tsv"
           fi
-          swift test --filter CoverageAudit 2>&1 | tee coverage.txt | grep -v "^COV    "
-          grep "COV TOTAL" coverage.txt >> "$GITHUB_STEP_SUMMARY"
+          swift test --filter CoverageAudit 2>&1 | tee coverage.txt | LC_ALL=C grep -a -v "^COV    "
+          LC_ALL=C grep -a "COV TOTAL" coverage.txt >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
+        if: always()
         with:
           name: coverage
           path: |
