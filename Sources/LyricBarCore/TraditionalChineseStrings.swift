@@ -973,7 +973,6 @@ enum TraditionalChineseStrings {
         ("Strong, deep bass, from drum hits to long notes, with the voice kept clear.", "從鼓點到長音都有強勁深沉的低音，人聲依然清楚。"),
         ("How strong it is", "強度"),
         ("Harmony", "和聲"),
-        ("A second voice that sings along, made from the singer's own. It moves everything in the centre of the mix, so it is clearest on songs with a strong voice and few instruments.", "用歌手自己的聲音做出第二個聲部一起唱。混音中央的所有聲音都會跟著移動，所以人聲突出、樂器少的歌最清楚。"),
         ("Third above", "高三度"),
         ("Third below", "低三度"),
         ("Fifth above", "高五度"),
@@ -986,5 +985,15 @@ enum TraditionalChineseStrings {
         ("It follows the notes of this song's key: %@.", "跟著這首歌的調：%@。"),
         ("Tuned for your Mac's own speakers. They cannot play the deepest notes, so overtones are added that let you hear them. Headphones go deeper.", "已針對 Mac 內建喇叭調校。內建喇叭放不出最低的音，所以加入泛音讓你聽得到。用耳機會更深沉。"),
         ("Tuned for headphones and bigger speakers.", "已針對耳機和較大的喇叭調校。"),
+        ("Sound effects", "音效"),
+        ("Sound Effects", "音效"),
+        ("Sound effects on", "音效已開啟"),
+        ("Sound effects off", "音效已關閉"),
+        ("No sound effect is switched on", "沒有開啟任何音效"),
+        ("Sound effects on / off", "開啟／關閉音效"),
+        ("%@ switches all sound effects off, or back on as they were.", "%@ 關閉所有音效，或恢復成原來的設定。"),
+        ("Off for now: you hear the music as it is. Everything you set below is kept.", "暫時關閉：你聽到的是原本的音樂。下面的設定都會保留。"),
+        ("All sound effects off, or back on as they were, to compare.", "關閉所有音效，或恢復原來的設定，方便比較。"),
+        ("A second voice that sings along, made from the singer's own. It follows the note being sung and stays quiet when nobody sings. Clearest on songs with a strong voice and few instruments.", "用歌手自己的聲音做出跟著唱的第二個聲部。它會跟著正在唱的音，沒有人唱時就保持安靜。人聲清楚、樂器較少的歌效果最好。"),
     ]
 }

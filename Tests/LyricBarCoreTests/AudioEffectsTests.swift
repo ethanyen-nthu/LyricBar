@@ -764,6 +764,42 @@ final class AudioEffectsTests: XCTestCase {
         XCTAssertEqual(SoundLook.matching(karaoke), .karaoke)
     }
 
+    // MARK: The one switch
+
+    func testOneSwitchRestsEveryEffectAndKeepsItsSettings() throws {
+        var s = AudioEffectSettings()
+        s.bassOn = true
+        s.bassAmount = 0.65
+        s.reverbOn = true
+        XCTAssertTrue(s.isHeard)
+        XCTAssertEqual(s.asHeard, s)
+        s.paused = true
+        XCTAssertTrue(s.isOn)
+        XCTAssertFalse(s.isHeard)
+        XCTAssertFalse(s.asHeard.isOn)
+        XCTAssertFalse(s.asHeard.isActive)
+        let again = try JSONDecoder().decode(AudioEffectSettings.self, from: JSONEncoder().encode(s))
+        XCTAssertEqual(again, s)
+        XCTAssertFalse(try JSONDecoder().decode(AudioEffectSettings.self, from: Data(#"{"bassOn":true}"#.utf8)).paused)
+        // A slider moved while they rest changes nothing; an effect switched on wants to be heard.
+        var moved = s
+        moved.bassAmount = 0.9
+        XCTAssertFalse(moved.resumes(after: s))
+        moved.eightDOn = true
+        XCTAssertTrue(moved.resumes(after: s))
+        moved.paused = false
+        XCTAssertFalse(moved.resumes(after: s))
+        // A quick look is still the one picked while it rests.
+        var look = SoundLook.bass.settings
+        look.paused = true
+        XCTAssertEqual(SoundLook.matching(look), .bass)
+        // With the effects resting, the music comes out exactly as it went in, only the look ahead late.
+        let p = AudioEffectsProcessor(sampleRate: rate)
+        p.configure(s.asHeard)
+        let input = stereoSine(440, seconds: 1, amplitude: 0.5)
+        XCTAssertEqual(run(p, input), input)
+    }
+
     // MARK: Bass boost and harmony
 
     /// How loud one tone is in a stretch of the left channel.
@@ -865,8 +901,23 @@ final class AudioEffectsTests: XCTestCase {
         XCTAssertEqual(own.gains[3], 3)
     }
 
-    /// Plays a note through a harmony and says how loud each of these other notes is beside it.
-    private func harmony(_ voice: HarmonyVoice, scale: Int?, of note: Double, notes: [Double]) -> [Double] {
+    /// A sung note: the note and its overtones, each weaker than the one before, in the middle of the picture.
+    private func sung(_ note: Double, seconds: Double, amplitude: Double = 0.2, side: Bool = false) -> [Float] {
+        let frames = Int(seconds * rate)
+        var out = [Float](repeating: 0, count: frames * 2)
+        for i in 0..<frames {
+            var x = 0.0
+            for k in 1...10 where Double(k) * note < 8_000 {
+                x += sin(2 * Double.pi * Double(k) * note * Double(i) / rate + Double(k * k)) / Double(k)
+            }
+            out[i * 2] = Float(x * amplitude)
+            out[i * 2 + 1] = Float(side ? -x * amplitude : x * amplitude)
+        }
+        return out
+    }
+
+    /// Plays a sung note through a harmony and says how loud each of these other notes is.
+    private func harmony(_ voice: HarmonyVoice, scale: Int?, of note: Double, notes: [Double], side: Bool = false) -> [Double] {
         var s = AudioEffectSettings()
         s.harmonyOn = true
         s.harmony = voice
@@ -874,9 +925,21 @@ final class AudioEffectsTests: XCTestCase {
         s.harmonyScale = scale
         let p = AudioEffectsProcessor(sampleRate: rate)
         p.configure(s)
-        let out = run(p, stereoSine(note, seconds: 2, amplitude: 0.2))
-        // The shifter spreads a note a little, so its neighbourhood is looked at.
-        return notes.map { f in stride(from: -18.0, through: 18, by: 1).map { tone(out, f + $0, from: 1, to: 2) }.max() ?? 0 }
+        let out = run(p, sung(note, seconds: 2, side: side))
+        XCTAssertTrue(out.allSatisfy { $0.isFinite && abs($0) <= 1 })
+        return notes.map { f in stride(from: -4.0, through: 4, by: 1).map { tone(out, f + $0, from: 1, to: 2) }.max() ?? 0 }
+    }
+
+    func testTheStepsOfAThirdInAKey() {
+        // In C major, from C D E F G A B.
+        let above = [60, 62, 64, 65, 67, 69, 71].map { HarmonyVoice.interval(from: $0, by: 2, scale: 0) }
+        XCTAssertEqual(above, [4, 3, 3, 4, 4, 3, 3])
+        let below = [60, 62, 64, 65, 67, 69, 71].map { HarmonyVoice.interval(from: $0, by: -2, scale: 0) }
+        XCTAssertEqual(below, [-3, -3, -4, -3, -3, -4, -4])
+        let fifth = [60, 62, 64, 65, 67, 69, 71].map { HarmonyVoice.interval(from: $0, by: 4, scale: 0) }
+        XCTAssertEqual(fifth, [7, 7, 7, 7, 7, 7, 6])
+        XCTAssertNil(HarmonyVoice.interval(from: 61, by: 2, scale: 0))
+        XCTAssertEqual(HarmonyVoice.interval(from: 61, by: 2, scale: 9), 3)   // C sharp in A major goes to E
     }
 
     func testAThirdFollowsTheKeyOfTheSong() {
@@ -884,22 +947,63 @@ final class AudioEffectsTests: XCTestCase {
         // In C major: from A up to C, three steps; from C up to E, four; from D up to F, three.
         for (note, right, wrong) in [(a4, c5, cSharp5), (c5, e5, eFlat5), (d5, f5, 739.99)] {
             let heard = harmony(.thirdAbove, scale: 0, of: note, notes: [right, wrong])
-            XCTAssertGreaterThan(heard[0], 0.05, "from \(note)")
-            XCTAssertGreaterThan(heard[0], heard[1] * 2.5, "from \(note): \(heard)")
+            XCTAssertGreaterThan(heard[0], 0.12, "from \(note)")
+            XCTAssertGreaterThan(heard[0], heard[1] * 10, "from \(note): \(heard)")
         }
         // The same A in A major goes to C sharp.
         let sharp = harmony(.thirdAbove, scale: 9, of: a4, notes: [cSharp5, c5])
-        XCTAssertGreaterThan(sharp[0], sharp[1] * 2.5, "\(sharp)")
+        XCTAssertGreaterThan(sharp[0], sharp[1] * 10, "\(sharp)")
         let below = harmony(.thirdBelow, scale: 0, of: c5, notes: [a4, 415.3])
-        XCTAssertGreaterThan(below[0], below[1] * 2.5, "\(below)")
+        XCTAssertGreaterThan(below[0], below[1] * 10, "\(below)")
+    }
+
+    func testTheHarmonyFollowsTheSingerAndNotTheBand() {
+        // The same note at the sides, where no singer is, makes no harmony.
+        XCTAssertLessThan(harmony(.fifthAbove, scale: nil, of: 440, notes: [659.26], side: true)[0], 0.005)
+        // Noise in the middle, such as a snare or a cymbal, makes next to none.
+        var state: UInt32 = 7
+        var noise = [Float](repeating: 0, count: Int(rate) * 4)
+        for i in stride(from: 0, to: noise.count, by: 2) {
+            state = state &* 1_664_525 &+ 1_013_904_223
+            let x = Float(state >> 8) / Float(1 << 24) - 0.5
+            noise[i] = x * 0.4
+            noise[i + 1] = x * 0.4
+        }
+        var s = AudioEffectSettings()
+        s.harmonyOn = true
+        s.harmony = .fifthAbove
+        s.harmonyAmount = 1
+        let p = AudioEffectsProcessor(sampleRate: rate)
+        p.configure(s)
+        let out = run(p, noise)
+        func loudness(_ x: [Float]) -> Double {
+            let half = x.suffix(x.count / 2)
+            return half.reduce(0.0) { $0 + Double($1) * Double($1) } / Double(half.count)
+        }
+        XCTAssertEqual(decibels((loudness(out) / loudness(noise)).squareRoot()), -1.4, accuracy: 1)
+    }
+
+    func testTheHarmonyKeepsUpAtOtherRates() {
+        for other in [44_100.0, 96_000] {
+            var s = AudioEffectSettings()
+            s.harmonyOn = true
+            s.harmony = .octaveAbove
+            s.harmonyAmount = 1
+            let p = AudioEffectsProcessor(sampleRate: other)
+            p.configure(s)
+            // Played at another rate the same numbers are another note, an octave above which is still twice as high.
+            let out = run(p, sung(300, seconds: 2))
+            XCTAssertTrue(out.allSatisfy { $0.isFinite && abs($0) <= 1 })
+            let plain = sung(300, seconds: 2)
+            XCTAssertGreaterThan(tone(out, 600, from: 1, to: 2), tone(plain, 600, from: 1, to: 2) * 0.85 + 0.03)
+        }
     }
 
     func testFifthsOctavesAndTheChoirAndAThirdWithoutAKey() {
-        XCTAssertGreaterThan(harmony(.fifthAbove, scale: nil, of: 440, notes: [659.26])[0], 0.05)
-        XCTAssertGreaterThan(harmony(.octaveAbove, scale: nil, of: 440, notes: [880])[0], 0.05)
-        XCTAssertGreaterThan(harmony(.octaveBelow, scale: nil, of: 440, notes: [220])[0], 0.05)
+        XCTAssertGreaterThan(harmony(.fifthAbove, scale: nil, of: 440, notes: [659.26])[0], 0.12)
+        XCTAssertGreaterThan(harmony(.octaveBelow, scale: nil, of: 440, notes: [220])[0], 0.12)
         let choir = harmony(.choir, scale: 0, of: 523.25, notes: [659.26, 783.99])
-        XCTAssertGreaterThan(choir.min() ?? 0, 0.03, "\(choir)")
+        XCTAssertGreaterThan(choir.min() ?? 0, 0.04, "\(choir)")
         XCTAssertLessThan(harmony(.thirdAbove, scale: nil, of: 440, notes: [523.25])[0], 0.005, "it waits for the key")
         // Every voice is one the settings can keep, and the song's key is not kept with them.
         for voice in HarmonyVoice.allCases {

@@ -973,7 +973,6 @@ enum KoreanStrings {
         ("Strong, deep bass, from drum hits to long notes, with the voice kept clear.", "드럼부터 긴 음까지 강하고 깊은 저음, 목소리는 또렷하게."),
         ("How strong it is", "강도"),
         ("Harmony", "화음"),
-        ("A second voice that sings along, made from the singer's own. It moves everything in the centre of the mix, so it is clearest on songs with a strong voice and few instruments.", "가수의 목소리로 만든 두 번째 목소리가 함께 노래합니다. 믹스 가운데의 모든 소리가 함께 움직이므로, 목소리가 또렷하고 악기가 적은 노래에서 가장 깨끗하게 들립니다."),
         ("Third above", "3도 위"),
         ("Third below", "3도 아래"),
         ("Fifth above", "5도 위"),
@@ -986,5 +985,15 @@ enum KoreanStrings {
         ("It follows the notes of this song's key: %@.", "이 노래의 키에 맞춥니다: %@."),
         ("Tuned for your Mac's own speakers. They cannot play the deepest notes, so overtones are added that let you hear them. Headphones go deeper.", "Mac 내장 스피커에 맞게 조정했습니다. 가장 낮은 음은 낼 수 없어서, 들리도록 배음을 더합니다. 헤드폰에서는 더 깊게 울립니다."),
         ("Tuned for headphones and bigger speakers.", "헤드폰과 더 큰 스피커에 맞게 조정했습니다."),
+        ("Sound effects", "음향 효과"),
+        ("Sound Effects", "음향 효과"),
+        ("Sound effects on", "음향 효과 켜짐"),
+        ("Sound effects off", "음향 효과 꺼짐"),
+        ("No sound effect is switched on", "켜져 있는 음향 효과가 없습니다"),
+        ("Sound effects on / off", "음향 효과 켜기 / 끄기"),
+        ("%@ switches all sound effects off, or back on as they were.", "%@ 키로 모든 음향 효과를 끄거나 원래대로 다시 켭니다."),
+        ("Off for now: you hear the music as it is. Everything you set below is kept.", "잠시 꺼짐: 음악을 있는 그대로 듣고 있습니다. 아래 설정은 모두 그대로 남아 있습니다."),
+        ("All sound effects off, or back on as they were, to compare.", "비교해 들을 수 있도록 모든 음향 효과를 끄거나 원래대로 다시 켭니다."),
+        ("A second voice that sings along, made from the singer's own. It follows the note being sung and stays quiet when nobody sings. Clearest on songs with a strong voice and few instruments.", "가수의 목소리로 만든, 함께 노래하는 두 번째 목소리입니다. 부르고 있는 음을 따라가고 아무도 노래하지 않을 때는 조용합니다. 목소리가 뚜렷하고 악기가 적은 노래에서 가장 깨끗합니다."),
     ]
 }

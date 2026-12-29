@@ -108,6 +108,7 @@ enum SettingsIndex {
             row("Apple Music's equalizer", "eq bass treble preset itunes sound mode"),
         ]),
         on(.sound, nil, nil, [
+            row("Sound effects", "on off switch all compare original bypass master disable mute 開關 音效 原音"),
             row("Quick looks", "preset dreamy slowed reverb karaoke concert effect one tap 效果"),
             row("Play the sound on", "output device airpods bluetooth speaker headphones earphones airplay display export audio 輸出 耳機 喇叭 藍牙"),
             row("Tune for your headphones", "quality better sound airpods sony bose beats sennheiser autoeq correction harman headphone 耳機 音質"),

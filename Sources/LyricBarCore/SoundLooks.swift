@@ -54,6 +54,7 @@ public enum SoundLook: String, CaseIterable, Sendable {
         // Whether the volume is kept steady is the person's own choice, not part of a look.
         var other = other.clamped()
         other.keepVolume = settings.keepVolume
+        other.paused = false
         return other == settings
     }
 

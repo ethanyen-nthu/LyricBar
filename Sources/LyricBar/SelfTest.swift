@@ -118,6 +118,7 @@ final class SelfTestRunner {
         await check("Real song", "a lyric line can be copied as a picture") { await self.lyricCard() }
         await check("Real song", "the menu bar panel: its buttons act on the song at once, it draws, and the icon opens the panel or the menu as set") { await self.menuBarPanel() }
         await check("Real song", "every song is moved to the key picked, and its own key is remembered") { await self.songKeys() }
+        await check("Real song", "one switch turns every sound effect off and back on as it was") { await self.soundSwitch() }
         await check("Real song", "a song's timing, found by listening, is there from the first second the next time, and can be forgotten") { await self.rememberedTiming() }
         await check("Real song", "a time set by hand gives way to what is sung when it is far off, and stays when it was set after listening") { await self.ownTimeAgainstHearing() }
         await check("Real song", "hide when paused hides the window and the menu says why") { await self.pausedHides() }
@@ -2021,6 +2022,26 @@ final class SelfTestRunner {
             return .fail("forgetting it did not put the lines back")
         }
         return .pass("shift, break, single line and heard words back at once; forgotten when asked")
+    }
+
+    private func soundSwitch() async -> Outcome {
+        let before = app.store.prefs
+        defer { app.store.prefs = before }
+        app.store.prefs.audioEffects = AudioEffectSettings()
+        app.toggleSound()
+        guard !app.store.prefs.audioEffects.paused else { return .fail("it switched with no effect on") }
+        app.store.prefs.audioEffects.bassOn = true
+        app.store.prefs.audioEffects.bassAmount = 0.65
+        guard menuTexts().contains(tr("Sound Effects")) else { return .fail("it is not in the menu") }
+        app.toggleSound()
+        await settle(0.2)
+        let off = app.store.prefs.audioEffects
+        guard off.paused, off.bassOn, !off.isHeard, !off.asHeard.isOn else { return .fail("off did not rest the effects, or lost them") }
+        app.toggleSound()
+        await settle(0.2)
+        let on = app.store.prefs.audioEffects
+        guard on.isHeard, on.asHeard.bassOn, on.bassAmount == 0.65 else { return .fail("on did not bring the effects back as they were") }
+        return .pass("off and on with the bass still at 65%")
     }
 
     private func songKeys() async -> Outcome {

@@ -446,6 +446,9 @@ private struct PanelFooter: View {
             toggle("text.alignleft", tr("Floating Lyrics"), isOn: store.prefs.showOverlay) { store.prefs.showOverlay.toggle() }
             toggle("rectangle.topthird.inset.filled", tr("Top Bar Lyrics"), isOn: store.prefs.showTopBar) { store.prefs.showTopBar.toggle() }
             toggle("display", tr("Full-Screen Lyrics"), isOn: false, action: actions.toggleFullScreen)
+            if store.prefs.audioEffects.isOn {
+                toggle("waveform", tr("Sound Effects"), isOn: store.prefs.audioEffects.isHeard) { store.prefs.audioEffects.paused.toggle() }
+            }
             Spacer(minLength: 0)
             fixMenu
             button("gearshape", tr("Settings…"), action: actions.openSettings)

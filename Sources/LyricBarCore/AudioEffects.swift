@@ -74,6 +74,8 @@ public struct AudioEffectSettings: Equatable, Codable, Sendable {
     /// Gives back the loudness the effects take away (by up to 6 decibels, and never past what the
     /// music's own peaks allow), so switching an effect on does not just make everything quieter.
     public var keepVolume = true
+    /// The one switch for all of it: every effect rests and keeps its settings.
+    public var paused = false
 
     public init() {}
 
@@ -82,7 +84,7 @@ public struct AudioEffectSettings: Equatable, Codable, Sendable {
         case reverbOn, reverbAmount, reverbSize
         case lofiOn, lofiAmount, muffleOn, muffleAmount, vocalCutOn, vocalCutAmount, wideOn, wideAmount
         case pitchOn, pitchSemitones, pitchToKey, pitchKey, blockNoiseOn, quietLift, background, backgroundLevel, noiseDefaults
-        case keepVolume
+        case keepVolume, paused
     }
 
     public init(from decoder: Decoder) throws {
@@ -129,6 +131,7 @@ public struct AudioEffectSettings: Equatable, Codable, Sendable {
             backgroundLevel = 0.6
         }
         keepVolume = try c.decodeIfPresent(Bool.self, forKey: .keepVolume) ?? true
+        paused = try c.decodeIfPresent(Bool.self, forKey: .paused) ?? false
         self = clamped()
     }
 
@@ -173,6 +176,28 @@ public struct AudioEffectSettings: Equatable, Codable, Sendable {
         wideOn = false
         pitchOn = false
         blockNoiseOn = false
+        paused = false
+    }
+
+    /// Whether the effects are heard: something is switched on, and the one switch for all of it is too.
+    public var isHeard: Bool { isOn && !paused }
+
+    /// These settings as they are heard: with nothing on while the one switch is off.
+    public var asHeard: AudioEffectSettings {
+        guard paused else { return self }
+        var out = self
+        out.switchAllOff()
+        return out
+    }
+
+    /// Whether an effect was switched on while all of them rested, which means wanting to hear it.
+    public func resumes(after before: AudioEffectSettings) -> Bool {
+        guard paused, before.paused else { return false }
+        return zip(switches, before.switches).contains { $0 && !$1 }
+    }
+
+    private var switches: [Bool] {
+        [equalizerOn, bassOn, harmonyOn, eightDOn, reverbOn, lofiOn, muffleOn, vocalCutOn, wideOn, pitchOn, blockNoiseOn]
     }
 
     /// These settings with the pitch moved by exactly `semitones`, for a song whose key has been worked out.
@@ -200,7 +225,7 @@ public struct AudioEffectSettings: Equatable, Codable, Sendable {
     /// Whether either effect is switched on, even if it does not change the sound yet. The sound
     /// stays routed through LyricBar while this is true, so moving a slider away from flat never
     /// has to rebuild the audio path (which is what made the sound glitch).
-    public var isOn: Bool { equalizerOn || bassOn || harmonyOn || eightDOn || reverbOn || lofiOn || muffleOn || vocalCutOn || wideOn || pitchOn || blockNoiseOn }
+    public var isOn: Bool { switches.contains(true) }
 
     /// Which effects are switched on, so a change of them (not of a slider) starts the volume match afresh.
     var onSignature: [Bool] {

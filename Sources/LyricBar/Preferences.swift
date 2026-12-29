@@ -228,7 +228,7 @@ enum ScreenAnchor: String, Codable, CaseIterable, Identifiable {
 // MARK: - Hotkeys
 
 enum HotKeyAction: String, Codable, CaseIterable, Identifiable {
-    case toggleOverlay, toggleClickThrough, offsetEarlier, offsetLater, toggleEditLayout, openSettings, toggleTopBar, reloadLyrics, copyDiagnostics, toggleFullScreen
+    case toggleOverlay, toggleClickThrough, offsetEarlier, offsetLater, toggleEditLayout, openSettings, toggleTopBar, reloadLyrics, copyDiagnostics, toggleFullScreen, toggleSound
     var id: String { rawValue }
 
     /// One line under the shortcut, with the keys it is currently set to.
@@ -245,6 +245,7 @@ enum HotKeyAction: String, Codable, CaseIterable, Identifiable {
         case .reloadLyrics: return String(format: tr("%@ looks for this song's lyrics again."), keys)
         case .copyDiagnostics: return String(format: tr("%@ copies a report to paste when you ask for help."), keys)
         case .toggleFullScreen: return String(format: tr("%@ opens the lyrics full screen, or closes them."), keys)
+        case .toggleSound: return String(format: tr("%@ switches all sound effects off, or back on as they were."), keys)
         }
     }
 
@@ -260,6 +261,7 @@ enum HotKeyAction: String, Codable, CaseIterable, Identifiable {
         case .reloadLyrics: return tr("Reload lyrics")
         case .copyDiagnostics: return tr("Copy diagnostics")
         case .toggleFullScreen: return tr("Show / hide full-screen lyrics")
+        case .toggleSound: return tr("Sound effects on / off")
         }
     }
 
@@ -279,6 +281,7 @@ enum HotKeyAction: String, Codable, CaseIterable, Identifiable {
         case .reloadLyrics: return HotKeyBinding(keyCode: 15, modifiers: mods, label: "R")
         case .copyDiagnostics: return HotKeyBinding(keyCode: 34, modifiers: mods, label: "I")
         case .toggleFullScreen: return HotKeyBinding(keyCode: 3, modifiers: mods | UInt32(optionKey), label: "F")
+        case .toggleSound: return HotKeyBinding(keyCode: 1, modifiers: mods | UInt32(optionKey), label: "S")
         }
     }
 }

@@ -845,6 +845,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         out.append(SoundEffects.shared.restartSummary())
         let effects = SoundEffects.shared.status
         out.append("Sound effects: equalizer \(p.audioEffects.equalizerOn ? "on" : "off"), bass boost \(p.audioEffects.bassOn ? "\(Int(p.audioEffects.bassAmount * 100))%" : "off"), harmony \(p.audioEffects.harmonyOn ? "\(p.audioEffects.harmony.rawValue) \(Int(p.audioEffects.harmonyAmount * 100))%" : "off"), 8D \(p.audioEffects.eightDOn ? "on" : "off"), reverb \(p.audioEffects.reverbOn ? "on" : "off"), lo-fi \(p.audioEffects.lofiOn ? "on" : "off"), muffled \(p.audioEffects.muffleOn ? "on" : "off"), vocal remover \(p.audioEffects.vocalCutOn ? "on" : "off"), wider \(p.audioEffects.wideOn ? "on" : "off"), pitch \(p.audioEffects.pitchOn ? MusicalKey.signed(SoundEffects.shared.semitones) + (p.audioEffects.pitchToKey ? " to reach " + MusicalKey.name(p.audioEffects.pitchKey) + " major" : "") : "off"), block noise \(p.audioEffects.blockNoiseOn ? "lift \(Int(p.audioEffects.quietLift * 100))%, \(p.audioEffects.background.rawValue)" : "off"), video speed \(p.browserSpeedOn ? String(format: "%.2fx", p.browserSpeed) : "off"), status \(effects); sound bars: \(p.soundBars.rawValue), \(SoundBars.shared.status)")
+        if p.audioEffects.isOn, p.audioEffects.paused { out.append("Sound effects: all off for now with the one switch") }
         if p.audioEffects.isOn {
             if let level = SoundEffects.shared.level {
                 out.append(String(format: "Sound level: music %.1f dB, with effects %.1f dB (%+.1f dB); loudest peaks %.1f to %.1f dB; keep volume steady %@, giving back %.1f dB",
@@ -1017,6 +1018,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     // MARK: Hotkeys
 
+    /// All sound effects off, or back on as they were.
+    func toggleSound() {
+        guard store.prefs.audioEffects.isOn else {
+            controller.announce(tr("No sound effect is switched on"))
+            return
+        }
+        store.prefs.audioEffects.paused.toggle()
+        controller.announce(store.prefs.audioEffects.paused ? tr("Sound effects off") : tr("Sound effects on"))
+    }
+
     private func perform(_ action: HotKeyAction) {
         switch action {
         case .toggleOverlay: store.prefs.showOverlay.toggle()
@@ -1027,6 +1038,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         case .openSettings: showSettings()
         case .toggleTopBar: store.prefs.showTopBar.toggle()
         case .toggleFullScreen: toggleFullScreen()
+        case .toggleSound: toggleSound()
         case .reloadLyrics: controller.reloadLyrics()
         case .copyDiagnostics:
             // Works with a full-screen app in front, where the menu bar icon is out of reach.

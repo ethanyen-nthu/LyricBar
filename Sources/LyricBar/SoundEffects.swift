@@ -54,6 +54,9 @@ final class SoundEffects: ObservableObject {
     /// leaving the tap made before the sleep (deaf now) in place.
     private var wakeTask: Task<Void, Never>?
     private var playing = false
+    private var lastApplied: AudioEffectSettings?
+    /// Gives the sound back some time after the one switch for all effects went off.
+    private var restTask: Task<Void, Never>?
     /// The settings that last failed, so the same ones are not tried again and again.
     private var failedFor: AudioEffectSettings?
     private var listeners: [(address: AudioObjectPropertyAddress, block: AudioObjectPropertyListenerBlock)] = []
@@ -157,11 +160,11 @@ final class SoundEffects: ObservableObject {
             (s.eightDOn, "8D"), (s.reverbOn, "reverb"), (s.lofiOn, "lo-fi"), (s.muffleOn, "muffled"), (s.vocalCutOn, "vocal remover"),
             (s.wideOn, "wider"), (s.pitchOn, "pitch"), (s.blockNoiseOn, "block noise"),
         ]
-        let names = on.filter(\.0).map(\.1)
-        let kinds = names.map { $0.prefix { !$0.isNumber } }.joined()
+        let names = (s.paused ? [(true, "off for now")] : []) + on.filter(\.0)
+        let kinds = names.map { $0.1.prefix { !$0.isNumber } }.joined()
         guard kinds != lastOn else { return }
         lastOn = kinds
-        EventLog.shared.note("sound effects set to: \(names.isEmpty ? "none" : names.joined(separator: ", "))")
+        EventLog.shared.note("sound effects set to: \(names.isEmpty ? "none" : names.map(\.1).joined(separator: ", "))")
     }
 
     /// The major key with the notes that are heard now, for a harmony to stay in.
@@ -172,7 +175,7 @@ final class SoundEffects: ObservableObject {
         var out = settings.pitchOn && settings.pitchToKey ? settings.resolvingPitch(to: semitones) : settings
         out.harmonyScale = harmonyScale
         out.onSmallSpeakers = onSmallSpeakers
-        return out
+        return out.asHeard
     }
 
     private func reconfigure() {
@@ -232,11 +235,28 @@ final class SoundEffects: ObservableObject {
     private func apply() {
         guard let store else { return }
         let settings = store.prefs.audioEffects
+        let before = lastApplied
+        lastApplied = settings
+        if let before, settings.resumes(after: before) {
+            store.prefs.audioEffects.paused = false
+            return
+        }
         noteWhatIsOn(settings)
+        restTask?.cancel()
+        if settings.paused, settings.isOn, #available(macOS 14.2, *), let running = engine as? AudioEffectsEngine, running.isRunning {
+            // The path stays for a minute, so that comparing with and without is instant, and then the sound is given back.
+            running.configure(resolved(settings))
+            restTask = Task { [weak self] in
+                try? await Task.sleep(nanoseconds: 60_000_000_000)
+                guard !Task.isCancelled, let self, self.store?.prefs.audioEffects.isHeard == false else { return }
+                self.rest()
+            }
+            return
+        }
         // The sound stays routed through LyricBar for as long as an effect is switched on, even
         // while the sliders are flat. Taking the path down and building it again each time a
         // slider left or came back to zero is what made the sound glitch.
-        guard settings.isOn else {
+        guard settings.isHeard else {
             let before = status
             let started = Date()
             failedFor = nil
@@ -260,6 +280,15 @@ final class SoundEffects: ObservableObject {
         retryTask?.cancel()
         attempts = 0
         begin(settings)
+    }
+
+    /// Gives the sound back while the one switch is off. A path that is kept must not outlive a sleep or a change of output.
+    private func rest() {
+        restTask?.cancel()
+        guard engine != nil else { return }
+        shutDown()
+        status = .off
+        EventLog.shared.note("sound effects: off for now, the sound was given back")
     }
 
     @available(macOS 14.2, *)
@@ -301,7 +330,7 @@ final class SoundEffects: ObservableObject {
         retryTask = Task { [weak self] in
             try? await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000))
             guard !Task.isCancelled, let self, #available(macOS 14.2, *),
-                  let settings = self.store?.prefs.audioEffects, settings.isOn,
+                  let settings = self.store?.prefs.audioEffects, settings.isHeard,
                   !((self.engine as? AudioEffectsEngine)?.isRunning ?? false) else { return }
             EventLog.shared.note("sound effects: trying again (attempt \(attempt), after: \(why))")
             self.failedFor = nil
@@ -313,7 +342,10 @@ final class SoundEffects: ObservableObject {
     /// so the effects start again from nothing once it has.
     @available(macOS 14.2, *)
     private func macWoke() {
-        guard let settings = store?.prefs.audioEffects, settings.isOn else { return }
+        guard let settings = store?.prefs.audioEffects, settings.isHeard else {
+            rest()
+            return
+        }
         wakeTask?.cancel()
         recheck?.cancel()
         retryTask?.cancel()
@@ -322,7 +354,10 @@ final class SoundEffects: ObservableObject {
             try? await Task.sleep(nanoseconds: 3_000_000_000)
             guard !Task.isCancelled, let self else { return }
             self.wakeTask = nil
-            guard let settings = self.store?.prefs.audioEffects, settings.isOn else { return }
+            guard let settings = self.store?.prefs.audioEffects, settings.isHeard else {
+                self.rest()
+                return
+            }
             EventLog.shared.note("sound effects: starting again after the Mac woke")
             (self.engine as? AudioEffectsEngine)?.stop()
             self.engine = nil
@@ -488,7 +523,10 @@ final class SoundEffects: ObservableObject {
         recheck = Task { [weak self] in
             try? await Task.sleep(nanoseconds: UInt64(wait * 1_000_000_000))
             guard !Task.isCancelled, let self, #available(macOS 14.2, *) else { return }
-            guard let settings = self.store?.prefs.audioEffects, settings.isOn else { return }
+            guard let settings = self.store?.prefs.audioEffects, settings.isHeard else {
+                self.rest()
+                return
+            }
             if let running = self.engine as? AudioEffectsEngine, running.isRunning {
                 let now = Set(AudioEffectsEngine.otherProcesses())
                 let deviceChanged = running.outputDeviceChanged()

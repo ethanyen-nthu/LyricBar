@@ -973,7 +973,6 @@ enum JapaneseStrings {
         ("Strong, deep bass, from drum hits to long notes, with the voice kept clear.", "ドラムから長い音まで力強く深い低音。声はくっきりしたままです。"),
         ("How strong it is", "強さ"),
         ("Harmony", "ハーモニー"),
-        ("A second voice that sings along, made from the singer's own. It moves everything in the centre of the mix, so it is clearest on songs with a strong voice and few instruments.", "歌手の声から作ったもう一つの声が一緒に歌います。ミックスの中央にある音はすべて一緒に動くので、声が前に出て楽器の少ない曲で最もきれいに聞こえます。"),
         ("Third above", "3度上"),
         ("Third below", "3度下"),
         ("Fifth above", "5度上"),
@@ -986,5 +985,15 @@ enum JapaneseStrings {
         ("It follows the notes of this song's key: %@.", "この曲のキーの音に合わせます: %@。"),
         ("Tuned for your Mac's own speakers. They cannot play the deepest notes, so overtones are added that let you hear them. Headphones go deeper.", "Mac の内蔵スピーカー向けに調整しています。いちばん低い音は出せないので、聞こえるように倍音を加えます。ヘッドフォンならもっと深く響きます。"),
         ("Tuned for headphones and bigger speakers.", "ヘッドフォンと大きめのスピーカー向けに調整しています。"),
+        ("Sound effects", "サウンドエフェクト"),
+        ("Sound Effects", "サウンドエフェクト"),
+        ("Sound effects on", "サウンドエフェクト オン"),
+        ("Sound effects off", "サウンドエフェクト オフ"),
+        ("No sound effect is switched on", "オンになっているサウンドエフェクトがありません"),
+        ("Sound effects on / off", "サウンドエフェクトのオン／オフ"),
+        ("%@ switches all sound effects off, or back on as they were.", "%@ ですべてのサウンドエフェクトをオフにする、または元どおりに戻します。"),
+        ("Off for now: you hear the music as it is. Everything you set below is kept.", "一時オフ：音楽をそのまま聴いています。下の設定はすべて残っています。"),
+        ("All sound effects off, or back on as they were, to compare.", "聴き比べるために、すべてのサウンドエフェクトをオフにする、または元どおりに戻します。"),
+        ("A second voice that sings along, made from the singer's own. It follows the note being sung and stays quiet when nobody sings. Clearest on songs with a strong voice and few instruments.", "歌手の声から作った、一緒に歌うもう一つの声です。歌っている音を追いかけ、誰も歌っていないときは静かにしています。声がはっきりしていて楽器の少ない曲で最もきれいに聞こえます。"),
     ]
 }

@@ -18,7 +18,7 @@ struct SoundPage: View {
 
     var body: some View {
         SettingsPage(tr("Sound"), tr("Equalizer, 8D, reverb and more for everything your Mac plays, Spotify and browsers included.")) {
-            SoundStatusStrip(on: store.prefs.audioEffects.isOn)
+            SoundStatusStrip(settings: settings)
             QuickLooks(settings: settings)
 
             VStack(alignment: .leading, spacing: 10) {
@@ -183,7 +183,7 @@ struct SoundPage: View {
             SoundCard(
                 symbol: "music.mic",
                 title: tr("Harmony"),
-                detail: tr("A second voice that sings along, made from the singer's own. It moves everything in the centre of the mix, so it is clearest on songs with a strong voice and few instruments."),
+                detail: tr("A second voice that sings along, made from the singer's own. It follows the note being sung and stays quiet when nobody sings. Clearest on songs with a strong voice and few instruments."),
                 isOn: settings.harmonyOn
             ) {
                 HarmonyControls(settings: settings)
@@ -391,10 +391,18 @@ private struct VideoSpeedCard: View {
 
 /// Whether the effects are working, and what to do when they are not.
 private struct SoundStatusStrip: View {
-    let on: Bool
+    @Binding var settings: AudioEffectSettings
     @ObservedObject private var effects = SoundEffects.shared
 
+    private var on: Bool { settings.isHeard }
+
+    /// The one switch for every effect. With none switched on there is nothing for it to do.
+    private var all: Binding<Bool> {
+        Binding(get: { settings.isHeard }, set: { settings.paused = !$0 })
+    }
+
     private var text: String {
+        if settings.isOn, settings.paused { return tr("Off for now: you hear the music as it is. Everything you set below is kept.") }
         if !on { return tr("Pick a quick look or switch an effect on and the sound of your Mac changes.") }
         switch effects.status {
         case .off: return tr("Starting…")
@@ -428,10 +436,15 @@ private struct SoundStatusStrip: View {
                 .fill(tone)
                 .frame(width: 8, height: 8)
                 .accessibilityHidden(true)
-            Text(text)
-                .font(.system(size: 12))
-                .foregroundStyle(isProblem ? UI.warn : UI.textSecondary)
-                .fixedSize(horizontal: false, vertical: true)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(tr("Sound effects"))
+                    .font(.system(size: 13.5, weight: .medium))
+                    .foregroundStyle(UI.textPrimary)
+                Text(text)
+                    .font(.system(size: 12))
+                    .foregroundStyle(isProblem ? UI.warn : UI.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
             Spacer(minLength: 0)
             if on, case .running = effects.status, let level = effects.level {
                 Text(String(format: tr("%+.1f dB against the original"), level.change))
@@ -445,12 +458,19 @@ private struct SoundStatusStrip: View {
                 }
                 .buttonStyle(PillButtonStyle())
             }
+            Toggle(tr("Sound effects"), isOn: all)
+                .toggleStyle(LBSwitchStyle())
+                .labelsHidden()
+                .disabled(!settings.isOn)
+                .opacity(settings.isOn ? 1 : 0.4)
+                .help(tr("All sound effects off, or back on as they were, to compare."))
         }
         .padding(.vertical, 12)
         .frame(maxWidth: .infinity, alignment: .leading)
         .overlay(alignment: .top) { UI.rule.frame(height: 1) }
         .overlay(alignment: .bottom) { UI.line.frame(height: 1) }
         .animation(.lbOut(0.2), value: on)
+        .settingsAnchor(tr("Sound effects"))
     }
 }
 

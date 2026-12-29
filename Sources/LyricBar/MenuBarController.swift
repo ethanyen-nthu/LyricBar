@@ -259,6 +259,9 @@ final class MenuBarController: NSObject, NSMenuDelegate, NSPopoverDelegate {
         menu.addItem(item(tr("Floating Lyrics"), #selector(toggleOverlay), checked: p.showOverlay, symbol: "text.alignleft", hotKey: .toggleOverlay))
         menu.addItem(item(tr("Top Bar Lyrics"), #selector(toggleTopBar), checked: p.showTopBar, symbol: "rectangle.topthird.inset.filled", hotKey: .toggleTopBar))
         menu.addItem(item(tr("Full-Screen Lyrics"), #selector(toggleFullScreen), checked: app.fullScreen?.isShowing == true, symbol: "display", hotKey: .toggleFullScreen))
+        let sound = item(tr("Sound Effects"), #selector(toggleSound), checked: p.audioEffects.isHeard, symbol: "waveform", hotKey: .toggleSound)
+        sound.isEnabled = p.audioEffects.isOn
+        menu.addItem(sound)
         menu.addItem(.separator())
 
         // Everything that corrects the lyrics for the song playing, in one place.
@@ -411,6 +414,7 @@ final class MenuBarController: NSObject, NSMenuDelegate, NSPopoverDelegate {
     @objc private func alwaysShowTopBar() { app.store.prefs.topBarOnlyWhenMenuBarHidden = false }
     @objc private func toggleClickThrough() { app.store.prefs.clickThrough.toggle() }
     @objc private func toggleFullScreen() { app.toggleFullScreen() }
+    @objc private func toggleSound() { app.toggleSound() }
     @objc private func toggleLock() { app.store.prefs.lockPosition.toggle() }
     @objc private func nudgeEarlier() { app.controller.nudgeOffset(by: -0.5) }
     @objc private func nudgeLater() { app.controller.nudgeOffset(by: 0.5) }
@@ -426,6 +430,7 @@ final class MenuBarController: NSObject, NSMenuDelegate, NSPopoverDelegate {
     @objc func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
         if menuItem.action == #selector(shareTimingFix) { return app.controller.timingFix != nil }
         if menuItem.action == #selector(anotherVersion) { return app.controller.currentRecord != nil && !app.controller.demoMode }
+        if menuItem.action == #selector(toggleSound) { return app.store.prefs.audioEffects.isOn }
         if menuItem.action == #selector(syncLyrics) { return app.controller.snapshot != nil && !app.controller.demoMode }
         return true
     }
