@@ -54,7 +54,7 @@ public enum HarmonyVoice: String, CaseIterable, Codable, Sendable {
 ///
 /// Measured on 14 songs against the voice taken out by a neural network: the voice in it is 5.6 dB above everything else (it was
 /// 0.2 dB with the version in 0.7.74, which moved the whole middle), and 80% of it is in the song's key (it was 70%).
-/// It is on the sung note about 72% of the time and 86 to 91% where it is loud; where it is not, it follows an instrument in the same chord.
+/// It is on the sung note about 72% of the time and 81% where it is loud; where it is not, it follows an instrument in the same chord.
 final class Harmonizer {
     private let rate: Double
     private let ease: Double
