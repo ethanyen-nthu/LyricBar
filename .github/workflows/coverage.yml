@@ -6,6 +6,10 @@ on:
     branches: [main]
     paths: ["scripts/coverage/**", "Tests/LyricBarCoreTests/CoverageAudit.swift", ".github/workflows/coverage.yml"]
   workflow_dispatch:
+    inputs:
+      seed:
+        description: "A number: look up random songs drawn with it, not the charts"
+        default: ""
 
 permissions:
   contents: read
@@ -19,11 +23,19 @@ jobs:
       - name: Look the chart songs up
         env:
           LYRICBAR_COVERAGE: "1"
+          SEED: ${{ inputs.seed }}
         run: |
           set -o pipefail
+          if [ -n "$SEED" ]; then
+            python3 scripts/coverage/random_songs.py "$SEED" > random.tsv
+            wc -l random.tsv
+            export LYRICBAR_SONGS="$PWD/random.tsv"
+          fi
           swift test --filter CoverageAudit 2>&1 | tee coverage.txt | grep -v "^COV    "
           grep "COV TOTAL" coverage.txt >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         with:
           name: coverage
-          path: coverage.txt
+          path: |
+            coverage.txt
+            random.tsv

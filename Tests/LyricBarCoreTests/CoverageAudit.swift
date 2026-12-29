@@ -71,7 +71,8 @@ final class CoverageAudit: XCTestCase {
     }
 
     private static func songs() throws -> [[String]] {
-        let file = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        let other = ProcessInfo.processInfo.environment["LYRICBAR_SONGS"] ?? ""
+        let file = !other.isEmpty ? URL(fileURLWithPath: other) : URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
             .appendingPathComponent("scripts/coverage/charts.tsv")
         return try String(contentsOf: file, encoding: .utf8).split(separator: "\n").map { $0.components(separatedBy: "\t") }.filter { $0.count == 5 }
     }
