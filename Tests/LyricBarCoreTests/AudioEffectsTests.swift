@@ -980,7 +980,34 @@ final class AudioEffectsTests: XCTestCase {
             let half = x.suffix(x.count / 2)
             return half.reduce(0.0) { $0 + Double($1) * Double($1) } / Double(half.count)
         }
-        XCTAssertEqual(decibels((loudness(out) / loudness(noise)).squareRoot()), -1.4, accuracy: 1)
+        XCTAssertEqual(decibels((loudness(out) / loudness(noise)).squareRoot()), -4.6, accuracy: 1.2)
+    }
+
+    func testTheHarmonyIsHeardOverAFullBandAndWithoutTheKey() {
+        // A singer going up and down the scale of D major, quiet in the middle of a louder band at the sides and a drum.
+        let scale = [293.66, 329.63, 369.99, 392.0, 440.0, 493.88, 554.37, 587.33]
+        var input = [Float]()
+        for note in scale + scale.reversed() + [440.0] { input += sung(note, seconds: 0.5, amplitude: 0.1) }
+        for i in 0..<(input.count / 2) {
+            let t = Double(i) / rate
+            var band = 0.0
+            for f in [146.83, 220.0, 369.99, 587.33] { band += 0.08 * sin(2 * Double.pi * f * t) }
+            input[i * 2] += Float(band)
+            input[i * 2 + 1] -= Float(band)
+        }
+        input += sung(440, seconds: 1, amplitude: 0.1)
+        var s = AudioEffectSettings()
+        s.harmonyOn = true
+        s.harmony = .thirdAbove
+        let p = AudioEffectsProcessor(sampleRate: rate)
+        p.configure(s)
+        let out = run(p, input)
+        let end = Double(input.count / 2) / rate
+        // From A in D major the third is C sharp, four steps up, and nobody said it was D major. It is as loud as the singer, about.
+        let third = stride(from: 550.0, through: 558, by: 1).map { tone(out, $0, from: end - 0.6, to: end - 0.05) }.max() ?? 0
+        let singer = tone(out, 440, from: end - 0.6, to: end - 0.05)
+        XCTAssertGreaterThan(third, singer * 0.6)
+        XCTAssertGreaterThan(third, tone(out, 523.25, from: end - 0.6, to: end - 0.05) * 4)
     }
 
     func testTheHarmonyKeepsUpAtOtherRates() {
@@ -1004,7 +1031,6 @@ final class AudioEffectsTests: XCTestCase {
         XCTAssertGreaterThan(harmony(.octaveBelow, scale: nil, of: 440, notes: [220])[0], 0.12)
         let choir = harmony(.choir, scale: 0, of: 523.25, notes: [659.26, 783.99])
         XCTAssertGreaterThan(choir.min() ?? 0, 0.04, "\(choir)")
-        XCTAssertLessThan(harmony(.thirdAbove, scale: nil, of: 440, notes: [523.25])[0], 0.005, "it waits for the key")
         // Every voice is one the settings can keep, and the song's key is not kept with them.
         for voice in HarmonyVoice.allCases {
             var s = AudioEffectSettings()

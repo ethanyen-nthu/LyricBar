@@ -208,8 +208,8 @@ public struct AudioEffectSettings: Equatable, Codable, Sendable {
         return out
     }
 
-    /// Whether a second voice is there now: a third waits for the song's key.
-    var isHarmonyHeard: Bool { harmonyOn && harmonyAmount > 0 && (harmonyScale != nil || !harmony.needsKey) }
+    /// Whether a second voice is there now.
+    var isHarmonyHeard: Bool { harmonyOn && harmonyAmount > 0 }
 
     /// Whether the noise cover changes anything.
     private var blocksNoise: Bool { blockNoiseOn && (quietLift > 0 || (background != .off && backgroundLevel > 0)) }

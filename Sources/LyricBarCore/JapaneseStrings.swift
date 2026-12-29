@@ -981,7 +981,6 @@ enum JapaneseStrings {
         ("Choir", "コーラス"),
         ("How loud it sings", "ハーモニーの音量"),
         ("Always the same distance from the singer.", "歌手との音程はいつも同じです。"),
-        ("It joins in as soon as LyricBar knows this song's key, usually after a few seconds.", "この曲のキーがわかりしだい加わります。たいてい数秒です。"),
         ("It follows the notes of this song's key: %@.", "この曲のキーの音に合わせます: %@。"),
         ("Tuned for your Mac's own speakers. They cannot play the deepest notes, so overtones are added that let you hear them. Headphones go deeper.", "Mac の内蔵スピーカー向けに調整しています。いちばん低い音は出せないので、聞こえるように倍音を加えます。ヘッドフォンならもっと深く響きます。"),
         ("Tuned for headphones and bigger speakers.", "ヘッドフォンと大きめのスピーカー向けに調整しています。"),
@@ -995,5 +994,6 @@ enum JapaneseStrings {
         ("Off for now: you hear the music as it is. Everything you set below is kept.", "一時オフ：音楽をそのまま聴いています。下の設定はすべて残っています。"),
         ("All sound effects off, or back on as they were, to compare.", "聴き比べるために、すべてのサウンドエフェクトをオフにする、または元どおりに戻します。"),
         ("A second voice that sings along, made from the singer's own. It follows the note being sung and stays quiet when nobody sings. Clearest on songs with a strong voice and few instruments.", "歌手の声から作った、一緒に歌うもう一つの声です。歌っている音を追いかけ、誰も歌っていないときは静かにしています。声がはっきりしていて楽器の少ない曲で最もきれいに聞こえます。"),
+        ("It goes by the notes it hears until LyricBar knows this song's key, usually after a few seconds.", "LyricBar がこの曲のキーを知るまで（たいてい数秒）、聞こえる音に合わせて歌います。"),
     ]
 }

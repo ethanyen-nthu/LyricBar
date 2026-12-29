@@ -981,7 +981,6 @@ enum KoreanStrings {
         ("Choir", "합창"),
         ("How loud it sings", "화음 음량"),
         ("Always the same distance from the singer.", "가수와의 음정이 항상 같습니다."),
-        ("It joins in as soon as LyricBar knows this song's key, usually after a few seconds.", "이 노래의 키를 알게 되면 바로 함께합니다. 보통 몇 초면 됩니다."),
         ("It follows the notes of this song's key: %@.", "이 노래의 키에 맞춥니다: %@."),
         ("Tuned for your Mac's own speakers. They cannot play the deepest notes, so overtones are added that let you hear them. Headphones go deeper.", "Mac 내장 스피커에 맞게 조정했습니다. 가장 낮은 음은 낼 수 없어서, 들리도록 배음을 더합니다. 헤드폰에서는 더 깊게 울립니다."),
         ("Tuned for headphones and bigger speakers.", "헤드폰과 더 큰 스피커에 맞게 조정했습니다."),
@@ -995,5 +994,6 @@ enum KoreanStrings {
         ("Off for now: you hear the music as it is. Everything you set below is kept.", "잠시 꺼짐: 음악을 있는 그대로 듣고 있습니다. 아래 설정은 모두 그대로 남아 있습니다."),
         ("All sound effects off, or back on as they were, to compare.", "비교해 들을 수 있도록 모든 음향 효과를 끄거나 원래대로 다시 켭니다."),
         ("A second voice that sings along, made from the singer's own. It follows the note being sung and stays quiet when nobody sings. Clearest on songs with a strong voice and few instruments.", "가수의 목소리로 만든, 함께 노래하는 두 번째 목소리입니다. 부르고 있는 음을 따라가고 아무도 노래하지 않을 때는 조용합니다. 목소리가 뚜렷하고 악기가 적은 노래에서 가장 깨끗합니다."),
+        ("It goes by the notes it hears until LyricBar knows this song's key, usually after a few seconds.", "LyricBar가 이 노래의 조를 알기 전까지(보통 몇 초) 들리는 음에 맞춰 부릅니다."),
     ]
 }

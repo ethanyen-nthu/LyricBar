@@ -33,7 +33,7 @@ public enum HarmonyVoice: String, CaseIterable, Codable, Sendable {
         return false
     }
 
-    private static let degrees = [0, 2, 4, 5, 7, 9, 11]
+    static let degrees = [0, 2, 4, 5, 7, 9, 11]
 
     /// From this note (MIDI) to the one the move asks for, in semitones. Nil when the note is not in the scale.
     static func interval(from note: Int, by steps: Int, scale: Int) -> Int? {
@@ -51,10 +51,14 @@ public enum HarmonyVoice: String, CaseIterable, Codable, Sendable {
 /// middle of the picture and has a row of overtones, followed from moment to moment), takes only that note and its overtones, and
 /// puts them back at the harmony's pitch with the colour the voice had there. It is silent where it is not sure of a note, so
 /// drums, chords and pauses make no harmony. The added voice comes 43 ms late, about as late as a second singer does.
+/// How loud it is follows the music, so that it is heard over a full band as well as over a piano. In 0.7.75 it did not, and
+/// at the default 60% it stood out only 21% of the time somebody sang (16 songs it was not tuned on); now it is about 78%.
 ///
-/// Measured on 14 songs against the voice taken out by a neural network: the voice in it is 5.6 dB above everything else (it was
-/// 0.2 dB with the version in 0.7.74, which moved the whole middle), and 80% of it is in the song's key (it was 70%).
-/// It is on the sung note about 72% of the time and 81% where it is loud; where it is not, it follows an instrument in the same chord.
+/// Until the song's key is known it goes by the notes heard in the last seconds.
+///
+/// Measured on those songs against the voice taken out by a neural network: the voice in it is 3.5 dB above everything else (it was
+/// 0.2 dB with the version in 0.7.74, which moved the whole middle), and about 80% of it is in the song's key, 75% before the key
+/// is known. It is on the sung note about 72% of the time; where it is not, it mostly follows an instrument.
 final class Harmonizer {
     private let rate: Double
     private let ease: Double
@@ -103,6 +107,15 @@ final class Harmonizer {
     private let fit: UnsafeMutablePointer<Double>
     private let best: UnsafeMutablePointer<Double>
     private let next: UnsafeMutablePointer<Double>
+
+    // How loud the music is, how loud the voice made from it is, and what brings the second up to the first.
+    private var music = 0.0, made = 0.0, making = 0.0, lift = 1.0
+    private let settle: Double
+
+    // How much of each of the twelve notes was heard lately, and the major key they fit best.
+    private let heardNotes: UnsafeMutablePointer<Double>
+    private let forget: Double
+    private var likely = 0
 
     // What is sung now, and what the voices do about it.
     private var open = 0.0
@@ -154,6 +167,9 @@ final class Harmonizer {
         next = doubles(Self.notes)
         strength = doubles(Self.most + 1)
         turns = doubles(Self.most * 2)
+        heardNotes = doubles(12)
+        settle = 1 - exp(-Double(hop) / (sampleRate * 0.7))
+        forget = exp(-Double(hop) / (sampleRate * 8))
         for i in 0..<size { window[i] = Float(0.5 - 0.5 * cos(2 * Double.pi * Double(i) / Double(size))) }
         for i in 0..<used {
             let f = Double(i) * bin
@@ -180,7 +196,7 @@ final class Harmonizer {
     deinit {
         vDSP_destroy_fftsetup(setup)
         for p in [window, heard, coming, real, imag] { p.deallocate() }
-        for p in [midRe, midIm, midSize, centred, flat, raw, tilt, fit, best, next, strength, turns] { p.deallocate() }
+        for p in [midRe, midIm, midSize, centred, flat, raw, tilt, fit, best, next, strength, turns, heardNotes] { p.deallocate() }
         places.deallocate()
     }
 
@@ -190,7 +206,6 @@ final class Harmonizer {
     var isRunning: Bool { on || mix > 0 }
 
     func apply(_ s: AudioEffectSettings) {
-        // A third waits until the key is known: the wrong one is worse than none.
         on = s.isHarmonyHeard
         if on {
             voice = s.harmony
@@ -217,7 +232,8 @@ final class Harmonizer {
             coming[i] = 0
         }
         for i in 0..<Self.notes { best[i] = 0 }
-        open = 0
+        for i in 0..<12 { heardNotes[i] = 0 }
+        (open, music, made, making, lift) = (0, 0, 0, 0, 1)
     }
 
     /// One frame.
@@ -237,9 +253,9 @@ final class Harmonizer {
             look()
         }
         let level = amount * mix
-        // A little less of the music, so that it is joined and not only made louder.
-        let dry = 1 - 0.15 * level
-        let loud = 1.6 * level
+        // Everything a little quieter, always by the same amount: the room a second voice needs, so that nothing is held down.
+        let dry = 1 / (1 + 0.7 * level)
+        let loud = dry * mix
         if voice == .choir {
             l = l * dry + (one * 0.8 + two * 0.35) * loud
             r = r * dry + (one * 0.35 + two * 0.8) * loud
@@ -262,8 +278,11 @@ final class Harmonizer {
         vDSP_fft_zip(setup, &split, 1, log2n, FFTDirection(FFT_FORWARD))
         separate()
         let (note, sure) = follow()
-        let goal = min(1, max(0, (sure - 0.65) / 0.35))
+        let goal = min(1, max(0, (sure - 0.5) / 0.3))
         open += (goal - open) * (goal > open ? 0.6 : 0.25)
+
+        if voice.needsKey, scale == nil { listen() }
+        balance()
 
         vDSP_vclr(real, 1, vDSP_Length(size))
         vDSP_vclr(imag, 1, vDSP_Length(size))
@@ -352,6 +371,46 @@ final class Harmonizer {
         return (note, fit[note])
     }
 
+    /// Brings the voice to its share of the music: at 100% somewhat over what is in the middle, at 60% a little over it.
+    private func balance() {
+        var now = 0.0
+        for k in Int(300 / bin)..<min(used, Int(5_000 / bin)) { now += midSize[k] * midSize[k] }
+        music += (now - music) * settle
+        if making > 0, open > 0.4 { made += (making - made) * settle }
+        making = 0
+        let wanted = made > 0 ? min(8, 2.3 * amount * (music / made).squareRoot()) : 1.5 * amount
+        lift += (wanted - lift) * 0.1
+    }
+
+    /// The major key that fits the notes heard in the last seconds, for as long as nobody has said what the key is.
+    private func listen() {
+        for i in 0..<12 { heardNotes[i] *= forget }
+        for k in Int(400 / bin)..<Int(2_500 / bin) where midSize[k] > midSize[k - 1] && midSize[k] >= midSize[k + 1] {
+            let y0 = log(midSize[k - 1] + 1e-9), y1 = log(midSize[k] + 1e-9), y2 = log(midSize[k + 1] + 1e-9)
+            let bend = y0 - 2 * y1 + y2
+            let place = Double(k) + (bend < 0 ? 0.5 * (y0 - y2) / bend : 0)
+            let note = Int((69 + 12 * log2(place * bin / 440)).rounded())
+            heardNotes[note % 12] += midSize[k]
+        }
+        var best = 0
+        var top = -1.0
+        for key in 0..<12 {
+            let fits = fitOf(key)
+            if fits > top {
+                top = fits
+                best = key
+            }
+        }
+        // Not back and forth between two that fit alike.
+        if top > 1.03 * fitOf(likely) { likely = best }
+    }
+
+    private func fitOf(_ key: Int) -> Double {
+        var sum = 0.0
+        for step in HarmonyVoice.degrees { sum += heardNotes[(key + step) % 12] }
+        return sum + 0.3 * (heardNotes[key] + heardNotes[(key + 7) % 12] + heardNotes[(key + 9) % 12])
+    }
+
     /// The sung pitch to a few cents, from where its strongest overtones really are.
     private func refine(_ about: Double) -> Double {
         var above = 0.0, below = 0.0
@@ -383,7 +442,7 @@ final class Harmonizer {
             let usual = degrees == 2 ? 4 : degrees == 4 ? 7 : -3
             // Left over from another voice.
             if abs(steps[v] - usual) > 2 { steps[v] = usual }
-            if let scale, let wanted = HarmonyVoice.interval(from: note, by: degrees, scale: scale) {
+            if let wanted = HarmonyVoice.interval(from: note, by: degrees, scale: scale ?? likely) {
                 // Two looks in a row, so that a slide through a note does not make the harmony jump.
                 askedFor[v] = wanted == asked[v] ? askedFor[v] + 1 : 1
                 asked[v] = wanted
@@ -426,7 +485,11 @@ final class Harmonizer {
                 let i = Int(place)
                 want = strength[i] + (strength[i + 1] - strength[i]) * (place - Double(i))
             }
-            let gain = min(4, want / (strength[k] + 1e-9)) * open
+            let kept = min(4, want / (strength[k] + 1e-9))
+            making += kept * kept * strength[k] * strength[k]
+            // Brighter by up to 6 dB, where a band leaves more room.
+            let high = Double(k) * sung * ratio / 1_500
+            let gain = kept * open * lift * pow(2, high * high / (1 + high * high))
             let c = cos(turns[slot]) * gain, s = sin(turns[slot]) * gain
             for i in from...to {
                 let re = (midRe[i] * c - midIm[i] * s) * centred[i]

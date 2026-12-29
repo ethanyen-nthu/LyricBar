@@ -981,7 +981,6 @@ enum TraditionalChineseStrings {
         ("Choir", "合唱"),
         ("How loud it sings", "和聲音量"),
         ("Always the same distance from the singer.", "和歌手永遠保持相同的音程。"),
-        ("It joins in as soon as LyricBar knows this song's key, usually after a few seconds.", "LyricBar 一知道這首歌的調就會加入，通常只要幾秒。"),
         ("It follows the notes of this song's key: %@.", "跟著這首歌的調：%@。"),
         ("Tuned for your Mac's own speakers. They cannot play the deepest notes, so overtones are added that let you hear them. Headphones go deeper.", "已針對 Mac 內建喇叭調校。內建喇叭放不出最低的音，所以加入泛音讓你聽得到。用耳機會更深沉。"),
         ("Tuned for headphones and bigger speakers.", "已針對耳機和較大的喇叭調校。"),
@@ -995,5 +994,6 @@ enum TraditionalChineseStrings {
         ("Off for now: you hear the music as it is. Everything you set below is kept.", "暫時關閉：你聽到的是原本的音樂。下面的設定都會保留。"),
         ("All sound effects off, or back on as they were, to compare.", "關閉所有音效，或恢復原來的設定，方便比較。"),
         ("A second voice that sings along, made from the singer's own. It follows the note being sung and stays quiet when nobody sings. Clearest on songs with a strong voice and few instruments.", "用歌手自己的聲音做出跟著唱的第二個聲部。它會跟著正在唱的音，沒有人唱時就保持安靜。人聲清楚、樂器較少的歌效果最好。"),
+        ("It goes by the notes it hears until LyricBar knows this song's key, usually after a few seconds.", "在 LyricBar 知道這首歌的調之前（通常只要幾秒），它會照著聽到的音來唱。"),
     ]
 }

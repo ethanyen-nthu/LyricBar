@@ -876,7 +876,7 @@ private struct HarmonyControls: View {
 
     private var note: String {
         guard settings.harmony.needsKey else { return tr("Always the same distance from the singer.") }
-        guard let key = effects.songKey else { return tr("It joins in as soon as LyricBar knows this song's key, usually after a few seconds.") }
+        guard let key = effects.songKey else { return tr("It goes by the notes it hears until LyricBar knows this song's key, usually after a few seconds.") }
         return String(format: tr("It follows the notes of this song's key: %@."), key.title)
     }
 
