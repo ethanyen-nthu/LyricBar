@@ -103,7 +103,7 @@ final class SingingListener {
             guard ear.heardSeconds >= 12, var found = ear.shift(sounds, times: times, range: range, stretching: true) else { return nil }
             let before = lastLook
             lastLook = found
-            let byItself = ear.heardSeconds >= 24 && found.isClear
+            let byItself = ear.heardSeconds >= 24 && (ear.heardSeconds >= 35 ? found.isClear : found.isClearEarly)
             guard byItself || found.isClear(with: before, isWide: range.upperBound - range.lowerBound > 40) else { return nil }
             found.by -= late
             return found

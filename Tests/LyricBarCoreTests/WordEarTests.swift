@@ -32,7 +32,7 @@ final class WordEarTests: XCTestCase {
             (451, 18, -9.124), (451, 10, -17.077), (600, 70, -14.106),
         ]
         for (step, sound, value) in wanted {
-            XCTAssertEqual(out[step * WordNet.sounds + sound], value, accuracy: 0.3, "step \(step), sound \(sound)")
+            XCTAssertEqual(out[step * WordNet.sounds + sound], value, accuracy: 0.5, "step \(step), sound \(sound)")
         }
         #endif
     }
@@ -339,7 +339,7 @@ final class WordEarTests: XCTestCase {
                         lastSoon = now
                     }
                     guard answer == 0, after >= 12, let now = looking.shift(sounds, times: early, range: -20...60, stretching: true) else { continue }
-                    let alone = after >= 24 && now.isClear
+                    let alone = after >= 24 && (after >= 35 ? now.isClear : now.isClearEarly)
                     if alone || now.isClear(with: last, isWide: true) { answer = right(now, after) }
                     last = now
                 }

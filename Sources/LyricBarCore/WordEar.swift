@@ -287,35 +287,37 @@ public final class WordEar {
         public func sung(_ time: Double) -> Double { time * stretch + by }
 
         /// Clear enough to say which song this is.
-        var isSurely: Bool { isClear && agreement >= 0.7 }
+        var isSurely: Bool { stretch == 1 ? lead > 70 && leadPerSound > 0.5 && agreement >= 0.7 : isClear }
 
         /// Whether two looks, one some seconds after the other, say it together, which is soon enough to matter: neither alone is
         /// sure, but a wrong place seldom stays the same while more is heard. `isWide` when the lyrics could be far from where
         /// they are, as in a video.
         public func isClear(with earlier: Shift?, isWide: Bool) -> Bool {
             guard let earlier, stretch == 1, earlier.stretch == 1, abs(by - earlier.by) < 0.4 else { return false }
-            return agreement >= 0.7 && earlier.agreement >= 0.5 && lead > (isWide ? 45 : 35) && leadPerSound > 0.3
+            return agreement >= 0.7 && earlier.agreement >= 0.5 && lead > (isWide ? 60 : 45) && leadPerSound > 0.3
         }
 
         /// The first 45 seconds, when sometimes only a line or two and a part of the next were heard (`shift` with `unfinished`).
         /// `shown` is how much later than their times the lines are shown now. Most lyrics are right to within a second or two already,
         /// so little has to speak for a place that near, and were it wrong, the lines would move by no more than that. Any other
-        /// needs two looks that agree. Tried from three places in each of 48 songs, among all shifts from 20 seconds early to a minute late:
+        /// needs much more, or two looks that agree. Tried from three places in each of 48 songs, among all shifts from 20 seconds early to a minute late:
         /// see `scripts/word-model/README.md`.
         public func isSoon(after earlier: Shift?, shown: Double) -> Bool {
             guard stretch == 1 else { return false }
             if abs(by - shown) <= 2.2 { return lead > 12 && agreement >= 0.6 }
+            if lead > 60, leadPerSound > 0.5, agreement >= 0.7 { return true }
             guard let earlier, abs(by - earlier.by) < 0.4 else { return false }
-            return min(lead, earlier.lead) > 35 && leadPerSound > 0.3 && agreement >= 0.7 && earlier.agreement >= 0.4
+            return lead > 40 && leadPerSound > 0.3 && agreement >= 0.75
         }
 
-        /// One look that is enough, after 24 seconds or more.
-        public var isClear: Bool {
-            stretch == 1 ? lead > 70 && leadPerSound > 0.3 && agreement >= 0.6 : lead > 80 && leadPerSound > 0.4 && agreement >= 0.7
-        }
+        /// One look that is enough.
+        public var isClear: Bool { agreement >= 0.7 && (stretch == 1 ? lead > 90 && leadPerSound > 0.3 : lead > 80 && leadPerSound > 0.4) }
+
+        /// The same after less than 35 seconds, when one verse can still pass for another.
+        public var isClearEarly: Bool { isClear && leadPerSound > 0.5 }
 
         /// Enough to move lyrics that were right until now: the song has gone another way.
-        public var isCertain: Bool { isClear && lead > 90 && agreement >= 0.7 }
+        public var isCertain: Bool { isClear && lead > 100 && leadPerSound > 0.4 }
     }
 
     /// How much later than their times the lines are sung, by trying all shifts in `range` on what was heard so far (up to
@@ -354,7 +356,7 @@ public final class WordEar {
             guard !found.isEmpty else { return nil }
             var value = 0.0, all = 0.0
             for (n, line) in found {
-                value += much[n] * (max(line.score, -9) + 3.5) - 0.7 * said[n].reduce(0) { $0 + $1.reduce(0) { $0 + usual[$1] } }
+                value += much[n] * (max(line.score, -9) + 3) - 0.8 * said[n].reduce(0) { $0 + $1.reduce(0) { $0 + usual[$1] } }
                 all += much[n]
             }
             return (value, all, found.compactMap { n, line in line.starts.first.map { (which[n], $0, line.score, much[n]) } })
@@ -396,7 +398,7 @@ public final class WordEar {
     /// How well each sound fits some place or other of what was heard anyway: one that comes all the time says little about where a
     /// line is. With this taken into account the right place came first in 30 of 39 tries after 14 seconds, without it in 17 of 32.
     private func usual(_ likely: [Float], since: Double, until: Double) -> [Double] {
-        let wide = Int(0.6 / Self.gridSeconds)
+        let wide = Int(1 / Self.gridSeconds)
         var sums = [Double](repeating: 0, count: WordNet.sounds), count = 0.0
         var from = max(isHeard.firstIndex(of: true) ?? 0, Int(since / Self.gridSeconds))
         while from < isHeard.count, Double(from) * Self.gridSeconds < until {
@@ -465,7 +467,7 @@ public final class WordEar {
     /// Nil when none does.
     public func pick(_ choices: [(sounds: [[[Int]]], times: [Double])], range: ClosedRange<Double>) -> (index: Int, shift: Shift)? {
         let found = choices.enumerated().compactMap { n, one in shift(one.sounds, times: one.times, range: range, stretching: true).map { (index: n, shift: $0) } }
-        guard let best = found.filter({ $0.shift.isClear && $0.shift.agreement >= 0.65 }).max(by: { $0.shift.lead < $1.shift.lead }) else { return nil }
+        guard let best = found.filter({ $0.shift.isCertain }).max(by: { $0.shift.lead < $1.shift.lead }) else { return nil }
         return best
     }
 
@@ -495,7 +497,7 @@ public final class WordEar {
                 second = max(second, found.lead)
             }
         }
-        guard let best, best.shift.isSurely, best.shift.lead > 1.4 * second else { return nil }
+        guard let best, best.shift.isSurely, best.shift.lead > 1.5 * second else { return nil }
         return best
     }
 
