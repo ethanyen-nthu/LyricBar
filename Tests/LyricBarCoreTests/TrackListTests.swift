@@ -137,4 +137,35 @@ final class TrackListTests: XCTestCase {
         XCTAssertEqual(list?.map { $0.start }, [0, 213, 371, 556])
         XCTAssertEqual(list?[1].text, "Post Malone - Sunflower")
     }
+
+    func testTimesAsAChineseKeyboardWritesThem() {
+        XCTAssertEqual(parse("00：00 第一首\n04：10 第二首\n０８：３０ 第三首", 900)?.map(\.start), [0, 250, 510])
+    }
+
+    func testTheTimeOnALineOfItsOwn() {
+        let after = parse("Songs\n0:00\nAster - Paper Moon\n4:10\nBay - Low Tide\n8:30\nCove - Night Ferry", 900)
+        XCTAssertEqual(after?.map(\.text), ["Aster - Paper Moon", "Bay - Low Tide", "Cove - Night Ferry"])
+        let before = parse("Aster - Paper Moon\n0:00\nBay - Low Tide\n4:10\nCove - Night Ferry\n8:30", 900)
+        XCTAssertEqual(before?.map(\.text), ["Aster - Paper Moon", "Bay - Low Tide", "Cove - Night Ferry"])
+    }
+
+    func testMinutesPastAnHourAndRangesAtTheEnd() {
+        XCTAssertEqual(parse("0:00 One\n58:10 Two\n75:30 Three", 6000)?.map(\.start), [0, 3490, 4530])
+        let ranges = parse("Paper Moon 0:00 - 4:10\nLow Tide 4:10 - 8:30\nNight Ferry 8:30 - 12:00", 760)
+        XCTAssertEqual(ranges?.map(\.text), ["Paper Moon", "Low Tide", "Night Ferry"])
+        XCTAssertEqual(ranges?.map(\.start), [0, 250, 510])
+    }
+
+    func testAListThatStartsAfterATalk() {
+        let text = "1:20 One\n5:00 Two\n9:00 Three\n13:00 Four\n17:00 Five"
+        let list = parse(text, 1300)
+        XCTAssertEqual(list?.first?.start, 80)
+        XCTAssertEqual(list.flatMap { TrackList.index(in: $0, at: 10) }, 0)
+        XCTAssertNil(parse("5:00 Two\n9:00 Three\n13:00 Four", 1300), "three late times are not a list")
+    }
+
+    func testOneTimeWrittenWrong() {
+        let list = parse("0:00 A song\n4:00 B song\n8:00 C song\n1:20 D song\n16:00 E song\n20:00 F song\n24:00 G song", 1700)
+        XCTAssertEqual(list?.map(\.text), ["A song", "B song", "C song", "E song", "F song", "G song"])
+    }
 }

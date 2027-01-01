@@ -16,6 +16,8 @@ public struct AppleSongNames: SongNameSource {
     public typealias Fetch = @Sendable (URLRequest) async throws -> Data
     private let fetch: Fetch
 
+    func fetchAnswer(_ request: URLRequest) async throws -> Data { try await fetch(request) }
+
     public init(fetch: @escaping Fetch = AppleSongNames.liveFetch) { self.fetch = fetch }
 
     public static let liveFetch: Fetch = { request in

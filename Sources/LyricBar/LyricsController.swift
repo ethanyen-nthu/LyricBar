@@ -142,6 +142,9 @@ final class LyricsController: ObservableObject {
         browser.songEstimator = { names, title, duration in
             await UntimedSongList.estimate(names: names, videoTitle: title, duration: duration, source: source)
         }
+        browser.listSettler = { reading, title, channel in
+            await SongListReader.settle(reading, videoTitle: title, channel: channel, source: source)
+        }
         // The master switch: off, nothing is chosen, so nothing is shown and no lyrics are looked up.
         let switchedOn = store.$prefs.map(\.appEnabled).removeDuplicates()
         Publishers.CombineLatest3(monitor.$snapshot, browser.$snapshot, switchedOn)
@@ -982,9 +985,18 @@ final class LyricsController: ObservableObject {
             }
             let started = ProcessInfo.processInfo.systemUptime
             do {
-                var result = try await provider.lookup(query, first: handTimed, extra: extra, words: words, moreWords: moreWords, names: names, isVideo: isVideo, anyLength: anyLength, early: { [weak self] record in
+                let showEarly: @Sendable (LRCLIBRecord) async -> Void = { [weak self] record in
                     await self?.showEarly(record, trackID: id, after: ProcessInfo.processInfo.systemUptime - started)
-                })
+                }
+                var result: LookupResult
+                if let listed = browser.listedSong(for: id) {
+                    // One song of a long video: the names on its list decide, and its length on the list only helps.
+                    result = try await provider.lookupListed(
+                        listed.song, line: listed.line, videoTitle: listed.videoTitle, length: query.duration, first: handTimed, extra: extra,
+                        words: wordSources, names: names == nil ? nil : AppleSongNames(), early: showEarly).result
+                } else {
+                    result = try await provider.lookup(query, first: handTimed, extra: extra, words: words, moreWords: moreWords, names: names, isVideo: isVideo, anyLength: anyLength, early: showEarly)
+                }
                 // Also when the first answer is text only: a timed copy may exist under the other reading.
                 if isYouTube, result.record?.hasSynced != true, result.failure == nil {
                     // The title may not have been read as a song and an artist the right way (or

@@ -396,6 +396,11 @@ enum BrowserVideoScript {
     for(var i=0;i<ep.length;i++){var r=ep[i]&&ep[i].engagementPanelSectionListRenderer;var it=r&&r.content&&r.content.structuredDescriptionContentRenderer&&r.content.structuredDescriptionContentRenderer.items;if(!it)continue;
     for(var k=0;k<it.length;k++){var b=it[k]&&it[k].expandableVideoDescriptionBodyRenderer;var t=b&&b.attributedDescriptionBodyText&&b.attributedDescriptionBodyText.content;if(t&&String(t).length>best.length)best=String(t);}}
     return best;});
+    get('chapters',function(){if(!wdOk)return '';var po=wd.playerOverlays&&wd.playerOverlays.playerOverlayRenderer;var d1=po&&po.decoratedPlayerBarRenderer;var d2=d1&&(d1.decoratedPlayerBarRenderer||d1);var mm=d2&&d2.playerBar&&d2.playerBar.multiMarkersPlayerBarRenderer;var ms=(mm&&mm.markersMap)||[];var best='',bn=0;
+    for(var i=0;i<ms.length;i++){if(String(ms[i]&&ms[i].key||'').indexOf('CHAPTERS')<0)continue;var cs=(ms[i].value&&ms[i].value.chapters)||[];if(cs.length<=bn)continue;var t='';
+    for(var k=0;k<cs.length;k++){var cr=cs[k]&&cs[k].chapterRenderer;if(!cr)continue;var sec=Math.floor((Number(cr.timeRangeStartMillis)||0)/1000);var nm=mzTx(cr.title);if(!nm)continue;t+=Math.floor(sec/60)+':'+(sec%60<10?'0':'')+(sec%60)+' '+nm+String.fromCharCode(10);}
+    if(t){best=t;bn=cs.length;}}
+    return best;});
     var F=window.__lbDescFetch=window.__lbDescFetch||{};
     get('fetched',function(){var f=F[id];return f&&f.s==='done'?f.t:'';});
     var SEEN=window.__lbSeen=window.__lbSeen||{};if(!SEEN[id])SEEN[id]=Date.now();
@@ -754,6 +759,43 @@ final class BrowserVideoMonitor: ObservableObject {
     private var descriptionSent: Set<String> = []
     private var lastLongID: String?
     private var estimating = Set<String>()
+    /// The same songs read as a title and a singer each, with the whole list in view.
+    private var songReadings: [String: (reading: SongListReader.Reading, title: String)] = [:]
+    /// Set by the lyrics controller: asks the lyric database what a list leaves open.
+    var listSettler: ((_ reading: SongListReader.Reading, _ title: String, _ channel: String) async -> SongListReader.Reading)?
+
+    /// A song of a long video as its list names it, for the lookup.
+    func listedSong(for trackID: String) -> (song: ListedSong, line: String, videoTitle: String)? {
+        let parts = trackID.split(separator: ":", omittingEmptySubsequences: false)
+        guard parts.count == 3, parts[0] == "ytchapter", let index = Int(parts[2]), let list = trackLists[String(parts[1])], list.indices.contains(index),
+              let known = songReadings[String(parts[1])], known.reading.songs.indices.contains(index) else { return nil }
+        return (known.reading.songs[index], list[index].text, known.title)
+    }
+
+    /// Reads the list as a whole, now and again with the database's help, before its first song is shown.
+    private func readSongs(of list: [TrackList.Entry], id: String, title: String, channel: String) {
+        let first = SongListReader.read(list.map(\.text), videoTitle: title, channel: channel)
+        songReadings[id] = (first, title)
+        if songReadings.count > 20, let old = songReadings.keys.first(where: { $0 != id }) { songReadings[old] = nil }
+        guard let listSettler, !list.isEmpty else { return }
+        settling.insert(id)
+        Task { [weak self] in
+            // A slow answer must not keep the songs waiting.
+            let settled = await withTaskGroup(of: SongListReader.Reading?.self) { group in
+                group.addTask { await listSettler(first, title, channel) }
+                group.addTask { try? await Task.sleep(nanoseconds: 12_000_000_000); return nil }
+                let answer = await group.next() ?? nil
+                group.cancelAll()
+                return answer
+            }
+            guard let self else { return }
+            self.settling.remove(id)
+            guard let settled, settled != first else { return }
+            self.songReadings[id] = (settled, title)
+            EventLog.shared.note("YouTube: the list of video \(id) was read again with the lyric database's help, as \(settled.songs.prefix(2).map { "\"\($0.title)\" by \"\($0.artist)\"" }.joined(separator: ", "))")
+        }
+    }
+    private var settling = Set<String>()
     /// The description last judged for each long video, so "no list" is looked at again when a different one arrives.
     private var descriptionJudged: [String: String] = [:]
     /// Set by the lyrics controller: guesses where each song of a list without times starts.
@@ -981,7 +1023,7 @@ final class BrowserVideoMonitor: ObservableObject {
             }
             lastMusicID = id
         }
-        if s.music != true, let list = songList(for: id, description: s.desc, shelf: shelf, title: s.title ?? "", duration: duration), !list.isEmpty,
+        if s.music != true, let list = songList(for: id, description: s.desc, shelf: shelf, title: s.title ?? "", channel: s.author ?? "", duration: duration), !list.isEmpty,
            showListedSong(reading, id: id, list: list, position: position, duration: duration) {
             return
         }
@@ -1059,7 +1101,7 @@ final class BrowserVideoMonitor: ObservableObject {
 
     /// The songs a long video lists in its description, read once per video. Nil until the page has sent the description,
     /// and while a guess for a list without times is being made.
-    private func songList(for id: String, description: String?, shelf: [ShelfSong] = [], title: String, duration: Double) -> [TrackList.Entry]? {
+    private func songList(for id: String, description: String?, shelf: [ShelfSong] = [], title: String, channel: String = "", duration: Double) -> [TrackList.Entry]? {
         if let known = trackLists[id] {
             // A list stays. "No list" is looked at again when the page sends a clearly longer description (the page
             // fills it in after the video starts), or a different one that does hold a list (the page's own text
@@ -1078,7 +1120,7 @@ final class BrowserVideoMonitor: ObservableObject {
         shelfJudged[id] = shelf.count
         if descriptionJudged.count > 20, let old = descriptionJudged.keys.first(where: { $0 != id }) { descriptionJudged[old] = nil }
         if let timed = TrackList.parse(description: description, duration: duration), !timed.isEmpty {
-            store(list: timed, for: id, note: "\(timed.count) songs listed with times")
+            store(list: timed, for: id, title: title, channel: channel, note: "\(timed.count) songs listed with times")
             EventLog.shared.note("YouTube: video \(id) lists \(timed.count) songs with times in its description; each is looked up on its own")
             return timed
         }
@@ -1094,19 +1136,20 @@ final class BrowserVideoMonitor: ObservableObject {
                     let result = await estimator(names, title, duration)
                     guard let self else { return }
                     self.estimating.remove(id)
-                    self.store(list: result.entries ?? [], for: id, note: result.note)
+                    self.store(list: result.entries ?? [], for: id, title: title, channel: channel, note: result.note)
                     EventLog.shared.note("YouTube: video \(id): \(result.note)")
                 }
             }
             return nil
         }
         let lines = description.components(separatedBy: .newlines).filter { !$0.trimmingCharacters(in: .whitespaces).isEmpty }.count
-        store(list: [], for: id, note: "no usable list of songs in a description of \(description.count) characters on \(lines) lines")
+        store(list: [], for: id, title: title, channel: channel, note: "no usable list of songs in a description of \(description.count) characters on \(lines) lines")
         return []
     }
 
-    private func store(list: [TrackList.Entry], for id: String, note: String) {
+    private func store(list: [TrackList.Entry], for id: String, title: String, channel: String, note: String) {
         trackLists[id] = list
+        readSongs(of: list, id: id, title: title, channel: channel)
         descriptionNotes[id] = (descriptionNotes[id] ?? "") + "; " + note
         if trackLists.count > 20, let old = trackLists.keys.first(where: { $0 != id }) { trackLists[old] = nil }
     }
@@ -1132,9 +1175,14 @@ final class BrowserVideoMonitor: ObservableObject {
         let s = reading.state
         guard let index = TrackList.index(in: list, at: position), list.indices.contains(index) else { return false }
         let entry = list[index]
+        // The list is being asked about: a second or two before its first song shows, so it shows under the right names.
+        if settling.contains(id), snapshot?.trackID.hasPrefix("ytchapter:\(id):") != true { return true }
         var guess = YouTubeTitle.parse(title: entry.text, channel: "")
         // The uploader of a compilation is not the singer of its songs.
         if !guess.splitFromTitle { guess.artist = "" }
+        if let songs = songReadings[id]?.reading.songs, songs.indices.contains(index) {
+            guess = YouTubeTitle.Guess(title: songs[index].title, artist: songs[index].artist)
+        }
         guard !guess.title.isEmpty else { return false }
 
         let trackID = "ytchapter:\(id):\(index)"

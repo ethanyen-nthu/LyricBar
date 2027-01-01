@@ -34,15 +34,23 @@ public enum TrackList {
     /// The songs of a video, or nil when the description holds no usable list.
     public static func parse(description: String, duration: Double) -> [Entry]? {
         guard duration >= shortestVideo else { return nil }
+        // "００：００", "0：00": times as a Chinese or Japanese keyboard writes them.
+        let description = plainTimes(description)
         var run = longestRun(of: candidates(in: description), duration: duration)
         // Text copied off a page can come without its line breaks: break it before each time.
         if (run?.count ?? 0) < 3 { run = longestRun(of: candidates(in: breakBeforeTimes(description)), duration: duration) }
+        // The time on one line and the song on the next, or the other way round.
+        if (run?.count ?? 0) < 3 {
+            for joined in joinedLines(description) {
+                if let other = longestRun(of: candidates(in: joined), duration: duration), other.count > (run?.count ?? 2) { run = other }
+            }
+        }
         guard let run, run.count >= 3 else { return nil }
 
         var entries: [Entry] = []
         for (index, item) in run.enumerated() {
-            // The first one starts the video, whatever the uploader's first time says.
-            let start = index == 0 ? 0 : item.seconds
+            // The first one starts the video, give or take, unless there is a long scene or a talk before it.
+            let start = index == 0 && item.seconds <= 15 ? 0 : item.seconds
             let end = index + 1 < run.count ? run[index + 1].seconds : duration
             entries.append(Entry(start: start, end: max(end, start + 1), text: item.text))
         }
@@ -53,7 +61,6 @@ public enum TrackList {
         return entries
     }
 
-    /// The entry playing at `position`.
     /// The list with the song start nearest `time` moved to `time`, and the song before it ending there.
     /// For a list that was guessed: the person says where a song really starts. The first song's
     /// start stays at 0. Nil when no start is within `reach` seconds, or when moving it would put it
@@ -88,9 +95,10 @@ public enum TrackList {
         return (moved, k)
     }
 
+    /// The entry playing at `position`.
     public static func index(in entries: [Entry], at position: Double) -> Int? {
         guard !entries.isEmpty, position.isFinite else { return nil }
-        if position < 0 { return 0 }
+        if position < entries[0].start { return 0 }
         if let hit = entries.firstIndex(where: { position >= $0.start && position < $0.end }) { return hit }
         return position >= (entries.last?.end ?? 0) ? entries.count - 1 : nil
     }
@@ -103,13 +111,39 @@ public enum TrackList {
     }
 
     private static let timePattern = try! NSRegularExpression(
-        pattern: #"(?<![\d:])(?:(\d{1,2}):)?([0-5]?\d):([0-5]\d)(?![\d:])"#
+        pattern: #"(?<![\d:])(?:(\d{1,2}):)?(\d{1,3}):([0-5]\d)(?![\d:])"#
     )
 
-    private static let anyTime = try! NSRegularExpression(pattern: #"(?<![\d:\n])((?:\d{1,2}:)?[0-5]?\d:[0-5]\d)(?![\d:])"#)
+    private static let anyTime = try! NSRegularExpression(pattern: #"(?<![\d:\n])((?:\d{1,2}:)?\d{1,3}:[0-5]\d)(?![\d:])"#)
 
     static func breakBeforeTimes(_ text: String) -> String {
         anyTime.stringByReplacingMatches(in: text, range: NSRange(text.startIndex..., in: text), withTemplate: "\n$1")
+    }
+
+    private static let wideTime = try! NSRegularExpression(pattern: #"(?<=[\d０-９])：(?=[\d０-９])"#)
+
+    static func plainTimes(_ text: String) -> String {
+        guard text.contains("：") else { return text }
+        let colons = wideTime.stringByReplacingMatches(in: text, range: NSRange(text.startIndex..., in: text), withTemplate: ":")
+        return String(String.UnicodeScalarView(colons.unicodeScalars.map { (0xFF10...0xFF19).contains($0.value) ? Unicode.Scalar($0.value - 0xFF10 + 0x30)! : $0 }))
+    }
+
+    /// Each line that is only a time put together with the line after it, and with the line before it.
+    static func joinedLines(_ description: String) -> [String] {
+        let lines = description.components(separatedBy: .newlines).map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+        func isTime(_ line: String) -> Bool {
+            guard line.count <= 24, let match = timePattern.firstMatch(in: line, range: NSRange(line.startIndex..., in: line)), let range = Range(match.range, in: line) else { return false }
+            let rest = String(line[range.upperBound...])
+            return isOnlyMarks(String(line[..<range.lowerBound])) && !rest.contains { $0.isLetter }
+        }
+        let times = lines.map(isTime)
+        guard times.filter({ $0 }).count >= 3 else { return [] }
+        var after: [String] = [], before: [String] = []
+        for i in lines.indices where times[i] {
+            if i + 1 < lines.count, !times[i + 1] { after.append(lines[i] + " " + lines[i + 1]) }
+            if i > 0, !times[i - 1] { before.append(lines[i] + " " + lines[i - 1]) }
+        }
+        return [after, before].map { $0.joined(separator: "\n") }
     }
 
     static func candidates(in description: String) -> [Candidate] {
@@ -130,6 +164,7 @@ public enum TrackList {
             guard let r = Range(match.range(at: group), in: line) else { return 0 }
             return Double(line[r]) ?? 0
         }
+        if match.range(at: 1).location != NSNotFound, number(2) > 59 { return nil }
         let seconds = number(1) * 3600 + number(2) * 60 + number(3)
 
         let before = String(line[..<range.lowerBound])
@@ -146,8 +181,13 @@ public enum TrackList {
             }
             return named(seconds: seconds, text: rest, timeFirst: true)
         }
-        // The time last: "Song - 3:41", "Song (3:41)".
-        if isOnlyMarks(after) {
+        // The time last: "Song - 3:41", "Song (3:41)", "Song 0:00 - 3:41".
+        var tail = after
+        if let second = timePattern.firstMatch(in: tail, range: NSRange(tail.startIndex..., in: tail)), let secondRange = Range(second.range, in: tail),
+           isOnlyMarks(String(tail[..<secondRange.lowerBound])) {
+            tail = String(tail[secondRange.upperBound...])
+        }
+        if isOnlyMarks(tail) {
             return named(seconds: seconds, text: before, timeFirst: false)
         }
         return nil
@@ -202,7 +242,29 @@ public enum TrackList {
             if item.seconds < duration - 5 { current.append(item) }
         }
         if current.count > best.count { best = current }
-        guard let first = best.first, first.seconds <= 15 else { return nil }
+        // One time written wrong cuts a list in two: then the most lines whose times go up, leaving that one out.
+        let most = longestRise(of: items.filter { $0.seconds < duration - 5 })
+        if Double(best.count) < Double(most.count) * 0.8 { best = most }
+        // A video can open with a scene or a talk; a few lines that start late are more likely something else.
+        guard let first = best.first, first.seconds <= (best.count >= 5 ? min(300, duration * 0.1) : 15) else { return nil }
         return best
+    }
+
+    private static func longestRise(of items: [Candidate]) -> [Candidate] {
+        guard !items.isEmpty, items.count <= 400 else { return [] }
+        var length = [Int](repeating: 1, count: items.count), from = [Int](repeating: -1, count: items.count)
+        for i in items.indices {
+            for j in 0..<i where items[j].seconds < items[i].seconds && length[j] + 1 >= length[i] + (from[i] < 0 ? 0 : 1) {
+                length[i] = length[j] + 1
+                from[i] = j
+            }
+        }
+        var at = length.indices.max { length[$0] < length[$1] } ?? 0
+        var out = [items[at]]
+        while from[at] >= 0 {
+            at = from[at]
+            out.append(items[at])
+        }
+        return out.reversed()
     }
 }
