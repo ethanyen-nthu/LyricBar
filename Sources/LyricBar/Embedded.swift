@@ -11,6 +11,8 @@ enum Embedded {
     static var words: Data? { section("__words") }
     /// How common words are pronounced.
     static var sounds: String? { section("__sounds").flatMap { String(data: $0, encoding: .utf8) } }
+    /// The interface's text in other languages.
+    static var strings: String? { section("__strings").flatMap { String(data: $0, encoding: .utf8) } }
 
     private static func section(_ name: String) -> Data? { lyricbar_has_files() == 1 ? inMemory(name) : inFile(name) }
 

@@ -13,7 +13,7 @@ GitHub Actions runs both on every push, and a second workflow renders the Settin
 
 ## Interface text
 
-Write English in code through `tr("...")`. Add the Traditional Chinese (Taiwan) text, one entry per line, to `Sources/LyricBarCore/TraditionalChineseStrings.swift`. Simplified Chinese is derived from it. A string with a placeholder (`%@`) must keep the same placeholders in the translation.
+Write English in code through `tr("...")`. Add a line for it to `Resources/strings.tsv`: the English, Traditional Chinese (Taiwan), Japanese and Korean, with a tab between them. Simplified Chinese is derived from it. A string with a placeholder (`%@`) must keep the same placeholders in the translation.
 
 ## Adding a lyrics source
 

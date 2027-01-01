@@ -847,6 +847,7 @@ final class PreferencesStore: ObservableObject {
             prefs = Preferences()
             isFirstRun = true
         }
+        Translator.source = { Embedded.strings }
         Translator.shared.setLanguage(prefs.language)
     }
 

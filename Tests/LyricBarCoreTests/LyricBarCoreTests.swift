@@ -577,6 +577,14 @@ final class CacheStalenessTests: XCTestCase {
     }
 }
 
+extension InterfaceText {
+    /// What the app has in itself.
+    static let ofTheApp: String = {
+        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        return (try? String(contentsOf: root.appendingPathComponent("Resources/strings.tsv"), encoding: .utf8)) ?? ""
+    }()
+}
+
 final class LocalizationTests: XCTestCase {
     private func placeholders(_ text: String) -> [String] {
         let regex = try! NSRegularExpression(pattern: "%[+\\-0-9.]*[@dfs]")
@@ -586,13 +594,17 @@ final class LocalizationTests: XCTestCase {
         }
     }
 
-    func testNoEnglishTextIsTranslatedTwice() {
-        let keys = TraditionalChineseStrings.pairs.map { $0.0 }
-        XCTAssertEqual(keys.count, Set(keys).count, "Duplicate keys in the table")
+    override class func setUp() { Translator.source = { InterfaceText.ofTheApp } }
+
+    func testEveryLineOfTheTableIsWhole() {
+        let text = InterfaceText(InterfaceText.ofTheApp)
+        XCTAssertEqual(text.faults, [])
+        XCTAssertGreaterThan(text.chinese.count, 900)
+        XCTAssertEqual(InterfaceText("English\tA\tB\tC\nYes\t是\tはい\t예\nNo\t否\nYes\t對\tはい\t예").faults, ["No\t否", "Yes\t對\tはい\t예"])
     }
 
     func testEveryTranslationKeepsItsPlaceholders() {
-        for (english, chinese) in TraditionalChineseStrings.pairs {
+        for (english, chinese) in InterfaceText(InterfaceText.ofTheApp).chinese {
             XCTAssertEqual(placeholders(english), placeholders(chinese), "Placeholders differ for: \(english)")
             XCTAssertFalse(chinese.trimmingCharacters(in: .whitespaces).isEmpty, "Empty translation for: \(english)")
         }
@@ -1190,13 +1202,7 @@ final class JapaneseKoreanTests: XCTestCase {
         XCTAssertEqual(UILanguage.resolve(.system, preferred: ["fr-FR"]), .english)
     }
 
-    func testTablesCoverTheSameStrings() {
-        let reference = Set(TraditionalChineseStrings.table.keys)
-        XCTAssertEqual(Set(JapaneseStrings.table.keys), reference)
-        XCTAssertEqual(Set(KoreanStrings.table.keys), reference)
-        XCTAssertEqual(JapaneseStrings.pairs.count, JapaneseStrings.table.count, "duplicate Japanese key")
-        XCTAssertEqual(KoreanStrings.pairs.count, KoreanStrings.table.count, "duplicate Korean key")
-    }
+    override class func setUp() { Translator.source = { InterfaceText.ofTheApp } }
 
     func testPlaceholdersSurviveTranslation() {
         func placeholders(_ text: String) -> [String] {
@@ -1204,10 +1210,10 @@ final class JapaneseKoreanTests: XCTestCase {
             let range = NSRange(text.startIndex..., in: text)
             return pattern.matches(in: text, range: range).compactMap { Range($0.range, in: text).map { String(text[$0]) } }
         }
-        for (english, japanese) in JapaneseStrings.table {
+        for (english, japanese) in InterfaceText(InterfaceText.ofTheApp).japanese {
             XCTAssertEqual(placeholders(english), placeholders(japanese), english)
         }
-        for (english, korean) in KoreanStrings.table {
+        for (english, korean) in InterfaceText(InterfaceText.ofTheApp).korean {
             XCTAssertEqual(placeholders(english), placeholders(korean), english)
         }
     }

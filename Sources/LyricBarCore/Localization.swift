@@ -54,6 +54,10 @@ public final class Translator: @unchecked Sendable {
     private let lock = NSLock()
     private var language: UILanguage = .english
     private var simplifiedCache: [String: String] = [:]
+    private lazy var text = InterfaceText(Self.source() ?? "")
+
+    /// Where the contents of `Resources/strings.tsv` come from. Asked once, when a text is first wanted in another language.
+    public static var source: () -> String? = { nil }
 
     public init() {}
 
@@ -72,17 +76,17 @@ public final class Translator: @unchecked Sendable {
         case .system, .english:
             return english
         case .traditionalChinese:
-            return TraditionalChineseStrings.table[english] ?? english
+            return text.chinese[english] ?? english
         case .simplifiedChinese:
             if let cached = simplifiedCache[english] { return cached }
-            guard let traditional = TraditionalChineseStrings.table[english] else { return english }
+            guard let traditional = text.chinese[english] else { return english }
             let converted = Self.toSimplified(traditional)
             simplifiedCache[english] = converted
             return converted
         case .japanese:
-            return JapaneseStrings.table[english] ?? english
+            return text.japanese[english] ?? english
         case .korean:
-            return KoreanStrings.table[english] ?? english
+            return text.korean[english] ?? english
         }
     }
 
