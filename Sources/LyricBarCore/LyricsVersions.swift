@@ -260,7 +260,7 @@ public enum LyricsVersions {
     }
 
     /// A track name without notes in brackets ("(粵語版)", "(你我怎么两清)"), in one script.
-    static func baseName(_ name: String) -> String {
+    public static func baseName(_ name: String) -> String {
         var text = name
         for (open, close) in [("(", ")"), ("（", "）"), ("[", "]"), ("【", "】"), ("「", "」")] {
             while let start = text.range(of: open), let end = text.range(of: close, range: start.upperBound..<text.endIndex) {
@@ -278,7 +278,7 @@ public enum LyricsVersions {
 
     /// The same artist, or artists written in different scripts ("Jia Wei Li - Topic", "李佳薇"),
     /// which cannot be compared by their letters.
-    private static func artistsCompatible(_ a: String, _ b: String) -> Bool {
+    static func artistsCompatible(_ a: String, _ b: String) -> Bool {
         if a.isEmpty || b.isEmpty { return true }
         if a.contains(b) || b.contains(a) { return true }
         return ChineseScript.containsHan(a) != ChineseScript.containsHan(b)

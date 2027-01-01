@@ -53,6 +53,29 @@ public struct AppleSongNames: SongNameSource {
         return names
     }
 
+    /// The names of somebody's songs, the best known first.
+    public func songs(by artist: String) async -> [String] {
+        let asked = TrackQuery(title: artist, artist: artist, album: "", duration: 0)
+        var parts = URLComponents(string: "https://itunes.apple.com/search")!
+        parts.queryItems = [
+            URLQueryItem(name: "term", value: artist), URLQueryItem(name: "entity", value: "song"), URLQueryItem(name: "attribute", value: "artistTerm"),
+            URLQueryItem(name: "limit", value: "100"), URLQueryItem(name: "country", value: Self.store(for: asked)),
+        ]
+        guard artist.count >= 2, let url = parts.url, let data = try? await fetch(URLRequest(url: url, timeoutInterval: 10)) else { return [] }
+        return Self.songs(from: data, by: artist)
+    }
+
+    static func songs(from data: Data, by artist: String) -> [String] {
+        guard let answer = try? JSONDecoder().decode(Answer.self, from: data) else { return [] }
+        var out: [String] = [], seen = Set<String>()
+        for song in answer.results {
+            guard let title = song.trackName, let singer = song.artistName, LyricsVersions.artistsCompatible(ChineseScript.matchKey(singer), ChineseScript.matchKey(artist)),
+                  case let plain = TrackQuery(title: title, artist: singer, album: "", duration: 0).cleaned().title, !plain.isEmpty, seen.insert(ChineseScript.matchKey(plain)).inserted else { continue }
+            out.append(plain)
+        }
+        return out
+    }
+
     /// The length to look for: a video's own says little when the song is some seconds shorter, and the sources know the song by its own.
     private static func length(of song: Answer.Song, for query: TrackQuery, isVideo: Bool) -> Double {
         guard isVideo, let length = song.trackTimeMillis.map({ $0 / 1000 }), abs(length - query.duration) > 2 else { return query.duration }

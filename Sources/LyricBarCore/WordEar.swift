@@ -290,6 +290,9 @@ public final class WordEar {
         /// 30 seconds, and none wrongly.
         public var isClearEarly: Bool { isClear && leadPerSound > 0.6 && agreement >= 0.7 }
 
+        /// Clear enough to say which song this is.
+        var isSurely: Bool { isClear && leadPerSound > 0.6 && agreement >= 0.75 }
+
         /// Whether two looks, one some seconds after the other, say it together, which is soon enough to matter: neither alone is
         /// sure, but a wrong place seldom stays the same while more is heard. `isWide` when the lyrics could be far from where
         /// they are, as in a video. Tried from three places in each of the 11 songs that are hardest to hear, this found
@@ -421,6 +424,36 @@ public final class WordEar {
     public func pick(_ choices: [(sounds: [[[Int]]], times: [Double])], range: ClosedRange<Double>) -> (index: Int, shift: Shift)? {
         let found = choices.enumerated().compactMap { n, one in shift(one.sounds, times: one.times, range: range, stretching: true).map { (index: n, shift: $0) } }
         guard let best = found.filter({ $0.shift.isClear }).max(by: { $0.shift.lead < $1.shift.lead }) else { return nil }
+        return best
+    }
+
+    /// From when to when this song was heard, with what was missed in between.
+    var heardSpan: ClosedRange<Double>? {
+        guard let first = isHeard.firstIndex(of: true), let last = isHeard.lastIndex(of: true) else { return nil }
+        return Double(first) * Self.gridSeconds...Double(last + 1) * Self.gridSeconds
+    }
+
+    /// Which of many songs is playing, and where it is, for when nothing is known of either: a part of a long video, or a name
+    /// that leads to no lyrics. `range` says how much later than their times the lines can be sung; nil when that can be
+    /// anything. Songs with the same name are one song. More has to speak for a song than in `pick`: there any of a few lyrics
+    /// was likely, here every one of them is likely wrong.
+    public func recognize(_ songs: [(name: String, sounds: [[[Int]]], times: [Double])], range: ClosedRange<Double>? = nil) -> (index: Int, shift: Shift)? {
+        guard let span = heardSpan else { return nil }
+        var best: (index: Int, shift: Shift)?, second = 0.0
+        for (n, song) in songs.enumerated() {
+            guard let first = song.times.first, let last = song.times.last, last > first else { continue }
+            let anywhere = (span.lowerBound - last)...max(span.lowerBound - last, span.upperBound - first)
+            guard let found = shift(song.sounds, times: song.times, range: range ?? anywhere, stretching: range != nil) else { continue }
+            if let one = best, songs[one.index].name == song.name {
+                if found.lead > one.shift.lead { best = (n, found) }
+            } else if found.lead > (best?.shift.lead ?? 0) {
+                second = max(second, best?.shift.lead ?? 0)
+                best = (n, found)
+            } else {
+                second = max(second, found.lead)
+            }
+        }
+        guard let best, best.shift.isSurely, best.shift.lead > 1.5 * second else { return nil }
         return best
     }
 

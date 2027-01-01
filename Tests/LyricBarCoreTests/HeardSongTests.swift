@@ -103,3 +103,22 @@ final class HeardSongTests: XCTestCase {
         XCTAssertNil(HeardSpan.of(record(4, "Short", Array(ferry.prefix(2))), shift: 3_290, videoLength: 3_300))
     }
 }
+
+extension HeardSongTests {
+    func testTheSongsOfASinger() {
+        let data = Data(#"{"results":[{"trackName":"Night Ferry","artistName":"Lantern Hours"},{"trackName":"Night Ferry (Live)","artistName":"Lantern Hours"},{"trackName":"Paper Moon","artistName":"Somebody Else"},{"trackName":"Quiet Day","artistName":"Lantern Hours & Friends"}]}"#.utf8)
+        XCTAssertEqual(AppleSongNames.songs(from: data, by: "Lantern Hours"), ["Night Ferry", "Quiet Day"])
+        XCTAssertEqual(AppleSongNames.songs(from: Data("no".utf8), by: "x"), [])
+    }
+
+    func testTheLyricsSavedLastComeOnceForEachSong() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let cache = LyricsCache(directory: folder)
+        cache.save(LRCLIBRecord(id: 1, trackName: "Night Ferry", syncedLyrics: "[00:01.00]a"), key: "one")
+        cache.save(LRCLIBRecord(id: 1, trackName: "Night Ferry", syncedLyrics: "[00:01.00]a"), key: "timing-checked-one")
+        cache.save(LRCLIBRecord(id: 2, trackName: "Words only", plainLyrics: "a"), key: "two")
+        cache.saveMiss(key: "three")
+        XCTAssertEqual(cache.recent(limit: 10).map(\.id), [1])
+    }
+}

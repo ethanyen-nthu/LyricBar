@@ -6,11 +6,10 @@ import Foundation
 /// Looks for the song that is playing by the words heard in it (`HeardSong`): what to ask the lyric database for next,
 /// and which of the lyrics that came back are the ones being sung.
 public struct HeardSongSearch: Sendable {
-    /// One question for the database. Exactly one of the two is there, or both.
+    /// One question for the database. One of the two is there, or both.
     public struct Question: Hashable, Sendable {
         public var title: String?
         public var artist: String?
-        public var words: String?
     }
 
     public struct Found: Equatable, Sendable {
@@ -36,10 +35,14 @@ public struct HeardSongSearch: Sendable {
         self.artist = singer.isEmpty ? nil : singer
     }
 
-    public var count: Int { pool.count }
+    /// The lyrics with times among them.
+    public var timed: [LRCLIBRecord] { pool.filter(\.isTimed).map(\.record) }
 
-    /// Another song begins: what was asked is forgotten, what is known stays.
-    public mutating func startOver() { asked = []; names = [] }
+    /// Whether there are lyrics of a song with this name already.
+    public func has(_ title: String) -> Bool {
+        let key = ChineseScript.matchKey(title)
+        return pool.contains { ChineseScript.matchKey($0.record.trackName ?? "") == key }
+    }
 
     /// What to ask next, at most `limit` questions, each only once.
     public mutating func next(after heard: [CaptionWord], limit: Int = 4) -> [Question] {

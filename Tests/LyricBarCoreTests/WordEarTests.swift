@@ -238,7 +238,7 @@ final class WordEarTests: XCTestCase {
         let speech = ProcessInfo.processInfo.environment["LYRICBAR_SPEECH"].flatMap { SpeechNet(file: URL(fileURLWithPath: $0)) }
         print("WORDS with the large network: \(speech == nil ? "no" : "yes")")
         var heardErrors: [Double] = [], guessErrors: [Double] = [], mixedErrors: [Double] = [], lineErrors: [Double] = [], givenErrors: [Double] = [], freeErrors: [Double] = []
-        var shifts: [Double: [Int]] = [:], sung: [Int] = [], early: [Int] = [], soon: [Double] = [], picks: [Int] = [], passed: [(sounds: [[[Int]]], times: [Double])] = []
+        var shifts: [Double: [Int]] = [:], sung: [Int] = [], early: [Int] = [], soon: [Double] = [], known: [Double: [Int]] = [:], strange: [Int] = [], wrongly: [String] = [], picks: [Int] = [], passed: [(sounds: [[[Int]]], times: [Double])] = []
         var before: [[[Int]]]?, fooled = 0, number = 0, misplaced = 0, cutErrors: [Double] = [], paceErrors: [Double] = [], learnedErrors: [Double] = []
         var seed: UInt64 = 7
         func chance() -> Double { seed = seed &* 6_364_136_223_846_793_005 &+ 1_442_695_040_888_963_407; return Double(seed >> 40) / Double(1 << 24) }
@@ -335,6 +335,24 @@ final class WordEarTests: XCTestCase {
                     last = now
                 }
                 soon.append(answer)
+                if answer < 0 { wrongly.append(String(format: "%@ from %.0f at %.0f s: lead %.0f, %.2f a sound, agreement %.2f, alone clear: %@", file, from, -answer, last?.lead ?? 0, last?.leadPerSound ?? 0, last?.agreement ?? 0, last?.isClear == true ? "yes" : "no")) }
+                // A part of a long video: neither the song nor the place in it is known. Compared with every song before, with and without the right one.
+                guard passed.count >= 3 else { continue }
+                let ear = WordEar(net: net, sampleRate: 48_000)
+                ear.begin(at: 1_000)
+                var heardTo = Int(from * 48_000)
+                let pool = passed.enumerated().map { (name: "song \($0.offset)", sounds: $0.element.sounds, times: $0.element.times) }
+                for after in [27.0, 47, 67, 87] {
+                    let to = min(samples.count, Int((from + after) * 48_000))
+                    guard to > heardTo else { break }
+                    ear.add(Array(samples[heardTo..<to]))
+                    heardTo = to
+                    ear.peek()
+                    let found = ear.recognize(pool + [("this", sounds, times)])
+                    let isRight = found?.index == pool.count && abs((found?.shift.by ?? 0) - (1_000 - from)) < 2
+                    known[after, default: []].append(found == nil ? 0 : isRight ? 1 : -1)
+                    strange.append(ear.recognize(pool) == nil ? 0 : 1)
+                }
             }
             // Sooner than a whole stretch: what is looked at early changes nothing later.
             do {
@@ -453,7 +471,13 @@ final class WordEarTests: XCTestCase {
         print("WORDS sung 6% faster or slower: \(sung.filter { $0 == 1 }.count) of \(sung.count) found, \(sung.filter { $0 == -1 }.count) wrongly")
         print("WORDS lyrics picked by hearing: \(picks.filter { $0 == 1 }.count) of \(picks.count / 2) right, \(picks.filter { $0 == -1 }.count) wrong")
         for limit in [17.0, 21, 25, 29, 41] { print("WORDS placed within \(Int(limit)) s of singing: \(soon.filter { $0 > 0 && $0 <= limit }.count) of \(soon.count), \(soon.filter { $0 < 0 && $0 >= -limit }.count) wrongly") }
+        for one in wrongly { print("WORDS placed wrongly: \(one)") }
         XCTAssertLessThanOrEqual(soon.filter { $0 < 0 }.count, 1)
+        for (after, results) in known.sorted(by: { $0.key < $1.key }) {
+            print("WORDS which song it is, after \(Int(after)) s from anywhere: \(results.filter { $0 == 1 }.count) of \(results.count) known, \(results.filter { $0 == -1 }.count) wrongly")
+        }
+        print("WORDS which song it is, when it is none of them: taken for one \(strange.reduce(0, +)) times in \(strange.count)")
+        XCTAssertLessThanOrEqual(strange.reduce(0, +), strange.count / 50)
         print("WORDS after only 30 s of singing: \(early.filter { $0 == 1 }.count) of \(early.count) found, \(early.filter { $0 == -1 }.count) wrongly")
         XCTAssertFalse(picks.contains(-1))
         XCTAssertFalse(early.contains(-1))

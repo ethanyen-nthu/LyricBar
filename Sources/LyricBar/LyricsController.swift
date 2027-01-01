@@ -612,7 +612,7 @@ final class LyricsController: ObservableObject {
         } else if let id = snapshot?.trackID, let guess = studioGuesses[id], guess.speed > 0 {
             out.append(Self.speedLine(guess.studioLength, guess.speed))
         }
-        if let id = snapshot?.trackID, let note = hearOutNotes[id] { out.append("Listening because no lyrics were found: \(note)") }
+        if let id = snapshot?.trackID, let note = hearOutNotes[id] { out.append("Listening because no lyrics were found: \(note)\(hearOutSpeech[id].map { "; speech recognition: " + $0 } ?? "")") }
         if !lookupTrace.isEmpty {
             out.append("Lyrics lookup for this song:")
             out.append(contentsOf: lookupTrace.prefix(40).map { "  " + $0 })
@@ -1681,15 +1681,16 @@ final class LyricsController: ObservableObject {
     private var hearOutTask: Task<Void, Never>?
     private var hearOutNotes: [String: String] = [:]
 
-    /// Nothing was found by this song's name. It is listened to instead. Lyrics of songs with a name like it are held against the
-    /// singing, which needs no speech recognition; and the words that macOS makes out say what to search for and which lyrics
-    /// have them. In a long video without a list of its songs this finds them one after the other.
+    /// Nothing was found by this song's name. It is listened to instead, in two ways at once. Lyrics it could have are held
+    /// against the sounds that are sung, which works in any language: songs with a name like it, in a long video songs of
+    /// whoever its title names, and the lyrics saved on this Mac. And the words macOS makes out, which are few, say what else to search for.
+    /// In a long video without a list of its songs this finds them one after the other.
     private func hearOut(_ id: String, near: [LRCLIBRecord] = []) {
         guard #available(macOS 14.2, *), store.prefs.listenToAlign, store.prefs.hearWhenMissing, !demoMode, loadedTrackID == id, status == .notFound,
               let snap = snapshot, snap.trackID == id, snap.duration >= 60, snap.duration < 6 * 3_600 else { return }
         let isMix = id.hasPrefix("youtube:") && snap.duration >= TrackList.shortestVideo
         guard isMix || !cache.isRecentMiss(key: Self.heardOutKey(id), maxAge: 7 * 86_400) else {
-            hearOutNotes[id] = "listened to all of it before without finding out which song it is"
+            hearOutNotes[id] = "listened to it before without finding out which song it is"
             return
         }
         let query = TrackQuery(title: snap.title, artist: snap.artist, album: snap.album, duration: snap.duration).cleaned()
@@ -1704,52 +1705,72 @@ final class LyricsController: ObservableObject {
         hearOutTask?.cancel()
         listenTask?.cancel()
         singingTask?.cancel()
-        if !names.isEmpty, snap.duration <= 1_200 {
-            singingTask = Task { [weak self] in await self?.hearCandidates(id, names: names, query: query, near: near, reading: reading) }
+        let search = HeardOut(names: names, artist: query.artist)
+        search.lyrics.add(near)
+        if isMix { search.lyrics.add(cache.recent(limit: WordModel.isOnMains ? 150 : 50)) }
+        singingTask = Task { [weak self] in
+            guard let self else { return }
+            let gathering = Task { @MainActor in await self.gather(into: search, names: names, query: query, isMix: isMix, for: id) }
+            defer { gathering.cancel() }
+            // A song starts within a minute and a half of where its lyrics say. One of a long video can be anywhere in it.
+            let range: ClosedRange<Double>? = isMix ? nil : id.hasPrefix("youtube:") ? -60...90 : -30...30
+            let answer = await SingingListener.shared.recognize(range: range, isLong: isMix, reading: reading, candidates: { search.lyrics.timed }) { [weak self] seconds, compared in
+                self?.hearOutNotes[id] = "listened to \(Int(seconds)) s and compared it with \(compared) lyrics"
+            }
+            guard !Task.isCancelled, self.loadedTrackID == id else { return }
+            if let found = answer.found {
+                self.takeHeardSong(found.record, shift: found.shift, how: "the sounds that are sung, among \(search.lyrics.timed.count)", for: id)
+            } else {
+                self.hearOutNotes[id] = (self.hearOutNotes[id].map { $0 + "; " } ?? "") + "ended: " + answer.why
+                // Two and a half minutes of it did not fit any: once is enough for now.
+                if !isMix, answer.why.hasPrefix("none of them") { self.cache.saveMiss(key: Self.heardOutKey(id)) }
+                // Speech recognition makes out too little of most songs to go on alone.
+                self.hearOutTask?.cancel()
+                if self.hearingOutTrack == id { self.hearingOutTrack = nil }
+            }
         }
         hearOutTask = Task { [weak self] in
             guard let self else { return }
-            var search = HeardSongSearch(names: names, artist: query.artist)
-            search.add(near)
             var failures = 0
             var asking: Task<Void, Never>?
             let client = self.provider.client
             let why = await AudioListener.shared.writeDown(languages: Self.languagesToHear(query), reading: reading) { [weak self] words, seconds in
                 guard let self, self.loadedTrackID == id, self.status == .notFound else { return false }
-                if let found = search.found(in: words) {
+                if let found = search.lyrics.found(in: words) {
                     self.takeHeardSong(found.record, shift: found.match.shift, how: "\(found.match.words) words in \(found.match.runs) places", for: id)
                     return false
                 }
-                self.hearOutNotes[id] = "heard \(words.count) words in \(Int(seconds)) s, compared with \(search.count) lyrics"
                 // One round of questions at a time, and none while the database does not answer.
                 guard asking == nil, failures < 3 else { return true }
                 // On battery not for hours on end.
                 if seconds > 600, !WordModel.isOnMains { return false }
-                let questions = search.next(after: words)
+                let questions = search.lyrics.next(after: words)
                 guard !questions.isEmpty else { return true }
                 asking = Task { @MainActor [weak self] in
                     defer { asking = nil }
                     for question in questions {
                         guard !Task.isCancelled, self?.loadedTrackID == id else { return }
-                        do { search.add(try await client.search(title: question.title, artist: question.artist, query: question.words)); failures = 0 } catch { failures += 1 }
+                        do { search.lyrics.add(try await client.search(title: question.title, artist: question.artist, query: nil)); failures = 0 } catch { failures += 1 }
                     }
-                    guard let self, !Task.isCancelled, self.loadedTrackID == id, self.status == .notFound, let found = search.found(in: words) else { return }
+                    guard let self, !Task.isCancelled, self.loadedTrackID == id, self.status == .notFound, let found = search.lyrics.found(in: words) else { return }
                     self.takeHeardSong(found.record, shift: found.match.shift, how: "\(found.match.words) words in \(found.match.runs) places", for: id)
                 }
                 return true
             }
             asking?.cancel()
-            guard !Task.isCancelled || self.loadedTrackID != id else { return }
-            if let now = self.snapshot, self.loadedTrackID != id || now.position(at: ProcessInfo.processInfo.systemUptime) > now.duration * 0.9, !isMix,
-               self.hearOutNotes[id]?.hasPrefix("heard ") == true {
-                // All of it was listened to: once is enough for now.
-                self.cache.saveMiss(key: Self.heardOutKey(id))
-            }
-            self.hearOutNotes[id] = (self.hearOutNotes[id].map { $0 + "; " } ?? "") + "ended: " + why
-            if self.hearingOutTrack == id { self.hearingOutTrack = nil }
+            if !Task.isCancelled, self.loadedTrackID == id { self.hearOutSpeech[id] = why }
         }
     }
 
+    /// The lyrics a song without a name is compared with.
+    @MainActor
+    private final class HeardOut {
+        var lyrics: HeardSongSearch
+        init(names: [String], artist: String) { lyrics = HeardSongSearch(names: names, artist: artist) }
+    }
+
+    /// Why writing down the words ended, when it did.
+    private var hearOutSpeech: [String: String] = [:]
     private static func heardOutKey(_ id: String) -> String { "heard-out-" + missKey(id) }
 
     /// The languages to try on a song nobody knows, the likeliest first: what its title is written in, then the Mac's own, then English.
@@ -1765,34 +1786,28 @@ final class LyricsController: ObservableObject {
         return Array(out.prefix(2))
     }
 
-    /// Lyrics of other recordings, and of other songs with the same name, each held against what is sung.
-    @available(macOS 14.2, *)
-    private func hearCandidates(_ id: String, names: [String], query: TrackQuery, near: [LRCLIBRecord], reading: @escaping @MainActor () -> AudioListener.Reading?) async {
-        var pool = near
-        for name in names.prefix(3) {
-            guard !Task.isCancelled, loadedTrackID == id else { return }
-            if let found = try? await provider.client.search(title: name, artist: nil, query: nil) { pool += found }
+    /// Fetches lyrics the song could have: of songs with its name by whoever, and for a long video of the songs of whoever
+    /// its title names, the best known first. Slowly: the database is free and run by volunteers.
+    private func gather(into search: HeardOut, names: [String], query: TrackQuery, isMix: Bool, for id: String) async {
+        let client = provider.client
+        func ask(_ title: String?, _ artist: String?) async -> Bool {
+            guard !Task.isCancelled, loadedTrackID == id, status == .notFound else { return false }
+            if let found = try? await client.search(title: title, artist: artist, query: nil) { search.lyrics.add(found) }
+            return true
         }
-        let nobody = LRCLIBRecord(id: 0, trackName: query.title, artistName: query.artist)
-        let choices = LyricsVersions.toHear(insteadOf: nobody, names: names, among: pool, limit: 9)
-        guard let first = choices.first, !Task.isCancelled, loadedTrackID == id, status == .notFound else { return }
-        EventLog.shared.note("lyrics: \(choices.count) lyrics of songs with this name are held against the singing")
-        let rest = Array(choices.dropFirst())
-        let lyrics = WordPace.filled(LRC.parse(first.syncedLyrics ?? ""))
-        let duration = snapshot?.duration ?? 0
-        let widest: ClosedRange<Double> = id.hasPrefix("youtube:") ? -60...90 : -30...30
-        _ = await SingingListener.shared.follow(
-            song: id, lyrics: lyrics, duration: duration, range: widest, reading: reading, heard: { _ in true }, settled: { _ in }, hearWords: true,
-            expected: { lyrics.map(\.time) },
-            shifted: { [weak self] found, seconds in
-                self?.takeHeardSong(first, shift: found.by, how: String(format: "the singing, after %.0f s", seconds), for: id)
-            },
-            others: { rest.map { WordPace.filled(LRC.parse($0.syncedLyrics ?? "")) } },
-            picked: { [weak self] which in
-                // Where it belongs is found out by what follows, with what was heard until now.
-                self?.takeHeardSong(rest.indices.contains(which) ? rest[which] : first, shift: nil, how: "the singing, among \(choices.count)", for: id)
+        for name in names.prefix(4) { guard await ask(name, nil) else { return } }
+        guard isMix else { return }
+        var singers: [String] = []
+        for singer in [query.artist, YouTubeTitle.parse(title: snapshot?.title ?? "", channel: "").artist] where singer.count >= 2 && !singers.contains(singer) { singers.append(singer) }
+        for singer in singers.prefix(2) {
+            guard await ask(nil, singer) else { return }
+            guard store.prefs.useAppleNames else { continue }
+            for title in await AppleSongNames().songs(by: singer).prefix(40) where !search.lyrics.has(title) {
+                guard await ask(title, singer) else { return }
+                try? await Task.sleep(nanoseconds: 700_000_000)
             }
-        )
+        }
+        if !singers.isEmpty { EventLog.shared.note("lyrics: \(search.lyrics.timed.count) songs to compare this video with") }
     }
 
     /// Which song this is has been heard.

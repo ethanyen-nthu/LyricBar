@@ -116,6 +116,101 @@ final class SingingListener {
         }
     }
 
+    /// Finds out which of many songs is playing by the sounds of their words.
+    private actor Finder {
+        private let net: WordNet?
+        private let sampleRate: Double
+        private var ear: WordEar?
+        /// The sounds of each song's words, worked out once.
+        private var known: [Int: (name: String, sounds: [[[Int]]], times: [Double])] = [:]
+
+        init(sampleRate: Double) {
+            self.sampleRate = sampleRate
+            net = WordModel.shared()
+        }
+
+        var canHear: Bool { net != nil }
+
+        /// What was heard before is another song's, or from another place.
+        func begin(at position: Double) {
+            ear = net.map { WordEar(net: $0, sampleRate: sampleRate) }
+            ear?.begin(at: position)
+        }
+
+        func add(_ samples: [Float]) { _ = ear?.add(samples) }
+
+        func look(among records: [LRCLIBRecord], range: ClosedRange<Double>?) -> (record: LRCLIBRecord, shift: WordEar.Shift)? {
+            guard let ear else { return nil }
+            ear.peek()
+            var songs: [(name: String, sounds: [[[Int]]], times: [Double])] = []
+            for record in records {
+                if known[record.id] == nil {
+                    let lines = LRC.parse(record.syncedLyrics ?? "")
+                    let name = ChineseScript.matchKey(LyricsVersions.baseName(record.trackName ?? "\(record.id)"))
+                    known[record.id] = (name, WordSounds.sounds(of: lines.map(\.text), lexicon: WordModel.lexicon), lines.map(\.time))
+                }
+                if let song = known[record.id] { songs.append(song) }
+            }
+            return ear.recognize(songs, range: range).map { (records[$0.index], $0.shift) }
+        }
+    }
+
+    /// Listens until one of `candidates`, which can grow meanwhile, is sure to be the song that is playing. `range` as for
+    /// `WordEar.recognize`. In a long video the song changes sooner or later, so what was heard is dropped every minute and a half.
+    /// Gives the lyrics and how much later than their times they are sung, or why it ended without.
+    func recognize(
+        range: ClosedRange<Double>?, isLong: Bool, reading: @escaping @MainActor () -> AudioListener.Reading?, candidates: @escaping @MainActor () -> [LRCLIBRecord],
+        looked: @escaping @MainActor (_ seconds: Double, _ compared: Int) -> Void
+    ) async -> (found: (record: LRCLIBRecord, shift: Double)?, why: String) {
+        turn += 1
+        let mine = turn
+        let ear = MusicEar(slot: 1)
+        defer { ear.stop() }
+        var finder: Finder?, rate = 0.0, total = 0.0, silent = 0.0
+        while !Task.isCancelled, turn == mine {
+            guard let start = await playing(reading, ear) else { return (nil, "the song stopped or changed") }
+            guard abs(start.rate - 1) < 0.01 else { return (nil, "it is not playing at its normal speed") }
+            do { try ear.prepare() } catch { return (nil, "could not listen to the sound: \(error)") }
+            if finder == nil || rate != ear.sampleRate {
+                finder = Finder(sampleRate: ear.sampleRate)
+                rate = ear.sampleRate
+            }
+            guard let finder, await finder.canHear else { return (nil, "the network for hearing words is missing") }
+            let basket = Basket()
+            ear.setSink { basket.add($0) }
+            guard let from = reading()?.position else { return (nil, "the song stopped or changed") }
+            let began = ProcessInfo.processInfo.systemUptime
+            await finder.begin(at: from)
+            var got = 0.0, next = 26.0
+            while !Task.isCancelled, turn == mine {
+                try? await Task.sleep(nanoseconds: 1_000_000_000)
+                guard let now = reading() else { return (nil, "the song changed") }
+                let waited = ProcessInfo.processInfo.systemUptime - began
+                let samples = basket.take()
+                // Paused, moved, or the effects were switched: what comes now belongs somewhere else.
+                guard now.playing, abs(now.rate - 1) < 0.01, abs(now.position - from - waited) < 0.6, ear.isCurrent else { break }
+                got += Double(samples.count) / ear.sampleRate
+                total += Double(samples.count) / ear.sampleRate
+                guard abs(got - waited) < 0.6 || waited < 3 else { break }
+                silent = samples.contains { abs($0) > 0.001 } ? 0 : silent + 1
+                if silent > 45 { return (nil, "it heard only silence") }
+                await finder.add(samples)
+                guard got >= next else { continue }
+                next = got + (isLong ? 20 : got < 60 ? 9 : 15)
+                let pool = candidates()
+                let found = pool.isEmpty ? nil : await finder.look(among: pool, range: range)
+                guard turn == mine, !Task.isCancelled else { return (nil, "stopped") }
+                if let found { return ((found.record, found.shift.by), "found") }
+                looked(total, pool.count)
+                // By then a song among them would have been known, whole minutes before the end.
+                if !isLong, got > 150 { return (nil, "none of them fits what is sung") }
+                if isLong, got > 95 { break }
+            }
+            ear.setSink(nil)
+        }
+        return (nil, "stopped")
+    }
+
     private var turn = 0
     /// What was heard of a song before other lyrics were taken for it.
     private var before: (song: String, heard: WordEar.Heard)?

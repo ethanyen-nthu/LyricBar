@@ -92,6 +92,22 @@ public struct LyricsCache: Sendable {
         return removed
     }
 
+    /// The timed lyrics saved last, one for each song: what the person listens to is likely to come again somewhere.
+    public func recent(limit: Int) -> [LRCLIBRecord] {
+        let keys: Set<URLResourceKey> = [.contentModificationDateKey]
+        let urls = (try? FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: Array(keys))) ?? []
+        let dated = urls.filter { $0.pathExtension == "json" && !$0.lastPathComponent.hasPrefix("miss-") }
+            .map { (url: $0, date: (try? $0.resourceValues(forKeys: keys))?.contentModificationDate ?? .distantPast) }
+            .sorted { $0.date > $1.date }
+        var out: [LRCLIBRecord] = [], seen = Set<String>()
+        for (url, _) in dated.prefix(limit * 8) where out.count < limit {
+            guard let data = try? Data(contentsOf: url), let record = try? JSONDecoder().decode(LRCLIBRecord.self, from: data), record.hasSynced,
+                  let title = record.trackName, seen.insert(ChineseScript.matchKey(title)).inserted else { continue }
+            out.append(record)
+        }
+        return out
+    }
+
     // MARK: Songs with no lyrics anywhere
 
     private func missURL(_ key: String) -> URL { fileURL("miss-" + key) }
