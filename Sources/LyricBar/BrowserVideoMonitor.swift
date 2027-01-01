@@ -1023,7 +1023,8 @@ final class BrowserVideoMonitor: ObservableObject {
             }
             lastMusicID = id
         }
-        if s.music != true, let list = songList(for: id, description: s.desc, shelf: shelf, title: s.title ?? "", channel: s.author ?? "", duration: duration), !list.isEmpty,
+        if s.music == true, duration >= 600 { askForPage(of: id) }
+        if s.music != true || watchPages[id] != nil, let list = songList(for: id, description: s.music == true ? watchPages[id] : s.desc, shelf: shelf, title: s.title ?? "", channel: s.author ?? "", duration: duration), !list.isEmpty,
            showListedSong(reading, id: id, list: list, position: position, duration: duration) {
             return
         }
@@ -1145,6 +1146,21 @@ final class BrowserVideoMonitor: ObservableObject {
         let lines = description.components(separatedBy: .newlines).filter { !$0.trimmingCharacters(in: .whitespaces).isEmpty }.count
         store(list: [], for: id, title: title, channel: channel, note: "no usable list of songs in a description of \(description.count) characters on \(lines) lines")
         return []
+    }
+
+    /// The descriptions of long videos played in YouTube Music, whose own page does not have them.
+    private var watchPages: [String: String] = [:]
+    private var pagesAsked = Set<String>()
+    private func askForPage(of id: String) {
+        guard !pagesAsked.contains(id) else { return }
+        pagesAsked.insert(id)
+        Task { [weak self] in
+            let page = await WatchPage.fetch(id: id)
+            guard let self else { return }
+            self.watchPages[id] = page?.list ?? ""
+            self.descriptionNotes[id] = "read from the video's page on YouTube: \(page?.list.count ?? 0) characters"
+            EventLog.shared.note("YouTube Music: a long video, \(id); \(page == nil ? "its page on YouTube could not be read" : "its description was read for a list of songs")")
+        }
     }
 
     private func store(list: [TrackList.Entry], for id: String, title: String, channel: String, note: String) {
