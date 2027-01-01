@@ -53,6 +53,40 @@ public struct AppleSongNames: SongNameSource {
         return names
     }
 
+    /// What could be a singer's name in the title of a long video ("Lantern Hours Greatest Hits 2026 | 2 Hours"): the parts between
+    /// its marks without the words such titles are made of. Chinese and Latin names stand on their own.
+    public static func possibleSingers(in title: String) -> [String] {
+        var text = " " + title.precomposedStringWithCompatibilityMapping + " "
+        let noise = #"(?i)\b(the|very|best|of|greatest|hits?|full|album|albums|playlist|play list|mix|mixtape|compilation|collection|nonstop|non-stop|medley|songs?|music|top|popular|chill|relaxing|\d+ ?hours?|\d+ ?hrs?|\d+ ?minutes?|\d+ ?mins?|lyrics?|lyric|video|audio|official|live|concert|hd|hq|4k|vol|volume|and|\d+)\b|精選集?|精选集?|合集|合輯|合辑|歌單|歌单|歌曲|好聽|好听|經典|经典|金曲|情歌|老歌|流行|最|動態歌詞|动态歌词|歌詞|歌词|串燒|串烧|連播|连播|連續播放|连续播放|無廣告|无广告|必聽|必听|熱門|热门|首|小時|小时|分鐘|分钟|演唱會|演唱会|現場|现场|音樂|音乐|的|メドレー|作業用|BGM|人気|曲|まとめ|노래|모음|플레이리스트|연속|재생|히트|메들리"#
+        if let pattern = try? NSRegularExpression(pattern: noise) {
+            text = pattern.stringByReplacingMatches(in: text, range: NSRange(text.startIndex..., in: text), withTemplate: "|")
+        }
+        var out: [String] = []
+        func add(_ part: String) {
+            let name = part.trimmingCharacters(in: .whitespaces)
+            guard name.count >= 2, name.count <= 30, name.contains(where: \.isLetter), !out.contains(name) else { return }
+            out.append(name)
+        }
+        for part in text.components(separatedBy: CharacterSet(charactersIn: "|/\\-–—_:：,，、.。!！?？~～&+#♪♫★☆·・•()（）[]【】《》「」『』\"“”'")) {
+            // Where the writing changes a name ends: "周杰倫 Jay Chou".
+            var piece = "", wasWide: Bool?
+            for character in part {
+                if character.isLetter || character.isNumber {
+                    let isWide = (character.unicodeScalars.first?.value ?? 0) >= 0x1100
+                    if let before = wasWide, before != isWide { add(piece); piece = "" }
+                    wasWide = isWide
+                } else if character == " ", wasWide == true {
+                    add(piece)
+                    piece = ""
+                    continue
+                }
+                piece.append(character)
+            }
+            add(piece)
+        }
+        return Array(out.prefix(5))
+    }
+
     /// The names of somebody's songs, the best known first.
     public func songs(by artist: String) async -> [String] {
         let asked = TrackQuery(title: artist, artist: artist, album: "", duration: 0)
@@ -69,7 +103,7 @@ public struct AppleSongNames: SongNameSource {
         guard let answer = try? JSONDecoder().decode(Answer.self, from: data) else { return [] }
         var out: [String] = [], seen = Set<String>()
         for song in answer.results {
-            guard let title = song.trackName, let singer = song.artistName, LyricsVersions.artistsCompatible(ChineseScript.matchKey(singer), ChineseScript.matchKey(artist)),
+            guard let title = song.trackName, let singer = song.artistName, ChineseScript.matchKey(singer).contains(ChineseScript.matchKey(artist)),
                   case let plain = TrackQuery(title: title, artist: singer, album: "", duration: 0).cleaned().title, !plain.isEmpty, seen.insert(ChineseScript.matchKey(plain)).inserted else { continue }
             out.append(plain)
         }

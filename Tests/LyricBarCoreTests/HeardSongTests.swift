@@ -111,6 +111,15 @@ extension HeardSongTests {
         XCTAssertEqual(AppleSongNames.songs(from: Data("no".utf8), by: "x"), [])
     }
 
+    func testASingerInTheTitleOfALongVideo() {
+        func first(_ title: String) -> String? { AppleSongNames.possibleSingers(in: title).first }
+        XCTAssertEqual(first("Lantern Hours Greatest Hits 2026 | 2 Hours Full Album"), "Lantern Hours")
+        XCTAssertEqual(first("【無廣告】燈塔時光 精選 20 首 經典歌曲"), "燈塔時光")
+        XCTAssertEqual(AppleSongNames.possibleSingers(in: "燈塔時光 Lantern Hours 好聽的歌曲合集"), ["燈塔時光", "Lantern Hours"])
+        XCTAssertEqual(AppleSongNames.possibleSingers(in: "Top 100 Songs 2026 Playlist"), [])
+        XCTAssertLessThanOrEqual(AppleSongNames.possibleSingers(in: "a b - cd - ef - gh - ij - kl - mn - op").count, 5)
+    }
+
     func testTheLyricsSavedLastComeOnceForEachSong() throws {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: folder) }

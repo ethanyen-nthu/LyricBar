@@ -1713,7 +1713,7 @@ final class LyricsController: ObservableObject {
             let gathering = Task { @MainActor in await self.gather(into: search, names: names, query: query, isMix: isMix, for: id) }
             defer { gathering.cancel() }
             // A song starts within a minute and a half of where its lyrics say. One of a long video can be anywhere in it.
-            let range: ClosedRange<Double>? = isMix ? nil : id.hasPrefix("youtube:") ? -60...90 : -30...30
+            let range: ClosedRange<Double>? = isMix ? nil : id.hasPrefix("youtube:") || id.hasPrefix("ytchapter:") ? -60...90 : -30...30
             let answer = await SingingListener.shared.recognize(range: range, isLong: isMix, reading: reading, candidates: { search.lyrics.timed }) { [weak self] seconds, compared in
                 self?.hearOutNotes[id] = "listened to \(Int(seconds)) s and compared it with \(compared) lyrics"
             }
@@ -1797,17 +1797,24 @@ final class LyricsController: ObservableObject {
         }
         for name in names.prefix(4) { guard await ask(name, nil) else { return } }
         guard isMix else { return }
-        var singers: [String] = []
-        for singer in [query.artist, YouTubeTitle.parse(title: snapshot?.title ?? "", channel: "").artist] where singer.count >= 2 && !singers.contains(singer) { singers.append(singer) }
-        for singer in singers.prefix(2) {
-            guard await ask(nil, singer) else { return }
-            guard store.prefs.useAppleNames else { continue }
-            for title in await AppleSongNames().songs(by: singer).prefix(40) where !search.lyrics.has(title) {
-                guard await ask(title, singer) else { return }
+        // Whoever Apple has songs of under a name that stands in the title.
+        let raw = browser.videoText(for: String(id.dropFirst("youtube:".count)))?.title ?? query.title
+        var singers: [(name: String, songs: [String])] = []
+        for name in AppleSongNames.possibleSingers(in: raw) where store.prefs.useAppleNames && singers.count < 2 {
+            guard !Task.isCancelled, loadedTrackID == id, status == .notFound else { return }
+            let songs = await AppleSongNames().songs(by: name)
+            if songs.count >= 8 { singers.append((name, songs)) }
+            try? await Task.sleep(nanoseconds: 1_000_000_000)
+        }
+        if singers.isEmpty, query.artist.count >= 2 { singers.append((query.artist, [])) }
+        for singer in singers {
+            guard await ask(nil, singer.name) else { return }
+            for title in singer.songs.prefix(40) where !search.lyrics.has(title) {
+                guard await ask(title, singer.name) else { return }
                 try? await Task.sleep(nanoseconds: 700_000_000)
             }
         }
-        if !singers.isEmpty { EventLog.shared.note("lyrics: \(search.lyrics.timed.count) songs to compare this video with") }
+        EventLog.shared.note("lyrics: this video is compared with \(search.lyrics.timed.count) songs\(singers.isEmpty ? "" : ", also of " + singers.map(\.name).joined(separator: " and "))")
     }
 
     /// Which song this is has been heard.
