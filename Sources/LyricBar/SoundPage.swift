@@ -36,7 +36,7 @@ struct SoundPage: View {
                     SoundCard(
                         symbol: "speaker.wave.3",
                         title: tr("Bass boost"),
-                        detail: tr("Strong, deep bass, from drum hits to long notes, with the voice kept clear."),
+                        detail: tr("Drums hit harder and the bass line is full, with the voice kept clear."),
                         isOn: settings.bassOn
                     ) {
                         LabeledSlider(title: tr("How strong it is"), text: String(format: "%.0f%%", store.prefs.audioEffects.bassAmount * 100)) {
@@ -333,7 +333,7 @@ private extension SoundLook {
         case .games: return tr("Wide, with footsteps and small sounds easier to place.")
         case .live: return tr("As if you stand in the crowd: wide, with the hall and the bass around you.")
         case .party: return tr("Big bass and bright highs, for loudspeakers and a full room.")
-        case .bass: return tr("Strong, deep bass, from drum hits to long notes, with the voice kept clear.")
+        case .bass: return tr("Drums hit harder and the bass line is full, with the voice kept clear.")
         case .dreamy: return tr("Plenty of reverb and a softer top: the sound of slowed and reverb songs, at normal speed.")
         case .club: return tr("Bass up and everything else muffled, as if the party is in the next room.")
         case .lofi: return tr("Warm, narrow and a little wobbly, like an old tape in a small room.")

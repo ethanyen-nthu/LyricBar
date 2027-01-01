@@ -466,4 +466,23 @@ final class WordEarTests: XCTestCase {
         XCTAssertGreaterThan(share(mixedErrors, 0.3), 0.89)
         XCTAssertGreaterThan(share(mixedErrors, 0.3), share(guessErrors, 0.3) + 0.1)
     }
+
+    /// Writes the voice out of every song in a folder next to it, for the workflow "Hearing".
+    func testWritesTheVoiceAlone() throws {
+        guard let folder = ProcessInfo.processInfo.environment["LYRICBAR_VOICES"] else { throw XCTSkip("no songs") }
+        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        let net = try XCTUnwrap(WordNet(model: try Data(contentsOf: root.appendingPathComponent("Resources/words.model"))))
+        let margin = WordNet.margin * WordNet.stride, used = WordNet.chunk - 2 * margin
+        for file in try FileManager.default.contentsOfDirectory(at: URL(fileURLWithPath: folder), includingPropertiesForKeys: nil) where file.pathExtension == "f32" {
+            let sound = try Data(contentsOf: file).withUnsafeBytes { Array($0.bindMemory(to: Float.self)) }
+            let power = sound.reduce(0) { $0 + Double($1) * Double($1) } / Double(max(1, sound.count)), gain = Float(0.28 / max(1e-4, power.squareRoot()))
+            var out: [Float] = [], at = -margin
+            while at + margin < sound.count {
+                let part = (at..<(at + WordNet.chunk)).map { $0 >= 0 && $0 < sound.count ? sound[$0] * gain : 0 }
+                out += net.hearing(part).voice[margin..<(margin + used)]
+                at += used
+            }
+            try out.withUnsafeBytes { Data($0) }.write(to: file.deletingPathExtension().appendingPathExtension("voice"))
+        }
+    }
 }

@@ -27,9 +27,19 @@ jobs:
               except Exception as problem:
                   print("left out", name, problem); time.sleep(30); continue
               subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", "a.mp3", "-ac", "1", "-ar", "44100", f"songs/{i:02d}.wav"], check=True)
+              subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", "a.mp3", "-ac", "1", "-ar", "22050", "-f", "f32le", f"songs/{i:02d}.f32"], check=True)
               time.sleep(2)
           PY
           ls songs | wc -l
+      - name: Take the voice out of each
+        run: |
+          LYRICBAR_VOICES="$PWD/songs" swift test -c release -Xswiftc -enable-testing --filter testWritesTheVoiceAlone 2>&1 | grep -E "error|Executed"
+          for f in songs/*.voice; do
+            n=$(basename "$f" .voice)
+            ffmpeg -v error -y -f f32le -ar 22050 -ac 1 -i "$f" -af "volume=0.35" "songs/$n-voice.wav"; cp "songs/$n.csv" "songs/$n-voice.csv"
+            # Half of the music left under the voice: what is taken out leaves holes that speech recognition may mind.
+            ffmpeg -v error -y -f f32le -ar 22050 -ac 1 -i "$f" -i "songs/$n.wav" -filter_complex "[0]volume=0.5,aresample=44100[a];[1]volume=0.15[b];[a][b]amix=2:normalize=0" "songs/$n-voicemix.wav"; cp "songs/$n.csv" "songs/$n-voicemix.csv"
+          done
       - name: Hear them
         run: |
           ls -d /Applications/Xcode*.app | tail -3; swift --version

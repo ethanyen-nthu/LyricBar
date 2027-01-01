@@ -887,7 +887,7 @@ enum TraditionalChineseStrings {
         ("Strip", "長條"),
         ("As wide as the longest line, or across the whole screen.", "和最長的一句一樣寬，或橫跨整個螢幕。"),
         ("Always show it", "一律顯示"),
-        ("Strong, deep bass, from drum hits to long notes, with the voice kept clear.", "從鼓點到長音都有強勁深沉的低音，人聲依然清楚。"),
+        ("Drums hit harder and the bass line is full, with the voice kept clear.", "鼓點更有力，貝斯線更飽滿，人聲依然清楚。"),
         ("How strong it is", "強度"),
         ("Harmony", "和聲"),
         ("Third above", "高三度"),

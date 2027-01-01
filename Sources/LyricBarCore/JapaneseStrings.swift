@@ -887,7 +887,7 @@ enum JapaneseStrings {
         ("Strip", "帯"),
         ("As wide as the longest line, or across the whole screen.", "いちばん長い行の幅、または画面全体。"),
         ("Always show it", "常に表示する"),
-        ("Strong, deep bass, from drum hits to long notes, with the voice kept clear.", "ドラムから長い音まで力強く深い低音。声はくっきりしたままです。"),
+        ("Drums hit harder and the bass line is full, with the voice kept clear.", "ドラムがより強く響き、ベースラインも豊かに。歌声はくっきりしたままです。"),
         ("How strong it is", "強さ"),
         ("Harmony", "ハーモニー"),
         ("Third above", "3度上"),

@@ -846,6 +846,37 @@ final class AudioEffectsTests: XCTestCase {
         }
     }
 
+    func testTheBassBoostMakesTheBeatStandOutFromHeldBass() {
+        // Kicks over a long bass note. Up to 0.7.77 the note came up more than the kicks did, and covered them.
+        func contrast(_ x: [Float]) -> Double {
+            var hits = 0.0, between = 0.0
+            for beat in 4..<8 {
+                func power(_ from: Double, _ to: Double) -> Double {
+                    var sum = 0.0, low = 0.0
+                    for i in Int((Double(beat) * 0.5 + from) * 48_000)..<Int((Double(beat) * 0.5 + to) * 48_000) {
+                        low += 0.02 * (Double(x[i * 2]) - low)
+                        sum += low * low
+                    }
+                    return sum / (to - from)
+                }
+                hits += power(0.01, 0.07)
+                between += power(0.3, 0.45)
+            }
+            return 10 * log10(hits / between)
+        }
+        var input = stereoSine(55, seconds: 4, amplitude: 0.05)
+        let singer = stereoSine(700, seconds: 4, amplitude: 0.1)
+        for i in 0..<(input.count / 2) {
+            let t = Double(i % 24_000) / 48_000
+            let kick = Float(0.25 * exp(-t / 0.06) * sin(2 * Double.pi * 62 * t))
+            input[i * 2] += kick + singer[i * 2]
+            input[i * 2 + 1] += kick + singer[i * 2 + 1]
+        }
+        for amount in [0.6, 0.8, 1.0] {
+            XCTAssertGreaterThan(contrast(bass(amount, small: false, input)), contrast(input) + 1, "at \(amount)")
+        }
+    }
+
     func testTheBassBoostDoesNotMakeTheRestSwingWithEachHit() {
         // 0.7.74 raised a wide shelf that followed the bass, and at 80% and more the music sounded squashed.
         for frequency in [330.0, 600, 3_000] {

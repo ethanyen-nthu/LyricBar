@@ -1027,7 +1027,7 @@ final class SelfTestRunner {
         }
         await read(at: 30)
         guard controller.snapshot?.trackID == video else { return .fail("the long video was not taken: \(controller.snapshot?.trackID ?? "nothing")") }
-        let song = browser.addHeardSong(HeardSpan(start: 600, end: 820, title: "Yellow", artist: "Coldplay"), to: id)
+        let song = browser.addHeardSong(HeardSpan(start: 600, end: 867, title: "Yellow", artist: "Coldplay"), to: id)
         await read(at: 640)
         guard let now = controller.snapshot, now.trackID == song, now.title == "Yellow", abs(now.position - 40) < 2 else {
             return .fail("the song was not shown at its place: \(controller.snapshot.map { "\($0.trackID) at \($0.position)" } ?? "nothing")")

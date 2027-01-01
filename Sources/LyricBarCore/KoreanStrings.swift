@@ -887,7 +887,7 @@ enum KoreanStrings {
         ("Strip", "띠"),
         ("As wide as the longest line, or across the whole screen.", "가장 긴 줄의 너비, 또는 화면 전체."),
         ("Always show it", "항상 표시"),
-        ("Strong, deep bass, from drum hits to long notes, with the voice kept clear.", "드럼부터 긴 음까지 강하고 깊은 저음, 목소리는 또렷하게."),
+        ("Drums hit harder and the bass line is full, with the voice kept clear.", "드럼은 더 힘 있게, 베이스 라인은 풍성하게. 목소리는 또렷하게 유지됩니다."),
         ("How strong it is", "강도"),
         ("Harmony", "화음"),
         ("Third above", "3도 위"),
