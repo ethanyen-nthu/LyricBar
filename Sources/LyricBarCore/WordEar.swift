@@ -233,10 +233,18 @@ public final class WordEar {
     /// `lines` says which of the lyrics given at the start these are; all of them when nil.
     private func place(_ sounds: [[[Int]]], _ times: [Double], _ pace: [[Double]], _ slack: Double, _ lines: [Int]?, _ likely: [Float], first: [Int: Line]) -> [Int: Line] {
         // How far off all lines are together is no reason to doubt any of them.
-        let moves = first.compactMap { i, line in line.score > -4 ? line.starts.first.map { $0 - times[i] } : nil }.sorted()
-        let off = moves.count >= 5 ? moves[moves.count / 2] : 0
+        let off = Self.usualMove(first.compactMap { i, line in line.score > -4 ? line.starts.first.map { $0 - times[i] } : nil })
         let moved = times.map { $0 + off }
         return placeAll(sounds, moved, pace: pace, slack, likely, hints: hints(lines ?? Array(sounds.indices), moved, pace, slack))
+    }
+
+    /// How far off the lines are together, by the ones that were heard clearly. None when those do not agree: a handful that
+    /// fit by chance and say different things would pull the whole song away from where it is. (A rap of 122 lines, eight of
+    /// them clear, was moved by 1.3 seconds that way, which left 45% of its words in place instead of 89%.)
+    static func usualMove(_ moves: [Double]) -> Double {
+        guard moves.count >= 5 else { return 0 }
+        let usual = moves.sorted()[moves.count / 2]
+        return moves.filter { abs($0 - usual) < 0.6 }.count * 5 >= moves.count * 3 ? usual : 0
     }
 
     /// The lines worth using, as `place` finds them. Empty when these are not the words that are sung, or not when.

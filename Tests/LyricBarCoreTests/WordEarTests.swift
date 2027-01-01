@@ -224,6 +224,12 @@ final class WordEarTests: XCTestCase {
         XCTAssertFalse(WordEar.comesInTime(found([0, 0, 0, 0, 0]), times), "too few to tell")
     }
 
+    func testAFewChanceMatchesDoNotMoveTheSong() {
+        XCTAssertEqual(WordEar.usualMove([-0.1, 0, 0, 0.3, 1.2, 2.9, 5.6, 7.4]), 0)
+        XCTAssertEqual(WordEar.usualMove([1.2, 1.3, 1.1, 1.4, 5]), 1.3)
+        XCTAssertEqual(WordEar.usualMove([1.2, 1.3, 1.1]), 0)
+    }
+
     /// Real songs with every word timed by hand, fetched by the workflow `singing.yml`.
     func testWordsOfRealSongs() throws {
         guard let folder = ProcessInfo.processInfo.environment["LYRICBAR_SONGS"] else { throw XCTSkip("set LYRICBAR_SONGS to a folder of songs") }
