@@ -1,0 +1,39 @@
+name: Hearing
+# How many sung words the speech recognition that comes with macOS makes out, on songs with free licences. By hand only.
+on: workflow_dispatch
+jobs:
+  hear:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, macos-26]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fetch songs
+        run: |
+          mkdir -p songs; which ffmpeg || brew install -q ffmpeg
+          python3 - <<'PY'
+          import json, time, urllib.parse, urllib.request, subprocess
+          base = "https://huggingface.co/datasets/jamendolyrics/jamendolyrics/resolve/main/"
+          names = json.load(urllib.request.urlopen("https://huggingface.co/api/datasets/jamendolyrics/jamendolyrics"))
+          songs = sorted(x["rfilename"] for x in names["siblings"] if x["rfilename"].startswith("subsets/en/") and x["rfilename"].endswith(".mp3"))[::3]
+          for i, song in enumerate(songs):
+              name = song.split("/")[-1][:-4]
+              try:
+                  open("a.mp3", "wb").write(urllib.request.urlopen(base + urllib.parse.quote(song)).read())
+                  open(f"songs/{i:02d}.csv", "wb").write(urllib.request.urlopen(base + urllib.parse.quote(f"annotations/lines/{name}.csv")).read())
+              except Exception as problem:
+                  print("left out", name, problem); time.sleep(30); continue
+              subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", "a.mp3", "-ac", "1", "-ar", "44100", f"songs/{i:02d}.wav"], check=True)
+              time.sleep(2)
+          PY
+          ls songs | wc -l
+      - name: Hear them
+        run: |
+          ls -d /Applications/Xcode*.app | tail -3; swift --version
+          printf '<?xml version="1.0"?><plist version="1.0"><dict><key>CFBundleIdentifier</key><string>lyricbar.hear</string><key>NSSpeechRecognitionUsageDescription</key><string>Measuring</string></dict></plist>' > Info.plist
+          swiftc -O scripts/hearing/hear.swift -o hear -Xlinker -sectcreate -Xlinker __TEXT -Xlinker __info_plist -Xlinker Info.plist
+          codesign -f -s - hear
+          ./hear songs 2>&1 | tail -150
