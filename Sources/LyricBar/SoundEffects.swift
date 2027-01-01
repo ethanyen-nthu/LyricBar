@@ -158,7 +158,7 @@ final class SoundEffects: ObservableObject {
         let on: [(Bool, String)] = [
             (s.bassOn, "bass boost \(Int(s.bassAmount * 100))%"), (s.harmonyOn, "harmony \(s.harmony.rawValue)"), (s.equalizerOn, "equalizer"),
             (s.eightDOn, "8D"), (s.reverbOn, "reverb"), (s.lofiOn, "lo-fi"), (s.muffleOn, "muffled"), (s.vocalCutOn, "vocal remover"),
-            (s.wideOn, "wider"), (s.pitchOn, "pitch"), (s.blockNoiseOn, "block noise"),
+            (s.wideOn, "wider"), (s.surroundOn, "surround \(Int(s.surroundAmount * 100))%"), (s.voiceOn, "clear voices \(Int(s.voiceAmount * 100))%"), (s.nightOn, "late night"), (s.pitchOn, "pitch"), (s.blockNoiseOn, "block noise"),
         ]
         let names = (s.paused ? [(true, "off for now")] : []) + on.filter(\.0)
         let kinds = names.map { $0.1.prefix { !$0.isNumber } }.joined()

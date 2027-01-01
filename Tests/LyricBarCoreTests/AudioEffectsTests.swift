@@ -594,7 +594,7 @@ final class AudioEffectsTests: XCTestCase {
     }
 
     func testTheLooksAreDistinctRecognisedAndOnlyWhileUntouched() throws {
-        XCTAssertEqual(SoundLook.allCases.count, 7)
+        XCTAssertEqual(SoundLook.allCases.count, 14)
         for look in SoundLook.allCases {
             XCTAssertTrue(look.settings.isActive, "\(look) changes the sound")
             XCTAssertEqual(SoundLook.matching(look.settings), look)
@@ -1041,5 +1041,141 @@ final class AudioEffectsTests: XCTestCase {
             XCTAssertEqual(again?.harmony, voice)
             XCTAssertNil(again?.harmonyScale)
         }
+    }
+
+    // MARK: For films
+
+    /// Level of the middle and of the sides, from a moment on.
+    private func middleAndSides(_ data: [Float], from: Double, to: Double) -> (Double, Double) {
+        var mid = 0.0, side = 0.0
+        for i in Int(from * rate)..<min(Int(to * rate), data.count / 2) {
+            let l = Double(data[i * 2]), r = Double(data[i * 2 + 1])
+            mid += (l + r) * (l + r) / 4
+            side += (l - r) * (l - r) / 4
+        }
+        return (mid.squareRoot(), side.squareRoot())
+    }
+
+    /// Something like speech in the middle (syllables, three a second, with pauses) and a room all around it.
+    private func scene(speech: Double, room: Double, seconds: Double) -> [Float] {
+        var out = [Float](repeating: 0, count: Int(seconds * rate) * 2)
+        var seed: UInt64 = 7, lowL = 0.0, lowR = 0.0
+        func noise() -> Double {
+            seed = seed &* 6_364_136_223_846_793_005 &+ 1_442_695_040_888_963_407
+            return Double(Int64(bitPattern: seed)) / Double(Int64.max)
+        }
+        for i in 0..<(out.count / 2) {
+            let t = Double(i) / rate
+            lowL += 0.3 * (noise() - lowL)
+            lowR += 0.3 * (noise() - lowR)
+            var voice = 0.0
+            if speech > 0 {
+                let open = max(0, sin(2 * Double.pi * 3 * t)) * (t.truncatingRemainder(dividingBy: 2) < 1.4 ? 1 : 0)
+                for h in stride(from: 2.0, through: 18, by: 2) { voice += sin(2 * Double.pi * 140 * h * t + h) / h }
+                voice *= open * speech
+            }
+            out[i * 2] = Float(voice + lowL * room)
+            out[i * 2 + 1] = Float(voice + lowR * room)
+        }
+        return out
+    }
+
+    private func film(_ change: (inout AudioEffectSettings) -> Void) -> AudioEffectsProcessor {
+        var s = AudioEffectSettings()
+        s.keepVolume = false
+        change(&s)
+        let p = AudioEffectsProcessor(sampleRate: rate)
+        p.configure(s)
+        return p
+    }
+
+    func testSurroundPlaysTheSidesAroundYouAndKeepsTheMiddle() {
+        let input = scene(speech: 0.1, room: 0.1, seconds: 3)
+        let output = run(film { $0.surroundOn = true; $0.surroundAmount = 1 }, input)
+        let before = middleAndSides(input, from: 1, to: 3), after = middleAndSides(output, from: 1, to: 3)
+        XCTAssertGreaterThan(decibels(after.1 / before.1), 3, "the sides are heard")
+        XCTAssertLessThan(abs(decibels(after.0 / before.0)), 2.5, "the middle stays where it is")
+        // A film in mono has no sides: the walls of the room make some.
+        let mono = scene(speech: 0.2, room: 0, seconds: 3)
+        let opened = middleAndSides(run(film { $0.surroundOn = true; $0.surroundAmount = 1 }, mono), from: 1, to: 3)
+        XCTAssertEqual(middleAndSides(mono, from: 1, to: 3).1, 0, accuracy: 1e-9)
+        XCTAssertGreaterThan(decibels(opened.1 / opened.0), -30)
+        XCTAssertLessThan(decibels(opened.1 / opened.0), -8, "and no echo that is louder than the voice")
+    }
+
+    func testClearVoicesLiftsSpeechOutOfTheRoom() {
+        // The same room with the speech turned over: what the two have in common is the room, the rest the speech.
+        let a = scene(speech: 0.08, room: 0.1, seconds: 6), b = scene(speech: -0.08, room: 0.1, seconds: 6)
+        func clarity(_ x: [Float], _ y: [Float]) -> Double {
+            var speech = 0.0, room = 0.0
+            for i in Int(2 * rate) * 2..<x.count {
+                let p = Double(x[i]), q = Double(y[i])
+                speech += (p - q) * (p - q)
+                room += (p + q) * (p + q)
+            }
+            return 10 * log10(speech / room)
+        }
+        // (A scene with the speech turned over is made by turning its sign; `scene` leaves it out below zero.)
+        let silent = scene(speech: 0, room: 0.1, seconds: 6)
+        let turned = zip(a, silent).map { 2 * $1 - $0 }
+        XCTAssertEqual(b, silent)
+        let on: () -> AudioEffectsProcessor = { self.film { $0.voiceOn = true; $0.voiceAmount = 1 } }
+        let gained = clarity(run(on(), a), run(on(), turned)) - clarity(a, turned)
+        XCTAssertGreaterThan(gained, 2.5)
+    }
+
+    func testLateNightBringsQuietAndLoudCloserTogether() {
+        let quiet = scene(speech: 0.02, room: 0.001, seconds: 4), loud = scene(speech: 0.9, room: 0.05, seconds: 4)
+        let p = film { $0.nightOn = true; $0.nightAmount = 1 }
+        let output = run(p, quiet + loud)
+        func level(_ x: [Float], _ from: Double, _ to: Double) -> Double { decibels(rms(x, from: from, to: to)) }
+        let input = quiet + loud
+        let before = level(input, 5, 8) - level(input, 2, 4), after = level(output, 5, 8) - level(output, 2, 4)
+        XCTAssertGreaterThan(before, 25)
+        XCTAssertLessThan(after, before * 0.6)
+        XCTAssertGreaterThan(level(output, 2, 4), level(input, 2, 4) + 5, "quiet speech comes up")
+        XCTAssertLessThan(level(output, 5, 8), level(input, 5, 8) - 2, "loud scenes come down")
+        // The volume match must not undo it.
+        let kept = run(film { $0.nightOn = true; $0.nightAmount = 1; $0.keepVolume = true }, input)
+        XCTAssertEqual(level(kept, 5, 8), level(output, 5, 8), accuracy: 0.3)
+        // Silence stays silence.
+        let hush = run(film { $0.nightOn = true }, [Float](repeating: 0.00002, count: Int(rate) * 4))
+        XCTAssertLessThan(hush.map(abs).max() ?? 1, 0.0001)
+    }
+
+    func testTheEffectsForFilmsComeAndGoWithoutAClickAndAtAnyRate() {
+        let input = stereoSine(220, seconds: 3, amplitude: 0.3)
+        // (The equalizer, flat, keeps the sound on its way through, as the app does while anything is on.)
+        let p = film { $0.equalizerOn = true }
+        var s = AudioEffectSettings()
+        s.keepVolume = false
+        s.equalizerOn = true
+        let third = input.count / 3
+        var out = run(p, Array(input[..<third]))
+        (s.surroundOn, s.voiceOn, s.nightOn) = (true, true, true)
+        p.configure(s)
+        out += run(p, Array(input[third..<(2 * third)]))
+        (s.surroundOn, s.voiceOn, s.nightOn) = (false, false, false)
+        p.configure(s)
+        out += run(p, Array(input[(2 * third)...]))
+        var biggest: Float = 0
+        for i in stride(from: Int(rate), to: out.count, by: 2) { biggest = max(biggest, abs(out[i] - out[i - 2])) }
+        XCTAssertLessThan(biggest, 0.05)
+        // Off again, the sound is its own.
+        XCTAssertEqual(rms(out, from: 2.6), rms(input, from: 2.6), accuracy: 0.002)
+        for other in [8_000.0, 44_100, 96_000, 192_000] {
+            let fast = AudioEffectsProcessor(sampleRate: other)
+            fast.configure(SoundLook.cinema.settings)
+            XCTAssertTrue(run(fast, scene(speech: 0.3, room: 0.3, seconds: 1)).allSatisfy { $0.isFinite && abs($0) <= 1 }, "\(other)")
+        }
+    }
+
+    func testTheFilmSettingsAreKept() throws {
+        for look in SoundLook.allCases {
+            let again = try JSONDecoder().decode(AudioEffectSettings.self, from: JSONEncoder().encode(look.settings))
+            XCTAssertEqual(SoundLook.matching(again), look)
+        }
+        XCTAssertEqual(SoundLook.forWatching.count + SoundLook.forMusic.count, SoundLook.allCases.count)
+        XCTAssertFalse(try JSONDecoder().decode(AudioEffectSettings.self, from: Data("{}".utf8)).surroundOn)
     }
 }

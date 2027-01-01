@@ -354,7 +354,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     @objc private func openAbout() {
-        SettingsRouter.shared.tab = .about
+        SettingsRouter.shared.tab = .app
         showSettings()
     }
 

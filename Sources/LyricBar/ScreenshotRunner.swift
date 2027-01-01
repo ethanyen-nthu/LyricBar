@@ -142,7 +142,7 @@ final class ScreenshotRunner {
             SettingsView(store: store, controller: controller, router: router)
         }
         youTubeWindow.show()
-        router.tab = .music
+        router.tab = .general
         for (name, status) in [
             ("following", BrowserVideoStatus.watching(browser: "Google Chrome", title: "Blinding Lights")),
             ("javascript", BrowserVideoStatus.needsJavaScript(browser: "Google Chrome")),
@@ -167,7 +167,7 @@ final class ScreenshotRunner {
                 SettingsView(store: store, controller: controller, router: router)
             }
             window.show()
-            for tab in [SettingsTab.music, SettingsTab.sound] {
+            for tab in [SettingsTab.general, SettingsTab.sound] {
                 router.tab = tab
                 await settle(0.7)
                 if let w = window.nsWindow { snapshot(w, name: "\(language.rawValue)-settings-\(tab.rawValue)-tall") }
@@ -223,8 +223,8 @@ final class ScreenshotRunner {
         // Simplified Chinese, Japanese and Korean (to check that longer text still fits).
         for (language, tabs) in [(UILanguage.traditionalChinese, SettingsTab.allCases),
                                  (UILanguage.simplifiedChinese, [SettingsTab.general, SettingsTab.lyrics]),
-                                 (UILanguage.japanese, [SettingsTab.general, SettingsTab.music, SettingsTab.lyrics, SettingsTab.fullScreen, SettingsTab.topBar, SettingsTab.lockScreen]),
-                                 (UILanguage.korean, [SettingsTab.general, SettingsTab.music, SettingsTab.lyrics, SettingsTab.fullScreen, SettingsTab.topBar, SettingsTab.lockScreen])] {
+                                 (UILanguage.japanese, [SettingsTab.general, SettingsTab.sound, SettingsTab.lyrics, SettingsTab.fullScreen, SettingsTab.topBar, SettingsTab.lockScreen]),
+                                 (UILanguage.korean, [SettingsTab.general, SettingsTab.sound, SettingsTab.lyrics, SettingsTab.fullScreen, SettingsTab.topBar, SettingsTab.lockScreen])] {
             store.prefs.language = language
             await settle(0.4)
             let window = AuxWindow(title: tr("LyricBar Settings"), size: CGSize(width: 840, height: 1500)) {

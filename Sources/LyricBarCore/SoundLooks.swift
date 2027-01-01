@@ -10,12 +10,69 @@ import Foundation
 /// None of them changes the speed of a song. "Dreamy" is the reverb-heavy, softened-top sound of
 /// "slowed + reverb" tracks without the slowing, which a live sound cannot be given.
 public enum SoundLook: String, CaseIterable, Sendable {
-    case bass, dreamy, club, lofi, karaoke, concert, eightD
+    case cinema, home, voices, night, games
+    case bass, dreamy, live, party, concert, club, lofi, karaoke, eightD
+
+    /// The ones for films, shows and games, and the ones for music.
+    public static let forWatching: [SoundLook] = [.cinema, .home, .voices, .night, .games]
+    public static let forMusic: [SoundLook] = allCases.filter { !forWatching.contains($0) }
 
     /// Every effect, set the way this look wants it (and the ones it does not use, off).
     public var settings: AudioEffectSettings {
         var s = AudioEffectSettings()
         switch self {
+        case .cinema:
+            s.surroundOn = true
+            s.surroundAmount = 0.9
+            s.voiceOn = true
+            s.voiceAmount = 0.9
+            s.bassOn = true
+            s.bassAmount = 0.3
+            s.reverbOn = true
+            s.reverbAmount = 0.1
+            s.reverbSize = 0.2
+        case .home:
+            s.surroundOn = true
+            s.surroundAmount = 0.6
+            s.voiceOn = true
+            s.voiceAmount = 0.75
+            s.bassOn = true
+            s.bassAmount = 0.2
+        case .voices:
+            s.voiceOn = true
+            s.voiceAmount = 1
+            s.nightOn = true
+            s.nightAmount = 0.35
+            s.equalizerOn = true
+            s.gains = [-8, -6, -3, 0, 0, 0, 0, 0, 0, 0]
+        case .night:
+            s.nightOn = true
+            s.nightAmount = 0.75
+            s.voiceOn = true
+            s.voiceAmount = 0.8
+            s.equalizerOn = true
+            s.gains = [-6, -4, -2, 0, 0, 0, 0, 0, 0, 0]
+        case .games:
+            s.surroundOn = true
+            s.surroundAmount = 0.8
+            s.equalizerOn = true
+            s.gains = [0, 0, -1, -2, -1, 0, 2, 4, 3, 1]
+        case .live:
+            s.surroundOn = true
+            s.surroundAmount = 0.7
+            s.bassOn = true
+            s.bassAmount = 0.3
+            s.reverbOn = true
+            s.reverbAmount = 0.28
+            s.reverbSize = 0.55
+        case .party:
+            s.bassOn = true
+            s.bassAmount = 0.55
+            s.equalizerOn = true
+            s.gains = [0, 0, 1, 0, -1.5, -0.5, 0, 1.5, 2.5, 2]
+            s.reverbOn = true
+            s.reverbAmount = 0.14
+            s.reverbSize = 0.3
         case .bass:
             s.bassOn = true
         case .dreamy:

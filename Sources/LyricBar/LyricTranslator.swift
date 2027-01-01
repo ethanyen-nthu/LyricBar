@@ -297,13 +297,10 @@ struct TranslationSettings: View {
     @State private var download: TranslationSession.Configuration?
 
     var body: some View {
-        CollapsibleSection(
-            tr("Translation"),
-            footnote: tr("Translated by Apple's Translation on this Mac, so the lyrics stay on it. Works best when the song's language is clear from its lyrics.")
-        ) {
+        Group {
             ToggleRow(
                 title: tr("Translate lyrics"),
-                detail: tr("Show a translated line under each lyric."),
+                detail: tr("A translated line under each lyric, made by Apple's Translation on this Mac, so the lyrics stay on it."),
                 isOn: $store.prefs.translateLyrics
             )
             if store.prefs.translateLyrics {

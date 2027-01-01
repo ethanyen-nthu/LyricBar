@@ -52,18 +52,15 @@ struct SettingsView: View {
     @ViewBuilder
     private var page: some View {
         switch router.tab {
-        case .general: GeneralPage(store: store, controller: controller)
-        case .currentSong: CurrentSongPage(store: store, controller: controller, findAnother: actions.openSearch)
-        case .music: MusicPage(store: store, controller: controller, browser: controller.browser)
+        case .general: GeneralPage(store: store, controller: controller, browser: controller.browser)
+        case .currentSong: CurrentSongPage(store: store, controller: controller, findAnother: actions.openSearch, importFile: actions.importLyrics, syncLyrics: actions.syncLyrics)
         case .sound: SoundPage(store: store, browser: controller.browser)
         case .floating: FloatingPage(store: store, editLayout: actions.editLayout)
         case .topBar: TopBarPage(store: store, controller: controller)
         case .lockScreen: LockScreenPage(store: store, placeLockLyrics: actions.placeLockLyrics)
         case .fullScreen: FullScreenPage(store: store, openFullScreen: actions.openFullScreen, arrange: actions.arrangeFullScreen)
-        case .lyrics: LyricsPage(store: store, controller: controller, openSearch: actions.openSearch, importFile: actions.importLyrics, syncLyrics: actions.syncLyrics)
-        case .hotkeys: HotKeysPage(store: store)
-        case .app: AppPage(store: store, exportSettings: actions.exportSettings, importSettings: actions.importSettings)
-        case .about: AboutPage(copyDiagnostics: actions.copyDiagnostics, showWelcome: actions.showWelcome, reportProblem: actions.reportProblem)
+        case .lyrics: LyricsPage(store: store, controller: controller)
+        case .app: AppPage(store: store, actions: actions)
         }
     }
 }
@@ -124,6 +121,7 @@ private struct PartTabs<T: Hashable & RawRepresentable>: View where T.RawValue =
 private struct GeneralPage: View {
     @ObservedObject var store: PreferencesStore
     @ObservedObject var controller: LyricsController
+    @ObservedObject var browser: BrowserVideoMonitor
 
     // What each way of showing lyrics is doing right now, in words.
 
@@ -159,20 +157,32 @@ private struct GeneralPage: View {
         let floating = floatingStatus
         let topBar = topBarStatus(.strip), island = topBarStatus(.island)
 
-        SettingsPage(tr("General"), tr("What is on, and when lyrics hide. Each place lyrics show has its own page on the left.")) {
+        SettingsPage(tr("General"), tr("Where you listen and where lyrics show. Most people need nothing but this page.")) {
             if controller.accessMissing && controller.playerRunning {
                 AccessBanner(controller: controller)
             }
 
-            SettingsSection(
-                tr("Master switch"),
-                footnote: tr("The menu bar icon turns it back on.")
-            ) {
+            SettingsCard {
                 ToggleRow(
                     title: tr("LyricBar On"),
-                    detail: tr("Turn off to stop everything: nothing is shown, the music app and browser aren't asked what's playing, and no lyrics are looked up. Your settings are kept."),
+                    detail: tr("Off stops everything and keeps your settings. The menu bar icon turns it back on."),
                     isOn: $store.prefs.appEnabled
                 )
+            }
+
+            SettingsSection(
+                tr("Where you listen"),
+                footnote: tr("Turn on Browser for YouTube, YouTube Music and music websites too: whatever is playing is shown. macOS asks for your OK once per app."),
+                card: false
+            ) {
+                MusicAppPicker(selection: $store.prefs.musicApp, browserOn: $store.prefs.youTubeEnabled, controller: controller)
+            }
+
+            if store.prefs.youTubeEnabled {
+                SettingsSection(tr("Your browser")) {
+                    BrowserStatusRow(browser: browser)
+                    BrowserSetupRow(browser: browser)
+                }
             }
 
             SettingsSection(tr("Where do you want lyrics?"), footnote: tr("The island and the top bar share a place, so only one of them is on. The look of each is on its own page."), card: false) {
@@ -203,208 +213,184 @@ private struct GeneralPage: View {
                 }
             }
 
-            if store.prefs.showOverlay && store.prefs.showTopBar {
-                SettingsSection(tr("When both are on"), footnote: tr("Both show lyrics. Turn this on if you only want the top bar while it is showing.")) {
+            VStack(alignment: .leading, spacing: 0) {
+                CollapsibleSection(tr("When lyrics hide"), detail: tr("While paused, without lyrics, or in apps you choose")) {
+                    ToggleRow(title: tr("Hide when paused"), isOn: $store.prefs.hideWhenPaused)
+                    ToggleRow(title: tr("Hide when a song has no lyrics"), isOn: $store.prefs.hideWhenNoLyrics)
+                    if store.prefs.showOverlay && store.prefs.showTopBar {
+                        ToggleRow(
+                            title: tr("Hide the floating window while the top bar shows"),
+                            isOn: $store.prefs.hideFloatingBehindTopBar
+                        )
+                    }
+                    HideInAppsSettings(store: store)
+                }
+
+                CollapsibleSection(tr("Menu bar"), detail: tr("What the icon does and shows")) {
                     ToggleRow(
-                        title: tr("Hide the floating window while the top bar shows"),
-                        isOn: $store.prefs.hideFloatingBehindTopBar
+                        title: tr("Open a player panel when clicking the menu bar icon"),
+                        detail: tr("Song controls, the lyrics and their timing in one drop-down. Right-click the icon for the full menu. Off: a click opens the menu."),
+                        isOn: $store.prefs.menuBarPanel
+                    )
+                    ToggleRow(
+                        title: tr("Show the current line in the menu bar"),
+                        detail: tr("Next to the LyricBar icon. On a Mac with a notch, a wider icon can end up hidden behind it."),
+                        isOn: $store.prefs.menuBarLyric
                     )
                 }
-            }
 
-            CollapsibleSection(tr("Visibility")) {
-                ToggleRow(title: tr("Hide when paused"), isOn: $store.prefs.hideWhenPaused)
-                ToggleRow(title: tr("Hide when a song has no lyrics"), isOn: $store.prefs.hideWhenNoLyrics)
-            }
-
-            HideInAppsSettings(store: store)
-
-            CollapsibleSection(tr("Menu bar")) {
-                ToggleRow(
-                    title: tr("Open a player panel when clicking the menu bar icon"),
-                    detail: tr("Song controls, the lyrics and their timing in one drop-down. Right-click the icon for the full menu. Off: a click opens the menu."),
-                    isOn: $store.prefs.menuBarPanel
-                )
-                ToggleRow(
-                    title: tr("Show the current line in the menu bar"),
-                    detail: tr("Next to the LyricBar icon. On a Mac with a notch, a wider icon can end up hidden behind it."),
-                    isOn: $store.prefs.menuBarLyric
-                )
-            }
-
-            CollapsibleSection(tr("Try it")) {
-                ToggleRow(
-                    title: tr("Show demo lyrics"),
-                    detail: tr("Test the look and position without playing a song. Drag the window to place it. Turns off when you close Settings."),
-                    isOn: Binding(get: { controller.demoMode }, set: { controller.setDemo($0) })
-                )
+                MusicOptions(store: store)
             }
         }
     }
 }
 
-// MARK: - Music
-
-/// Which app LyricBar follows: Spotify, Apple Music, or music playing in a browser.
-private struct MusicPage: View {
+/// What few people change about the music LyricBar follows.
+private struct MusicOptions: View {
     @ObservedObject var store: PreferencesStore
-    @ObservedObject var controller: LyricsController
-    @ObservedObject var browser: BrowserVideoMonitor
+    /// These two are right for everybody, so they only show for someone who switched one off in an earlier version.
+    @State private var captionsWereOff = false
+    @State private var liningUpWasOff = false
 
     var body: some View {
-        SettingsPage(tr("Music"), tr("Which music LyricBar follows.")) {
-            if controller.accessMissing && controller.playerRunning {
-                AccessBanner(controller: controller)
-            }
-
-            SettingsSection(
-                tr("Where you listen"),
-                footnote: tr("Pick Spotify or Apple Music. Turn on Browser to follow YouTube, YouTube Music and music websites too; whatever is playing is shown. macOS asks for your OK once per app."),
-                card: false
-            ) {
-                MusicAppPicker(selection: $store.prefs.musicApp, browserOn: $store.prefs.youTubeEnabled, controller: controller)
-            }
-
+        CollapsibleSection(
+            tr("More about your music"),
+            detail: store.prefs.youTubeEnabled ? tr("Switching apps, other music sites, long videos") : tr("Switching between Spotify and Apple Music"),
+            footnote: store.prefs.youTubeEnabled
+                ? tr("LyricBar reads only what is playing from the page (the title, the artist, the cover and the playing time), and only on YouTube and the music sites listed here; the song's name is sent for the lyrics lookup, as usual.")
+                : nil
+        ) {
+            ToggleRow(
+                title: tr("Follow whichever app is playing"),
+                detail: tr("If the other music app starts playing while this one isn't, LyricBar switches to it."),
+                isOn: $store.prefs.followPlayingApp
+            )
             if store.prefs.youTubeEnabled {
-                SettingsSection(tr("Your browser")) {
-                    BrowserStatusRow(browser: browser)
-                    BrowserSetupRow(browser: browser)
-                }
-            }
-
-            SettingsSection(tr("Switching")) {
                 ToggleRow(
-                    title: tr("Follow whichever app is playing"),
-                    detail: tr("If the other music app starts playing while this one isn't, LyricBar switches to it."),
-                    isOn: $store.prefs.followPlayingApp
+                    title: tr("Other music sites"),
+                    detail: tr("Amazon Music, TIDAL, Deezer, SoundCloud, KKBOX, LINE MUSIC, NetEase, QQ Music, Pandora, Bandcamp, Qobuz, and Apple Music and Spotify on the web."),
+                    isOn: $store.prefs.webPlayersEnabled
                 )
-            }
-
-            SettingsSection(
-                tr("Music in the browser"),
-                footnote: tr("Each browser needs one setting turned on, once. The steps show above when you play something in it. macOS also asks once whether LyricBar may control the browser. LyricBar reads only what is playing from the page (the title, the artist, the cover and the playing time), and only on YouTube and the music sites listed here; the song's name is sent for the lyrics lookup, as usual.")
-            ) {
-                ToggleRow(
-                    title: tr("Follow music in the browser"),
-                    detail: tr("When Spotify and Apple Music aren't playing, follow what plays in a tab of Chrome, Brave, Edge, Vivaldi, Arc or Safari: YouTube and YouTube Music, and the music sites below. Still in beta: it can miss a song or get a title wrong."),
-                    isOn: $store.prefs.youTubeEnabled
-                )
-                if store.prefs.youTubeEnabled {
-                    ToggleRow(
-                        title: tr("Other music sites"),
-                        detail: tr("Amazon Music, TIDAL, Deezer, SoundCloud, KKBOX, LINE MUSIC, NetEase, QQ Music, Pandora, Bandcamp, Qobuz, and Apple Music and Spotify on the web. These sites tell the browser what is playing, and LyricBar reads that. The site has to be open in a tab."),
-                        isOn: $store.prefs.webPlayersEnabled
-                    )
-                    if store.prefs.webPlayersEnabled {
-                        Row(
-                            tr("More sites"),
-                            detail: tr("Another music site's address, such as music.example.com. Separate several with commas.")
-                        ) {
-                            SiteListField(text: $store.prefs.webPlayerSites)
-                        }
+                if store.prefs.webPlayersEnabled {
+                    Row(
+                        tr("More sites"),
+                        detail: tr("Another music site's address, such as music.example.com. Separate several with commas.")
+                    ) {
+                        SiteListField(text: $store.prefs.webPlayerSites)
                     }
+                }
+                ToggleRow(
+                    title: tr("Skip videos that aren't music"),
+                    detail: tr("Podcasts, lectures and the like are not looked up for lyrics. Turn this off to look up every video."),
+                    isOn: $store.prefs.youTubeSongsOnly
+                )
+                ToggleRow(
+                    title: tr("Read the comments for a song list"),
+                    detail: tr("When a long video lists its songs only in a pinned comment, LyricBar scrolls down to it and back, once for that video."),
+                    isOn: $store.prefs.youTubeReadComments
+                )
+                if captionsWereOff || !store.prefs.youTubeCaptions {
                     ToggleRow(
                         title: tr("Use the video's own captions"),
                         detail: tr("When a person wrote captions for the video, they become the timed lyrics, so live and fan versions match. YouTube's automatic captions are never used as the lyrics."),
                         isOn: $store.prefs.youTubeCaptions
                     )
+                }
+                if liningUpWasOff || !store.prefs.youTubeAlign {
                     ToggleRow(
                         title: tr("Line the lyrics up with the video"),
                         detail: tr("Some videos start with an intro, so the lyrics come too early. LyricBar compares the video's automatic captions with the lyrics and moves them to match. The captions are used only for timing, and a time you set yourself is left alone."),
                         isOn: $store.prefs.youTubeAlign
                     )
-                    ToggleRow(
-                        title: tr("Skip videos that aren't music"),
-                        detail: tr("A YouTube video that lists no music under its description, has no music hashtags and is not in the Music category (a podcast, a lecture) is not looked up for lyrics. Turn this off to look up every video."),
-                        isOn: $store.prefs.youTubeSongsOnly
-                    )
-                    ToggleRow(
-                        title: tr("Read the comments for a song list"),
-                        detail: tr("When a long video lists its songs only in a pinned comment, LyricBar scrolls the page down to the comments and back, once for that video, so YouTube loads them. Turn this off if you would rather the page never moves."),
-                        isOn: $store.prefs.youTubeReadComments
-                    )
                 }
             }
-
-            SoundSettings(store: store)
+        }
+        .onAppear {
+            captionsWereOff = !store.prefs.youTubeCaptions
+            liningUpWasOff = !store.prefs.youTubeAlign
         }
     }
 }
 
 // MARK: - App
 
-/// How LyricBar's own windows look, and how the app starts. The lyrics are styled under
-/// each lyrics page.
+/// What LyricBar does about a new version, as one choice.
+private enum UpdateChoice: Hashable {
+    case install, tell, off
+}
+
+/// The app itself: its version and help, how its windows look, how it starts, and the shortcuts.
 private struct AppPage: View {
     @ObservedObject var store: PreferencesStore
-    var exportSettings: () -> Void
-    var importSettings: () -> Void
+    var actions: SettingsActions
+
+    private var updates: Binding<UpdateChoice> {
+        Binding(
+            get: { !store.prefs.checkForUpdates ? .off : store.prefs.autoInstallUpdates ? .install : .tell },
+            set: { choice in
+                store.prefs.checkForUpdates = choice != .off
+                store.prefs.autoInstallUpdates = choice == .install
+            }
+        )
+    }
 
     var body: some View {
-        SettingsPage(tr("App"), tr("Theme, language and startup.")) {
-            SettingsSection(tr("Interface"), footnote: tr("Applies to Settings and the other LyricBar windows. The lyrics keep their own colors, set on each lyrics page.")) {
+        SettingsPage(tr("App and shortcuts"), tr("Updates, help, how LyricBar starts and looks, and its keyboard shortcuts.")) {
+            AboutCard(copyDiagnostics: actions.copyDiagnostics, showWelcome: actions.showWelcome, reportProblem: actions.reportProblem)
+
+            SettingsCard {
+                Row(tr("New versions"), detail: tr("Installed when nothing is playing, after checking the download. Nothing about you is sent.")) {
+                    MenuPicker(
+                        selection: updates,
+                        options: [
+                            (value: UpdateChoice.install, title: tr("Install by themselves")),
+                            (value: UpdateChoice.tell, title: tr("Tell me first")),
+                            (value: UpdateChoice.off, title: tr("Don't check")),
+                        ],
+                        width: 190
+                    )
+                }
+                LaunchAtLoginRow()
+                Row(tr("Language"), detail: "語言 · 语言") {
+                    MenuPicker(
+                        selection: $store.prefs.language,
+                        options: UILanguage.allCases.map { (value: $0, title: $0.nativeName ?? tr("Same as the system")) },
+                        width: 190
+                    )
+                }
                 Row(tr("Appearance"), detail: tr("Light, dark, or the same as macOS.")) {
                     SegmentedPicker(
                         selection: $store.prefs.uiAppearance,
                         options: UIAppearanceChoice.allCases.map { (value: $0, title: $0.title) }
                     )
                 }
-                Row(tr("Accent color"), detail: tr("Switches, sliders and highlights.")) {
-                    AccentPicker(accent: $store.prefs.accent)
-                }
             }
 
-            SettingsSection(tr("Startup")) {
-                LaunchAtLoginRow()
-                ToggleRow(
-                    title: tr("Show the menu bar icon"),
-                    detail: tr("If the icon is missing from the top of the screen, switch this on. macOS keeps an icon hidden once it has been dragged out of the menu bar, and hides icons when the bar is full. Copy Diagnostics says where macOS put it."),
-                    isOn: $store.prefs.showMenuBarIcon
-                )
-                ToggleRow(
-                    title: tr("Show LyricBar in the Dock"),
-                    detail: tr("Makes it easy to find. Click its Dock icon to open Settings. It steps aside in full-screen apps so lyrics can show."),
-                    isOn: $store.prefs.showInDock
-                )
-                ToggleRow(
-                    title: tr("Check for updates automatically"),
-                    detail: tr("Looks at this project's GitHub releases every few hours. Nothing else is sent."),
-                    isOn: $store.prefs.checkForUpdates
-                )
-                ToggleRow(
-                    title: tr("Install updates automatically"),
-                    detail: tr("When a new version is out, LyricBar downloads it, checks it against its published checksum and its signature, installs it and restarts, as soon as nothing is playing (or after half an hour, if something always is). It needs LyricBar to be somewhere you can write to, like Applications."),
-                    isOn: Binding(
-                        get: { store.prefs.autoInstallUpdates && store.prefs.checkForUpdates },
-                        set: { on in
-                            store.prefs.autoInstallUpdates = on
-                            if on { store.prefs.checkForUpdates = true }
-                        }
+            VStack(alignment: .leading, spacing: 0) {
+                HotKeysSettings(store: store)
+
+                CollapsibleSection(tr("More options"), detail: tr("Accent color, the Dock and menu bar icons, a settings file")) {
+                    Row(tr("Accent color"), detail: tr("Switches, sliders and highlights.")) {
+                        AccentPicker(accent: $store.prefs.accent)
+                    }
+                    ToggleRow(
+                        title: tr("Show the menu bar icon"),
+                        detail: tr("If the icon is missing from the top of the screen, switch this on. macOS keeps an icon hidden once it has been dragged out of the menu bar, and hides icons when the bar is full. Copy Diagnostics says where macOS put it."),
+                        isOn: $store.prefs.showMenuBarIcon
                     )
-                )
-            }
-
-            CollapsibleSection(
-                tr("Settings file"),
-                footnote: tr("Keeps your look, hotkeys and per-song timings in a file you can back up or move to another Mac.")
-            ) {
-                Row(tr("Export settings")) {
-                    Button(tr("Export…"), action: exportSettings)
-                        .buttonStyle(PillButtonStyle())
-                }
-                Row(tr("Import settings"), detail: tr("Replaces your current settings.")) {
-                    Button(tr("Import…"), action: importSettings)
-                        .buttonStyle(PillButtonStyle())
-                }
-            }
-
-            SettingsSection(tr("Language")) {
-                Row(tr("Language"), detail: "語言 · 语言") {
-                    MenuPicker(
-                        selection: $store.prefs.language,
-                        options: UILanguage.allCases.map { (value: $0, title: $0.nativeName ?? tr("Same as the system")) },
-                        width: 200
+                    ToggleRow(
+                        title: tr("Show LyricBar in the Dock"),
+                        detail: tr("Makes it easy to find. Click its Dock icon to open Settings. It steps aside in full-screen apps so lyrics can show."),
+                        isOn: $store.prefs.showInDock
                     )
+                    Row(tr("Export settings"), detail: tr("Your look, shortcuts and per-song timings in a file, to back up or move to another Mac.")) {
+                        Button(tr("Export…"), action: actions.exportSettings)
+                            .buttonStyle(PillButtonStyle())
+                    }
+                    Row(tr("Import settings"), detail: tr("Replaces your current settings.")) {
+                        Button(tr("Import…"), action: actions.importSettings)
+                            .buttonStyle(PillButtonStyle())
+                    }
                 }
             }
         }
@@ -673,7 +659,7 @@ private struct FloatingBehavior: View {
                 )
                 ToggleRow(
                     title: tr("Click a line to jump there"),
-                    detail: tr("Jumps the song to that line. Needs timed lyrics. While this is on, the window handles the mouse itself to tell a click from a drag. New, so tell me if dragging feels off."),
+                    detail: tr("Jumps the song to that line. Needs timed lyrics."),
                     isOn: $store.prefs.clickToSeek
                 )
             }
@@ -709,10 +695,17 @@ private struct FloatingLook: View {
                 }
             }
 
-            SettingsSection(tr("Type")) {
+            SettingsSection(tr("Text")) {
                 Row(tr("Font")) {
                     MenuPicker(selection: $store.prefs.fontFamily, options: Self.fontOptions, width: 200)
                 }
+                SliderRow(title: tr("Size"), value: $store.prefs.fontSize, range: 14...72, suffix: " pt")
+                ColorRow(title: tr("Current line"), selection: store.colorBinding(\.activeColor))
+                ColorRow(title: tr("Other lines"), selection: store.colorBinding(\.inactiveColor))
+            }
+
+            VStack(alignment: .leading, spacing: 0) {
+            CollapsibleSection(tr("Text details"), detail: tr("Style, weight, alignment and spacing")) {
                 if store.prefs.fontFamily == "System" {
                     Row(tr("Style")) {
                         SegmentedPicker(
@@ -728,24 +721,19 @@ private struct FloatingLook: View {
                         width: 140
                     )
                 }
-                SliderRow(title: tr("Size"), value: $store.prefs.fontSize, range: 14...72, suffix: " pt")
                 Row(tr("Alignment")) {
                     SegmentedPicker(
                         selection: $store.prefs.textAlign,
                         options: TextAlignChoice.allCases.map { (value: $0, title: $0.title) }
                     )
                 }
-                SliderRow(title: tr("Other lines"), detail: tr("Size relative to the current line."), value: $store.prefs.inactiveScale, range: 0.5...1.0, step: 0.01, suffix: "%", scaled: true)
+                SliderRow(title: tr("Size of the other lines"), detail: tr("Size relative to the current line."), value: $store.prefs.inactiveScale, range: 0.5...1.0, step: 0.01, suffix: "%", scaled: true)
                 SliderRow(title: tr("Line spacing"), value: $store.prefs.lineSpacing, range: 0...30)
-            }
-
-            SettingsSection(tr("Color")) {
-                ColorRow(title: tr("Current line"), selection: store.colorBinding(\.activeColor))
-                ColorRow(title: tr("Other lines"), selection: store.colorBinding(\.inactiveColor))
             }
 
             CollapsibleSection(
                 tr("Window"),
+                detail: tr("What is behind the lyrics"),
                 footnote: store.prefs.backgroundMode == .transparent
                     ? tr("Only the text shows. The text shadow keeps it readable on any wallpaper.")
                     : nil
@@ -763,7 +751,7 @@ private struct FloatingLook: View {
                 }
             }
 
-            CollapsibleSection(tr("Effects")) {
+            CollapsibleSection(tr("Extras"), detail: tr("Word by word, shadow, album art, song title")) {
                 ToggleRow(
                     title: tr("Word by word"),
                     detail: tr("Each word of the current line lights up as it is sung."),
@@ -781,6 +769,7 @@ private struct FloatingLook: View {
                     }
                 }
                 ToggleRow(title: tr("Song title and artist"), isOn: $store.prefs.showTrackHeader)
+            }
             }
 
             HStack {
@@ -882,6 +871,23 @@ private struct TopBarPage: View {
                 case .look:
                 SettingsSection(tr("Text")) {
                     StepperRow(title: tr("Size"), value: $store.prefs.topBarFontSize, range: 9...32, unit: tr(" pt"))
+                    Row(
+                        tr("Word by word"),
+                        detail: tr("Light up brightens each word as it is sung. Reveal shows each word only when it is sung. Needs timed lyrics: lyrics with word timing are followed exactly, others at the pace the song is sung.")
+                    ) {
+                        MenuPicker(
+                            selection: $store.prefs.topBarWordMode,
+                            options: TopBarWordMode.allCases.map { (value: $0, title: $0.title) },
+                            width: 140
+                        )
+                    }
+                    ColorRow(title: tr("Current line"), selection: store.colorBinding(\.topBarTextColor), opacity: false)
+                    if p.topBarShowNext || p.topBarStyle == .island {
+                        ColorRow(title: tr("Next line"), selection: store.colorBinding(\.topBarNextColor))
+                    }
+                }
+
+                CollapsibleSection(tr("More options"), detail: tr("Its own font, and the color of the bar")) {
                     ToggleRow(
                         title: tr("Use a different font here"),
                         detail: p.topBarOwnFont ? nil : tr("The top bar uses the floating window's font."),
@@ -907,19 +913,6 @@ private struct TopBarPage: View {
                             )
                         }
                     }
-                    Row(
-                        tr("Word by word"),
-                        detail: tr("Light up brightens each word as it is sung. Reveal shows each word only when it is sung. Needs timed lyrics: lyrics with word timing are followed exactly, others at the pace the song is sung.")
-                    ) {
-                        MenuPicker(
-                            selection: $store.prefs.topBarWordMode,
-                            options: TopBarWordMode.allCases.map { (value: $0, title: $0.title) },
-                            width: 140
-                        )
-                    }
-                }
-
-                SettingsSection(tr("Colors")) {
                     if p.topBarStyle == .strip {
                         ToggleRow(
                             title: tr("Solid bar across the top"),
@@ -930,10 +923,6 @@ private struct TopBarPage: View {
                     if p.topBarShowBackground || p.topBarStyle == .island {
                         ColorRow(title: tr("Bar color"), selection: store.colorBinding(\.topBarBackgroundColor))
                     }
-                    ColorRow(title: tr("Current line"), selection: store.colorBinding(\.topBarTextColor), opacity: false)
-                    if p.topBarShowNext || p.topBarStyle == .island {
-                        ColorRow(title: tr("Next line"), selection: store.colorBinding(\.topBarNextColor))
-                    }
                     Row(tr("Colors")) {
                         Button(tr("Reset to black and white")) {
                             store.prefs.topBarBackgroundColor = RGBAColor(hex: 0x000000)
@@ -943,7 +932,6 @@ private struct TopBarPage: View {
                         .buttonStyle(PillButtonStyle())
                     }
                 }
-
                 }
             }
         }
@@ -1060,7 +1048,8 @@ private struct FloatingPosition: View {
                     .disabled(store.prefs.anchor == .custom)
             }
 
-            CollapsibleSection(tr("Size"), open: true) {
+            VStack(alignment: .leading, spacing: 0) {
+            CollapsibleSection(tr("Exact size"), detail: tr("The same as pulling the edges on screen")) {
                 SliderRow(title: tr("Width"), value: $store.prefs.overlayWidth, range: 280...1600, step: 10, suffix: " px")
                 SliderRow(title: tr("Height"), value: $store.prefs.overlayHeight, range: 60...500, step: 5, suffix: " px")
             }
@@ -1073,6 +1062,7 @@ private struct FloatingPosition: View {
                         width: 200
                     )
                 }
+            }
             }
         }
     }
@@ -1107,7 +1097,7 @@ private struct FullScreenPage: View {
         SettingsPage(tr("Full screen"), tr("The lyrics across a whole display, for a second monitor, a TV or a party. The lock screen has its own page.")) {
             SettingsSection(
                 tr("Start"),
-                footnote: String(format: tr("Esc closes it. The shortcut is %@, and you can change it under Hotkeys."), store.prefs.hotKey(for: .toggleFullScreen).display)
+                footnote: String(format: tr("Esc closes it. The shortcut is %@, and you can change it under App and shortcuts."), store.prefs.hotKey(for: .toggleFullScreen).display)
             ) {
                 Row(tr("Full-screen lyrics"), detail: tr("Fills the display you choose below with the lyrics of the song that is playing.")) {
                     Button(tr("Open full screen")) { openFullScreen() }
@@ -1575,9 +1565,6 @@ private struct ListeningLanguagesRow: View {
 private struct LyricsPage: View {
     @ObservedObject var store: PreferencesStore
     @ObservedObject var controller: LyricsController
-    var openSearch: () -> Void
-    var importFile: () -> Void
-    var syncLyrics: () -> Void
     @State private var cacheCleared = false
 
     private var lyricsFolderDetail: String {
@@ -1600,141 +1587,105 @@ private struct LyricsPage: View {
     }
 
     var body: some View {
-        SettingsPage(tr("Lyrics"), tr("Timing, language and where lyrics come from.")) {
-            SettingsSection(tr("Timing"), footnote: tr("Positive shows lyrics later, negative earlier. The hotkeys and menu fine-tune a single song on top of this.")) {
-                SliderRow(
-                    title: tr("Offset for all songs"),
-                    detail: tr("Use this if every song feels early or late."),
-                    value: $store.prefs.globalOffset, range: -5...5, step: 0.1, format: "%+.1f", suffix: " s"
-                )
+        SettingsPage(tr("Lyrics"), tr("Timing, language and where lyrics come from. To fix one song, go to Current song.")) {
+            SettingsSection(tr("Timing")) {
                 if #available(macOS 14.2, *) {
                     ToggleRow(
                         title: tr("Listen to the music to line the lyrics up"),
                         detail: tr("LyricBar hears when each word is sung, moves the lyrics there, and remembers it for the next time. Lyrics without times get them this way too. It happens on this Mac: no sound is recorded or sent."),
                         isOn: $store.prefs.listenToAlign
                     )
-                    if store.prefs.listenToAlign {
+                }
+                SliderRow(
+                    title: tr("Offset for all songs"),
+                    detail: tr("Use this if every song feels early or late. Left is earlier, right is later."),
+                    value: $store.prefs.globalOffset, range: -5...5, step: 0.1, format: "%+.1f", suffix: " s"
+                )
+            }
+
+            SettingsSection(tr("Reading the lyrics")) {
+                ToggleRow(title: tr("Romanization"), detail: tr("A line in Latin letters under Japanese, Chinese, Korean, Cyrillic and other scripts, such as pinyin or romaji."), isOn: $store.prefs.showRomanization)
+                #if canImport(Translation)
+                if #available(macOS 15, *) {
+                    TranslationSettings(store: store, controller: controller)
+                }
+                #endif
+            }
+
+            VStack(alignment: .leading, spacing: 0) {
+                if #available(macOS 14.2, *), store.prefs.listenToAlign {
+                    CollapsibleSection(tr("More about listening"), detail: tr("Languages, accuracy, and what it remembers")) {
                         ListeningLanguagesRow()
                         if SpeechModelStore.isForThisMac { SpeechModelRow(isOn: $store.prefs.getSpeechModel) }
                         RememberedTimingRow(controller: controller, timings: controller.songTimings)
                     }
                 }
-                if controller.currentTrackOffset != 0 {
-                    Row(tr("This song")) {
-                        HStack(spacing: 12) {
-                            Text(String(format: "%+.1f s", controller.currentTrackOffset))
-                                .font(.system(size: 12.5))
-                                .monospacedDigit()
-                                .foregroundStyle(UI.textSecondary)
-                            Button(tr("Reset")) { controller.resetTrackOffset() }
-                                .buttonStyle(PillButtonStyle())
-                        }
-                    }
-                }
-            }
 
-            CollapsibleSection(tr("Lines shown")) {
-                StepperRow(title: tr("Previous lines"), value: $store.prefs.linesBefore, range: 0...4)
-                StepperRow(title: tr("Upcoming lines"), value: $store.prefs.linesAfter, range: 0...4)
-                ToggleRow(title: tr("Show ♪ in instrumental breaks"), isOn: $store.prefs.showNoteForGaps)
-            }
-
-            CollapsibleSection(tr("Non-Latin lyrics"), footnote: tr("Transliterates Japanese, Chinese, Korean, Cyrillic and other scripts on your Mac.")) {
-                ToggleRow(title: tr("Romanization"), detail: tr("Show a Latin-alphabet line under non-Latin lyrics."), isOn: $store.prefs.showRomanization)
-            }
-
-            #if canImport(Translation)
-            if #available(macOS 15, *) {
-                TranslationSettings(store: store, controller: controller)
-            }
-            #endif
-
-            SettingsSection(tr("Sources"), footnote: tr("Lyrics come from LRCLIB. With Kugou or Better Lyrics on, lyrics that match LRCLIB's are swapped for the word-timed copy. Unsynced lyrics are spread evenly across the song, so their timing is only approximate.")) {
-                ToggleRow(
-                    title: tr("Hand-timed word-by-word lyrics from AMLL TTML DB"),
-                    detail: tr("A free, public-domain library of lyrics timed word by word by hand and checked by reviewers. The list of songs is downloaded and searched on your Mac; only the one lyric file it needs is fetched from GitHub."),
-                    isOn: $store.prefs.useAMLL
-                )
-                ToggleRow(
-                    title: tr("Word-by-word lyrics from Kugou"),
-                    detail: tr("Lights up each word as it is sung, and finds songs LRCLIB doesn't have. Sends the song's name, artist and length to lyrics.kugou.com."),
-                    isOn: $store.prefs.useKugou
-                )
-                ToggleRow(
-                    title: tr("Apple Music's word-by-word lyrics from Better Lyrics"),
-                    detail: tr("A second source of lyrics that light up word by word, from a free community service. Sends the song's name, artist, album and length to api.betterlyrics.org."),
-                    isOn: $store.prefs.useBetterLyrics
-                )
-                ToggleRow(
-                    title: tr("Look songs up by their names on Apple Music"),
-                    detail: tr("Finds lyrics filed under another name, such as RESCENE for 리센느. Only asked when the usual name finds nothing or no word timing. Sends the song's name and artist to Apple's public search."),
-                    isOn: $store.prefs.useAppleNames
-                )
-                ToggleRow(
-                    title: tr("Vocaloid lyrics from VocaDB"),
-                    detail: tr("Asked when nothing else has the song. Its lyrics are text only, so the words are timed by hearing the song once. Sends the song's name to vocadb.net."),
-                    isOn: $store.prefs.useVocaDB
-                )
-                Row(tr("Lyrics folder"), detail: lyricsFolderDetail) {
-                    HStack(spacing: 8) {
-                        if !store.prefs.lyricsFolder.isEmpty {
-                            Button(tr("Stop using it")) { store.prefs.lyricsFolder = "" }
-                                .buttonStyle(PillButtonStyle())
-                        }
-                        Button(tr("Choose…"), action: chooseLyricsFolder)
-                            .buttonStyle(PillButtonStyle())
-                    }
+                CollapsibleSection(tr("Lines shown"), detail: tr("How many lines show before and after the current one")) {
+                    StepperRow(title: tr("Previous lines"), value: $store.prefs.linesBefore, range: 0...4)
+                    StepperRow(title: tr("Upcoming lines"), value: $store.prefs.linesAfter, range: 0...4)
+                    ToggleRow(title: tr("Show ♪ in instrumental breaks"), isOn: $store.prefs.showNoteForGaps)
                 }
-                if !store.prefs.lyricsFolder.isEmpty {
-                    ToggleRow(
-                        title: tr("Save the lyrics I find into it"),
-                        detail: tr("Writes each timed song as \"Artist - Title.lrc\". A file that is already there is never replaced."),
-                        isOn: $store.prefs.saveLyricsToFolder
-                    )
-                }
-                ToggleRow(
-                    title: tr("Also search NetEase Cloud Music"),
-                    detail: tr("Helps with Chinese songs LRCLIB doesn't have. Sends the song's name and artist to music.163.com."),
-                    isOn: $store.prefs.useNetEase
-                )
-            }
 
-            // What to do when this song's lyrics are wrong, early or missing.
-            CollapsibleSection(tr("Fix this song's lyrics")) {
-                Row(tr("Reload lyrics"), detail: tr("Look for this song's lyrics again. Shortcut: ⌘R.")) {
-                    Button(tr("Reload")) { controller.reloadLyrics() }
-                        .buttonStyle(PillButtonStyle())
-                        .disabled(controller.snapshot == nil || controller.demoMode)
-                }
-                Row(tr("Wrong lyrics?"), detail: tr("Search LRCLIB and pick the right match for this song, for example the Mandarin or the Cantonese version.")) {
-                    Button(tr("Find lyrics…"), action: openSearch)
-                        .buttonStyle(PillButtonStyle())
-                        .disabled(controller.snapshot == nil || controller.demoMode)
-                }
-                Row(
-                    tr("Share a timing fix"),
-                    detail: tr("After you correct a song's timing here, upload the fix to LRCLIB so it is right for everyone. Nothing is sent unless you confirm.")
+                CollapsibleSection(
+                    tr("Sources"),
+                    detail: tr("Where lyrics are looked up, and your own lyrics folder"),
+                    footnote: tr("Lyrics come from LRCLIB first. More sources find more songs and time more of them word by word. Each is only sent the song's name, artist, album and length.")
                 ) {
-                    Button(tr("Share…")) { controller.shareTimingFix() }
-                        .buttonStyle(PillButtonStyle())
-                        .disabled(controller.timingFix == nil)
-                }
-                Row(tr("Time them yourself"), detail: tr("Play the song and press Space as each line starts. For songs whose lyrics have no timing, or the wrong one.")) {
-                    Button(tr("Start…"), action: syncLyrics)
-                        .buttonStyle(PillButtonStyle())
-                        .disabled(controller.snapshot == nil || controller.demoMode)
-                }
-                Row(tr("Have a lyrics file?"), detail: tr("Use a .lrc or .txt file for this song.")) {
-                    Button(tr("Import…"), action: importFile)
-                        .buttonStyle(PillButtonStyle())
-                        .disabled(controller.snapshot == nil || controller.demoMode)
-                }
-                Row(tr("Lyrics cache")) {
-                    Button(cacheCleared ? tr("Cleared") : tr("Clear cache")) {
-                        controller.clearCache()
-                        cacheCleared = true
+                    ToggleRow(
+                        title: tr("Hand-timed word-by-word lyrics from AMLL TTML DB"),
+                        detail: tr("Timed by hand and checked by reviewers. The list of songs is searched on your Mac."),
+                        isOn: $store.prefs.useAMLL
+                    )
+                    ToggleRow(
+                        title: tr("Word-by-word lyrics from Kugou"),
+                        detail: tr("Times every word, and has songs LRCLIB doesn't. Asks lyrics.kugou.com."),
+                        isOn: $store.prefs.useKugou
+                    )
+                    ToggleRow(
+                        title: tr("Apple Music's word-by-word lyrics from Better Lyrics"),
+                        detail: tr("From a free community service. Asks api.betterlyrics.org."),
+                        isOn: $store.prefs.useBetterLyrics
+                    )
+                    ToggleRow(
+                        title: tr("Look songs up by their names on Apple Music"),
+                        detail: tr("Finds lyrics filed under another name, such as RESCENE for 리센느. Asks Apple's public search."),
+                        isOn: $store.prefs.useAppleNames
+                    )
+                    ToggleRow(
+                        title: tr("Also search NetEase Cloud Music"),
+                        detail: tr("Helps with Chinese songs. Asks music.163.com."),
+                        isOn: $store.prefs.useNetEase
+                    )
+                    ToggleRow(
+                        title: tr("Vocaloid lyrics from VocaDB"),
+                        detail: tr("Text only, so the words are timed by hearing the song once. Asks vocadb.net."),
+                        isOn: $store.prefs.useVocaDB
+                    )
+                    Row(tr("Lyrics folder"), detail: lyricsFolderDetail) {
+                        HStack(spacing: 8) {
+                            if !store.prefs.lyricsFolder.isEmpty {
+                                Button(tr("Stop using it")) { store.prefs.lyricsFolder = "" }
+                                    .buttonStyle(PillButtonStyle())
+                            }
+                            Button(tr("Choose…"), action: chooseLyricsFolder)
+                                .buttonStyle(PillButtonStyle())
+                        }
                     }
-                    .buttonStyle(PillButtonStyle())
+                    if !store.prefs.lyricsFolder.isEmpty {
+                        ToggleRow(
+                            title: tr("Save the lyrics I find into it"),
+                            detail: tr("Writes each timed song as \"Artist - Title.lrc\". A file that is already there is never replaced."),
+                            isOn: $store.prefs.saveLyricsToFolder
+                        )
+                    }
+                    Row(tr("Lyrics cache"), detail: tr("Lyrics already found, kept so they show at once.")) {
+                        Button(cacheCleared ? tr("Cleared") : tr("Clear cache")) {
+                            controller.clearCache()
+                            cacheCleared = true
+                        }
+                        .buttonStyle(PillButtonStyle())
+                    }
                 }
             }
         }
@@ -1769,29 +1720,26 @@ private struct RememberedTimingRow: View {
     }
 }
 
-// MARK: - Hotkeys
+// MARK: - Shortcuts
 
-private struct HotKeysPage: View {
+private struct HotKeysSettings: View {
     @ObservedObject var store: PreferencesStore
 
     var body: some View {
-        SettingsPage(tr("Hotkeys"), tr("Command shortcuts that work in any app.")) {
-            SettingsSection(tr("Where they work"), footnote: tr("A global shortcut replaces the same shortcut in the app in front, such as ⌘R in a browser. Limit them to your music app and LyricBar to leave your other apps alone.")) {
-                ToggleRow(title: tr("Enable global hotkeys"), isOn: $store.prefs.hotKeysEnabled)
+        CollapsibleSection(
+            tr("Keyboard shortcuts"),
+            detail: tr("Shortcuts that work in any app"),
+            footnote: tr("Click a shortcut, then press the new combination. It needs ⌘, ⌃ or ⌥. Esc cancels.")
+        ) {
+            ToggleRow(title: tr("Enable global hotkeys"), isOn: $store.prefs.hotKeysEnabled)
+            if store.prefs.hotKeysEnabled {
                 ToggleRow(
                     title: String(format: tr("Only when %@ or LyricBar is in front"), store.prefs.musicApp.displayName),
                     detail: tr("Leaves ⌘R, ⌘T, ⌘L and the like working in your other apps."),
                     isOn: $store.prefs.hotKeysOnlyWithSpotify
                 )
-                .opacity(store.prefs.hotKeysEnabled ? 1 : 0.4)
-                .disabled(!store.prefs.hotKeysEnabled)
-            }
-
-            SettingsSection(tr("Shortcuts"), footnote: tr("Click a shortcut, then press the new combination. It needs ⌘, ⌃ or ⌥. Esc cancels.")) {
                 ForEach(HotKeyAction.allCases) { action in
                     HotKeyRow(action: action, store: store)
-                        .opacity(store.prefs.hotKeysEnabled ? 1 : 0.4)
-                        .disabled(!store.prefs.hotKeysEnabled)
                 }
             }
         }
@@ -1880,9 +1828,9 @@ private struct HotKeyRow: View {
     }
 }
 
-// MARK: - About
+// MARK: - Version and help
 
-private struct AboutPage: View {
+private struct AboutCard: View {
     var copyDiagnostics: () -> Void
     var showWelcome: () -> Void
     var reportProblem: () -> Void
@@ -1893,57 +1841,41 @@ private struct AboutPage: View {
     }
 
     var body: some View {
-        VStack(spacing: 0) {
-            Spacer(minLength: 0)
-            BrandMark(size: 104)
-            Text("LyricBar")
-                .font(UI.title(32))
-                .tracking(-0.4)
-                .foregroundStyle(UI.textPrimary)
-                .padding(.top, 18)
-            Text(String(format: tr("Version %@"), version))
-                .font(.system(size: 12.5))
-                .foregroundStyle(UI.textTertiary)
-                .padding(.top, 2)
-            UpdateRow()
-                .padding(.top, 14)
-            Text(tr("Synced lyrics for Spotify, Apple Music and YouTube, on your desktop."))
-                .font(.system(size: 13.5))
-                .foregroundStyle(UI.textSecondary)
-                .padding(.top, 14)
-            MadeByLink(size: 12.5)
-                .padding(.top, 8)
-
-            HStack(spacing: 10) {
-                Button("GitHub") { open("https://github.com/ethanyen-nthu/LyricBar") }
+        VStack(alignment: .leading, spacing: 16) {
+            HStack(alignment: .center, spacing: 16) {
+                BrandMark(size: 56)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("LyricBar")
+                        .font(UI.title(22))
+                        .tracking(-0.3)
+                        .foregroundStyle(UI.textPrimary)
+                    Text(String(format: tr("Version %@"), version))
+                        .font(.system(size: 12.5))
+                        .foregroundStyle(UI.textTertiary)
+                }
+                Spacer(minLength: 12)
+                UpdateRow()
+            }
+            WrapLayout(spacing: 8) {
+                Button(tr("Welcome guide")) { showWelcome() }
                     .buttonStyle(PillButtonStyle())
                 Button(tr("Report a problem")) { reportProblem() }
-                    .buttonStyle(PillButtonStyle())
-                Button("LRCLIB") { open("https://lrclib.net") }
-                    .buttonStyle(PillButtonStyle())
-            }
-            .padding(.top, 22)
-
-            HStack(spacing: 10) {
-                Button(tr("Welcome guide")) { showWelcome() }
                     .buttonStyle(PillButtonStyle())
                 Button(copied ? tr("Copied. Paste it into your message") : tr("Copy diagnostics")) {
                     copyDiagnostics()
                     copied = true
                 }
                 .buttonStyle(PillButtonStyle())
+                Button("GitHub") { open("https://github.com/ethanyen-nthu/LyricBar") }
+                    .buttonStyle(PillButtonStyle())
             }
-            .padding(.top, 10)
-
             Text(tr("Lyrics come from LRCLIB, a community database, and belong to their rights holders. LyricBar is free software under the GNU GPL v3 and isn't affiliated with Spotify or Apple."))
                 .font(.system(size: 11.5))
                 .foregroundStyle(UI.textTertiary)
-                .multilineTextAlignment(.center)
-                .frame(maxWidth: 380)
-                .padding(.top, 26)
-            Spacer(minLength: 0)
+                .fixedSize(horizontal: false, vertical: true)
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .settingsAnchor(tr("Version and help"))
     }
 
     private func open(_ string: String) {

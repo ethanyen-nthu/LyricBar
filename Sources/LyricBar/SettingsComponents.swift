@@ -274,13 +274,16 @@ enum SettingsDisclosure {
 /// row opens it. Nothing in it is removed: it is the same rows as in `SettingsSection`.
 struct CollapsibleSection<Content: View>: View {
     let title: String
+    let detail: String?
     let footnote: String?
     let content: Content
     @State private var isOpen: Bool
     @State private var hovering = false
 
-    init(_ title: String, footnote: String? = nil, open: Bool = false, @ViewBuilder content: () -> Content) {
+    /// `detail` says what is inside while it is closed, or what is on in there.
+    init(_ title: String, detail: String? = nil, footnote: String? = nil, open: Bool = false, @ViewBuilder content: () -> Content) {
         self.title = title
+        self.detail = detail
         self.footnote = footnote
         self.content = content()
         _isOpen = State(initialValue: open || SettingsDisclosure.openAll)
@@ -294,7 +297,7 @@ struct CollapsibleSection<Content: View>: View {
         VStack(alignment: .leading, spacing: 0) {
             // One row that stays put: clicking anywhere on it opens and closes the group.
             Button(action: toggle) {
-                Row(title) {
+                Row(title, detail: detail) {
                     Image(systemName: "chevron.right")
                         .font(.system(size: 10.5, weight: .semibold))
                         .foregroundStyle(hovering ? UI.textPrimary : UI.textTertiary)
@@ -960,23 +963,20 @@ struct ScreenPicker: View {
 // MARK: - Sidebar
 
 enum SettingsTab: String, CaseIterable, Identifiable {
-    case general, currentSong, music, sound, floating, topBar, lockScreen, fullScreen, lyrics, hotkeys, app, about
+    case general, currentSong, lyrics, sound, floating, topBar, lockScreen, fullScreen, app
     var id: String { rawValue }
 
     var title: String {
         switch self {
         case .general: return tr("General")
         case .currentSong: return tr("Current song")
-        case .music: return tr("Music")
         case .sound: return tr("Sound")
         case .floating: return tr("Floating window")
         case .topBar: return tr("Top bar")
         case .lockScreen: return tr("Lock screen")
         case .fullScreen: return tr("Full screen")
         case .lyrics: return tr("Lyrics")
-        case .hotkeys: return tr("Hotkeys")
-        case .app: return tr("App")
-        case .about: return tr("About")
+        case .app: return tr("App and shortcuts")
         }
     }
 
@@ -984,26 +984,23 @@ enum SettingsTab: String, CaseIterable, Identifiable {
         switch self {
         case .general: return "slider.horizontal.3"
         case .currentSong: return "music.note.list"
-        case .music: return "music.note"
         case .sound: return "slider.vertical.3"
         case .floating: return "macwindow.on.rectangle"
         case .topBar: return "rectangle.topthird.inset.filled"
         case .lockScreen: return "lock"
         case .fullScreen: return "display"
         case .lyrics: return "text.quote"
-        case .hotkeys: return "command"
-        case .app: return "macwindow"
-        case .about: return "info.circle"
+        case .app: return "command"
         }
     }
 
     /// The pages in the sidebar's groups: the basics, then one page for each place lyrics show,
-    /// then the rest.
+    /// then the app itself. What few people change is in folded groups on these pages, not on pages of its own.
     static var groups: [(title: String?, tabs: [SettingsTab])] {
         [
-            (nil, [.general, .currentSong, .lyrics, .music, .sound]),
+            (nil, [.general, .currentSong, .lyrics, .sound]),
             (tr("Where lyrics show"), [.floating, .topBar, .lockScreen, .fullScreen]),
-            (tr("More"), [.hotkeys, .app, .about]),
+            (tr("LyricBar itself"), [.app]),
         ]
     }
 }
@@ -1148,7 +1145,7 @@ struct SettingsSidebar: View {
 
             ConnectionBadge(controller: controller, store: store, showGeneral: {
                 router.query = ""
-                router.tab = .music
+                router.tab = .general
             })
                 .padding(.horizontal, 12)
                 .padding(.top, 10)

@@ -1469,7 +1469,8 @@ final class LyricsController: ObservableObject {
         // Lyrics that were chosen by what is sung can be timed to any recording of the song.
         let chosen = pickedByEar.contains(id)
         let duration: Double = snapshot?.duration ?? 0
-        let widest: ClosedRange<Double> = performance || chosen ? -60...90 : (video ? LyricAlignment.range : AudioListening.songRange)
+        // A song of a long video can have lost its start to the one before it, or begin later than its list says.
+        let widest: ClosedRange<Double> = performance || chosen ? -60...90 : (video ? LyricAlignment.range : id.hasPrefix("ytchapter:") ? -30...30 : AudioListening.songRange)
         let range: ClosedRange<Double> = ShiftCheck.allowed(widest, lines: plain.map { (time: $0.time, text: $0.text) }, duration: chosen ? 0 : duration)
         let mark = SongTiming.fingerprint(of: plain)
         // Words heard before need not be heard again. Ones that came with the lyrics are heard too, to see whether they fit this recording.

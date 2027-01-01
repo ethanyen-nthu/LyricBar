@@ -84,6 +84,15 @@ final class SongListReaderTests: XCTestCase {
         XCTAssertTrue(LyricsProvider.isListed(record("Get You The Moon (Slowed)", "Aster, Bay", 250), song, length: 228))
         XCTAssertTrue(LyricsProvider.isListed(record("Paper Moon", "Bay", 201), ListedSong(title: "Paper Moon", artist: ""), length: 200))
         XCTAssertFalse(LyricsProvider.isListed(record("Paper Moon", "Bay", 240), ListedSong(title: "Paper Moon", artist: ""), length: 200))
+        func other(_ by: String, _ wanted: String) -> Bool { LyricsProvider.isBySomeoneElse(record("x", by, 1), than: wanted) }
+        XCTAssertTrue(other("Bay", "Aster"))
+        XCTAssertTrue(other("某乙", "某甲"))
+        XCTAssertFalse(other("Aster, Bay", "Bay & Cove"))
+        XCTAssertFalse(other("某乙", "Aster"), "a singer can have a name in each script")
+        XCTAssertTrue(LyricsProvider.isAnotherSong(record("只談風月", "某甲", 1), than: "一生一世"))
+        XCTAssertFalse(LyricsProvider.isAnotherSong(record("Paper Moon", "Aster", 1), than: "papermoon (slowed)"))
+        XCTAssertFalse(LyricsProvider.isAnotherSong(record("Moon Boat", "Aster", 1), than: "月船"))
+        XCTAssertEqual(SongListReader.clean("K!te H!gh"), "Kite High")
         XCTAssertEqual(SpeedVariant.plainTitle("AURA (super slowed + reverb)"), "AURA")
     }
 

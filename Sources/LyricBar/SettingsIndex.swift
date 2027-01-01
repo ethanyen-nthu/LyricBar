@@ -48,7 +48,7 @@ enum SettingsIndex {
         fixed + HotKeyAction.allCases.map {
             // "toggleTopBar" also says it in English when the interface is in another language.
             let spelled = $0.rawValue.reduce(into: "") { text, letter in text += letter.isUppercase ? " \(letter)" : String(letter) }
-            return SettingsItem(key: $0.title, tab: .hotkeys, section: "Shortcuts", words: "shortcut key keyboard hotkey command " + spelled)
+            return SettingsItem(key: $0.title, tab: .app, section: "Keyboard shortcuts", fallback: "Enable global hotkeys", words: "shortcut key keyboard hotkey command " + spelled)
         }
     }
 
@@ -63,71 +63,81 @@ enum SettingsIndex {
     private static let fixed: [SettingsItem] = groups.flatMap { $0 }
 
     private static let groups: [[SettingsItem]] = [
-        on(.general, nil, "Master switch", [
+        on(.general, nil, nil, [
             row("LyricBar On", "power disable enable off quit stop everything master 開關 開啟 關閉"),
+        ]),
+        on(.general, nil, "Where you listen", [
+            row("Where you listen", "spotify apple music itunes player source app connect 播放器 youtube chrome safari brave edge arc vivaldi web browser tab javascript follow music 瀏覽器"),
         ]),
         on(.general, nil, "Where do you want lyrics?", [
             row("Where do you want lyrics?", "display place show floating window top bar notch 位置 顯示"),
         ]),
-        on(.general, nil, "When both are on", [
-            row("Hide the floating window while the top bar shows", "duplicate both twice", or: "Where do you want lyrics?"),
-        ]),
-        on(.general, nil, "Visibility", [
+        on(.general, nil, "When lyrics hide", [
             row("Hide when paused", "pause stop disappear"),
             row("Hide when a song has no lyrics", "missing not found empty"),
-        ]),
-        on(.general, nil, "Hide in these apps", [
-            row("Add an app", "hide zoom keynote meeting presentation game exclude block apps 隱藏"),
+            row("Hide the floating window while the top bar shows", "duplicate both twice", or: "Hide when paused"),
+            row("Hide in these apps", "hide zoom keynote meeting presentation game exclude block apps 隱藏"),
         ]),
         on(.general, nil, "Menu bar", [
             row("Open a player panel when clicking the menu bar icon", "menubar player controls dropdown popover click"),
             row("Show the current line in the menu bar", "menubar text ticker scrolling 選單列"),
         ]),
-        on(.general, nil, "Try it", [
-            row("Show demo lyrics", "sample test preview example"),
+        on(.general, nil, "More about your music", [
+            row("Follow whichever app is playing", "switch automatic spotify apple music both"),
+            row("Other music sites", "web tidal deezer soundcloud kkbox amazon bandcamp website", or: "Where you listen"),
+            row("More sites", "add website url domain", or: "Where you listen"),
+            row("Skip videos that aren't music", "youtube podcast tutorial ignore", or: "Where you listen"),
+            row("Read the comments for a song list", "youtube mix playlist tracklist timestamps pinned", or: "Where you listen"),
+            row("Use the video's own captions", "youtube subtitles cc 字幕", or: "Where you listen"),
+            row("Line the lyrics up with the video", "youtube sync timing intro mv", or: "Where you listen"),
         ]),
         on(.currentSong, nil, nil, [
-            row("Current song", "now playing resync line up reload cover artwork whole lyrics copy wrong 歌曲 同步"),
+            row("Current song", "now playing resync line up reload cover artwork whole lyrics copy wrong incorrect different version find search match refresh retry 歌曲 同步"),
         ]),
-        on(.music, nil, "Where you listen", [
-            row("Where you listen", "spotify apple music itunes player source app connect 播放器"),
-        ]),
-        on(.music, nil, "Switching", [
-            row("Follow whichever app is playing", "switch automatic spotify apple music both"),
-        ]),
-        on(.music, nil, "Music in the browser", [
-            row("Follow music in the browser", "youtube chrome safari brave edge arc vivaldi web video tab javascript 瀏覽器"),
-            row("Other music sites", "web tidal deezer soundcloud kkbox amazon bandcamp website", or: "Follow music in the browser"),
-            row("More sites", "add website url domain", or: "Follow music in the browser"),
-            row("Use the video's own captions", "youtube subtitles cc 字幕", or: "Follow music in the browser"),
-            row("Line the lyrics up with the video", "youtube sync timing intro mv", or: "Follow music in the browser"),
-            row("Skip videos that aren't music", "youtube podcast tutorial ignore", or: "Follow music in the browser"),
-            row("Read the comments for a song list", "youtube mix playlist tracklist timestamps pinned", or: "Follow music in the browser"),
-        ]),
-        on(.music, nil, "Apple Music's equalizer", [
-            row("Apple Music's equalizer", "eq bass treble preset itunes sound mode"),
+        on(.currentSong, nil, "Fix this song's lyrics", [
+            row("Have a lyrics file?", "import lrc txt load", or: "Current song"),
+            row("Time them yourself", "sync manual tap space timing", or: "Current song"),
+            row("Share a timing fix", "upload lrclib contribute correct", or: "Current song"),
         ]),
         on(.sound, nil, nil, [
             row("Sound effects", "on off switch all compare original bypass master disable mute 開關 音效 原音"),
-            row("Quick looks", "preset dreamy slowed reverb karaoke concert effect one tap 效果"),
+            row("Quick looks", "preset dreamy slowed reverb karaoke concert cinema movie film theater games podcast night party live effect one tap 效果"),
             row("Play the sound on", "output device airpods bluetooth speaker headphones earphones airplay display export audio 輸出 耳機 喇叭 藍牙"),
+        ]),
+        on(.sound, nil, "Bass and tone", [
+            row("Bass boost", "punch kick sub low end 808 thump drums heavy 低音 重低音"),
+            row("Equalizer", "eq bass treble boost bands frequency preset rock pop loudness 低音 高音"),
+            row("Lo-fi", "lofi tape vintage warm vinyl"),
+            row("Muffled", "next room low pass underwater club"),
+        ]),
+        on(.sound, nil, "Apple Music's equalizer", [
+            row("Apple Music's equalizer", "itunes preset sound mode", or: "Equalizer"),
+        ]),
+        on(.sound, nil, "Space around you", [
+            row("Surround", "cinema movie film theater home theatre dolby atmos 5.1 speakers 環繞 電影 劇院"),
+            row("Wider sound", "stereo width wide spacious"),
+            row("Reverb", "echo hall room cathedral space 混響 迴音"),
+            row("8D audio", "surround spatial rotate circle headphones 3d 環繞"),
+        ]),
+        on(.sound, nil, "Voices and key", [
+            row("Clear voices", "dialogue dialog speech podcast movie film hear words mumble louder 對白 人聲"),
+            row("Vocal remover", "karaoke instrumental remove singer voice sing along 伴奏 去人聲"),
+            row("Harmony", "harmonize harmonies choir third fifth octave second voice backing vocals sing along 和聲 合聲 合唱"),
+            row("Pitch", "key tone semitone transpose lower raise higher deeper c major d major minor scale sing nightcore 升降調 變調"),
+        ]),
+        on(.sound, nil, "Loudness and noise", [
+            row("Late night", "compress dynamic range loud quiet movie neighbours sleeping 夜間"),
+            row("Block out noise", "noise cancelling cancellation anc brown pink white rain sleep focus study background mask quiet parts 降噪 白噪音 雨聲"),
+            row("Noise cancelling on your AirPods", "anc active noise cancellation transparency 降噪", or: "Block out noise"),
+            row("Keep the volume steady", "loudness quiet normalize level louder 音量"),
+        ]),
+        on(.sound, nil, "Speed", [
+            row("Video speed", "slow slowed fast sped up tempo rate youtube playback 速度"),
+        ]),
+        on(.sound, nil, "Sound quality", [
             row("Tune for your headphones", "quality better sound airpods sony bose beats sennheiser autoeq correction harman headphone 耳機 音質"),
             row("Clearest sound", "quality better detail clean lossless hifi 音質"),
             row("What limits it now", "quality bluetooth aac lossless spotify very high normalize call microphone 音質"),
-            row("Noise cancelling on your AirPods", "anc active noise cancellation transparency 降噪", or: "Block out noise"),
-            row("Bass boost", "punch kick sub low end 808 thump drums heavy 低音 重低音"),
-            row("Harmony", "harmonize harmonies choir third fifth octave second voice backing vocals sing along 和聲 合聲 合唱"),
-            row("Equalizer", "eq bass treble boost bands frequency preset rock pop loudness 低音 高音"),
-            row("8D audio", "surround spatial rotate circle headphones 3d 環繞"),
-            row("Reverb", "echo hall room cathedral space 混響 迴音"),
-            row("Lo-fi", "lofi tape vintage warm vinyl"),
-            row("Muffled", "next room low pass underwater club"),
-            row("Vocal remover", "karaoke instrumental remove singer voice sing along 伴奏 去人聲"),
-            row("Wider sound", "stereo width wide spacious"),
-            row("Pitch", "key tone semitone transpose lower raise higher deeper c major d major minor scale sing nightcore 升降調 變調"),
-            row("Block out noise", "noise cancelling cancellation anc brown pink white rain sleep focus study background mask quiet parts 降噪 白噪音 雨聲"),
-            row("Keep the volume steady", "loudness quiet normalize level louder 音量"),
-            row("Video speed", "slow slowed fast sped up tempo rate youtube playback 速度"),
         ]),
         on(.floating, nil, "Show", [
             row("Show the floating window", "overlay desktop lyrics on off widget"),
@@ -135,24 +145,25 @@ enum SettingsIndex {
         on(.floating, "look", "Theme", [
             row("Theme", "noir champagne frosted minimal amber style skin preset 主題"),
         ]),
-        on(.floating, "look", "Type", [
+        on(.floating, "look", "Text", [
             row("Font", "typeface family letters 字型"),
+            row("Size", "font text bigger smaller large 字體大小"),
+            row("Current line", "text color colour highlight sung 顏色"),
+            row("Other lines", "text color colour previous next inactive 顏色"),
+        ]),
+        on(.floating, "look", "Text details", [
             row("Style", "font serif rounded monospaced design", or: "Font"),
             row("Weight", "font bold thin heavy thick 粗體"),
-            row("Size", "font text bigger smaller large 字體大小"),
             row("Alignment", "left center right centre align"),
-            row("Other lines", "size previous next inactive smaller"),
+            row("Size of the other lines", "previous next inactive smaller"),
             row("Line spacing", "gap leading distance between lines 行距"),
-        ]),
-        on(.floating, "look", "Color", [
-            row("Color", "colour text highlight sung current line 顏色"),
         ]),
         on(.floating, "look", "Window", [
             row("Background", "blur glass transparent solid 背景"),
             row("Background opacity", "transparency see through 透明度", or: "Background"),
             row("Corner radius", "round rounded corners", or: "Background"),
         ]),
-        on(.floating, "look", "Effects", [
+        on(.floating, "look", "Extras", [
             row("Word by word", "karaoke highlight sung follow"),
             row("Text shadow", "drop shadow readable glow"),
             row("Album art", "cover artwork picture image 封面"),
@@ -166,7 +177,7 @@ enum SettingsIndex {
             row("Placement", "position corner top bottom left right center middle move 位置"),
             row("Distance from edge", "margin offset padding", or: "Placement"),
         ]),
-        on(.floating, "position", "Size", [
+        on(.floating, "position", "Exact size", [
             row("Width", "wide narrow resize"),
             row("Height", "tall short resize"),
         ]),
@@ -193,17 +204,18 @@ enum SettingsIndex {
             row("Keep each line on its side", "swing alternate", or: "Show the next line"),
         ]),
         on(.topBar, "look", "Text", [
+            row("Size", "font text bigger smaller large 字體大小"),
+            row("Word by word", "karaoke highlight sung"),
+            row("Current line", "text color colour highlight sung"),
+            row("Next line", "text color colour upcoming", or: "Current line"),
+        ]),
+        on(.topBar, "look", "More options", [
             row("Use a different font here", "typeface own"),
             row("Font", "typeface family letters", or: "Use a different font here"),
             row("Style", "font serif rounded", or: "Use a different font here"),
             row("Weight", "font bold thin", or: "Use a different font here"),
-            row("Word by word", "karaoke highlight sung"),
-        ]),
-        on(.topBar, "look", "Colors", [
-            row("Solid bar across the top", "background black fill"),
-            row("Bar color", "colour background", or: "Solid bar across the top"),
-            row("Current line", "text color colour highlight sung"),
-            row("Next line", "text color colour upcoming", or: "Current line"),
+            row("Solid bar across the top", "background black fill", or: "Use a different font here"),
+            row("Bar color", "colour background", or: "Use a different font here"),
             row("Colors", "colour text highlight reset"),
         ]),
         on(.lockScreen, nil, "Show", [
@@ -277,24 +289,24 @@ enum SettingsIndex {
             row("Close the moment anything moves", "mouse wake", or: "Open full screen when idle"),
         ]),
         on(.lyrics, nil, "Timing", [
+            row("Listen to the music to line the lyrics up", "sync timing microphone speech recognition align automatic accurate wrong late early 同步"),
             row("Offset for all songs", "delay sync early late timing latency 延遲 時間"),
+        ]),
+        on(.lyrics, nil, "More about listening", [
             row("Languages it can hear", "listening dictation speech chinese japanese korean english download add 聽寫", or: "Listen to the music to line the lyrics up"),
             row("Hear words as exactly as possible", "word timing accuracy network model large download megabytes better precise 準確 逐字", or: "Listen to the music to line the lyrics up"),
             row("Remembered timing", "forget saved sync listening song learned reset 記住 忘記", or: "Listen to the music to line the lyrics up"),
-            row("Listen to the music to line the lyrics up", "sync timing microphone speech recognition align automatic accurate wrong late early 同步"),
+        ]),
+        on(.lyrics, nil, "Reading the lyrics", [
+            row("Romanization", "pinyin romaji latin pronunciation chinese japanese korean 拼音 羅馬字"),
+            row("Translate lyrics", "translation language english chinese 翻譯"),
+            row("Translate into", "translation language target", or: "Translate lyrics"),
+            row("Show in the floating window", "translation overlay", or: "Translate lyrics"),
         ]),
         on(.lyrics, nil, "Lines shown", [
             row("Previous lines", "how many number before"),
             row("Upcoming lines", "how many number after next"),
             row("Show ♪ in instrumental breaks", "note music gap"),
-        ]),
-        on(.lyrics, nil, "Non-Latin lyrics", [
-            row("Romanization", "pinyin romaji latin pronunciation chinese japanese korean 拼音 羅馬字"),
-        ]),
-        on(.lyrics, nil, "Translation", [
-            row("Translate lyrics", "translation language english chinese 翻譯"),
-            row("Translate into", "translation language target", or: "Translate lyrics"),
-            row("Show in the floating window", "translation overlay", or: "Translate lyrics"),
         ]),
         on(.lyrics, nil, "Sources", [
             row("Hand-timed word-by-word lyrics from AMLL TTML DB", "karaoke source"),
@@ -305,38 +317,24 @@ enum SettingsIndex {
             row("Lyrics folder", "lrc files own local import"),
             row("Save the lyrics I find into it", "export download lrc file backup", or: "Lyrics folder"),
             row("Also search NetEase Cloud Music", "source chinese 網易雲"),
-        ]),
-        on(.lyrics, nil, "Fix this song's lyrics", [
-            row("Reload lyrics", "refresh again search retry"),
-            row("Wrong lyrics?", "incorrect different version find search match"),
-            row("Share a timing fix", "upload lrclib contribute correct"),
-            row("Time them yourself", "sync manual tap space timing"),
-            row("Have a lyrics file?", "import lrc txt load"),
             row("Lyrics cache", "clear delete storage saved"),
         ]),
-        on(.hotkeys, nil, "Where they work", [
+        on(.app, nil, nil, [
+            row("Version and help", "about update help bug report problem diagnostics github welcome guide contact license 關於 問題"),
+            row("New versions", "update automatically check install upgrade 更新"),
+            row("Open at login", "start startup boot launch automatically 開機 登入"),
+            row("Language", "english chinese japanese korean traditional simplified translate interface 語言 中文"),
+            row("Appearance", "dark light mode theme night 深色 淺色"),
+        ]),
+        on(.app, nil, "Keyboard shortcuts", [
             row("Enable global hotkeys", "keyboard shortcuts keys disable 快捷鍵"),
         ]),
-        on(.app, nil, "Interface", [
-            row("Appearance", "dark light mode theme night 深色 淺色"),
+        on(.app, nil, "More options", [
             row("Accent color", "colour highlight black white gold blue 強調色"),
-        ]),
-        on(.app, nil, "Startup", [
-            row("Open at login", "start startup boot launch automatically 開機 登入"),
             row("Show the menu bar icon", "menubar missing hidden icon"),
             row("Show LyricBar in the Dock", "dock icon"),
-            row("Check for updates automatically", "update version new"),
-            row("Install updates automatically", "update version upgrade 更新"),
-        ]),
-        on(.app, nil, "Settings file", [
             row("Export settings", "backup save move transfer"),
             row("Import settings", "restore backup load transfer"),
-        ]),
-        on(.app, nil, nil, [
-            row("Language", "english chinese japanese korean traditional simplified translate interface 語言 中文"),
-        ]),
-        on(.about, nil, nil, [
-            row("About", "version update help bug report problem diagnostics github welcome guide contact license 關於 問題"),
         ]),
     ]
 }

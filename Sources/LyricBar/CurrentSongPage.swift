@@ -37,6 +37,8 @@ struct CurrentSongPage: View {
     @ObservedObject var store: PreferencesStore
     @ObservedObject var controller: LyricsController
     var findAnother: () -> Void
+    var importFile: () -> Void = {}
+    var syncLyrics: () -> Void = {}
     @State private var copied = false
 
     var body: some View {
@@ -84,6 +86,39 @@ struct CurrentSongPage: View {
                     .disabled(controller.lines.isEmpty)
                     Spacer(minLength: 0)
                 }
+                VStack(alignment: .leading, spacing: 0) {
+                CollapsibleSection(tr("Fix this song's lyrics"), detail: tr("Your own file, your own timing, and sharing a fix")) {
+                    if controller.currentTrackOffset != 0 {
+                        Row(tr("This song"), detail: tr("Moved by hand")) {
+                            HStack(spacing: 12) {
+                                Text(String(format: "%+.1f s", controller.currentTrackOffset))
+                                    .font(.system(size: 12.5))
+                                    .monospacedDigit()
+                                    .foregroundStyle(UI.textSecondary)
+                                Button(tr("Reset")) { controller.resetTrackOffset() }
+                                    .buttonStyle(PillButtonStyle())
+                            }
+                        }
+                    }
+                    Row(tr("Have a lyrics file?"), detail: tr("Use a .lrc or .txt file for this song.")) {
+                        Button(tr("Import…"), action: importFile)
+                            .buttonStyle(PillButtonStyle())
+                            .disabled(controller.demoMode)
+                    }
+                    Row(tr("Time them yourself"), detail: tr("Play the song and press Space as each line starts. For songs whose lyrics have no timing, or the wrong one.")) {
+                        Button(tr("Start…"), action: syncLyrics)
+                            .buttonStyle(PillButtonStyle())
+                            .disabled(controller.demoMode)
+                    }
+                    Row(
+                        tr("Share a timing fix"),
+                        detail: tr("After you correct a song's timing here, upload the fix to LRCLIB so it is right for everyone. Nothing is sent unless you confirm.")
+                    ) {
+                        Button(tr("Share…")) { controller.shareTimingFix() }
+                            .buttonStyle(PillButtonStyle())
+                            .disabled(controller.timingFix == nil)
+                    }
+                }
                 SourcesList(store: store, controller: controller)
                 if !controller.lyricsOrigin.trace.isEmpty {
                     CollapsibleSection(tr("How these lyrics were found")) {
@@ -99,6 +134,7 @@ struct CurrentSongPage: View {
                         .padding(.vertical, 12)
                         .background(UI.row)
                     }
+                }
                 }
             } else {
                 EmptySong(controller: controller)

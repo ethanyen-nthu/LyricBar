@@ -47,6 +47,14 @@ public struct AudioEffectSettings: Equatable, Codable, Sendable {
     public var wideOn = false
     /// How much wider, 0 to 1.
     public var wideAmount = 0.5
+    /// For films and games (`MovieEffects`): the sides of the sound played around you, speech brought forward, and quiet
+    /// and loud scenes brought closer together. Each from 0 to 1.
+    public var surroundOn = false
+    public var surroundAmount = 0.7
+    public var voiceOn = false
+    public var voiceAmount = 0.6
+    public var nightOn = false
+    public var nightAmount = 0.7
     /// Pitch: the key of the sound lowered (negative) or raised by this many semitones, at the same speed.
     public var pitchOn = false
     public var pitchSemitones = -2.0
@@ -82,6 +90,7 @@ public struct AudioEffectSettings: Equatable, Codable, Sendable {
     private enum CodingKeys: String, CodingKey {
         case equalizerOn, gains, bassOn, bassAmount, harmonyOn, harmony, harmonyAmount, eightDOn, eightDSeconds, eightDDepth, eightDRoom
         case reverbOn, reverbAmount, reverbSize
+        case surroundOn, surroundAmount, voiceOn, voiceAmount, nightOn, nightAmount
         case lofiOn, lofiAmount, muffleOn, muffleAmount, vocalCutOn, vocalCutAmount, wideOn, wideAmount
         case pitchOn, pitchSemitones, pitchToKey, pitchKey, blockNoiseOn, quietLift, background, backgroundLevel, noiseDefaults
         case keepVolume, paused
@@ -116,6 +125,12 @@ public struct AudioEffectSettings: Equatable, Codable, Sendable {
         vocalCutAmount = try c.decodeIfPresent(Double.self, forKey: .vocalCutAmount) ?? 1
         wideOn = try c.decodeIfPresent(Bool.self, forKey: .wideOn) ?? false
         wideAmount = try c.decodeIfPresent(Double.self, forKey: .wideAmount) ?? 0.5
+        surroundOn = try c.decodeIfPresent(Bool.self, forKey: .surroundOn) ?? false
+        surroundAmount = try c.decodeIfPresent(Double.self, forKey: .surroundAmount) ?? 0.7
+        voiceOn = try c.decodeIfPresent(Bool.self, forKey: .voiceOn) ?? false
+        voiceAmount = try c.decodeIfPresent(Double.self, forKey: .voiceAmount) ?? 0.6
+        nightOn = try c.decodeIfPresent(Bool.self, forKey: .nightOn) ?? false
+        nightAmount = try c.decodeIfPresent(Double.self, forKey: .nightAmount) ?? 0.7
         pitchOn = try c.decodeIfPresent(Bool.self, forKey: .pitchOn) ?? false
         pitchSemitones = try c.decodeIfPresent(Double.self, forKey: .pitchSemitones) ?? -2
         pitchToKey = try c.decodeIfPresent(Bool.self, forKey: .pitchToKey) ?? false
@@ -156,6 +171,9 @@ public struct AudioEffectSettings: Equatable, Codable, Sendable {
         out.muffleAmount = clean(muffleAmount, 0...1, 0.6)
         out.vocalCutAmount = clean(vocalCutAmount, 0...1, 1)
         out.wideAmount = clean(wideAmount, 0...1, 0.5)
+        out.surroundAmount = clean(surroundAmount, 0...1, 0.7)
+        out.voiceAmount = clean(voiceAmount, 0...1, 0.6)
+        out.nightAmount = clean(nightAmount, 0...1, 0.7)
         out.pitchKey = min(max(pitchKey, 0), 11)
         out.quietLift = clean(quietLift, 0...1, 0.6)
         out.backgroundLevel = clean(backgroundLevel, 0...1, 0.6)
@@ -174,6 +192,9 @@ public struct AudioEffectSettings: Equatable, Codable, Sendable {
         muffleOn = false
         vocalCutOn = false
         wideOn = false
+        surroundOn = false
+        voiceOn = false
+        nightOn = false
         pitchOn = false
         blockNoiseOn = false
         paused = false
@@ -197,7 +218,8 @@ public struct AudioEffectSettings: Equatable, Codable, Sendable {
     }
 
     private var switches: [Bool] {
-        [equalizerOn, bassOn, harmonyOn, eightDOn, reverbOn, lofiOn, muffleOn, vocalCutOn, wideOn, pitchOn, blockNoiseOn]
+        [equalizerOn, bassOn, harmonyOn, eightDOn, reverbOn, lofiOn, muffleOn, vocalCutOn, wideOn, pitchOn, blockNoiseOn,
+         surroundOn, voiceOn, nightOn]
     }
 
     /// These settings with the pitch moved by exactly `semitones`, for a song whose key has been worked out.
@@ -219,6 +241,7 @@ public struct AudioEffectSettings: Equatable, Codable, Sendable {
         (equalizerOn && gains.contains { abs($0) >= 0.05 }) || eightDOn || (reverbOn && reverbAmount > 0)
             || (lofiOn && lofiAmount > 0) || (muffleOn && muffleAmount > 0)
             || (vocalCutOn && vocalCutAmount > 0) || (wideOn && wideAmount > 0) || (pitchOn && abs(pitchSemitones) >= 0.05)
+            || (surroundOn && surroundAmount > 0) || (voiceOn && voiceAmount > 0) || (nightOn && nightAmount > 0)
             || blocksNoise || (bassOn && bassAmount > 0) || isHarmonyHeard
     }
 
@@ -232,7 +255,8 @@ public struct AudioEffectSettings: Equatable, Codable, Sendable {
         [equalizerOn && gains.contains { abs($0) >= 0.05 }, eightDOn, reverbOn && reverbAmount > 0,
          lofiOn && lofiAmount > 0, muffleOn && muffleAmount > 0, vocalCutOn && vocalCutAmount > 0, wideOn && wideAmount > 0,
          pitchOn && abs(pitchSemitones) >= 0.05, blockNoiseOn && quietLift > 0,
-         bassOn && bassAmount > 0, isHarmonyHeard]
+         bassOn && bassAmount > 0, isHarmonyHeard,
+         surroundOn && surroundAmount > 0, voiceOn && voiceAmount > 0, nightOn && nightAmount > 0]
     }
 
     /// How much the whole sound is turned down so that boosts do not make loud music clip, in
@@ -319,7 +343,7 @@ struct EQBandDesign {
 /// sound; `configure` may be called from any thread, `process` from the audio thread, and neither
 /// waits for the other.
 ///
-/// The chain is: auto level, pitch, ten filter bands, harmony, the character effects, the 8D rotation (with a small
+/// The chain is: auto level, pitch, ten filter bands, harmony, the character effects, the effects for films, the 8D rotation (with a small
 /// room), reverb, bass boost, then a look-ahead limiter that keeps the result from ever passing full scale without the harsh
 /// distortion of plain clipping.
 public final class AudioEffectsProcessor {
@@ -392,6 +416,8 @@ public final class AudioEffectsProcessor {
     /// Lo-fi, muffled, the vocal remover and the widener.
     private let character: CharacterEffects
     private let bass: BassBoost
+    /// Surround, clear voices and late night.
+    private let movie: MovieEffects
     private let harmony: Harmonizer
     /// Lowers or raises the pitch, ahead of everything else.
     private let pitch: PitchShifter
@@ -452,6 +478,7 @@ public final class AudioEffectsProcessor {
         character = CharacterEffects(sampleRate: rate, ease: easing)
         pitch = PitchShifter(sampleRate: rate, ease: easing)
         bass = BassBoost(sampleRate: rate, ease: easing)
+        movie = MovieEffects(sampleRate: rate, ease: easing)
         harmony = Harmonizer(sampleRate: rate, ease: easing)
         blocker = NoiseBlocker(sampleRate: rate, ease: easing)
         chunk = block
@@ -556,6 +583,7 @@ public final class AudioEffectsProcessor {
                 character.apply(next.settings)
                 pitch.apply(next.settings)
                 bass.apply(next.settings)
+                movie.apply(next.settings)
                 harmony.apply(next.settings)
                 blocker.apply(next.settings)
                 for band in 0..<Self.bands { gainGoal[band] = next.gains[band] }
@@ -570,9 +598,10 @@ public final class AudioEffectsProcessor {
             character.step(chunk: count)
             pitch.step(chunk: count)
             if bass.isRunning { bass.step(chunk: count) }
+            if movie.isRunning || movie.isLevelling { movie.step(chunk: count) }
             if harmony.isRunning { harmony.step(chunk: count) }
             blocker.step(chunk: count)
-            let running = settings.isOn || anyUsed || eightMix > 0 || hallMix > 0 || preampNowDB != 0 || character.isRunning || pitch.isRunning || bass.isRunning || harmony.isRunning || blocker.isRunning || matchNowDB != 0
+            let running = settings.isOn || anyUsed || eightMix > 0 || hallMix > 0 || preampNowDB != 0 || character.isRunning || pitch.isRunning || bass.isRunning || movie.isRunning || movie.isLevelling || harmony.isRunning || blocker.isRunning || matchNowDB != 0
             if running {
                 if !wasRunning { clearLimiter() }
                 render(data + done * channels, frames: count, channels: channels)
@@ -598,7 +627,8 @@ public final class AudioEffectsProcessor {
 
     /// Moves the give-back a little towards its goal: up slowly, down quickly.
     private func stepMatch() {
-        let goal = (settings.keepVolume && heardFrames >= Int(Self.matchWarmSeconds * sampleRate)) ? matchGoalDB : 0
+        // Late night makes loud scenes quieter on purpose: nothing is given back for that.
+        let goal = (settings.keepVolume && !settings.nightOn && heardFrames >= Int(Self.matchWarmSeconds * sampleRate)) ? matchGoalDB : 0
         if matchNowDB != goal {
             let gap = goal - matchNowDB
             let ease = gap > 0 ? matchRise : matchDrop
@@ -710,6 +740,8 @@ public final class AudioEffectsProcessor {
         let pitchOn = pitch.isRunning
         let bassOn = bass.isRunning
         let harmonyOn = harmony.isRunning
+        let movieOn = movie.isRunning
+        let nightOn = movie.isLevelling
         let lifting = blocker.isLifting
         let soundOn = blocker.isPlayingSound
         let match = matchGain
@@ -747,6 +779,7 @@ public final class AudioEffectsProcessor {
 
             if harmonyOn { harmony.process(&l, &r) }
             if characterOn { character.process(&l, &r) }
+            if movieOn { movie.process(&l, &r) }
 
             if eight {
                 let side = (l - r) * 0.5
@@ -793,6 +826,7 @@ public final class AudioEffectsProcessor {
 
             if bassOn { bass.process(&l, &r) }
             if lifting { blocker.liftQuiet(&l, &r) }
+            if nightOn { movie.even(&l, &r) }
 
             wetSquares += l * l + r * r
             wetPeakNow = max(wetPeakNow, abs(l), abs(r))

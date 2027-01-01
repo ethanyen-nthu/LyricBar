@@ -120,10 +120,14 @@ struct HideInAppsSettings: View {
     @ObservedObject var store: PreferencesStore
 
     var body: some View {
-        CollapsibleSection(
-            tr("Hide in these apps"),
-            footnote: tr("The lyrics stay out of sight while one of these apps is in front, for example during a video call or a presentation, and come back when you switch away.")
-        ) {
+        Group {
+            Row(
+                tr("Hide in these apps"),
+                detail: tr("For a video call or a presentation: the lyrics stay out of sight while one of them is in front.")
+            ) {
+                Button(tr("Choose…"), action: chooseApp)
+                    .buttonStyle(PillButtonStyle())
+            }
             ForEach(store.prefs.hideInApps, id: \.self) { id in
                 Row(Self.appName(for: id)) {
                     Button(tr("Remove")) {
@@ -131,10 +135,6 @@ struct HideInAppsSettings: View {
                     }
                     .buttonStyle(PillButtonStyle())
                 }
-            }
-            Row(tr("Add an app"), detail: store.prefs.hideInApps.isEmpty ? tr("No apps yet.") : nil) {
-                Button(tr("Choose…"), action: chooseApp)
-                    .buttonStyle(PillButtonStyle())
             }
         }
     }

@@ -118,6 +118,10 @@ public enum SongListReader {
         // Emoji, bullets and notes in front.
         while let first = text.first, !(first.isLetter || first.isNumber || "([（【「『《\"“'#=".contains(first)) { text.removeFirst() }
         while let last = text.last, !(last.isLetter || last.isNumber || last.isPunctuation) { text.removeLast() }
+        // "K!ll Bill" is written so to get past a filter; P!nk is her name.
+        if text.contains("!"), text.range(of: "p!nk", options: .caseInsensitive) == nil {
+            text = text.replacingOccurrences(of: #"(?<=\p{L})!(?=\p{L})"#, with: "i", options: .regularExpression)
+        }
         return trim(text)
     }
 
@@ -380,6 +384,10 @@ extension LyricsProvider {
             trace.append("as \"\(title)\" by \"\(artist.isEmpty ? "?" : artist)\", \(Int(seconds)) s:")
             trace += found.trace.map { "  " + $0 }
             failure = failure ?? found.failure
+            if let record = found.record, !artist.isEmpty && Self.isBySomeoneElse(record, than: artist) || Self.isAnotherSong(record, than: title) {
+                trace.append("  not used: \"\(record.trackName ?? "?")\" by \"\(record.artistName ?? "?")\" is not what the list names")
+                return worth(best?.result.record) == 3
+            }
             guard let record = found.record, worth(record) > worth(best?.result.record) else { return worth(best?.result.record) == 3 }
             // The recording is known but not played in full here: its times hold from the song's start.
             if guessed { found.studioOnly = true }
@@ -401,6 +409,11 @@ extension LyricsProvider {
         }
         if let own {
             let differs = abs(own.duration - length) > 12
+            // A little longer or shorter than the recording on Apple Music: a copy as long as the list says is the better one.
+            if !differs, abs(own.duration - length) > 3 {
+                _ = try await look(song.artist.isEmpty ? own.title : song.title, song.artist.isEmpty ? own.artist : song.artist, length, guessed: false)
+                if let record = best?.result.record, worth(record) >= 2, abs((record.duration ?? 0) - length) <= 3 { return answer() }
+            }
             // Under the names on the list first, when it gives both: they are written the way people there write them.
             if !song.artist.isEmpty, try await look(song.title, song.artist, own.duration, guessed: differs) { return answer() }
             if try await look(own.title, own.artist, own.duration, guessed: differs) { return answer() }
@@ -413,6 +426,13 @@ extension LyricsProvider {
             }
         }
         if worth(best?.result.record) >= 2 { return answer() }
+
+        // Played in part here, and Apple Music said nothing: the length most copies of it have.
+        if own == nil, !song.artist.isEmpty, let full = await usualLength(of: song), abs(full - length) > 4 {
+            trace.append("most copies of it are \(Int(full)) s long")
+            _ = try await look(song.title, song.artist, full, guessed: true)
+            if worth(best?.result.record) >= 2 { return answer() }
+        }
 
         // By its name, wherever that stands in the line.
         var said = song.artist.isEmpty || line.contains(song.artist) ? line : song.artist + " - " + line
@@ -429,8 +449,9 @@ extension LyricsProvider {
             trace.append("  not used: \"\(record.trackName ?? "?")\" by \"\(record.artistName ?? "?")\" is not the song on the list")
         }
         // A cover, slowed or not, is sung to the same words as the song everyone knows by that name.
-        if let names, changedSpeed != nil || YouTubeTitle.isPerformance(line) || YouTubeTitle.isPerformance(videoTitle),
-           song.title.split(separator: " ").count >= 2 || ChineseScript.containsHan(song.title),
+        let bare = SpeedVariant.plainTitle(song.title)
+        if let names, changedSpeed != nil || YouTubeTitle.isPerformance(line) || YouTubeTitle.isPerformance(videoTitle) || ChineseScript.containsHan(bare) && bare.count >= 4,
+           bare.split(separator: " ").count >= 2 || ChineseScript.containsHan(bare),
            let known = await names.singers(of: SpeedVariant.plainTitle(song.title), length: length).first {
             trace.append("a cover or another version: the words of \"\(known.title)\" by \"\(known.artist)\"")
             if let full = await names.recording(title: known.title, artist: known.artist, line: "", length: length) {
@@ -438,6 +459,42 @@ extension LyricsProvider {
             }
         }
         return answer(LookupResult(record: nil, failure: again.failure, trace: []))
+    }
+
+    /// How long most copies of a song are in the lyric database.
+    private func usualLength(of song: ListedSong) async -> Double? {
+        let asked = TrackQuery(title: SpeedVariant.plainTitle(song.title), artist: song.artist, album: "", duration: 0).cleaned()
+        guard let found = try? await client.search(title: asked.title, artist: asked.artist, query: nil) else { return nil }
+        let wanted = ChineseScript.matchKey(asked.title)
+        let lengths = found.filter { $0.hasSynced && !Self.isBySomeoneElse($0, than: song.artist) && ChineseScript.matchKey($0.trackName ?? "").hasPrefix(wanted) }
+            .compactMap(\.duration).filter { $0 > 60 }
+        func near(_ length: Double) -> Int { lengths.filter { abs($0 - length) <= 2 }.count }
+        return lengths.max { near($0) < near($1) }
+    }
+
+    /// Whether a record's name has nothing to do with the one asked for. One in Chinese or Japanese and the other in
+    /// Latin letters says nothing.
+    static func isAnotherSong(_ record: LRCLIBRecord, than title: String) -> Bool {
+        let wanted = ChineseScript.matchKey(SpeedVariant.plainTitle(title)), name = ChineseScript.matchKey(record.trackName ?? "")
+        guard wanted.count >= 2, name.count >= 2, !wanted.contains(name), !name.contains(wanted) else { return false }
+        func isLatin(_ text: String) -> Bool { text.unicodeScalars.allSatisfy { $0.value < 0x250 } }
+        guard isLatin(wanted) == isLatin(name) else { return false }
+        func pairs(_ text: String) -> Set<String> { let c = Array(text); return Set((1..<c.count).map { String(c[($0 - 1)...$0]) }) }
+        let a = pairs(wanted), b = pairs(name)
+        return Double(a.intersection(b).count) < 0.3 * Double(min(a.count, b.count))
+    }
+
+    /// Whether a record names a plainly different singer. One name in Chinese characters and the other in Latin letters
+    /// says nothing: many singers have both.
+    static func isBySomeoneElse(_ record: LRCLIBRecord, than artist: String) -> Bool {
+        guard let by = record.artistName, !by.isEmpty else { return false }
+        let wanted = ChineseScript.matchKey(artist), name = ChineseScript.matchKey(by)
+        guard wanted.count >= 2, name.count >= 2, !wanted.contains(name), !name.contains(wanted) else { return false }
+        func isPlainLatin(_ text: String) -> Bool { text.unicodeScalars.allSatisfy { $0.value < 0x250 } }
+        func isHan(_ text: String) -> Bool { text.unicodeScalars.allSatisfy { (0x4E00...0x9FFF).contains($0.value) } }
+        guard isPlainLatin(wanted) && isPlainLatin(name) || isHan(wanted) && isHan(name) else { return false }
+        let ours = AMLLIndex.artistKeys(artist), theirs = AMLLIndex.artistKeys(by)
+        return !ours.contains { a in a.count >= 2 && theirs.contains { b in b.count >= 2 && (a.contains(b) || b.contains(a)) } }
     }
 
     /// Whether a record found by its name alone is the song a list names: the same name, and the singer the list gives.

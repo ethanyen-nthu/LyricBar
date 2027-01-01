@@ -17,7 +17,7 @@ struct SoundPage: View {
     private var settings: Binding<AudioEffectSettings> { $store.prefs.audioEffects }
 
     var body: some View {
-        SettingsPage(tr("Sound"), tr("Equalizer, 8D, reverb and more for everything your Mac plays, Spotify and browsers included.")) {
+        SettingsPage(tr("Sound"), tr("Changes the sound of everything your Mac plays: music, films and games.")) {
             SoundStatusStrip(settings: settings)
             QuickLooks(settings: settings)
 
@@ -30,196 +30,273 @@ struct SoundPage: View {
             }
 
             VStack(alignment: .leading, spacing: 10) {
-                TableLabel(tr("Sound quality"))
-                VStack(spacing: 0) {
-                    QualityRows(settings: settings)
-                }
-                .overlay(alignment: .top) { UI.rule.frame(height: 1) }
-            }
-
-            VStack(alignment: .leading, spacing: 10) {
-                TableLabel(tr("Effects"))
-                VStack(spacing: 0) {
-            RealNoiseCancellingRow()
-
-            SoundCard(
-                symbol: "ear",
-                title: tr("Block out noise"),
-                detail: tr("Makes the noise around you harder to hear, on any headphones: it lifts the quiet parts of your music and plays a soft sound underneath. Real noise cancelling needs a microphone in the headphones; if yours have it, use both."),
-                isOn: settings.blockNoiseOn
-            ) {
-                BlockNoiseControls(settings: settings)
-            }
-
-            SoundCard(
-                symbol: "speaker.wave.3",
-                title: tr("Bass boost"),
-                detail: tr("Strong, deep bass, from drum hits to long notes, with the voice kept clear."),
-                isOn: settings.bassOn
-            ) {
-                LabeledSlider(title: tr("How strong it is"), text: String(format: "%.0f%%", store.prefs.audioEffects.bassAmount * 100)) {
-                    LBSlider(value: settings.bassAmount, range: 0.1...1, step: 0.05)
-                }
-                BassNote()
-            }
-
-            SoundCard(
-                symbol: "slider.vertical.3",
-                title: tr("Equalizer"),
-                detail: tr("Ten bands, from deep bass to air."),
-                isOn: settings.equalizerOn
-            ) {
-                VStack(alignment: .leading, spacing: 14) {
-                    PresetChips(settings: settings)
-                    EQGraph(settings: settings)
-                    HStack(spacing: 10) {
-                        Text(levelNote)
-                            .font(.system(size: 11.5))
-                            .foregroundStyle(UI.textTertiary)
-                            .fixedSize(horizontal: false, vertical: true)
-                        Spacer(minLength: 0)
-                        Button(tr("Reset")) {
-                            withAnimation(.lbOut(0.25)) { settings.wrappedValue.gains = EQPreset.flat.gains }
+                TableLabel(tr("Make your own"))
+                VStack(alignment: .leading, spacing: 0) {
+                    CollapsibleSection(tr("Bass and tone"), detail: bassAndTone) {
+                    SoundCard(
+                        symbol: "speaker.wave.3",
+                        title: tr("Bass boost"),
+                        detail: tr("Strong, deep bass, from drum hits to long notes, with the voice kept clear."),
+                        isOn: settings.bassOn
+                    ) {
+                        LabeledSlider(title: tr("How strong it is"), text: String(format: "%.0f%%", store.prefs.audioEffects.bassAmount * 100)) {
+                            LBSlider(value: settings.bassAmount, range: 0.1...1, step: 0.05)
                         }
-                        .buttonStyle(PillButtonStyle())
-                        .disabled(!store.prefs.audioEffects.gains.contains { $0 != 0 })
+                        BassNote()
                     }
-                }
-            }
 
-            SoundCard(
-                symbol: "circle.dashed",
-                title: tr("8D audio"),
-                detail: tr("The sound circles slowly around your head. Best with headphones."),
-                isOn: settings.eightDOn
-            ) {
-                HStack(alignment: .center, spacing: 22) {
-                    OrbitView(seconds: store.prefs.audioEffects.eightDSeconds, depth: store.prefs.audioEffects.eightDDepth)
-                        .frame(width: 150, height: 150)
-                    VStack(spacing: 14) {
-                        LabeledSlider(title: tr("One trip round"), text: String(format: "%.1f s", store.prefs.audioEffects.eightDSeconds)) {
-                            LBSlider(value: settings.eightDSeconds, range: AudioEffectSettings.secondsRange, step: 0.5)
-                        }
-                        LabeledSlider(title: tr("How far to the sides"), text: String(format: "%.0f%%", store.prefs.audioEffects.eightDDepth * 100)) {
-                            LBSlider(value: settings.eightDDepth, range: 0...1, step: 0.05)
-                        }
-                        LabeledSlider(title: tr("Room echo"), text: String(format: "%.0f%%", store.prefs.audioEffects.eightDRoom * 100)) {
-                            LBSlider(value: settings.eightDRoom, range: 0...1, step: 0.05)
+                    SoundCard(
+                        symbol: "slider.vertical.3",
+                        title: tr("Equalizer"),
+                        detail: tr("Ten bands, from deep bass to air."),
+                        isOn: settings.equalizerOn
+                    ) {
+                        VStack(alignment: .leading, spacing: 14) {
+                            PresetChips(settings: settings)
+                            EQGraph(settings: settings)
+                            HStack(spacing: 10) {
+                                Text(levelNote)
+                                    .font(.system(size: 11.5))
+                                    .foregroundStyle(UI.textTertiary)
+                                    .fixedSize(horizontal: false, vertical: true)
+                                Spacer(minLength: 0)
+                                Button(tr("Reset")) {
+                                    withAnimation(.lbOut(0.25)) { settings.wrappedValue.gains = EQPreset.flat.gains }
+                                }
+                                .buttonStyle(PillButtonStyle())
+                                .disabled(!store.prefs.audioEffects.gains.contains { $0 != 0 })
+                            }
                         }
                     }
-                }
-            }
 
-            SoundCard(
-                symbol: "waveform.path",
-                title: tr("Reverb"),
-                detail: tr("Space around the sound, from a small room to a long hall."),
-                isOn: settings.reverbOn
-            ) {
-                VStack(alignment: .leading, spacing: 14) {
-                    WrapLayout(spacing: 7) {
-                        ForEach(ReverbPreset.allCases, id: \.self) { preset in
-                            ChipButton(title: preset.title, selected: preset.matches(store.prefs.audioEffects)) {
-                                withAnimation(.lbOut(0.28)) {
-                                    settings.wrappedValue.reverbAmount = preset.amount
-                                    settings.wrappedValue.reverbSize = preset.size
+                    SoundCard(
+                        symbol: "recordingtape",
+                        title: tr("Lo-fi"),
+                        detail: tr("Warm, narrow and a little unsteady, like an old tape."),
+                        isOn: settings.lofiOn
+                    ) {
+                        LabeledSlider(title: tr("Amount"), text: String(format: "%.0f%%", store.prefs.audioEffects.lofiAmount * 100)) {
+                            LBSlider(value: settings.lofiAmount, range: 0...1, step: 0.05)
+                        }
+                    }
+
+                    SoundCard(
+                        symbol: "speaker.wave.1",
+                        title: tr("Muffled"),
+                        detail: tr("As if the music is playing in the next room."),
+                        isOn: settings.muffleOn
+                    ) {
+                        LabeledSlider(title: tr("How shut the door is"), text: String(format: "%.0f%%", store.prefs.audioEffects.muffleAmount * 100)) {
+                            LBSlider(value: settings.muffleAmount, range: 0...1, step: 0.05)
+                        }
+                    }
+                    }
+
+                    CollapsibleSection(tr("Space around you"), detail: space) {
+                    SoundCard(
+                        symbol: "hifispeaker.2",
+                        title: tr("Surround"),
+                        detail: tr("Plays the room, the crowd and the music of a film around you, and keeps voices in front. For films, games and live recordings."),
+                        isOn: settings.surroundOn
+                    ) {
+                        LabeledSlider(title: tr("Amount"), text: String(format: "%.0f%%", store.prefs.audioEffects.surroundAmount * 100)) {
+                            LBSlider(value: settings.surroundAmount, range: 0...1, step: 0.05)
+                        }
+                    }
+
+                    SoundCard(
+                        symbol: "arrow.left.and.right",
+                        title: tr("Wider sound"),
+                        detail: tr("A wider stereo picture, with the bass kept in the middle."),
+                        isOn: settings.wideOn
+                    ) {
+                        LabeledSlider(title: tr("Amount"), text: String(format: "%.0f%%", store.prefs.audioEffects.wideAmount * 100)) {
+                            LBSlider(value: settings.wideAmount, range: 0...1, step: 0.05)
+                        }
+                    }
+
+                    SoundCard(
+                        symbol: "waveform.path",
+                        title: tr("Reverb"),
+                        detail: tr("Space around the sound, from a small room to a long hall."),
+                        isOn: settings.reverbOn
+                    ) {
+                        VStack(alignment: .leading, spacing: 14) {
+                            WrapLayout(spacing: 7) {
+                                ForEach(ReverbPreset.allCases, id: \.self) { preset in
+                                    ChipButton(title: preset.title, selected: preset.matches(store.prefs.audioEffects)) {
+                                        withAnimation(.lbOut(0.28)) {
+                                            settings.wrappedValue.reverbAmount = preset.amount
+                                            settings.wrappedValue.reverbSize = preset.size
+                                        }
+                                    }
+                                }
+                            }
+                            LabeledSlider(title: tr("Amount"), text: String(format: "%.0f%%", store.prefs.audioEffects.reverbAmount * 100)) {
+                                LBSlider(value: settings.reverbAmount, range: 0...1, step: 0.05)
+                            }
+                            LabeledSlider(title: tr("How long it rings"), text: String(format: "%.1f s", 0.5 + store.prefs.audioEffects.reverbSize * 2.75)) {
+                                LBSlider(value: settings.reverbSize, range: 0...1, step: 0.05)
+                            }
+                        }
+                    }
+
+                    SoundCard(
+                        symbol: "circle.dashed",
+                        title: tr("8D audio"),
+                        detail: tr("The sound circles slowly around your head. Best with headphones."),
+                        isOn: settings.eightDOn
+                    ) {
+                        HStack(alignment: .center, spacing: 22) {
+                            OrbitView(seconds: store.prefs.audioEffects.eightDSeconds, depth: store.prefs.audioEffects.eightDDepth)
+                                .frame(width: 150, height: 150)
+                            VStack(spacing: 14) {
+                                LabeledSlider(title: tr("One trip round"), text: String(format: "%.1f s", store.prefs.audioEffects.eightDSeconds)) {
+                                    LBSlider(value: settings.eightDSeconds, range: AudioEffectSettings.secondsRange, step: 0.5)
+                                }
+                                LabeledSlider(title: tr("How far to the sides"), text: String(format: "%.0f%%", store.prefs.audioEffects.eightDDepth * 100)) {
+                                    LBSlider(value: settings.eightDDepth, range: 0...1, step: 0.05)
+                                }
+                                LabeledSlider(title: tr("Room echo"), text: String(format: "%.0f%%", store.prefs.audioEffects.eightDRoom * 100)) {
+                                    LBSlider(value: settings.eightDRoom, range: 0...1, step: 0.05)
                                 }
                             }
                         }
                     }
-                    LabeledSlider(title: tr("Amount"), text: String(format: "%.0f%%", store.prefs.audioEffects.reverbAmount * 100)) {
-                        LBSlider(value: settings.reverbAmount, range: 0...1, step: 0.05)
                     }
-                    LabeledSlider(title: tr("How long it rings"), text: String(format: "%.1f s", 0.5 + store.prefs.audioEffects.reverbSize * 2.75)) {
-                        LBSlider(value: settings.reverbSize, range: 0...1, step: 0.05)
+
+                    CollapsibleSection(tr("Voices and key"), detail: voices) {
+                    SoundCard(
+                        symbol: "person.wave.2",
+                        title: tr("Clear voices"),
+                        detail: tr("Brings speech forward and turns down what covers it. For films, shows and podcasts."),
+                        isOn: settings.voiceOn
+                    ) {
+                        LabeledSlider(title: tr("Amount"), text: String(format: "%.0f%%", store.prefs.audioEffects.voiceAmount * 100)) {
+                            LBSlider(value: settings.voiceAmount, range: 0...1, step: 0.05)
+                        }
+                    }
+
+                    SoundCard(
+                        symbol: "mic.slash",
+                        title: tr("Vocal remover"),
+                        detail: tr("Takes the singer out of the middle so you can sing along. It works best when the voice is in the centre of the mix."),
+                        isOn: settings.vocalCutOn
+                    ) {
+                        LabeledSlider(title: tr("Amount"), text: String(format: "%.0f%%", store.prefs.audioEffects.vocalCutAmount * 100)) {
+                            LBSlider(value: settings.vocalCutAmount, range: 0...1, step: 0.05)
+                        }
+                    }
+
+                    SoundCard(
+                        symbol: "music.mic",
+                        title: tr("Harmony"),
+                        detail: tr("A second voice that sings along, made from the singer's own. It follows the note being sung and stays quiet when nobody sings. Clearest on songs with a strong voice and few instruments."),
+                        isOn: settings.harmonyOn
+                    ) {
+                        HarmonyControls(settings: settings)
+                    }
+
+                    SoundCard(
+                        symbol: "tuningfork",
+                        title: tr("Pitch"),
+                        detail: tr("Lower or raise everything your Mac plays, at the same speed, or have every song played in the key you pick."),
+                        isOn: settings.pitchOn
+                    ) {
+                        PitchControls(settings: settings)
+                    }
+                    }
+
+                    CollapsibleSection(tr("Loudness and noise"), detail: loudness) {
+                    SoundCard(
+                        symbol: "moon",
+                        title: tr("Late night"),
+                        detail: tr("Quiet speech comes up and loud scenes come down, so you can leave the volume alone."),
+                        isOn: settings.nightOn
+                    ) {
+                        LabeledSlider(title: tr("Amount"), text: String(format: "%.0f%%", store.prefs.audioEffects.nightAmount * 100)) {
+                            LBSlider(value: settings.nightAmount, range: 0...1, step: 0.05)
+                        }
+                    }
+
+                    SoundCard(
+                        symbol: "ear",
+                        title: tr("Block out noise"),
+                        detail: tr("Makes the noise around you harder to hear, on any headphones: it lifts the quiet parts of your music and plays a soft sound underneath. Real noise cancelling needs a microphone in the headphones; if yours have it, use both."),
+                        isOn: settings.blockNoiseOn
+                    ) {
+                        BlockNoiseControls(settings: settings)
+                    }
+                        RealNoiseCancellingRow()
+
+                    SoundCard(
+                        symbol: "speaker.wave.2",
+                        title: tr("Keep the volume steady"),
+                        detail: tr("Gives back the loudness the effects take away, up to 6 dB and never past what the music's peaks allow. Turn it off to hear exactly what the effects do."),
+                        isOn: settings.keepVolume
+                    ) {
+                        GivingBackNote()
+                    }
+                    }
+
+                    CollapsibleSection(tr("Speed"), detail: store.prefs.browserSpeedOn ? String(format: tr("On: %@"), tr("Video speed")) : tr("YouTube slower or faster")) {
+                        VideoSpeedCard(store: store, browser: browser)
+                    }
+
+                    CollapsibleSection(tr("Sound quality"), detail: tr("Tune for your headphones, and see what limits it")) {
+                        QualityRows(settings: settings)
+                    }
+
+                    if store.prefs.musicApp == .appleMusic, !Self.canChangeSound || store.prefs.musicEQMode != "off" {
+                        SoundSettings(store: store)
+                    }
+
+                    CollapsibleSection(
+                        tr("How it works"),
+                        footnote: tr("Nothing is recorded or sent anywhere. If no sound reaches LyricBar, or anything fails, the effects switch themselves off and the sound goes back to the apps. Quitting LyricBar gives it back too.")
+                    ) {
+                        Row(tr("Listens, changes, plays"), detail: tr("macOS asks for System Audio Recording the first time. LyricBar then listens to the other apps' sound, runs it through the effects, and plays it in their place, a few milliseconds later. A limiter that looks ahead keeps loud music from clipping.")) { EmptyView() }
+                        Row(tr("Sound, not speed"), detail: tr("These change how music sounds, not how fast it plays. A live sound can't be slowed down: it would fall further behind every second. Spotify and Apple Music have no speed control LyricBar can use, so Video speed works for YouTube and YouTube Music in a browser.")) { EmptyView() }
                     }
                 }
-            }
-
-            SoundCard(
-                symbol: "recordingtape",
-                title: tr("Lo-fi"),
-                detail: tr("Warm, narrow and a little unsteady, like an old tape."),
-                isOn: settings.lofiOn
-            ) {
-                LabeledSlider(title: tr("Amount"), text: String(format: "%.0f%%", store.prefs.audioEffects.lofiAmount * 100)) {
-                    LBSlider(value: settings.lofiAmount, range: 0...1, step: 0.05)
-                }
-            }
-
-            SoundCard(
-                symbol: "speaker.wave.1",
-                title: tr("Muffled"),
-                detail: tr("As if the music is playing in the next room."),
-                isOn: settings.muffleOn
-            ) {
-                LabeledSlider(title: tr("How shut the door is"), text: String(format: "%.0f%%", store.prefs.audioEffects.muffleAmount * 100)) {
-                    LBSlider(value: settings.muffleAmount, range: 0...1, step: 0.05)
-                }
-            }
-
-            SoundCard(
-                symbol: "mic.slash",
-                title: tr("Vocal remover"),
-                detail: tr("Takes the singer out of the middle so you can sing along. It works best when the voice is in the centre of the mix."),
-                isOn: settings.vocalCutOn
-            ) {
-                LabeledSlider(title: tr("Amount"), text: String(format: "%.0f%%", store.prefs.audioEffects.vocalCutAmount * 100)) {
-                    LBSlider(value: settings.vocalCutAmount, range: 0...1, step: 0.05)
-                }
-            }
-
-            SoundCard(
-                symbol: "arrow.left.and.right",
-                title: tr("Wider sound"),
-                detail: tr("A wider stereo picture, with the bass kept in the middle."),
-                isOn: settings.wideOn
-            ) {
-                LabeledSlider(title: tr("Amount"), text: String(format: "%.0f%%", store.prefs.audioEffects.wideAmount * 100)) {
-                    LBSlider(value: settings.wideAmount, range: 0...1, step: 0.05)
-                }
-            }
-
-            SoundCard(
-                symbol: "music.mic",
-                title: tr("Harmony"),
-                detail: tr("A second voice that sings along, made from the singer's own. It follows the note being sung and stays quiet when nobody sings. Clearest on songs with a strong voice and few instruments."),
-                isOn: settings.harmonyOn
-            ) {
-                HarmonyControls(settings: settings)
-            }
-
-            SoundCard(
-                symbol: "tuningfork",
-                title: tr("Pitch"),
-                detail: tr("Lower or raise everything your Mac plays, at the same speed, or have every song played in the key you pick."),
-                isOn: settings.pitchOn
-            ) {
-                PitchControls(settings: settings)
-            }
-
-            SoundCard(
-                symbol: "speaker.wave.2",
-                title: tr("Keep the volume steady"),
-                detail: tr("Gives back the loudness the effects take away, up to 6 dB and never past what the music's peaks allow. Turn it off to hear exactly what the effects do."),
-                isOn: settings.keepVolume
-            ) {
-                GivingBackNote()
-            }
-
-            VideoSpeedCard(store: store, browser: browser)
-                }
-                .overlay(alignment: .top) { UI.rule.frame(height: 1) }
-            }
-
-            CollapsibleSection(
-                tr("How it works"),
-                footnote: tr("Nothing is recorded or sent anywhere. If no sound reaches LyricBar, or anything fails, the effects switch themselves off and the sound goes back to the apps. Quitting LyricBar gives it back too.")
-            ) {
-                Row(tr("Listens, changes, plays"), detail: tr("macOS asks for System Audio Recording the first time. LyricBar then listens to the other apps' sound, runs it through the effects, and plays it in their place, a few milliseconds later. A limiter that looks ahead keeps loud music from clipping.")) { EmptyView() }
-                Row(tr("Sound, not speed"), detail: tr("These change how music sounds, not how fast it plays. A live sound can't be slowed down: it would fall further behind every second. Spotify and Apple Music have no speed control LyricBar can use, so Video speed works for YouTube and YouTube Music in a browser.")) { EmptyView() }
             }
         }
+    }
+
+    /// The Mac's sound can be changed from macOS 14.2 on. Before that, and for whoever set it already, there is Apple Music's own equalizer.
+    private static var canChangeSound: Bool {
+        if #available(macOS 14.2, *) { return true }
+        return false
+    }
+
+    /// What is on in a closed group, or what is in it when nothing is.
+    private func says(_ effects: [(on: Bool, name: String)], otherwise: String) -> String {
+        let on = effects.filter(\.on).map(\.name)
+        return on.isEmpty ? otherwise : String(format: tr("On: %@"), on.joined(separator: ", "))
+    }
+
+    private var bassAndTone: String {
+        let s = store.prefs.audioEffects
+        return says([(s.bassOn, tr("Bass boost")), (s.equalizerOn, tr("Equalizer")), (s.lofiOn, tr("Lo-fi")), (s.muffleOn, tr("Muffled"))],
+                    otherwise: tr("Bass boost, equalizer, lo-fi, muffled"))
+    }
+
+    private var space: String {
+        let s = store.prefs.audioEffects
+        return says([(s.surroundOn, tr("Surround")), (s.wideOn, tr("Wider sound")), (s.reverbOn, tr("Reverb")), (s.eightDOn, tr("8D audio"))],
+                    otherwise: tr("Surround, wider sound, reverb, 8D"))
+    }
+
+    private var voices: String {
+        let s = store.prefs.audioEffects
+        return says([(s.voiceOn, tr("Clear voices")), (s.vocalCutOn, tr("Vocal remover")), (s.harmonyOn, tr("Harmony")), (s.pitchOn, tr("Pitch"))],
+                    otherwise: tr("Clear voices, karaoke, harmony, pitch"))
+    }
+
+    private var loudness: String {
+        let s = store.prefs.audioEffects
+        return says([(s.nightOn, tr("Late night")), (s.blockNoiseOn, tr("Block out noise"))],
+                    otherwise: tr("Late night, block out noise, steady volume"))
     }
 
     private var levelNote: String {
@@ -236,6 +313,13 @@ struct SoundPage: View {
 private extension SoundLook {
     var title: String {
         switch self {
+        case .cinema: return tr("Cinema")
+        case .home: return tr("Home theater")
+        case .voices: return tr("Clear voices")
+        case .night: return tr("Late night")
+        case .games: return tr("Games")
+        case .live: return tr("Live show")
+        case .party: return tr("Party")
         case .bass: return tr("Bass boost")
         case .dreamy: return tr("Dreamy")
         case .club: return tr("Next room")
@@ -248,6 +332,13 @@ private extension SoundLook {
 
     var detail: String {
         switch self {
+        case .cinema: return tr("Like a movie theater: sound all around you, deep bass, and voices clear in front.")
+        case .home: return tr("Like good speakers in a living room: closer and drier than the cinema.")
+        case .voices: return tr("Speech first, for shows, podcasts and films where people mumble.")
+        case .night: return tr("Quiet speech up, loud scenes down, little bass, so nobody wakes up.")
+        case .games: return tr("Wide, with footsteps and small sounds easier to place.")
+        case .live: return tr("As if you stand in the crowd: wide, with the hall and the bass around you.")
+        case .party: return tr("Big bass and bright highs, for loudspeakers and a full room.")
         case .bass: return tr("Strong, deep bass, from drum hits to long notes, with the voice kept clear.")
         case .dreamy: return tr("Plenty of reverb and a softer top: the sound of slowed and reverb songs, at normal speed.")
         case .club: return tr("Bass up and everything else muffled, as if the party is in the next room.")
@@ -263,30 +354,43 @@ private extension SoundLook {
 private struct QuickLooks: View {
     @Binding var settings: AudioEffectSettings
 
-    var body: some View {
-        let active = SoundLook.matching(settings)
-        VStack(alignment: .leading, spacing: 12) {
-            TableLabel(tr("Quick looks"))
-            WrapLayout(spacing: 7) {
-                ChipButton(title: tr("Off"), selected: !settings.isOn) {
-                    withAnimation(.lbOut(0.28)) { settings.switchAllOff() }
-                }
-                ForEach(SoundLook.allCases, id: \.self) { look in
-                    ChipButton(title: look.title, selected: active == look) {
-                        withAnimation(.lbOut(0.28)) {
-                            var next = look.settings
-                            next.keepVolume = settings.keepVolume
-                            settings = next
-                        }
+    private func chips(_ looks: [SoundLook], active: SoundLook?) -> some View {
+        WrapLayout(spacing: 7) {
+            ForEach(looks, id: \.self) { look in
+                ChipButton(title: look.title, selected: active == look) {
+                    withAnimation(.lbOut(0.28)) {
+                        // A second tap takes it off again.
+                        if active == look, !settings.paused { settings.switchAllOff(); return }
+                        var next = look.settings
+                        next.keepVolume = settings.keepVolume
+                        settings = next
                     }
                 }
             }
-            Text(active?.detail ?? tr("One tap sets several effects at once. Every control below can still be changed after."))
+        }
+    }
+
+    var body: some View {
+        let active = SoundLook.matching(settings)
+        VStack(alignment: .leading, spacing: 12) {
+            TableLabel(tr("For films, shows and games"))
+            chips(SoundLook.forWatching, active: active)
+            TableLabel(tr("For music"))
+                .padding(.top, 8)
+            chips(SoundLook.forMusic, active: active)
+            if active == nil, settings.isOn {
+                Button(tr("Switch every effect off")) {
+                    withAnimation(.lbOut(0.28)) { settings.switchAllOff() }
+                }
+                .buttonStyle(PillButtonStyle())
+            }
+            Text(active?.detail ?? tr("Pick one, tap it again to take it off. To change it, open a group under Make your own."))
                 .font(.system(size: 11.5))
                 .foregroundStyle(UI.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+        .settingsAnchor(tr("Quick looks"))
     }
 }
 
@@ -373,7 +477,7 @@ private struct VideoSpeedCard: View {
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 if !(store.prefs.youTubeEnabled && store.prefs.appEnabled) {
-                    Text(tr("Turn on Follow music in the browser on the Music page first: LyricBar changes the speed through the browser tab it is already watching."))
+                    Text(tr("Turn on Browser on the General page first: LyricBar changes the speed through the browser tab it is already watching."))
                         .font(.system(size: 11.5))
                         .foregroundStyle(UI.warn)
                         .fixedSize(horizontal: false, vertical: true)
