@@ -22,6 +22,15 @@ Songs with every word timed by hand: [JamendoLyrics](https://huggingface.co/data
 
 With the original programs on all 79 songs the second row is 85%, 92%, 95% and 96% (a milder disturbance of the lines).
 
+Other songs, which the figures above had never included (0.7.77; the workflow takes `set`, which fifth of the 79 to hear):
+
+| Words within 0.3 seconds, heard once | Before 0.7.77 | 0.7.77 |
+|---|---|---|
+| The second fifth, 16 songs | 95.3% | 95.3% |
+| The fourth fifth, 16 songs | 92.5% | 94.5% |
+
+33 of 48 songs are at 95% or above, and the worst are at 74% (a voice behind heavy effects, and a song of little but "ah"). Two mistakes were found on the way. Lyrics were refused for songs whose voice fits its own words hardly better than others; now it also counts whether the lines are heard about when they should come. And a few lines that fitted by chance could move a whole song: a rap went from 89% to 45% that way when its line times were disturbed a little differently.
+
 What made the difference since the first version (86% then): each song is heard twice, the second time a tenth slower; words are drawn lightly towards the time and the pace of their line; common words are looked up in a pronunciation list; and it is no longer how well the sounds fit that decides whether lyrics are believed, but how much better they fit than the same lines in another order. That tells right from wrong lyrics even where the voice is hard to hear (none of the 15 songs given another song's lyrics was fooled), so nearly every line can be used. A third of what is left comes from four songs with distorted, doubled or rapped voices.
 
 Chinese, Japanese and Korean were tried on 24 recordings of [GTSinger](https://huggingface.co/datasets/AaronZ345/GTSinger) (a single voice, with music from other songs mixed in as loud as the voice; used for testing only): 96% of the characters within 0.3 seconds in Mandarin, 82% in Korean, 77% in Japanese. Real records in these languages have not been measured.

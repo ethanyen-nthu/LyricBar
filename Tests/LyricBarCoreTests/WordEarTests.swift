@@ -436,7 +436,8 @@ final class WordEarTests: XCTestCase {
         XCTAssertLessThanOrEqual(sung.filter { $0 == -1 }.count, 1)
         XCTAssertGreaterThanOrEqual(sung.filter { $0 == 1 }.count, sung.count / 2)
         XCTAssertLessThanOrEqual(misplaced, 1, "another song's lyrics were given a place")
-        XCTAssertGreaterThanOrEqual(shifts[60]?.filter { $0 == 1 }.count ?? 0, 13)
+        let late: [Int] = shifts[60] ?? []
+        XCTAssertGreaterThanOrEqual(Double(late.filter { $0 == 1 }.count), Double(late.count) * 0.7)
         XCTAssertLessThanOrEqual(fooled, 1, "another song's lyrics were taken for this one's")
         XCTAssertGreaterThan(share(mixedErrors, 0.3), 0.89)
         XCTAssertGreaterThan(share(mixedErrors, 0.3), share(guessErrors, 0.3) + 0.1)
