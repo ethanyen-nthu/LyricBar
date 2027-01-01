@@ -133,18 +133,18 @@ footer nav { display: flex; flex-wrap: wrap; gap: 8px 24px; }
 
     <h2>Step 1: let LyricBar control the browser</h2>
     <ol>
-      <li>In LyricBar, open <span class="path">Settings, Music</span> and turn on <span class="path">Follow music in the browser</span>.</li>
+      <li>In LyricBar, open <span class="path">Settings, General</span> and turn on <span class="path">Browser</span> under Where you listen.</li>
       <li>Open your browser and play a video or a song.</li>
       <li>macOS asks whether LyricBar may control the browser. Click <span class="path">OK</span>.</li>
     </ol>
-    <p class="note">If you clicked Don't Allow before, open System Settings, Privacy &amp; Security, Automation, find LyricBar and switch on your browser. LyricBar shows an <span class="path">Allow Access</span> button for this in Settings, Music.</p>
+    <p class="note">If you clicked Don't Allow before, open System Settings, Privacy &amp; Security, Automation, find LyricBar and switch on your browser. LyricBar shows an <span class="path">Allow Access</span> button for this in Settings, General.</p>
 
     <h2>Step 2: turn on one switch in the browser</h2>
     <p>It is called <span class="path">Allow JavaScript from Apple Events</span>. It lives inside the browser, so macOS can't ask for it. You switch it on once per browser.</p>
 
     <figure>
-      <img src="site/setup-row.webp" width="569" height="184" alt="LyricBar's Settings page for music in the browser: the status says it needs a setting in Google Chrome, and a Set up Google Chrome row gives the steps with Check again and Open Google Chrome buttons.">
-      <figcaption>When a browser needs the switch, LyricBar shows these steps in Settings, Music. This picture is rendered from the app's own views, not a screen recording.</figcaption>
+      <img src="site/setup-row.webp" width="569" height="184" alt="LyricBar's settings for music in the browser: the status says it needs a setting in Google Chrome, and a Set up Google Chrome row gives the steps with Check again and Open Google Chrome buttons.">
+      <figcaption>When a browser needs the switch, LyricBar shows these steps in Settings, General. This picture is rendered from the app's own views, not a screen recording.</figcaption>
     </figure>
 
     <h3>Chrome and Brave</h3>
@@ -165,7 +165,7 @@ footer nav { display: flex; flex-wrap: wrap; gap: 8px 24px; }
     <p>Vivaldi has it under <span class="path">Tools</span>, then <span class="path">Developer</span>. Edge has it under <span class="path">View</span> or <span class="path">Tools</span>, then <span class="path">Developer</span>. Arc is a Chromium browser and should have a similar switch, but I could not confirm where, and its support is reported as unreliable.</p>
 
     <h2>Check that it worked</h2>
-    <p>Open <span class="path">Settings, Music</span> in LyricBar. When it works the status shows a green dot and the name of the video. If it still says it needs a setting, press <span class="path">Check again</span>, or quit the browser and open it again.</p>
+    <p>Open <span class="path">Settings, General</span> in LyricBar. When it works the status shows a green dot and the name of the video. If it still says it needs a setting, press <span class="path">Check again</span>, or quit the browser and open it again.</p>
 
     <h2>What LyricBar reads</h2>
     <p>The title, the artist, the cover and the playing time from the page, and only on YouTube and the music sites listed in Settings. The song's name is sent to the lyrics sources to find the lyrics, the same as for Spotify.</p>

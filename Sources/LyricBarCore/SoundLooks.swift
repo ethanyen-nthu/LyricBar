@@ -33,9 +33,9 @@ public enum SoundLook: String, CaseIterable, Sendable {
             s.reverbSize = 0.2
         case .home:
             s.surroundOn = true
-            s.surroundAmount = 0.6
+            s.surroundAmount = 0.8
             s.voiceOn = true
-            s.voiceAmount = 0.75
+            s.voiceAmount = 0.7
             s.bassOn = true
             s.bassAmount = 0.2
         case .voices:

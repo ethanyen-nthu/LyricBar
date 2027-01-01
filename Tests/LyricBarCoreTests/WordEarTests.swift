@@ -285,7 +285,8 @@ final class WordEarTests: XCTestCase {
             for speed in [0.94, 1.06] {
                 let start = rows[0].words[0], given = times.map { ($0 - 8) / speed }
                 let found = ear.shift(sounds, times: given, range: -30...60, until: start + 60, stretching: true)
-                let offs = zip(rows, given).filter { $0.0.words[0] > start + 30 && $0.0.words[0] < start + 60 }.map { row, time in abs(row.words[0] - (found?.sung(time) ?? 0)) }.sorted()
+                // Against where the lines really are: their given times are off on purpose, and a slow song has few in half a minute.
+                let offs = rows.map { $0.words[0] }.filter { $0 > start + 30 && $0 < start + 60 }.map { abs($0 - (found?.sung(($0 - 8) / speed) ?? 0)) }.sorted()
                 let isClear = found?.isClear == true && !offs.isEmpty
                 sung.append(isClear ? (offs[offs.count / 2] < 0.9 ? 1 : -1) : 0)
                 print(String(format: "WORDS %@ sung at %.2f: %@ (found %.3f %+.1f s, lead %.0f)", file, speed, isClear ? "off by \(offs[offs.count / 2])" : "not sure", found?.stretch ?? 0, found?.by ?? 0, found?.lead ?? 0))

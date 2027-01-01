@@ -1006,5 +1006,7 @@ enum JapaneseStrings {
         ("Switch every effect off", "すべての効果をオフ"),
         ("Pick one, tap it again to take it off. To change it, open a group under Make your own.", "1 つ選びます。もう一度押すと外れます。細かく変えるには「自分で調整」の中を開きます。"),
         ("Turn on Browser on the General page first: LyricBar changes the speed through the browser tab it is already watching.", "先に「一般」ページで「ブラウザ」をオンにしてください。LyricBar は見ているブラウザのタブを通して速度を変えます。"),
+        ("Show demo lyrics", "デモ歌詞を表示"),
+        ("Test the look and position without playing a song. Drag the window to place it. Turns off when you close Settings.", "曲を再生せずに、見た目と位置を確認できます。ウインドウをドラッグして配置してください。設定を閉じるとオフになります。"),
     ]
 }

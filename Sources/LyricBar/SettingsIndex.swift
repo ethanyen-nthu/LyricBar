@@ -172,6 +172,7 @@ enum SettingsIndex {
         ]),
         on(.floating, "position", "Edit on screen", [
             row("Drag and resize", "move edit layout position 移動"),
+            row("Show demo lyrics", "sample test preview example try"),
         ]),
         on(.floating, "position", "Placement", [
             row("Placement", "position corner top bottom left right center middle move 位置"),

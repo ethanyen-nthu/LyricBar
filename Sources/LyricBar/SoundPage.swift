@@ -247,7 +247,7 @@ struct SoundPage: View {
                         QualityRows(settings: settings)
                     }
 
-                    if store.prefs.musicApp == .appleMusic, !Self.canChangeSound || store.prefs.musicEQMode != "off" {
+                    if store.prefs.musicApp == .appleMusic {
                         SoundSettings(store: store)
                     }
 
@@ -261,12 +261,6 @@ struct SoundPage: View {
                 }
             }
         }
-    }
-
-    /// The Mac's sound can be changed from macOS 14.2 on. Before that, and for whoever set it already, there is Apple Music's own equalizer.
-    private static var canChangeSound: Bool {
-        if #available(macOS 14.2, *) { return true }
-        return false
     }
 
     /// What is on in a closed group, or what is in it when nothing is.

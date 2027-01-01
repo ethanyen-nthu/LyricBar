@@ -1006,5 +1006,7 @@ enum TraditionalChineseStrings {
         ("Switch every effect off", "關閉所有音效"),
         ("Pick one, tap it again to take it off. To change it, open a group under Make your own.", "選一個，再點一次就取消。想細調，請打開「自己調整」裡的分組。"),
         ("Turn on Browser on the General page first: LyricBar changes the speed through the browser tab it is already watching.", "請先在「一般」頁開啟「瀏覽器」：LyricBar 是透過正在跟隨的瀏覽器分頁改變速度。"),
+        ("Show demo lyrics", "顯示示範歌詞"),
+        ("Test the look and position without playing a song. Drag the window to place it. Turns off when you close Settings.", "不用播放歌曲，也能測試外觀與位置。拖曳視窗來擺放。關閉設定視窗時會自動關閉。"),
     ]
 }

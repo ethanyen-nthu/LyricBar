@@ -1006,5 +1006,7 @@ enum KoreanStrings {
         ("Switch every effect off", "모든 효과 끄기"),
         ("Pick one, tap it again to take it off. To change it, open a group under Make your own.", "하나를 고르고 다시 누르면 꺼집니다. 바꾸려면 '직접 만들기' 아래 묶음을 여세요."),
         ("Turn on Browser on the General page first: LyricBar changes the speed through the browser tab it is already watching.", "먼저 '일반' 페이지에서 '브라우저'를 켜세요. LyricBar는 따라가고 있는 브라우저 탭을 통해 속도를 바꿉니다."),
+        ("Show demo lyrics", "데모 가사 표시"),
+        ("Test the look and position without playing a song. Drag the window to place it. Turns off when you close Settings.", "곡을 재생하지 않고 모양과 위치를 확인합니다. 윈도우를 끌어 배치하세요. 설정을 닫으면 꺼집니다."),
     ]
 }

@@ -55,7 +55,7 @@ struct SettingsView: View {
         case .general: GeneralPage(store: store, controller: controller, browser: controller.browser)
         case .currentSong: CurrentSongPage(store: store, controller: controller, findAnother: actions.openSearch, importFile: actions.importLyrics, syncLyrics: actions.syncLyrics)
         case .sound: SoundPage(store: store, browser: controller.browser)
-        case .floating: FloatingPage(store: store, editLayout: actions.editLayout)
+        case .floating: FloatingPage(store: store, controller: controller, editLayout: actions.editLayout)
         case .topBar: TopBarPage(store: store, controller: controller)
         case .lockScreen: LockScreenPage(store: store, placeLockLyrics: actions.placeLockLyrics)
         case .fullScreen: FullScreenPage(store: store, openFullScreen: actions.openFullScreen, arrange: actions.arrangeFullScreen)
@@ -248,9 +248,6 @@ private struct GeneralPage: View {
 /// What few people change about the music LyricBar follows.
 private struct MusicOptions: View {
     @ObservedObject var store: PreferencesStore
-    /// These two are right for everybody, so they only show for someone who switched one off in an earlier version.
-    @State private var captionsWereOff = false
-    @State private var liningUpWasOff = false
 
     var body: some View {
         CollapsibleSection(
@@ -289,25 +286,17 @@ private struct MusicOptions: View {
                     detail: tr("When a long video lists its songs only in a pinned comment, LyricBar scrolls down to it and back, once for that video."),
                     isOn: $store.prefs.youTubeReadComments
                 )
-                if captionsWereOff || !store.prefs.youTubeCaptions {
-                    ToggleRow(
-                        title: tr("Use the video's own captions"),
-                        detail: tr("When a person wrote captions for the video, they become the timed lyrics, so live and fan versions match. YouTube's automatic captions are never used as the lyrics."),
-                        isOn: $store.prefs.youTubeCaptions
-                    )
-                }
-                if liningUpWasOff || !store.prefs.youTubeAlign {
-                    ToggleRow(
-                        title: tr("Line the lyrics up with the video"),
-                        detail: tr("Some videos start with an intro, so the lyrics come too early. LyricBar compares the video's automatic captions with the lyrics and moves them to match. The captions are used only for timing, and a time you set yourself is left alone."),
-                        isOn: $store.prefs.youTubeAlign
-                    )
-                }
+                ToggleRow(
+                    title: tr("Use the video's own captions"),
+                    detail: tr("When a person wrote captions for the video, they become the timed lyrics, so live and fan versions match. YouTube's automatic captions are never used as the lyrics."),
+                    isOn: $store.prefs.youTubeCaptions
+                )
+                ToggleRow(
+                    title: tr("Line the lyrics up with the video"),
+                    detail: tr("Some videos start with an intro, so the lyrics come too early. LyricBar compares the video's automatic captions with the lyrics and moves them to match. The captions are used only for timing, and a time you set yourself is left alone."),
+                    isOn: $store.prefs.youTubeAlign
+                )
             }
-        }
-        .onAppear {
-            captionsWereOff = !store.prefs.youTubeCaptions
-            liningUpWasOff = !store.prefs.youTubeAlign
         }
     }
 }
@@ -616,6 +605,7 @@ private enum FloatingPart: String, Hashable {
 /// The floating window's own page. It is long, so it is split into three small tabs.
 private struct FloatingPage: View {
     @ObservedObject var store: PreferencesStore
+    @ObservedObject var controller: LyricsController
     var editLayout: () -> Void
     @State private var part: FloatingPart = .look
 
@@ -637,7 +627,7 @@ private struct FloatingPage: View {
             TurningPart(part: part) {
                 switch part {
                 case .look: FloatingLook(store: store)
-                case .position: FloatingPosition(store: store, editLayout: editLayout)
+                case .position: FloatingPosition(store: store, controller: controller, editLayout: editLayout)
                 case .behavior: FloatingBehavior(store: store)
                 }
             }
@@ -1009,6 +999,7 @@ private struct TopBarPreview: View {
 
 private struct FloatingPosition: View {
     @ObservedObject var store: PreferencesStore
+    @ObservedObject var controller: LyricsController
     var editLayout: () -> Void
 
     private var screenNames: [String] { NSScreen.screens.map(\.localizedName) }
@@ -1020,6 +1011,11 @@ private struct FloatingPosition: View {
                     Button(tr("Edit layout")) { editLayout() }
                         .buttonStyle(PillButtonStyle(kind: .primary))
                 }
+                ToggleRow(
+                    title: tr("Show demo lyrics"),
+                    detail: tr("Test the look and position without playing a song. Drag the window to place it. Turns off when you close Settings."),
+                    isOn: Binding(get: { controller.demoMode }, set: { controller.setDemo($0) })
+                )
             }
 
             SettingsSection(tr("Placement"), footnote: tr("You can also drag the lyrics window anywhere while it's unlocked.")) {
