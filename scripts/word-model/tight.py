@@ -1,10 +1,10 @@
 # SPDX-License-Identifier: GPL-3.0-only
 # Copyright (C) 2026 Ethanyen-nthu
-# Makes the file of the two small networks smaller (13.6 MB to 6.2) without harm to what they hear:
+# Makes the file of the two small networks smaller (13.6 MB to 5.0) without harm to what they hear:
 #   gcc -O2 -shared -fPIC -o rans.so rans.c
 #   tight.py <written by export.py> <folder of songs: 22,050 samples a second, one channel, 32-bit floats, .f32> <out>
-# 1. The networks are run on the songs (30 with free licences, none of those the result is judged on) to see how much every output
-#    matters to the answer and how the inputs of each large table move together.
+# 1. The networks are run on the songs (30 with free licences, none of those the result is judged on, and 14 that asia.py makes of
+#    Mandarin, Cantonese, Japanese and Korean speech over them) to see how much every output matters to the answer and how the inputs of each large table move together.
 # 2. Every number of a large table becomes a whole multiple of a step that is fine where it matters. What rounding leaves over is carried
 #    on to the inputs still to come, which make up for it (GPTQ, Frantar et al. 2022); what is left on average goes into the bias.
 #    How fine each table is was found by rounding one at a time to six sizes, and taking for each the size with the same gain for a byte.
@@ -12,7 +12,7 @@
 import sys,glob,struct,numpy as np,torch,torch.nn.functional as F
 from coded import coded
 CHUNK,STEPS=1024*512,682
-FINE={'c3':.084,'c4':.042,'c5':.084,'d0':.084,'d1':.084,'d2':.084,'d3':.084,'fc':.042,'r0f.x':.021,'r0b.x':.021,'r0f.h':.042,'r0b.h':.021,'r1f.x':.021,'r1b.x':.021,'r2f.x':.021,'r2b.x':.021,'out':.021}
+FINE={'c3':.16,'c4':.08,'c5':.16,'d0':.16,'d1':.16,'d2':.16,'d3':.16,'fc':.08,'r0f.x':.04,'r0b.x':.04,'r0f.h':.08,'r0b.h':.04,'r1f.x':.04,'r1b.x':.04,'r2f.x':.04,'r2b.x':.04,'out':.04}
 SHARE={k:.02 for k in('c0.w','c1.w','c2.w','d4.w','d5.w','e1.w','e2.w')}; DAMP=.05
 PLACES={'c3':2*32*64,'c4':2*16*32,'c5':2*8*16,'d0':2*16*32,'d1':2*32*64,'d2':2*64*128,'d3':2*128*256}
 def load(path):

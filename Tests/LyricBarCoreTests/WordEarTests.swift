@@ -28,8 +28,8 @@ final class WordEarTests: XCTestCase {
         print(String(format: "WORDS 23.8 s of sound took %.2f s", Date().timeIntervalSince(began)))
         XCTAssertEqual(out.count, WordNet.steps * WordNet.sounds)
         let wanted: [(step: Int, sound: Int, value: Float)] = [
-            (60, 69, -9.066), (60, 17, -9.649), (60, 10, -17.622), (150, 17, -12.524), (150, 10, -17.191), (300, 69, -12.474),
-            (451, 18, -9.904), (451, 10, -17.173), (600, 70, -14.109),
+            (60, 69, -9.373), (60, 17, -8.890), (60, 10, -16.295), (150, 17, -12.230), (150, 10, -16.927), (300, 69, -12.897),
+            (451, 18, -9.124), (451, 10, -17.077), (600, 70, -14.106),
         ]
         for (step, sound, value) in wanted {
             XCTAssertEqual(out[step * WordNet.sounds + sound], value, accuracy: 0.3, "step \(step), sound \(sound)")
@@ -333,13 +333,13 @@ final class WordEarTests: XCTestCase {
                     looking.add(Array(samples[at..<to]))
                     at = to
                     looking.peek()
-                    if after < 30, let now = looking.shift(sounds, times: early, range: -20...60, fewest: 2, unfinished: true) {
+                    if after < 45, let now = looking.shift(sounds, times: early, range: -20...60, fewest: 2, unfinished: true) {
                         if near == 0, now.isSoon(after: lastSoon, shown: 2) { near = right(now, after) }
                         if now.isSoon(after: lastSoon, shown: 0) { answer = right(now, after) }
                         lastSoon = now
                     }
                     guard answer == 0, after >= 12, let now = looking.shift(sounds, times: early, range: -20...60, stretching: true) else { continue }
-                    let alone = after >= 24 && (after >= 35 ? now.isClear : now.isClearEarly)
+                    let alone = after >= 24 && now.isClear
                     if alone || now.isClear(with: last, isWide: true) { answer = right(now, after) }
                     last = now
                 }
@@ -388,7 +388,7 @@ final class WordEarTests: XCTestCase {
                 quick.peek()
                 let found = quick.shift(sounds, times: times.map { $0 - 9 }, range: -30...60, stretching: true)
                 let offs = zip(rows, times).map { $0.words[0] - $1 }.sorted(), right = 9 + offs[offs.count / 2]
-                early.append(found?.isClearEarly == true ? (abs((found?.sung(times[2] - 9) ?? -99) - times[2] + 9 - right) < 1.2 ? 1 : -1) : 0)
+                early.append(found?.isClear == true ? (abs((found?.sung(times[2] - 9) ?? -99) - times[2] + 9 - right) < 1.2 ? 1 : -1) : 0)
                 if number % 4 == 0 {
                     quick.add(Array(samples[upTo..<on]))
                     usual.add(Array(samples[..<on]))
@@ -423,7 +423,7 @@ final class WordEarTests: XCTestCase {
                 let found = ear.shift(sounds, times: times.enumerated().map { $0.offset < m ? $0.element : $0.element - 15 }, range: -40...60,
                                       since: rows[m].words[0] - 1, line: m, until: rows[m].words[0] + 50)
                 let offs = Array(zip(rows, times)).dropFirst(m).map { $0.words[0] - $1 }.sorted(), right = 15 + offs[offs.count / 2]
-                let isClear = found?.isClear == true
+                let isClear = found?.isCertain == true
                 shifts[-1, default: []].append(isClear ? (abs((found?.by ?? -99) - right) < 0.8 ? 1 : -1) : 0)
             }
             // The words of the song before, at this one's times.

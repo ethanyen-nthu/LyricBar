@@ -88,7 +88,7 @@ final class SingingListener {
         func shift(times: [Double], range: ClosedRange<Double>, shown: Double? = nil) -> WordEar.Shift? {
             guard let ear, times.count == sounds.count, ear.heardSeconds >= 7 else { return nil }
             let late = lateness.reduce(0, +) / Double(max(1, lateness.count))
-            if let shown, ear.heardSeconds < 30 {
+            if let shown, ear.heardSeconds < 45 {
                 // Against every place up to a minute away, also where the lyrics could not be that far off: one that only beats its neighbours says little.
                 let wide = min(range.lowerBound, -20)...max(range.upperBound, 60)
                 if var soon = ear.shift(sounds, times: times, range: wide, fewest: 2, unfinished: true) {
@@ -103,7 +103,7 @@ final class SingingListener {
             guard ear.heardSeconds >= 12, var found = ear.shift(sounds, times: times, range: range, stretching: true) else { return nil }
             let before = lastLook
             lastLook = found
-            let byItself = ear.heardSeconds >= 24 && (ear.heardSeconds >= 35 ? found.isClear : found.isClearEarly)
+            let byItself = ear.heardSeconds >= 24 && found.isClear
             guard byItself || found.isClear(with: before, isWide: range.upperBound - range.lowerBound > 40) else { return nil }
             found.by -= late
             return found
@@ -121,7 +121,7 @@ final class SingingListener {
             let there = times.indices.map { times[$0] == nil ? [] : sounds[$0] }
             var last = 0.0
             let known = times.map { time -> Double in last = max(last, time ?? last); return last }
-            guard let found = ear.shift(there, times: known, range: -40...60, since: since, line: line), found.isClear else { return nil }
+            guard let found = ear.shift(there, times: known, range: -40...60, since: since, line: line), found.isCertain else { return nil }
             return found.by - (lateness.reduce(0, +) / Double(max(1, lateness.count)))
         }
         func answer(lines: [(time: Double, text: String)], range: ClosedRange<Double>) -> SingingFinder.Answer? {
