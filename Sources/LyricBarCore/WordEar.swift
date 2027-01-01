@@ -303,6 +303,19 @@ public final class WordEar {
             return agreement >= 0.75 && earlier.agreement >= 0.5 && lead > 60 * more && leadPerSound > 0.5 * more
         }
 
+        /// The first half minute, when only a line or two and a part of the next were heard (`shift` with `unfinished`).
+        /// `shown` is how much later than their times the lines are shown now. Most lyrics are right to within a second or two already,
+        /// so little has to speak for a place that near, and were it wrong, the lines would move by no more than that. Any other
+        /// needs two looks that agree. Tried from two places in each of 48 songs, among all shifts from 20 seconds early to a minute late:
+        /// lyrics shown a second early had their place after 10 seconds in 10 of 90 tries, after 14 in 31 and after 19 in 42,
+        /// none wrongly, and another song's lyrics were never given one.
+        public func isSoon(after earlier: Shift?, shown: Double) -> Bool {
+            guard stretch == 1, agreement >= 0.75 else { return false }
+            if abs(by - shown) <= 2.2 { return lead > 25 && leadPerSound > 0.2 }
+            guard let earlier, abs(by - earlier.by) < 0.4 else { return false }
+            return lead > 35 && leadPerSound > 0.5
+        }
+
         /// On 79 songs, about nine in ten were found after 42 seconds of singing, among all shifts from 20 seconds early to a minute
         /// and a half late, and none wrongly; another song's lyrics were given a place three times in 621. Lyrics that run
         /// 6% too fast or too slow were found in 26 of 32 tries after a minute, none wrongly, and another song's never in 120
@@ -317,26 +330,39 @@ public final class WordEar {
     /// sung after that counts, and only the lines from `line` on: whether the song has gone another way since then.
     /// With `stretching`, lines that come sooner and sooner, or later and later, than their times are followed too.
     public func shift(
-        _ sounds: [[[Int]]], times: [Double], range: ClosedRange<Double>, since: Double = 0, line: Int = 0, until: Double = .infinity, stretching: Bool = false, fewest: Int = 3
+        _ sounds: [[[Int]]], times: [Double], range: ClosedRange<Double>, since: Double = 0, line: Int = 0, until: Double = .infinity, stretching: Bool = false, fewest: Int = 3, unfinished: Bool = false
     ) -> Shift? {
         guard sounds.count == times.count, isHeard.contains(true) else { return nil }
         let likely = together(), step = 1.5
         let counts = sounds.map { Double($0.reduce(0) { $0 + $1.count }) }
         let ends = times.indices.map { i in times[(i + 1)...].first { $0 > times[i] } ?? times[i] + 4 }
+        let heardTo = heardSpan.map { min($0.upperBound, until) }
         func wasHeard(_ time: Double) -> Bool {
             let at = Int(time / Self.gridSeconds)
             return time > since && time < until && at < isHeard.count && isHeard[at]
         }
         /// The lines that were heard when they are sung at `place(time)`, where they are, and how much better than by chance they fit.
         func trying(slack: Double, _ place: (Double) -> Double) -> (value: Double, sounds: Double, lines: [(i: Int, start: Double, score: Double)])? {
-            let which = times.indices.filter { $0 >= line && counts[$0] > 0 && wasHeard(place(times[$0]) - 0.5) && wasHeard(place(min(ends[$0], times[$0] + 12)) + 0.5) }
+            var which = times.indices.filter { $0 >= line && counts[$0] > 0 && wasHeard(place(times[$0]) - 0.5) && wasHeard(place(min(ends[$0], times[$0] + 12)) + 0.5) }
+            var said = which.map { sounds[$0] }, much = which.map { counts[$0] }
+            // Of the line that is being sung, what should have been sung by now.
+            if unfinished, let heardTo, let next = times.indices.first(where: { $0 > (which.last ?? -1) && counts[$0] > 0 && place(ends[$0]) + 0.5 > heardTo && place(times[$0]) < heardTo }),
+               wasHeard(place(times[next]) - 0.5) {
+                let from = place(times[next]), share = (heardTo - 0.4 - from) / max(1, place(min(ends[next], times[next] + 12)) - from)
+                let part = Array(sounds[next].prefix(max(0, Int(Double(sounds[next].count) * 0.8 * min(1, max(0, share))))))
+                if part.count >= 2 {
+                    which.append(next)
+                    said.append(part)
+                    much.append(Double(part.reduce(0) { $0 + $1.count }))
+                }
+            }
             guard which.count >= fewest else { return nil }
-            let found = placeAll(which.map { sounds[$0] }, which.map { place(times[$0]) }, pace: nil, slack, likely)
+            let found = placeAll(said, which.map { place(times[$0]) }, pace: nil, slack, likely)
             guard !found.isEmpty else { return nil }
             var value = 0.0, all = 0.0
             for (n, line) in found {
-                value += counts[which[n]] * (max(line.score, -9) + 5.5)
-                all += counts[which[n]]
+                value += much[n] * (max(line.score, -9) + 5.5)
+                all += much[n]
             }
             return (value, all, found.compactMap { n, line in line.starts.first.map { (which[n], $0, line.score) } })
         }

@@ -238,7 +238,7 @@ final class WordEarTests: XCTestCase {
         let speech = ProcessInfo.processInfo.environment["LYRICBAR_SPEECH"].flatMap { SpeechNet(file: URL(fileURLWithPath: $0)) }
         print("WORDS with the large network: \(speech == nil ? "no" : "yes")")
         var heardErrors: [Double] = [], guessErrors: [Double] = [], mixedErrors: [Double] = [], lineErrors: [Double] = [], givenErrors: [Double] = [], freeErrors: [Double] = []
-        var shifts: [Double: [Int]] = [:], sung: [Int] = [], early: [Int] = [], soon: [Double] = [], known: [Double: [Int]] = [:], strange: [Int] = [], wrongly: [String] = [], picks: [Int] = [], passed: [(sounds: [[[Int]]], times: [Double])] = []
+        var shifts: [Double: [Int]] = [:], sung: [Int] = [], early: [Int] = [], soon: [Double] = [], nearly: [Double] = [], known: [Double: [Int]] = [:], strange: [Int] = [], wrongly: [String] = [], picks: [Int] = [], passed: [(sounds: [[[Int]]], times: [Double])] = []
         var before: [[[Int]]]?, fooled = 0, number = 0, misplaced = 0, cutErrors: [Double] = [], paceErrors: [Double] = [], learnedErrors: [Double] = []
         var seed: UInt64 = 7
         func chance() -> Double { seed = seed &* 6_364_136_223_846_793_005 &+ 1_442_695_040_888_963_407; return Double(seed >> 40) / Double(1 << 24) }
@@ -314,26 +314,36 @@ final class WordEarTests: XCTestCase {
                 sung.append(isClear ? (offs[offs.count / 2] < 0.9 ? 1 : -1) : 0)
                 print(String(format: "WORDS %@ sung at %.2f: %@ (found %.3f %+.1f s, lead %.0f)", file, speed, isClear ? "off by \(offs[offs.count / 2])" : "not sure", found?.stretch ?? 0, found?.by ?? 0, found?.lead ?? 0))
             }
-            // As the app does it: a look every four seconds, until two agree or one is sure.
+            // As the app does it: a look every other second, then every four, until one of its rules is content. The lyrics are
+            // given 3 s early, which is far off, and once shown a second early, as most are.
             for part in [0.0, 0.5] {
                 let from = max(0, (rows.first { $0.words[0] >= rows[0].words[0] + part * (rows[rows.count - 1].words[0] - rows[0].words[0]) }?.words[0] ?? 0) - 1)
-                let looking = WordEar(net: net, sampleRate: 48_000)
+                let looking = WordEar(net: net, sampleRate: 48_000), early = times.map { $0 - 3 }
                 looking.begin(at: from)
-                var last: WordEar.Shift?, at = Int(from * 48_000), answer = 0.0
-                for after in stride(from: 13.0, through: 41, by: 4) where answer == 0 {
+                func right(_ found: WordEar.Shift, _ after: Double) -> Double {
+                    var offs: [Double] = []
+                    for row in rows where row.words[0] > from && row.words[0] < from + 40 { offs.append(abs(found.sung(row.words[0] - 3) - row.words[0])) }
+                    offs.sort()
+                    return (offs.isEmpty ? 9 : offs[offs.count / 2]) < 1.2 ? after : -after
+                }
+                var last: WordEar.Shift?, lastSoon: WordEar.Shift?, at = Int(from * 48_000), answer = 0.0, near = 0.0
+                for after in [8.0, 10, 12, 14, 16, 18, 20, 22, 24, 26, 28, 33, 37, 41] where answer == 0 {
                     let to = min(samples.count, Int((from + after) * 48_000))
                     guard to > at else { break }
                     looking.add(Array(samples[at..<to]))
                     at = to
                     looking.peek()
-                    guard let now = looking.shift(sounds, times: times.map { $0 - 3 }, range: -20...60, stretching: true) else { continue }
-                    let alone = after >= 24 && (after >= 35 ? now.isClear : now.isClearEarly)
-                    if alone || now.isClear(with: last, isWide: true) {
-                        let offs = rows.map { $0.words[0] }.filter { $0 > from && $0 < from + 40 }.map { abs(now.sung($0 - 3) - $0) }.sorted()
-                        answer = (offs.isEmpty ? 9 : offs[offs.count / 2]) < 1.2 ? after : -after
+                    if after < 30, let now = looking.shift(sounds, times: early, range: -20...60, fewest: 2, unfinished: true) {
+                        if near == 0, now.isSoon(after: lastSoon, shown: 2) { near = right(now, after) }
+                        if now.isSoon(after: lastSoon, shown: 0) { answer = right(now, after) }
+                        lastSoon = now
                     }
+                    guard answer == 0, after >= 12, let now = looking.shift(sounds, times: early, range: -20...60, stretching: true) else { continue }
+                    let alone = after >= 24 && (after >= 35 ? now.isClear : now.isClearEarly)
+                    if alone || now.isClear(with: last, isWide: true) { answer = right(now, after) }
                     last = now
                 }
+                nearly.append(near != 0 ? near : answer)
                 soon.append(answer)
                 if answer < 0 {
                     // The app looks once more.
@@ -488,7 +498,9 @@ final class WordEarTests: XCTestCase {
         }
         print("WORDS sung 6% faster or slower: \(sung.filter { $0 == 1 }.count) of \(sung.count) found, \(sung.filter { $0 == -1 }.count) wrongly")
         print("WORDS lyrics picked by hearing: \(picks.filter { $0 == 1 }.count) of \(picks.count / 2) right, \(picks.filter { $0 == -1 }.count) wrong")
-        for limit in [17.0, 21, 25, 29, 41] { print("WORDS placed within \(Int(limit)) s of singing: \(soon.filter { $0 > 0 && $0 <= limit }.count) of \(soon.count), \(soon.filter { $0 < 0 && $0 >= -limit }.count) wrongly") }
+        for limit in [10.0, 12, 14, 18, 22, 28, 41] { print("WORDS a second off, put right within \(Int(limit)) s of singing: \(nearly.filter { $0 > 0 && $0 <= limit }.count) of \(nearly.count), \(nearly.filter { $0 < 0 && $0 >= -limit }.count) wrongly") }
+        XCTAssertLessThanOrEqual(nearly.filter { $0 < 0 }.count, 2)
+        for limit in [12.0, 16, 20, 24, 28, 41] { print("WORDS placed within \(Int(limit)) s of singing: \(soon.filter { $0 > 0 && $0 <= limit }.count) of \(soon.count), \(soon.filter { $0 < 0 && $0 >= -limit }.count) wrongly") }
         for one in wrongly { print("WORDS placed wrongly: \(one)") }
         XCTAssertLessThanOrEqual(soon.filter { $0 < 0 }.count, 1)
         for (after, results) in known.sorted(by: { $0.key < $1.key }) {

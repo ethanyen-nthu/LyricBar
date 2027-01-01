@@ -39,6 +39,7 @@ final class SingingListener {
         private let lateness: [Double]
         /// Where the lyrics seemed to belong the last time that was asked.
         private var lastLook: WordEar.Shift?
+        private var lastSoon: WordEar.Shift?
 
         /// `texts` nil: the words need not be heard (again).
         init(sampleRate: Double, texts: [String]?, pace: [[Double]], before: WordEar.Heard?) {
@@ -59,6 +60,7 @@ final class SingingListener {
             finder.begin(at: position)
             ear?.begin(at: position)
             lastLook = nil
+            lastSoon = nil
         }
         /// How much of the song was heard, and whether there is more to say about its words.
         func add(_ samples: [Float]) -> (seconds: Double, moreWords: Bool) {
@@ -83,13 +85,27 @@ final class SingingListener {
             return WordEar.punctual(Dictionary(uniqueKeysWithValues: found.map { (sung[$0.key], $0.value) }), lateness)
         }
         /// Where the lines are sung, once the words say so clearly.
-        func shift(times: [Double], range: ClosedRange<Double>) -> WordEar.Shift? {
-            guard let ear, times.count == sounds.count, ear.heardSeconds >= 12, var found = ear.shift(sounds, times: times, range: range, stretching: true) else { return nil }
+        func shift(times: [Double], range: ClosedRange<Double>, shown: Double? = nil) -> WordEar.Shift? {
+            guard let ear, times.count == sounds.count, ear.heardSeconds >= 7 else { return nil }
+            let late = lateness.reduce(0, +) / Double(max(1, lateness.count))
+            if let shown, ear.heardSeconds < 30 {
+                // Against every place up to a minute away, also where the lyrics could not be that far off: one that only beats its neighbours says little.
+                let wide = min(range.lowerBound, -20)...max(range.upperBound, 60)
+                if var soon = ear.shift(sounds, times: times, range: wide, fewest: 2, unfinished: true) {
+                    let before = lastSoon
+                    lastSoon = soon
+                    if range.contains(soon.by), soon.isSoon(after: before, shown: shown + late) {
+                        soon.by -= late
+                        return soon
+                    }
+                }
+            }
+            guard ear.heardSeconds >= 12, var found = ear.shift(sounds, times: times, range: range, stretching: true) else { return nil }
             let before = lastLook
             lastLook = found
             let byItself = ear.heardSeconds >= 24 && (ear.heardSeconds >= 35 ? found.isClear : found.isClearEarly)
             guard byItself || found.isClear(with: before, isWide: range.upperBound - range.lowerBound > 40) else { return nil }
-            found.by -= lateness.reduce(0, +) / Double(max(1, lateness.count))
+            found.by -= late
             return found
         }
         /// What was heard so far, for a worker that goes on with other lyrics.
@@ -315,7 +331,7 @@ final class SingingListener {
                 if silent > 45 { return "it heard only silence" }
                 let (seconds, moreWords) = await worker.add(samples)
                 // Until the lyrics have their place it is looked at more often, and most at the start: two looks that agree are enough.
-                let isEarly = !moreWords && !isDue && hearWords && !isPlaced && places != nil && seconds > 13 && seconds < 110 && seconds - lookedAt >= (seconds < 45 ? 4 : 9)
+                let isEarly = !moreWords && !isDue && hearWords && !isPlaced && places != nil && seconds > 7.5 && seconds < 110 && seconds - lookedAt >= (seconds < 30 ? 2 : seconds < 45 ? 4 : 9)
                 if isEarly { await worker.peek() }
                 if moreWords || isDue || isEarly {
                     isDue = false
@@ -323,7 +339,9 @@ final class SingingListener {
                     places = expected() ?? places
                     // The words themselves say where the lyrics belong long before the pattern of the singing does.
                     if !isPlaced, places != nil, seconds < 200 || known != nil {
-                        if let found = await worker.shift(times: lyrics.map(\.time), range: range) {
+                        // How far from their own times the lines are shown now.
+                        let off = zip(places ?? [], lyrics).compactMap { place, line in place.map { $0 - line.time } }.sorted()
+                        if let found = await worker.shift(times: lyrics.map(\.time), range: range, shown: off.isEmpty ? nil : off[off.count / 2]) {
                             guard turn == mine, !Task.isCancelled else { return "stopped" }
                             isPlaced = true
                             early = seconds < 32 && found.stretch == 1 ? found.by : nil
