@@ -311,7 +311,9 @@ public final class WordEar {
         }
 
         /// One look that is enough.
-        public var isClear: Bool { agreement >= 0.7 && (stretch == 1 ? lead > 90 && leadPerSound > 0.3 : lead > 80 && leadPerSound > 0.4) }
+        public var isClear: Bool {
+            stretch == 1 ? lead > 90 && leadPerSound > 0.3 && agreement >= 0.7 : lead > 80 && leadPerSound > 0.4 && agreement >= 0.55
+        }
 
         /// The same after less than 35 seconds, when one verse can still pass for another.
         public var isClearEarly: Bool { isClear && leadPerSound > 0.5 }

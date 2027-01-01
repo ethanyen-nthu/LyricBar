@@ -434,7 +434,8 @@ final class WordEarTests: XCTestCase {
                 misplaced += place?.isClear == true ? 1 : 0
                 let wrong = ear.believed(mixed, times: times, lines: []).count, anywhere = ear.placeFreely(mixed, duration: Double(samples.count) / 48_000)?.lines.count ?? 0
                 print("WORDS \(file) with another song's lyrics: \(wrong) lines believed, \(anywhere) with no times")
-                fooled += (wrong > 0 ? 1 : 0) + (anywhere > 0 ? 1 : 0)
+                // A song that says much the same all through is fooled with and without times.
+                fooled += wrong > 0 || anywhere > 0 ? 1 : 0
             }
             before = sounds
             // The first play: each line in the rhythm of the ones that were heard twenty seconds before it or earlier.

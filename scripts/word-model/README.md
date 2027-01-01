@@ -35,7 +35,7 @@ What made the difference since the first version (86% then): each song is heard 
 
 Chinese, Japanese and Korean were tried on 24 recordings of [GTSinger](https://huggingface.co/datasets/AaronZ345/GTSinger) (a single voice, with music from other songs mixed in as loud as the voice; used for testing only): 96% of the characters within 0.3 seconds in Mandarin, 82% in Korean, 77% in Japanese. Real records in these languages have not been measured.
 
-The two small networks take 6.2 MB in the app (`tight.py`; 13.6 MB before any packing, 8.1 MB up to 0.7.77). What rounding a number leaves over is made up for by the numbers after it, so much coarser numbers do. How far the answers are from the unpacked networks' (Kullback–Leibler, lower is better): 0.011 on seven songs, where the 8.1 MB file had 0.013, and 0.014 against 0.016 on eight Mandarin recordings. In words within 0.3 seconds on 11 songs picked for being hard: 81.6% with either, and on three fifths of the 79 songs 95.2%, 95.3% and 95.7% where the larger file had 94.8%, 95.3% and 95.8%.
+The two small networks take 5.0 MB in the app (`tight.py`; 13.6 MB before any packing, 8.1 MB up to 0.7.77, 6.2 MB in 0.7.78). What rounding a number leaves over is made up for by the numbers after it, so much coarser numbers do. Which numbers matter is found by running the networks on songs, and since 0.7.79 also on Mandarin, Cantonese, Japanese and Korean voices (`asia.py`), without which those languages lost about half as much again. Words within 0.3 seconds, 6.2 MB and 5.0 MB: 94.6% and 94.2% on the first fifth of the 79 songs, 84.8% and 86.4% on 11 songs picked for being hard, 82.3% and 83.0% on 12 Mandarin recordings of GTSinger over loud music that has singing of its own. With the app's own code on the Mac: 95.2%, 95.3% and 95.7% on three fifths of the songs before, 94.8%, 95.6% and 95.7% now.
 
 What it cannot do: the first time a song plays, a line is heard only as it is sung, so its words are placed for the next time (a chorus gains at once). Rap, choirs and voices behind heavy effects do worse, and songs that play faster or slower than normal are not listened to.
 
@@ -52,6 +52,17 @@ What it cannot do: the first time a song plays, a line is heard only as it is su
 | A scene of 15 s in the middle, after 50 s | 12 of 16 | 0 |
 | The right lyrics among those of five other songs, after 55 s | 11 of 13 | 0 |
 | Only those of five other songs | none taken | 0 of 13 |
+
+How well the lines fit at a place is the sum, over their sounds, of how likely each was heard there, less how likely it is heard somewhere in any second of this song: a sound that comes all the time says little. In the first 45 seconds a place within two seconds of where the lyrics stand needs little to speak for it, any other needs much more, or two looks two seconds apart that agree (`Shift.isSoon`). Tried from two places in each of 48 songs, with lines as far off as above:
+
+| Right after so many seconds from the first word on | 12 s | 18 s | 22 s | 28 s | 41 s | Wrongly |
+|---|---|---|---|---|---|---|
+| Lyrics a second off, the rules before | 37 of 96 | 66 | 72 | 77 | – | 3 |
+| Lyrics a second off, 0.7.79 | 42 | 75 | 83 | 88 | 91 | 1 |
+
+| | 16 s | 20 s | 24 s | 28 s | 41 s | Wrongly |
+|---|---|---|---|---|---|---|
+| Lyrics three seconds off, 0.7.79 | 46 of 96 | 64 | 68 | 74 | 84 | 2 |
 
 These are finished records in English, French, German and Spanish. Covers and live versions in other languages have not been measured.
 
