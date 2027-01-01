@@ -28,11 +28,11 @@ final class WordEarTests: XCTestCase {
         print(String(format: "WORDS 23.8 s of sound took %.2f s", Date().timeIntervalSince(began)))
         XCTAssertEqual(out.count, WordNet.steps * WordNet.sounds)
         let wanted: [(step: Int, sound: Int, value: Float)] = [
-            (60, 69, -9.277), (60, 17, -9.784), (60, 10, -17.197), (150, 17, -12.478), (150, 10, -16.862), (300, 69, -11.825),
-            (451, 18, -9.16), (451, 10, -16.59), (600, 70, -13.773),
+            (60, 69, -9.066), (60, 17, -9.649), (60, 10, -17.622), (150, 17, -12.524), (150, 10, -17.191), (300, 69, -12.474),
+            (451, 18, -9.904), (451, 10, -17.173), (600, 70, -14.109),
         ]
         for (step, sound, value) in wanted {
-            XCTAssertEqual(out[step * WordNet.sounds + sound], value, accuracy: 0.8, "step \(step), sound \(sound)")
+            XCTAssertEqual(out[step * WordNet.sounds + sound], value, accuracy: 0.3, "step \(step), sound \(sound)")
         }
         #endif
     }
