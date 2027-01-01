@@ -213,6 +213,17 @@ final class WordEarTests: XCTestCase {
         XCTAssertEqual(moved.last ?? 0, 0.955, accuracy: 1e-9)
     }
 
+    func testLinesThatComeInTime() {
+        func found(_ offs: [Double]) -> [Int: WordEar.Line] {
+            Dictionary(uniqueKeysWithValues: offs.enumerated().map { ($0.offset, WordEar.Line(starts: [Double($0.offset) * 5 + $0.element], score: -6)) })
+        }
+        let times = (0..<20).map { Double($0) * 5 }
+        // All two seconds late is in time; here and there is not.
+        XCTAssertTrue(WordEar.comesInTime(found((0..<20).map { $0 % 4 == 0 ? 0 : 2 + 0.1 * Double($0 % 5) }), times))
+        XCTAssertFalse(WordEar.comesInTime(found((0..<20).map { Double($0 % 7) - 3 }), times))
+        XCTAssertFalse(WordEar.comesInTime(found([0, 0, 0, 0, 0]), times), "too few to tell")
+    }
+
     /// Real songs with every word timed by hand, fetched by the workflow `singing.yml`.
     func testWordsOfRealSongs() throws {
         guard let folder = ProcessInfo.processInfo.environment["LYRICBAR_SONGS"] else { throw XCTSkip("set LYRICBAR_SONGS to a folder of songs") }
@@ -286,7 +297,13 @@ final class WordEarTests: XCTestCase {
                 let start = rows[0].words[0], given = times.map { ($0 - 8) / speed }
                 let found = ear.shift(sounds, times: given, range: -30...60, until: start + 60, stretching: true)
                 // Against where the lines really are: their given times are off on purpose, and a slow song has few in half a minute.
-                let offs = rows.map { $0.words[0] }.filter { $0 > start + 30 && $0 < start + 60 }.map { abs($0 - (found?.sung(($0 - 8) / speed) ?? 0)) }.sorted()
+                let near: [Double] = rows.map { $0.words[0] }.filter { $0 > start + 30 && $0 < start + 60 }
+                var offs: [Double] = []
+                for real in near {
+                    let asked: Double = (real - 8) / speed
+                    offs.append(abs(real - (found?.sung(asked) ?? 0)))
+                }
+                offs.sort()
                 let isClear = found?.isClear == true && !offs.isEmpty
                 sung.append(isClear ? (offs[offs.count / 2] < 0.9 ? 1 : -1) : 0)
                 print(String(format: "WORDS %@ sung at %.2f: %@ (found %.3f %+.1f s, lead %.0f)", file, speed, isClear ? "off by \(offs[offs.count / 2])" : "not sure", found?.stretch ?? 0, found?.by ?? 0, found?.lead ?? 0))

@@ -248,7 +248,17 @@ public final class WordEar {
         guard first.count >= 4 else { return Self.believed(found, times: times) }
         guard let better = margin(first, sounds, { placeAll($0, times, pace: nil, slack, likely) }) else { return Self.believed(found, times: times) }
         // With two opinions even what hardly fits the one is better than a guess.
-        return Self.isSung(first, better: better, clear: -3) ? found.filter { $0.value.score > (reading == nil ? -8 : -12) } : [:]
+        return Self.isSung(first, better: better, clear: -3) || better > 0.2 && Self.comesInTime(first, times) ? found.filter { $0.value.score > (reading == nil ? -8 : -12) } : [:]
+    }
+
+    /// Whether the lines were heard about when they should come, which nothing draws them to while this is asked. A voice behind
+    /// heavy effects fits its own words hardly better than others, but where it fits them best is still where they are
+    /// sung. On the seven songs that were hardest to hear, 60 to 87% of a song's own lines came within 0.8 seconds of their
+    /// times, and 14 to 55% of another song's.
+    static func comesInTime(_ found: [Int: Line], _ times: [Double]) -> Bool {
+        guard found.count >= 15 else { return false }
+        let offs = found.compactMap { i, line in line.starts.first.map { $0 - times[i] } }.sorted(), usual = offs[offs.count / 2]
+        return Double(offs.filter { abs($0 - usual) < 0.8 }.count) > 0.64 * Double(offs.count)
     }
 
     // MARK: Where the lyrics belong
