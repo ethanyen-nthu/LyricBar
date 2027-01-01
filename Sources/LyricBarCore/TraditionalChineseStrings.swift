@@ -1011,6 +1011,6 @@ enum TraditionalChineseStrings {
         ("No lyrics found yet, listening to the song…", "還沒找到歌詞，正在聽這首歌…"),
         ("Heard what this is: %@", "聽出這首歌了：%@"),
         ("Listen when no lyrics are found", "找不到歌詞時聽聽看是哪首歌"),
-        ("Finds out which song it is by the words that are sung, also in long videos without a list of songs. Searches LRCLIB for phrases it hears.", "從唱出的歌詞認出是哪首歌，沒有歌單的長影片也可以。會用聽到的句子搜尋 LRCLIB。"),
+        ("Finds out which song it is by how the words sound, also in long videos without a list of songs. Compares it with songs of that name, the singer's songs and lyrics saved on this Mac.", "從唱出的字音認出是哪首歌，沒有歌單的長影片也可以。會和同名歌曲、這位歌手的歌，以及這台 Mac 存過的歌詞比對。"),
     ]
 }

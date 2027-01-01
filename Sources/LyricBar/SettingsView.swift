@@ -1613,7 +1613,7 @@ private struct LyricsPage: View {
                     CollapsibleSection(tr("More about listening"), detail: tr("Languages, accuracy, and what it remembers")) {
                         ToggleRow(
                             title: tr("Listen when no lyrics are found"),
-                            detail: tr("Finds out which song it is by the words that are sung, also in long videos without a list of songs. Searches LRCLIB for phrases it hears."),
+                            detail: tr("Finds out which song it is by how the words sound, also in long videos without a list of songs. Compares it with songs of that name, the singer's songs and lyrics saved on this Mac."),
                             isOn: $store.prefs.hearWhenMissing
                         )
                         ListeningLanguagesRow()

@@ -1011,6 +1011,6 @@ enum KoreanStrings {
         ("No lyrics found yet, listening to the song…", "아직 가사를 찾지 못했습니다. 노래를 듣는 중…"),
         ("Heard what this is: %@", "무슨 노래인지 알아냈습니다: %@"),
         ("Listen when no lyrics are found", "가사를 찾지 못하면 노래 듣기"),
-        ("Finds out which song it is by the words that are sung, also in long videos without a list of songs. Searches LRCLIB for phrases it hears.", "불리는 가사로 어떤 노래인지 알아냅니다. 곡 목록이 없는 긴 영상에서도 됩니다. 들은 구절을 LRCLIB에서 검색합니다."),
+        ("Finds out which song it is by how the words sound, also in long videos without a list of songs. Compares it with songs of that name, the singer's songs and lyrics saved on this Mac.", "불리는 가사의 소리로 어떤 노래인지 알아냅니다. 곡 목록이 없는 긴 영상에서도 됩니다. 같은 이름의 노래, 그 가수의 노래, 이 Mac에 저장된 가사와 비교합니다."),
     ]
 }

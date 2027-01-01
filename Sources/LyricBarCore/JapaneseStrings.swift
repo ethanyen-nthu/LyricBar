@@ -1011,6 +1011,6 @@ enum JapaneseStrings {
         ("No lyrics found yet, listening to the song…", "歌詞がまだ見つかりません。曲を聴いています…"),
         ("Heard what this is: %@", "曲がわかりました：%@"),
         ("Listen when no lyrics are found", "歌詞が見つからないときは曲を聴く"),
-        ("Finds out which song it is by the words that are sung, also in long videos without a list of songs. Searches LRCLIB for phrases it hears.", "歌われている言葉から曲を見つけます。曲目リストのない長い動画でも使えます。聞き取ったフレーズを LRCLIB で検索します。"),
+        ("Finds out which song it is by how the words sound, also in long videos without a list of songs. Compares it with songs of that name, the singer's songs and lyrics saved on this Mac.", "歌われている言葉の響きから曲を見つけます。曲目リストのない長い動画でも使えます。同名の曲、その歌手の曲、この Mac に保存された歌詞と照らし合わせます。"),
     ]
 }

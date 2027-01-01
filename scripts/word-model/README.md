@@ -35,7 +35,7 @@ What made the difference since the first version (86% then): each song is heard 
 
 Chinese, Japanese and Korean were tried on 24 recordings of [GTSinger](https://huggingface.co/datasets/AaronZ345/GTSinger) (a single voice, with music from other songs mixed in as loud as the voice; used for testing only): 96% of the characters within 0.3 seconds in Mandarin, 82% in Korean, 77% in Japanese. Real records in these languages have not been measured.
 
-The two small networks take 8.1 MB in the app (`tight.py`, 13.6 MB before). In words within 0.3 seconds after hearing a song once, before and after: 92.8% and 92.7% on 32 of the songs, 96.0% and 95.6% in Mandarin, 78.7% and 79.2% in Korean, 74.8% and 74.5% in Japanese (8 recordings each).
+The two small networks take 6.2 MB in the app (`tight.py`; 13.6 MB before any packing, 8.1 MB up to 0.7.77). What rounding a number leaves over is made up for by the numbers after it, so much coarser numbers do. How far the answers are from the unpacked networks' (Kullback–Leibler, lower is better): 0.011 on seven songs, where the 8.1 MB file had 0.013, and 0.014 against 0.016 on eight Mandarin recordings. In words within 0.3 seconds on 11 songs picked for being hard: 81.6% with either. SETS
 
 What it cannot do: the first time a song plays, a line is heard only as it is sung, so its words are placed for the next time (a chorus gains at once). Rap, choirs and voices behind heavy effects do worse, and songs that play faster or slower than normal are not listened to.
 
@@ -72,7 +72,7 @@ At 58 MB the songs fell to 96.9% and Japanese to 76.2%. The figures below were m
 
 | | Small one | Both |
 | --- | --- | --- |
-| The 16 songs above, the app's own code (as shipped, 8.1 MB and 78 MB) | 94.8% | 95.2% |
+| The 16 songs above, the app's own code (8.1 MB and 78 MB) | 94.8% | 95.2% |
 | The same, lyrics with no times | 95.9% | 96.0% |
 | 28 songs, original programs | 94.3% | 95.9% |
 | Mandarin, 4 recordings of GTSinger | 94.8% | 97.2% |

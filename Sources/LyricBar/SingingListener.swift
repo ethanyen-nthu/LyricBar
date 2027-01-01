@@ -255,6 +255,8 @@ final class SingingListener {
         var next = 30.0
         var silent = 0.0
         var isPlaced = false, hasDrifted = false
+        // A place found within half a minute is looked at once more later: a chorus can sound like the next one.
+        var early: Double?
         let known = before?.song == song && !song.isEmpty ? before?.heard : nil
         before = nil
         // Heard well enough with other lyrics already, there is no need to wait for more.
@@ -324,6 +326,7 @@ final class SingingListener {
                         if let found = await worker.shift(times: lyrics.map(\.time), range: range) {
                             guard turn == mine, !Task.isCancelled else { return "stopped" }
                             isPlaced = true
+                            early = seconds < 32 && found.stretch == 1 ? found.by : nil
                             shifted(found, seconds)
                             places = expected() ?? places
                         } else if let others, seconds >= askedAt, seconds < 160 {
@@ -340,6 +343,14 @@ final class SingingListener {
                                 return which == 0 ? "these lyrics belong further away" : "other lyrics fit what is sung"
                             }
                             guard turn == mine, !Task.isCancelled else { return "stopped" }
+                        }
+                    }
+                    if let placed = early, seconds >= 45 {
+                        early = nil
+                        if let again = await worker.shift(times: lyrics.map(\.time), range: range), again.stretch == 1, abs(again.by - placed) > 1.5 {
+                            guard turn == mine, !Task.isCancelled else { return "stopped" }
+                            shifted(again, seconds)
+                            places = expected() ?? places
                         }
                     }
                     if isEarly, !isPlaced { continue }
