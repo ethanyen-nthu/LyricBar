@@ -317,7 +317,7 @@ public final class WordEar {
     /// sung after that counts, and only the lines from `line` on: whether the song has gone another way since then.
     /// With `stretching`, lines that come sooner and sooner, or later and later, than their times are followed too.
     public func shift(
-        _ sounds: [[[Int]]], times: [Double], range: ClosedRange<Double>, since: Double = 0, line: Int = 0, until: Double = .infinity, stretching: Bool = false
+        _ sounds: [[[Int]]], times: [Double], range: ClosedRange<Double>, since: Double = 0, line: Int = 0, until: Double = .infinity, stretching: Bool = false, fewest: Int = 3
     ) -> Shift? {
         guard sounds.count == times.count, isHeard.contains(true) else { return nil }
         let likely = together(), step = 1.5
@@ -330,7 +330,7 @@ public final class WordEar {
         /// The lines that were heard when they are sung at `place(time)`, where they are, and how much better than by chance they fit.
         func trying(slack: Double, _ place: (Double) -> Double) -> (value: Double, sounds: Double, lines: [(i: Int, start: Double, score: Double)])? {
             let which = times.indices.filter { $0 >= line && counts[$0] > 0 && wasHeard(place(times[$0]) - 0.5) && wasHeard(place(min(ends[$0], times[$0] + 12)) + 0.5) }
-            guard which.count >= 3 else { return nil }
+            guard which.count >= fewest else { return nil }
             let found = placeAll(which.map { sounds[$0] }, which.map { place(times[$0]) }, pace: nil, slack, likely)
             guard !found.isEmpty else { return nil }
             var value = 0.0, all = 0.0

@@ -27,7 +27,7 @@ public enum AutoLyrics {
     }
 
     /// Without "[Music]", "(applause)", notes and ">>".
-    static func sung(_ words: [CaptionWord]) -> [CaptionWord] {
+    public static func sung(_ words: [CaptionWord]) -> [CaptionWord] {
         var out: [CaptionWord] = [], depth = 0
         for word in words {
             var kept = ""
