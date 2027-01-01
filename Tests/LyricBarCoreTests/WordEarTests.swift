@@ -238,7 +238,7 @@ final class WordEarTests: XCTestCase {
         let speech = ProcessInfo.processInfo.environment["LYRICBAR_SPEECH"].flatMap { SpeechNet(file: URL(fileURLWithPath: $0)) }
         print("WORDS with the large network: \(speech == nil ? "no" : "yes")")
         var heardErrors: [Double] = [], guessErrors: [Double] = [], mixedErrors: [Double] = [], lineErrors: [Double] = [], givenErrors: [Double] = [], freeErrors: [Double] = []
-        var shifts: [Double: [Int]] = [:], sung: [Int] = [], early: [Int] = [], picks: [Int] = [], passed: [(sounds: [[[Int]]], times: [Double])] = []
+        var shifts: [Double: [Int]] = [:], sung: [Int] = [], early: [Int] = [], soon: [Double] = [], picks: [Int] = [], passed: [(sounds: [[[Int]]], times: [Double])] = []
         var before: [[[Int]]]?, fooled = 0, number = 0, misplaced = 0, cutErrors: [Double] = [], paceErrors: [Double] = [], learnedErrors: [Double] = []
         var seed: UInt64 = 7
         func chance() -> Double { seed = seed &* 6_364_136_223_846_793_005 &+ 1_442_695_040_888_963_407; return Double(seed >> 40) / Double(1 << 24) }
