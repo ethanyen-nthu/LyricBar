@@ -423,7 +423,7 @@ public final class WordEar {
     /// Nil when none does.
     public func pick(_ choices: [(sounds: [[[Int]]], times: [Double])], range: ClosedRange<Double>) -> (index: Int, shift: Shift)? {
         let found = choices.enumerated().compactMap { n, one in shift(one.sounds, times: one.times, range: range, stretching: true).map { (index: n, shift: $0) } }
-        guard let best = found.filter({ $0.shift.isClear }).max(by: { $0.shift.lead < $1.shift.lead }) else { return nil }
+        guard let best = found.filter({ $0.shift.isClear && $0.shift.agreement >= 0.65 }).max(by: { $0.shift.lead < $1.shift.lead }) else { return nil }
         return best
     }
 

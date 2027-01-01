@@ -396,6 +396,10 @@ final class WordEarTests: XCTestCase {
                 let with = first.pick(wrong + [(sounds, times.map { $0 - 6 })], range: -30...60), without = first.pick(wrong, range: -30...60)
                 picks.append(with == nil ? 0 : with?.index == wrong.count ? 1 : -1)
                 picks.append(without == nil ? 2 : -1)
+                for found in [with, without] {
+                    guard let found, found.index < wrong.count else { continue }
+                    wrongly.append(String(format: "%@ given another song's lyrics (%d back): lead %.0f, %.2f a sound, agreement %.2f, stretch %.3f", file, wrong.count - found.index, found.shift.lead, found.shift.leadPerSound, found.shift.agreement, found.shift.stretch))
+                }
                 // What was heard goes on with other lyrics.
                 let later = WordEar(net: net, sampleRate: 48_000, before: first.heard)
                 XCTAssertEqual(later.heardSeconds, first.heardSeconds)
