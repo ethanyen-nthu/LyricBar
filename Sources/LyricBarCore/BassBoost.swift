@@ -111,9 +111,18 @@ final class BassBoost {
     private var over: Steep
     private var deep: Filter
 
-    // How loud the low end is: `fast` follows a hit, `slow` what it stands out from.
-    private var fast = 0.0, slow = 0.0
-    private let fastUp: Double, fastDown: Double, slowUp: Double, slowDown: Double
+    // How loud the low end is, heard ahead of the steep filters: `fast` follows a hit, `slow` what it stands out from, and
+    // `held` what is there all the time.
+    private var others = 0.0
+    private var hitWait = 0
+    private let hitKeep: Int
+    private var e1 = 0.0, e2 = 0.0, fast = 0.0, lag = 0.0, steady = 0.0, hit = 0.0
+    private let fastUp: Double, fastDown: Double, lagUp: Double, lagDown: Double, steadyUp: Double, steadyDown: Double, hitFall: Double
+
+    // The snap of a drum: the same for what is above 1.8 kHz.
+    private var c1L = 0.0, c1R = 0.0, c2L = 0.0, c2R = 0.0, snapFast = 0.0, snapLag = 0.0, snap = 0.0
+    private let toSnap: Double, snapUp: Double, snapDown: Double, snapLagUp: Double, snapFall: Double
+    private var hitLift = 1.0, hitLiftGoal = 1.0, snapLift = 0.0, snapLiftGoal = 0.0
 
     // The overtones: the low end three times smoothed, its level, and the band the overtones are kept to.
     private var b1 = 0.0, b2 = 0.0, b3 = 0.0, level = 0.0, h1 = 0.0, h2 = 0.0, t1 = 0.0, t2 = 0.0
@@ -126,9 +135,13 @@ final class BassBoost {
 
     /// The bass may always have this much of full scale, whatever the rest takes, both together this much, and the
     /// bass this much when it is alone.
-    private static let least = 0.75, most = 1.2, alone = 0.95
+    private static let least = 0.9, most = 1.2, alone = 0.95
     /// Above this the sum eases to full scale. Only the tops of a few waves get there.
     private static let knee = 0.7
+
+    /// In decibels: how far what is held is raised at most, and a hit on top of it, and the snap of a drum. And how much
+    /// of full scale held bass may take.
+    private static let heldLift = 18.0, hitLiftMost = 24.0, snapMost = 12.0, heldTop = 0.25, beside = 0.45, restDown = -5.0
 
     // Holding the bass to its room: what waits for the look ahead, the gain each frame needs, and the lowest of them, kept
     // as a queue in which every gain is higher than the one before it.
@@ -157,15 +170,24 @@ final class BassBoost {
         over = under
         deep = Filter(70, damping: 2.0.squareRoot(), rate: sampleRate)
         fastUp = smooth(0.002)
-        fastDown = smooth(0.09)
-        slowUp = smooth(0.3)
-        slowDown = smooth(0.8)
+        fastDown = smooth(0.05)
+        lagUp = smooth(0.045)
+        lagDown = smooth(0.12)
+        steadyUp = smooth(0.25)
+        steadyDown = smooth(0.25)
+        hitKeep = Int(sampleRate * 0.03)
+        hitFall = exp(-1 / (sampleRate * 0.05))
+        toSnap = alpha(1_800)
+        snapUp = smooth(0.0007)
+        snapDown = smooth(0.012)
+        snapLagUp = smooth(0.02)
+        snapFall = exp(-1 / (sampleRate * 0.018))
         toBass = alpha(120)
         fromBass = alpha(90)
         toVoice = alpha(300)
         levelUp = smooth(0.004)
         levelDown = smooth(0.08)
-        glide = smooth(0.008)
+        glide = smooth(0.006)
         letGo = smooth(0.1)
         restFall = exp(-1 / (sampleRate * 0.12))
         bassFall = exp(-1 / (sampleRate * 0.03))
@@ -203,7 +225,11 @@ final class BassBoost {
         under.clear()
         over.clear()
         deep.clear()
-        (fast, slow, level, b1, b2, b3) = (0, 0, 0, 0, 0, 0)
+        (others, hitWait) = (0, 0)
+        (e1, e2, fast, lag, steady, hit) = (0, 0, 0, 0, 0, 0)
+        (c1L, c1R, c2L, c2R, snapFast, snapLag, snap) = (0, 0, 0, 0, 0, 0, 0)
+        (hitLift, hitLiftGoal, snapLift, snapLiftGoal) = (1, 1, 0, 0)
+        (level, b1, b2, b3) = (0, 0, 0, 0)
         (h1, h2, t1, t2) = (0, 0, 0, 0)
         (lift, room, cut, overtones, wet) = (1, 1, 0, 0, 0)
         (restPeak, bassPeak, bassWait) = (0, 0, 0)
@@ -225,9 +251,16 @@ final class BassBoost {
         }
         guard mix > 0 else { return }
         amount += (amountGoal - amount) * ease
-        let jump = fast > 1e-5 ? min(1, max(0, (fast - 1.4 * slow) / fast) * 2.5) : 0
-        liftGoal = pow(10, (24 + 4 * jump) * amount / 20)
-        roomGoal = pow(10, -6 * amount * amount.squareRoot() / 20)
+        // What is held is raised only so far that a hit still has room to stand out from it.
+        let wanted = pow(10, Self.heldLift * amount / 20)
+        // Beside other music it comes up to that music; alone, to a good level of its own.
+        let company = min(1, others / max(1e-5, 0.5 * steady))
+        let top = Self.heldTop
+        let full = top * (1 - company) + min(top, Self.beside * others) * company
+        liftGoal = steady > 1e-5 ? max(min(1, wanted), min(wanted, full / steady)) : wanted
+        hitLiftGoal = pow(10, Self.hitLiftMost * amount / 20)
+        snapLiftGoal = pow(10, Self.snapMost * amount / 20) - 1
+        roomGoal = pow(10, Self.restDown * amount * amount.squareRoot() / 20)
         cutGoal = small ? 1 : 0
         overtonesGoal = (small ? 12 : 3) * amount
         // Over a long time the running total would drift.
@@ -241,10 +274,40 @@ final class BassBoost {
     @inline(__always)
     func process(_ l: inout Double, _ r: inout Double) {
         lift += glide * (liftGoal - lift)
+        hitLift += glide * (hitLiftGoal - hitLift)
+        snapLift += glide * (snapLiftGoal - snapLift)
         room += glide * (roomGoal - room)
         cut += glide * (cutGoal - cut)
         overtones += glide * (overtonesGoal - overtones)
         wet += glide * (mix - wet)
+
+        // A hit: the low end far above what it was a moment ago. It is open at once and closes over the length of a drum.
+        e1 += toBass * ((l + r) * 0.5 - e1)
+        e2 += toBass * (e1 - e2)
+        let low = abs(e2)
+        fast += (low > fast ? fastUp : fastDown) * (low - fast)
+        lag += (fast > lag ? lagUp : lagDown) * (fast - lag)
+        steady += (low > steady ? steadyUp : steadyDown) * (low - steady)
+        let rises = fast > 1e-4 ? min(1, max(0, 1 - 1.25 * lag / fast) * 2.2) : 0
+        if rises >= hit {
+            hit = rises
+            hitWait = hitKeep
+        } else if hitWait > 0 {
+            hitWait -= 1
+        } else {
+            hit *= hitFall
+        }
+
+        // The snap is raised for the first hundredths of a second, most when it comes with a low hit.
+        c1L += toSnap * (l - c1L)
+        c1R += toSnap * (r - c1R)
+        let topL = l - c1L, topR = r - c1R
+        let bright = abs(topL + topR) * 0.5
+        snapFast += (bright > snapFast ? snapUp : snapDown) * (bright - snapFast)
+        snapLag += (snapFast > snapLag ? snapLagUp : snapDown) * (snapFast - snapLag)
+        let snaps = snapFast > 1e-4 ? min(1, max(0, 1 - 1.6 * snapLag / snapFast) * 1.8) : 0
+        snap = max(snaps, snap * snapFall)
+        let crisp = snap * (0.2 + 0.8 * hit) * snapLift
 
         // The overtones, in proportion to the bass whatever its level: both halves of the wave turned the same way give
         // the even ones, its top cut off the odd ones.
@@ -268,16 +331,16 @@ final class BassBoost {
         under.low(&bassL, &bassR)
         over.high(&restL, &restR)
 
+        others += steadyUp * 0.4 * (abs(restL + restR) * 0.5 - others)
+
         // Deep sound has no direction, so most of it goes to both sides alike.
         let middle = (bassL + bassR) * 0.5
-        let now = abs(middle)
-        fast += (now > fast ? fastUp : fastDown) * (now - fast)
-        slow += (now > slow ? slowUp : slowDown) * (now - slow)
-        let shared = middle * 0.7 * lift + overtones * t2
-        bassL = bassL * 0.3 * lift + shared
-        bassR = bassR * 0.3 * lift + shared
-        restL *= room
-        restR *= room
+        let raised = lift * (1 + (hitLift - 1) * hit)
+        let shared = middle * 0.7 * raised + overtones * (0.55 + 0.45 * hit) * t2
+        bassL = bassL * 0.3 * raised + shared
+        bassR = bassR * 0.3 * raised + shared
+        restL = (restL + topL * crisp) * room
+        restR = (restR + topR * crisp) * room
 
         // The gain that keeps the bass within the room the rest leaves.
         let restNow = max(abs(restL), abs(restR))

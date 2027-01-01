@@ -314,6 +314,28 @@ final class WordEarTests: XCTestCase {
                 sung.append(isClear ? (offs[offs.count / 2] < 0.9 ? 1 : -1) : 0)
                 print(String(format: "WORDS %@ sung at %.2f: %@ (found %.3f %+.1f s, lead %.0f)", file, speed, isClear ? "off by \(offs[offs.count / 2])" : "not sure", found?.stretch ?? 0, found?.by ?? 0, found?.lead ?? 0))
             }
+            // As the app does it: a look every four seconds, until two agree or one is sure.
+            for part in [0.0, 0.5] {
+                let from = max(0, (rows.first { $0.words[0] >= rows[0].words[0] + part * (rows[rows.count - 1].words[0] - rows[0].words[0]) }?.words[0] ?? 0) - 1)
+                let looking = WordEar(net: net, sampleRate: 48_000)
+                looking.begin(at: from)
+                var last: WordEar.Shift?, at = Int(from * 48_000), answer = 0.0
+                for after in stride(from: 13.0, through: 41, by: 4) where answer == 0 {
+                    let to = min(samples.count, Int((from + after) * 48_000))
+                    guard to > at else { break }
+                    looking.add(Array(samples[at..<to]))
+                    at = to
+                    looking.peek()
+                    guard let now = looking.shift(sounds, times: times.map { $0 - 3 }, range: -20...60, stretching: true) else { continue }
+                    let alone = after >= 24 && (after >= 35 ? now.isClear : now.isClearEarly)
+                    if alone || now.isClear(with: last, isWide: true) {
+                        let offs = rows.map { $0.words[0] }.filter { $0 > from && $0 < from + 40 }.map { abs(now.sung($0 - 3) - $0) }.sorted()
+                        answer = (offs.isEmpty ? 9 : offs[offs.count / 2]) < 1.2 ? after : -after
+                    }
+                    last = now
+                }
+                soon.append(answer)
+            }
             // Sooner than a whole stretch: what is looked at early changes nothing later.
             do {
                 let start = rows[0].words[0], quick = WordEar(net: net, sampleRate: 48_000), usual = WordEar(net: net, sampleRate: 48_000)
@@ -430,6 +452,8 @@ final class WordEarTests: XCTestCase {
         }
         print("WORDS sung 6% faster or slower: \(sung.filter { $0 == 1 }.count) of \(sung.count) found, \(sung.filter { $0 == -1 }.count) wrongly")
         print("WORDS lyrics picked by hearing: \(picks.filter { $0 == 1 }.count) of \(picks.count / 2) right, \(picks.filter { $0 == -1 }.count) wrong")
+        for limit in [17.0, 21, 25, 29, 41] { print("WORDS placed within \(Int(limit)) s of singing: \(soon.filter { $0 > 0 && $0 <= limit }.count) of \(soon.count), \(soon.filter { $0 < 0 && $0 >= -limit }.count) wrongly") }
+        XCTAssertLessThanOrEqual(soon.filter { $0 < 0 }.count, 1)
         print("WORDS after only 30 s of singing: \(early.filter { $0 == 1 }.count) of \(early.count) found, \(early.filter { $0 == -1 }.count) wrongly")
         XCTAssertFalse(picks.contains(-1))
         XCTAssertFalse(early.contains(-1))

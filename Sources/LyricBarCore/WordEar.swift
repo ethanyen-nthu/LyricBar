@@ -290,6 +290,16 @@ public final class WordEar {
         /// 30 seconds, and none wrongly.
         public var isClearEarly: Bool { isClear && leadPerSound > 0.6 && agreement >= 0.7 }
 
+        /// Whether two looks, one some seconds after the other, say it together, which is soon enough to matter: neither alone is
+        /// sure, but a wrong place seldom stays the same while more is heard. `isWide` when the lyrics could be far from where
+        /// they are, as in a video. Tried from three places in each of the 11 songs that are hardest to hear, this found
+        /// twice as many within 28 seconds as one look alone, none of them wrongly, and never placed another song's lyrics.
+        public func isClear(with earlier: Shift?, isWide: Bool) -> Bool {
+            guard let earlier, stretch == 1, earlier.stretch == 1, abs(by - earlier.by) < 0.4 else { return false }
+            let more = isWide ? 1.3 : 1
+            return agreement >= 0.75 && earlier.agreement >= 0.5 && lead > 60 * more && leadPerSound > 0.5 * more
+        }
+
         /// On 79 songs, about nine in ten were found after 42 seconds of singing, among all shifts from 20 seconds early to a minute
         /// and a half late, and none wrongly; another song's lyrics were given a place three times in 621. Lyrics that run
         /// 6% too fast or too slow were found in 26 of 32 tries after a minute, none wrongly, and another song's never in 120

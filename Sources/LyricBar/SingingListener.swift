@@ -37,6 +37,8 @@ final class SingingListener {
         private let sounds: [[[Int]]]
         private let pace: [[Double]]
         private let lateness: [Double]
+        /// Where the lyrics seemed to belong the last time that was asked.
+        private var lastLook: WordEar.Shift?
 
         /// `texts` nil: the words need not be heard (again).
         init(sampleRate: Double, texts: [String]?, pace: [[Double]], before: WordEar.Heard?) {
@@ -56,6 +58,7 @@ final class SingingListener {
         func begin(at position: Double) {
             finder.begin(at: position)
             ear?.begin(at: position)
+            lastLook = nil
         }
         /// How much of the song was heard, and whether there is more to say about its words.
         func add(_ samples: [Float]) -> (seconds: Double, moreWords: Bool) {
@@ -81,8 +84,11 @@ final class SingingListener {
         }
         /// Where the lines are sung, once the words say so clearly.
         func shift(times: [Double], range: ClosedRange<Double>) -> WordEar.Shift? {
-            guard let ear, times.count == sounds.count, ear.heardSeconds >= 24, var found = ear.shift(sounds, times: times, range: range, stretching: true),
-                  ear.heardSeconds >= 35 ? found.isClear : found.isClearEarly else { return nil }
+            guard let ear, times.count == sounds.count, ear.heardSeconds >= 12, var found = ear.shift(sounds, times: times, range: range, stretching: true) else { return nil }
+            let before = lastLook
+            lastLook = found
+            let byItself = ear.heardSeconds >= 24 && (ear.heardSeconds >= 35 ? found.isClear : found.isClearEarly)
+            guard byItself || found.isClear(with: before, isWide: range.upperBound - range.lowerBound > 40) else { return nil }
             found.by -= lateness.reduce(0, +) / Double(max(1, lateness.count))
             return found
         }
@@ -211,8 +217,8 @@ final class SingingListener {
                 silent = loud ? 0 : silent + 0.5
                 if silent > 45 { return "it heard only silence" }
                 let (seconds, moreWords) = await worker.add(samples)
-                // Until the lyrics have their place it is looked at twice as often.
-                let isEarly = !moreWords && !isDue && hearWords && !isPlaced && places != nil && seconds > 28 && seconds < 110 && seconds - lookedAt >= 9
+                // Until the lyrics have their place it is looked at more often, and most at the start: two looks that agree are enough.
+                let isEarly = !moreWords && !isDue && hearWords && !isPlaced && places != nil && seconds > 13 && seconds < 110 && seconds - lookedAt >= (seconds < 45 ? 4 : 9)
                 if isEarly { await worker.peek() }
                 if moreWords || isDue || isEarly {
                     isDue = false
