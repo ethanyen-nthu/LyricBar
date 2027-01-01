@@ -340,8 +340,14 @@ final class WordEarTests: XCTestCase {
                     let to = min(samples.count, Int((from + 50) * 48_000))
                     if to > at { looking.add(Array(samples[at..<to])); looking.peek() }
                     let again = looking.shift(sounds, times: times.map { $0 - 3 }, range: -20...60, stretching: true)
-                    let offs = rows.map { $0.words[0] }.filter { $0 > from && $0 < from + 40 }.map { abs((again?.sung($0 - 3) ?? 99) - $0) }.sorted()
-                    wrongly.append(file + (again?.isClear == true && offs[offs.count / 2] < 1.2 ? ": put right at 50 s" : ": not put right at 50 s"))
+                    var offs: [Double] = []
+                    for row in rows where row.words[0] > from && row.words[0] < from + 40 {
+                        let said: Double = again?.sung(row.words[0] - 3) ?? 99
+                        offs.append(abs(said - row.words[0]))
+                    }
+                    offs.sort()
+                    let isRight = again?.isClear == true && !offs.isEmpty && offs[offs.count / 2] < 1.2
+                    wrongly.append(file + (isRight ? ": put right at 50 s" : ": not put right at 50 s"))
                 }
                 if answer < 0 { wrongly.append(String(format: "%@ from %.0f at %.0f s: lead %.0f, %.2f a sound, agreement %.2f, alone clear: %@", file, from, -answer, last?.lead ?? 0, last?.leadPerSound ?? 0, last?.agreement ?? 0, last?.isClear == true ? "yes" : "no")) }
                 // A part of a long video: neither the song nor the place in it is known. Compared with every song before, with and without the right one.
