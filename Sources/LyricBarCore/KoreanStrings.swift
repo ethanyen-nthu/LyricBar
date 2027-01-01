@@ -1008,5 +1008,9 @@ enum KoreanStrings {
         ("Turn on Browser on the General page first: LyricBar changes the speed through the browser tab it is already watching.", "먼저 '일반' 페이지에서 '브라우저'를 켜세요. LyricBar는 따라가고 있는 브라우저 탭을 통해 속도를 바꿉니다."),
         ("Show demo lyrics", "데모 가사 표시"),
         ("Test the look and position without playing a song. Drag the window to place it. Turns off when you close Settings.", "곡을 재생하지 않고 모양과 위치를 확인합니다. 윈도우를 끌어 배치하세요. 설정을 닫으면 꺼집니다."),
+        ("No lyrics found yet, listening to the song…", "아직 가사를 찾지 못했습니다. 노래를 듣는 중…"),
+        ("Heard what this is: %@", "무슨 노래인지 알아냈습니다: %@"),
+        ("Listen when no lyrics are found", "가사를 찾지 못하면 노래 듣기"),
+        ("Finds out which song it is by the words that are sung, also in long videos without a list of songs. Searches LRCLIB for phrases it hears.", "불리는 가사로 어떤 노래인지 알아냅니다. 곡 목록이 없는 긴 영상에서도 됩니다. 들은 구절을 LRCLIB에서 검색합니다."),
     ]
 }

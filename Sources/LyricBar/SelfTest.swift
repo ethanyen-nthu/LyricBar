@@ -149,6 +149,7 @@ final class SelfTestRunner {
         await check("YouTube", "lyrics are lined up with the video's captions when it starts with an intro") { await self.youTubeAlignment() }
         await check("YouTube", "a video without usable captions is looked up by name, and the report says why") { await self.youTubeLookup() }
         await check("YouTube", "real YouTube Music pages: the song is read right and its lyrics are timed") { await self.youTubeMusicPages() }
+        await check("YouTube", "a song found by listening in a long video without a list gets its own place and lyrics, and can be taken back") { await self.heardInLongVideo() }
         await check("YouTube", "a video's own captions get the studio recording's word timing moved onto them") { await self.youTubeVideoWordTiming() }
         await check("YouTube", "a Mandarin song whose only captions are an English translation does not show the translation") { await self.youTubeTranslationIsNotLyrics() }
         await check("YouTube", "a music video longer than the studio recording gets its lyrics, moved by the extra length, with a note that it is a guess") { await self.youTubeVideoLongerThanRecording() }
@@ -1012,6 +1013,35 @@ final class SelfTestRunner {
     }
 
     /// Pages of YouTube Music saved from a real browser go through the app as the browser would send them.
+    /// The words themselves cannot be heard on a test machine: what is heard is handed over.
+    private func heardInLongVideo() async -> Outcome {
+        let id = "heardmix001", video = "youtube:" + id
+        controller.setDemo(false)
+        app.monitor.pollingPausedForTesting = true
+        app.monitor.setSnapshotForTesting(nil)
+        let browser = controller.browser
+        defer { browser.forgetHeardSongs(); browser.setForTesting(snapshot: nil) }
+        func read(at second: Double) async {
+            browser.readForTesting(json: #"{"ok":true,"api":true,"music":true,"id":"\#(id)","title":"Nobody's Evening Mix","author":"Nobody","t":\#(second),"dur":3300,"r":1,"n":1797256022389,"paused":false,"ad":false,"mt":"Nobody's Evening Mix","mb":"Nobody • 27 views","tr":[]}"#)
+            await settle(0.4)
+        }
+        await read(at: 30)
+        guard controller.snapshot?.trackID == video else { return .fail("the long video was not taken: \(controller.snapshot?.trackID ?? "nothing")") }
+        let song = browser.addHeardSong(HeardSpan(start: 600, end: 820, title: "Yellow", artist: "Coldplay"), to: id)
+        await read(at: 640)
+        guard let now = controller.snapshot, now.trackID == song, now.title == "Yellow", abs(now.position - 40) < 2 else {
+            return .fail("the song was not shown at its place: \(controller.snapshot.map { "\($0.trackID) at \($0.position)" } ?? "nothing")")
+        }
+        guard await waitForLyrics(25) else { return .fail("no lyrics for it (\(controller.statusText))") }
+        let lines = controller.lines.count
+        await read(at: 900)
+        guard controller.snapshot?.trackID == video else { return .fail("the video did not come back after the song") }
+        browser.forgetHeardSongs(song)
+        await read(at: 650)
+        guard controller.snapshot?.trackID == video else { return .fail("it was still there after it was taken back") }
+        return .pass("\(lines) lines at its place in the video")
+    }
+
     private func youTubeMusicPages() async -> Outcome {
         var table: [String] = []
         var problems: [String] = []

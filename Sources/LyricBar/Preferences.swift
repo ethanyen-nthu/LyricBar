@@ -361,6 +361,8 @@ struct Preferences: Codable, Equatable {
     /// Hear the words with the large network too (Macs with an Apple chip). It is 78 MB to fetch, so only who asks for it gets it.
     /// (Up to 0.7.67 this was `useSpeechModel`, on for everybody; what was saved under that name was nobody's choice.)
     var getSpeechModel = false
+    /// When no lyrics are found by a song's name, listen to it to find out which song it is.
+    var hearWhenMissing = true
     /// Skip a YouTube video that lists no music, has no music hashtags and is not in the Music category (a podcast, a lecture), instead of looking up lyrics for it.
     var youTubeSongsOnly = true
     /// For a long YouTube video that shows no song list, scroll its page down to the comments and back once, so YouTube loads them and a pinned comment that lists the songs can be read.
@@ -645,6 +647,7 @@ extension Preferences {
         youTubeAlign = c.value(.youTubeAlign, youTubeAlign)
         listenToAlign = c.value(.listenToAlign, listenToAlign)
         getSpeechModel = c.value(.getSpeechModel, getSpeechModel)
+        hearWhenMissing = c.value(.hearWhenMissing, hearWhenMissing)
         youTubeSongsOnly = c.value(.youTubeSongsOnly, youTubeSongsOnly)
         youTubeReadComments = c.value(.youTubeReadComments, youTubeReadComments)
         browserSpeedOn = c.value(.browserSpeedOn, browserSpeedOn)

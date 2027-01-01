@@ -1611,6 +1611,11 @@ private struct LyricsPage: View {
             VStack(alignment: .leading, spacing: 0) {
                 if #available(macOS 14.2, *), store.prefs.listenToAlign {
                     CollapsibleSection(tr("More about listening"), detail: tr("Languages, accuracy, and what it remembers")) {
+                        ToggleRow(
+                            title: tr("Listen when no lyrics are found"),
+                            detail: tr("Finds out which song it is by the words that are sung, also in long videos without a list of songs. Searches LRCLIB for phrases it hears."),
+                            isOn: $store.prefs.hearWhenMissing
+                        )
                         ListeningLanguagesRow()
                         if SpeechModelStore.isForThisMac { SpeechModelRow(isOn: $store.prefs.getSpeechModel) }
                         RememberedTimingRow(controller: controller, timings: controller.songTimings)

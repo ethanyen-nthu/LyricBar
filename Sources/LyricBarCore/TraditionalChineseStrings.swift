@@ -1008,5 +1008,9 @@ enum TraditionalChineseStrings {
         ("Turn on Browser on the General page first: LyricBar changes the speed through the browser tab it is already watching.", "請先在「一般」頁開啟「瀏覽器」：LyricBar 是透過正在跟隨的瀏覽器分頁改變速度。"),
         ("Show demo lyrics", "顯示示範歌詞"),
         ("Test the look and position without playing a song. Drag the window to place it. Turns off when you close Settings.", "不用播放歌曲，也能測試外觀與位置。拖曳視窗來擺放。關閉設定視窗時會自動關閉。"),
+        ("No lyrics found yet, listening to the song…", "還沒找到歌詞，正在聽這首歌…"),
+        ("Heard what this is: %@", "聽出這首歌了：%@"),
+        ("Listen when no lyrics are found", "找不到歌詞時聽聽看是哪首歌"),
+        ("Finds out which song it is by the words that are sung, also in long videos without a list of songs. Searches LRCLIB for phrases it hears.", "從唱出的歌詞認出是哪首歌，沒有歌單的長影片也可以。會用聽到的句子搜尋 LRCLIB。"),
     ]
 }

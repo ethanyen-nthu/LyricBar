@@ -1008,5 +1008,9 @@ enum JapaneseStrings {
         ("Turn on Browser on the General page first: LyricBar changes the speed through the browser tab it is already watching.", "先に「一般」ページで「ブラウザ」をオンにしてください。LyricBar は見ているブラウザのタブを通して速度を変えます。"),
         ("Show demo lyrics", "デモ歌詞を表示"),
         ("Test the look and position without playing a song. Drag the window to place it. Turns off when you close Settings.", "曲を再生せずに、見た目と位置を確認できます。ウインドウをドラッグして配置してください。設定を閉じるとオフになります。"),
+        ("No lyrics found yet, listening to the song…", "歌詞がまだ見つかりません。曲を聴いています…"),
+        ("Heard what this is: %@", "曲がわかりました：%@"),
+        ("Listen when no lyrics are found", "歌詞が見つからないときは曲を聴く"),
+        ("Finds out which song it is by the words that are sung, also in long videos without a list of songs. Searches LRCLIB for phrases it hears.", "歌われている言葉から曲を見つけます。曲目リストのない長い動画でも使えます。聞き取ったフレーズを LRCLIB で検索します。"),
     ]
 }

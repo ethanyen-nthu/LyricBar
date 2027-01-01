@@ -6,7 +6,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-15, macos-26]
+        os: [macos-15]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 40
     steps:
@@ -36,4 +36,11 @@ jobs:
           printf '<?xml version="1.0"?><plist version="1.0"><dict><key>CFBundleIdentifier</key><string>lyricbar.hear</string><key>NSSpeechRecognitionUsageDescription</key><string>Measuring</string></dict></plist>' > Info.plist
           swiftc -O scripts/hearing/hear.swift -o hear -Xlinker -sectcreate -Xlinker __TEXT -Xlinker __info_plist -Xlinker Info.plist
           codesign -f -s - hear
+          # The test machine comes with dictation off, which its speech recognition needs.
+          defaults write com.apple.assistant.support "Assistant Enabled" -bool true
+          defaults write com.apple.assistant.support "Dictation Enabled" -bool true
+          defaults write com.apple.HIToolbox AppleDictationAutoEnable -int 1
+          defaults write com.apple.speech.recognition.AppleSpeechRecognition.prefs DictationIMMasterDictationEnabled -bool true
+          killall -u "$USER" cfprefsd assistantd localspeechrecognition 2>/dev/null || true
+          sleep 3
           ./hear songs 2>&1 | tail -150

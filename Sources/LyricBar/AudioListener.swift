@@ -19,6 +19,8 @@ private final class ListeningWindow: @unchecked Sendable {
     struct Heard {
         var segments: [(time: Double, text: String)]
         var failure: String?
+        /// How sure speech recognition is of its words, from 0 to 1.
+        var sureness = 0.0
     }
 
     private let request = SFSpeechAudioBufferRecognitionRequest()
@@ -27,6 +29,7 @@ private final class ListeningWindow: @unchecked Sendable {
     private var task: SFSpeechRecognitionTask?
     private var segments: [(time: Double, text: String)] = []
     private var failure: String?
+    private var sureness = 0.0
     private var done = false
     private var ended = false
     private var waiter: CheckedContinuation<Void, Never>?
@@ -80,7 +83,9 @@ private final class ListeningWindow: @unchecked Sendable {
     private func received(_ result: SFSpeechRecognitionResult?, _ error: Error?) {
         lock.lock()
         if let result {
-            segments = result.bestTranscription.segments.map { (time: $0.timestamp, text: $0.substring) }
+            let words = result.bestTranscription.segments
+            segments = words.map { (time: $0.timestamp, text: $0.substring) }
+            sureness = words.reduce(0) { $0 + Double($1.confidence) } / Double(max(1, words.count))
         }
         if let error, segments.isEmpty { failure = error.localizedDescription }
         lock.unlock()
@@ -115,7 +120,7 @@ private final class ListeningWindow: @unchecked Sendable {
 
     private func result() -> Heard {
         lock.lock(); defer { lock.unlock() }
-        return Heard(segments: segments, failure: failure)
+        return Heard(segments: segments, failure: failure, sureness: sureness)
     }
 
     /// Ends the sound and waits for the words (at most 20 seconds).
@@ -539,12 +544,96 @@ final class AudioListener {
         return .nothing("heard \(listened.words.count) words in \(Int(listened.seconds)) s, but the first lines did not turn up in them")
     }
 
+    /// Writes down what is sung, one stretch after another with nothing left out between them, for as long as `heard` says
+    /// to go on. It gets all words so far, each with its place in the song, after every stretch. The song may be paused
+    /// or moved meanwhile. With several `languages` each is tried in turn, and the one that makes out most is kept.
+    /// Returns why it ended.
+    func writeDown(
+        languages: [String],
+        reading: @escaping @MainActor () -> Reading?,
+        heard: @escaping @MainActor (_ words: [CaptionWord], _ seconds: Double) -> Bool
+    ) async -> String {
+        // The song before this one can still be waiting for its last words.
+        for _ in 0..<60 where busy && !Task.isCancelled { try? await Task.sleep(nanoseconds: 500_000_000) }
+        guard !busy, !Task.isCancelled else { return "stopped" }
+        busy = true
+        defer { busy = false }
+        guard #available(macOS 14.2, *) else { return "needs macOS 14.2 or later" }
+        var ears: [(recognizer: SFSpeechRecognizer, worth: Double?)] = []
+        var problem = "speech recognition is not available"
+        for language in languages {
+            let prepared = await recognizerReady(for: language)
+            if let recognizer = prepared.recognizer { ears.append((recognizer, nil)) } else { problem = prepared.failure ?? problem }
+        }
+        guard !ears.isEmpty else { return problem }
+        let tap = MusicEar()
+        do { try tap.prepare() } catch { return "could not listen to the sound: \(error)" }
+        defer { tap.stop() }
+
+        var words: [CaptionWord] = []
+        var seconds = 0.0, silent = 0, poor = 0, which = 0
+        while true {
+            guard let first = await playing(reading, for: 3_600) else { return "the song stopped or changed" }
+            guard Self.speedCanBeFollowed(first.rate) else { return "it is playing at a speed that cannot be followed" }
+            guard var live = openWindow(recognizer: ears[which].recognizer, tap: tap, hints: [], at: reading()?.position ?? first.position) else {
+                return "speech recognition could not be set up"
+            }
+            var isPlaying = true
+            while isPlaying {
+                while ProcessInfo.processInfo.systemUptime - live.began < Self.stretch {
+                    try? await Task.sleep(nanoseconds: 500_000_000)
+                    guard !Task.isCancelled else { live.window.cancel(); return "stopped" }
+                    let waited = ProcessInfo.processInfo.systemUptime - live.began
+                    guard let now = reading(), now.playing, abs(now.rate - first.rate) < 0.01, abs(now.position - live.start - waited * first.rate) < 1.5 else {
+                        isPlaying = false
+                        break
+                    }
+                }
+                let done = live, mine = which
+                let wall = ProcessInfo.processInfo.systemUptime - done.began
+                // Those not tried yet take turns; after that the best one goes on, until it hears nothing for a while.
+                if poor >= 3 { poor = 0; for i in ears.indices { ears[i].worth = nil } }
+                if ears[which].worth != nil || ears.count > 1 {
+                    which = ears.indices.first { $0 != mine && ears[$0].worth == nil } ?? ears.indices.max { (ears[$0].worth ?? 0) < (ears[$1].worth ?? 0) } ?? 0
+                }
+                if isPlaying {
+                    guard let position = reading()?.position,
+                          let next = openWindow(recognizer: ears[which].recognizer, tap: tap, hints: [], at: position)
+                    else { done.window.cancel(); return "the song stopped or changed" }
+                    live = next
+                } else {
+                    tap.setSink(nil)
+                    guard wall > 8 else { done.window.cancel(); break }
+                }
+                let result = await done.window.finish()
+                let counts = done.window.counts
+                silent = counts.loudShare < 0.02 ? silent + 1 : 0
+                if silent >= 4 { live.window.cancel(); return "it heard only silence" }
+                // Worth: how many words, and how sure of them. Chinese and Japanese words are one or two characters.
+                let worth = Double(result.segments.count) * (0.1 + result.sureness)
+                ears[mine].worth = max(worth, (ears[mine].worth ?? 0) * 0.7)
+                poor = worth < 4 ? poor + 1 : 0
+                if words.isEmpty, poor >= 3, let why = result.failure { live.window.cancel(); return why }
+                let length = min(Double(counts.frames) / done.sampleRate, wall)
+                if abs(length - wall) < 2.5 {
+                    seconds += length
+                    words += result.segments.map { CaptionWord(time: done.start + $0.time * first.rate, text: $0.text) }
+                    words.sort { $0.time < $1.time }
+                    guard !Task.isCancelled, heard(words, seconds) else { live.window.cancel(); return "done" }
+                }
+            }
+        }
+    }
+
+    /// How long a stretch that is written down is. Shorter ones cut more words in two, longer ones keep you waiting.
+    private static let stretch = 25.0
+
     /// Speeds the sound can be matched to the song at: the words come out stretched, and their times scale with the speed.
     static func speedCanBeFollowed(_ rate: Double) -> Bool { rate >= 0.5 && rate <= 2 }
 
-    /// Waits (up to a minute) for the song to be playing; nil if it changes or never starts.
-    private func playing(_ reading: @MainActor () -> Reading?) async -> Reading? {
-        for _ in 0..<120 {
+    /// Waits (up to a minute, or as long as is said) for the song to be playing; nil if it changes or never starts.
+    private func playing(_ reading: @MainActor () -> Reading?, for seconds: Double = 60) async -> Reading? {
+        for _ in 0..<Int(seconds * 2) {
             guard !Task.isCancelled, let now = reading() else { return nil }
             if now.playing { return now }
             try? await Task.sleep(nanoseconds: 500_000_000)

@@ -221,6 +221,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
+    /// A run that checks the app or takes its pictures, and keeps nothing.
+    static var isForTesting: Bool { screenshotFolder() != nil || selfTestReport() != nil }
+
     private static func selfTestReport() -> URL? {
         let args = CommandLine.arguments
         guard let i = args.firstIndex(of: "--self-test"), args.indices.contains(i + 1) else { return nil }

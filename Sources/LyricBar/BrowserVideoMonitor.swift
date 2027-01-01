@@ -1028,6 +1028,10 @@ final class BrowserVideoMonitor: ObservableObject {
            showListedSong(reading, id: id, list: list, position: position, duration: duration) {
             return
         }
+        if let song = HeardSpan.at(position, in: heardSongs[id] ?? []) {
+            showHeardSong(reading, id: id, song: song, position: position)
+            return
+        }
         songStart = 0
 
         // A video that lists no music, has no music hashtags and is not in the Music category is not looked up.
@@ -1098,6 +1102,41 @@ final class BrowserVideoMonitor: ObservableObject {
             sampledAt: reading.sampledAt,
             rate: Self.pageRate(s.r)
         )
+    }
+
+    /// Songs found by listening in long videos that list none, kept on this Mac so that they are there the next time.
+    private lazy var heardSongs: [String: [HeardSpan]] = {
+        guard let file = Self.heardFile, let data = try? Data(contentsOf: file) else { return [:] }
+        return (try? JSONDecoder().decode([String: [HeardSpan]].self, from: data)) ?? [:]
+    }()
+    /// Nil keeps them in memory only (test runs).
+    static var heardFile: URL? = AppDelegate.isForTesting ? nil : FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first?
+        .appendingPathComponent("LyricBar", isDirectory: true).appendingPathComponent("heard-songs.json")
+
+    /// Gives a song that was heard its place in a video. Returns what that song is called from now on.
+    func addHeardSong(_ song: HeardSpan, to video: String) -> String {
+        heardSongs[video] = HeardSpan.adding(song, to: heardSongs[video] ?? [])
+        if heardSongs.count > 300, let old = heardSongs.keys.first(where: { $0 != video }) { heardSongs[old] = nil }
+        saveHeardSongs()
+        return "ytchapter:\(video):\(song.key)"
+    }
+
+    private func saveHeardSongs() {
+        guard let file = Self.heardFile, let data = try? JSONEncoder().encode(heardSongs) else { return }
+        try? FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try? data.write(to: file, options: .atomic)
+    }
+
+    /// Takes back one song that was heard, or all of them: the place in the video is listened to again.
+    func forgetHeardSongs(_ trackID: String? = nil) {
+        if let trackID {
+            let parts = trackID.split(separator: ":", omittingEmptySubsequences: false).map(String.init)
+            guard parts.count == 3, parts[0] == "ytchapter", parts[2].hasPrefix("h") else { return }
+            heardSongs[parts[1]]?.removeAll { $0.key == parts[2] }
+        } else {
+            heardSongs = [:]
+        }
+        saveHeardSongs()
     }
 
     /// The songs a long video lists in its description, read once per video. Nil until the page has sent the description,
@@ -1184,6 +1223,24 @@ final class BrowserVideoMonitor: ObservableObject {
         descriptionNotes[id] = (descriptionNotes[id] ?? "") + "; song \(moved.index + 1) moved to start at \(Int(inVideo.rounded())) s by hand"
         EventLog.shared.note("YouTube: song \(moved.index + 1) of video \(id) now starts at \(String(format: "%.0f", inVideo)) s, as the person said")
         return String(format: tr("Song %d now starts here"), moved.index + 1)
+    }
+
+    /// One song of a long video that was found by listening to it.
+    private func showHeardSong(_ reading: TabReading, id: String, song: HeardSpan, position: Double) {
+        let s = reading.state
+        candidate = nil
+        fetchRequest = nil
+        lastText = nil
+        songStart = song.origin
+        lastVideo = "\(id) \"\(song.title)\" by \"\(song.artist)\", found by listening, \(reading.browser.displayName), \(String(format: "%.1f", position - song.origin)) of \(Int(song.end - song.origin)) s, \(s.paused == true ? "paused" : "playing")"
+        noteChosenSpeed(s)
+        let watching = BrowserVideoStatus.watching(browser: reading.browser.displayName, title: song.title)
+        if status != watching { status = watching }
+        snapshot = PlaybackSnapshot(
+            trackID: "ytchapter:\(id):\(song.key)", title: song.title, artist: song.artist, album: "", duration: song.end - song.origin,
+            artworkURL: URL(string: "https://i.ytimg.com/vi/\(id)/mqdefault.jpg"), isPlaying: s.paused != true, position: position - song.origin,
+            sampledAt: reading.sampledAt, rate: Self.pageRate(s.r)
+        )
     }
 
     /// One song of a long video: named from the list, timed from where it starts. False when this read can't be placed in the list.
@@ -1468,7 +1525,7 @@ final class BrowserVideoMonitor: ObservableObject {
     func skip(forward: Bool) {
         guard let snap = snapshot, let tab = lastTab else { return }
         let now = ProcessInfo.processInfo.systemUptime
-        if snap.trackID.hasPrefix("ytchapter:") {
+        if snap.trackID.hasPrefix("ytchapter:"), snap.trackID.split(separator: ":").last.flatMap({ Int($0) }) != nil {
             let parts = snap.trackID.split(separator: ":", omittingEmptySubsequences: false)
             guard parts.count == 3, let index = Int(parts[2]), let list = trackLists[String(parts[1])],
                   let target = TrackList.skipTarget(in: list, current: index, playedSeconds: snap.position(at: now), forward: forward)
