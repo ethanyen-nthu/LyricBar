@@ -88,6 +88,7 @@ final class SongListReaderTests: XCTestCase {
         XCTAssertTrue(other("Bay", "Aster"))
         XCTAssertTrue(other("某乙", "某甲"))
         XCTAssertFalse(other("Aster, Bay", "Bay & Cove"))
+        XCTAssertFalse(other("Astér", "Aster"))
         XCTAssertFalse(other("某乙", "Aster"), "a singer can have a name in each script")
         XCTAssertTrue(LyricsProvider.isAnotherSong(record("只談風月", "某甲", 1), than: "一生一世"))
         XCTAssertFalse(LyricsProvider.isAnotherSong(record("Paper Moon", "Aster", 1), than: "papermoon (slowed)"))

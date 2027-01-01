@@ -57,7 +57,7 @@ struct CurrentSongPage: View {
                     ResyncBanner(controller: controller)
                 }
                 LyricsFlow(controller: controller)
-                HStack(spacing: 10) {
+                WrapLayout(spacing: 8) {
                     Button(controller.resyncPicking ? tr("Cancel resync") : tr("Resync")) {
                         if controller.resyncPicking { controller.cancelResync() } else { controller.beginResync() }
                     }
@@ -84,7 +84,6 @@ struct CurrentSongPage: View {
                     }
                     .buttonStyle(PillButtonStyle())
                     .disabled(controller.lines.isEmpty)
-                    Spacer(minLength: 0)
                 }
                 VStack(alignment: .leading, spacing: 0) {
                 CollapsibleSection(tr("Fix this song's lyrics"), detail: tr("Your own file, your own timing, and sharing a fix")) {
@@ -119,7 +118,6 @@ struct CurrentSongPage: View {
                             .disabled(controller.timingFix == nil)
                     }
                 }
-                SourcesList(store: store, controller: controller)
                 if !controller.lyricsOrigin.trace.isEmpty {
                     CollapsibleSection(tr("How these lyrics were found")) {
                         VStack(alignment: .leading, spacing: 6) {
@@ -138,6 +136,7 @@ struct CurrentSongPage: View {
                 }
             } else {
                 EmptySong(controller: controller)
+                    .settingsAnchor(tr("Current song"))
             }
         }
         // The cover is only fetched when something shows it; this page does.
@@ -454,61 +453,6 @@ private struct TimingNote: View {
             note = String(format: tr("These lyrics were timed for a %@ copy; yours is %@."), PlaybackClock.text(theirs), PlaybackClock.text(ours)) + " " + note
         }
         return note
-    }
-}
-
-/// Every place LyricBar looks for lyrics, with the one these came from marked.
-private struct SourcesList: View {
-    @ObservedObject var store: PreferencesStore
-    @ObservedObject var controller: LyricsController
-
-    private struct Item: Identifiable {
-        var id: String
-        var title: String
-        var detail: String
-        var on: Bool
-        var used: Bool
-    }
-
-    private var items: [Item] {
-        let used = controller.lyricsOrigin.source
-        let prefs = store.prefs
-        return [
-            Item(id: "folder", title: tr("Your lyrics folder"), detail: tr("Your own .lrc files, used before anything online"),
-                 on: !prefs.lyricsFolder.isEmpty, used: used == "your lyrics folder"),
-            Item(id: "lrclib", title: "LRCLIB", detail: tr("A community database of timed lyrics"),
-                 on: true, used: used.hasPrefix("LRCLIB")),
-            Item(id: "amll", title: "AMLL TTML DB", detail: tr("Lyrics timed word by word by hand, from a free public-domain library"),
-                 on: prefs.useAMLL, used: used == "AMLL TTML DB"),
-            Item(id: "kugou", title: "Kugou", detail: tr("Times every word, mostly for Chinese, Japanese, Korean and English songs"),
-                 on: prefs.useKugou, used: used == "Kugou"),
-            Item(id: "better", title: "Better Lyrics", detail: tr("Apple Music's word-by-word lyrics, from a free community service"),
-                 on: prefs.useBetterLyrics, used: used == "Better Lyrics"),
-            Item(id: "netease", title: "NetEase", detail: tr("A large Chinese catalogue, used when the others have nothing"),
-                 on: prefs.useNetEase, used: used == "NetEase"),
-            Item(id: "description", title: tr("The video's description"), detail: tr("Many labels write the lyrics under their music videos on YouTube"),
-                 on: prefs.youTubeEnabled, used: used == "the video's description"),
-            Item(id: "vocadb", title: "VocaDB", detail: tr("A community database of Vocaloid songs, text only"),
-                 on: prefs.useVocaDB, used: used == "VocaDB"),
-        ]
-    }
-
-    var body: some View {
-        CollapsibleSection(tr("Where LyricBar looks")) {
-            ForEach(items) { item in
-                Row(item.title, detail: item.detail) {
-                    if item.used {
-                        Label(tr("Used for this song"), systemImage: "checkmark.circle.fill")
-                            .font(.system(size: 11.5, weight: .medium))
-                            .foregroundStyle(UI.ok)
-                    } else {
-                        Text(item.on ? tr("On") : tr("Off"))
-                            .font(.system(size: 11.5))
-                            .foregroundStyle(UI.textTertiary)
-                    }
-                }
-            }
-        }
     }
 }
 

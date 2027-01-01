@@ -4,6 +4,13 @@ name: Singing
 on:
   # By hand with the large network too, which takes an hour; on a push without it.
   workflow_dispatch:
+    inputs:
+      set:
+        description: Which fifth of the 79 songs (0 to 4; a push takes 0)
+        default: "1"
+      large:
+        description: With the large network too (yes or no)
+        default: "yes"
   push:
     paths:
       - Sources/LyricBarCore/Singing*.swift
@@ -17,7 +24,7 @@ on:
       - .github/workflows/singing.yml
 # Only the newest matters, and it takes an hour.
 concurrency:
-  group: singing
+  group: singing-${{ inputs.set || '0' }}
   cancel-in-progress: true
 jobs:
   songs:
@@ -26,13 +33,15 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Fetch songs
+        env:
+          SONG_SET: ${{ inputs.set || '0' }}
         run: |
           mkdir -p songs && which ffmpeg || brew install -q ffmpeg
           python3 - <<'PY'
-          import json, time, urllib.parse, urllib.request, subprocess
+          import json, os, time, urllib.parse, urllib.request, subprocess
           base = "https://huggingface.co/datasets/jamendolyrics/jamendolyrics/resolve/main/"
           names = json.load(urllib.request.urlopen("https://huggingface.co/api/datasets/jamendolyrics/jamendolyrics"))
-          songs = sorted(x["rfilename"] for x in names["siblings"] if x["rfilename"].startswith("subsets/") and x["rfilename"].endswith(".mp3"))[::5]
+          songs = sorted(x["rfilename"] for x in names["siblings"] if x["rfilename"].startswith("subsets/") and x["rfilename"].endswith(".mp3"))[int(os.environ["SONG_SET"]) % 5::5]
           for i, song in enumerate(songs):
               name = song.split("/")[-1][:-4]
               try:
@@ -48,11 +57,11 @@ jobs:
           PY
           ls songs | wc -l
       - name: Fetch the large network
-        if: github.event_name == 'workflow_dispatch'
+        if: github.event_name == 'workflow_dispatch' && inputs.large == 'yes'
         run: curl -sfLo speech.model https://github.com/ethanyen-nthu/LyricBar/releases/download/speech-2/speech-2.model
       - name: Hear their words
         env:
-          LYRICBAR_SPEECH: ${{ github.event_name == 'workflow_dispatch' && format('{0}/speech.model', github.workspace) || '' }}
+          LYRICBAR_SPEECH: ${{ github.event_name == 'workflow_dispatch' && inputs.large == 'yes' && format('{0}/speech.model', github.workspace) || '' }}
         run: LYRICBAR_SONGS="$PWD/songs" swift test -c release -Xswiftc -enable-testing --filter WordEarTests 2>&1 | tee words.txt | grep -E "WORDS|error|Executed" ; grep -q "0 failures" words.txt
       - name: Line them up
         run: LYRICBAR_SONGS="$PWD/songs" swift test -c release -Xswiftc -enable-testing --filter SingingFinderTests/testRealSongs 2>&1 | tee out.txt | grep -E "SINGING|error|Executed" ; grep -q "0 failures" out.txt

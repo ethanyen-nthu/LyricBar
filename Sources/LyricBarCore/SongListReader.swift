@@ -428,10 +428,14 @@ extension LyricsProvider {
         if worth(best?.result.record) >= 2 { return answer() }
 
         // Played in part here, and Apple Music said nothing: the length most copies of it have.
-        if own == nil, !song.artist.isEmpty, let full = await usualLength(of: song), abs(full - length) > 4 {
-            trace.append("most copies of it are \(Int(full)) s long")
-            _ = try await look(song.title, song.artist, full, guessed: true)
-            if worth(best?.result.record) >= 2 { return answer() }
+        if own == nil {
+            let named = song.artist.isEmpty ? Array(song.others.filter { !$0.artist.isEmpty }.prefix(2)) : [.init(title: song.title, artist: song.artist)]
+            for guess in named {
+                guard let full = await usualLength(of: guess.title, by: guess.artist), abs(full - length) > 4 else { continue }
+                trace.append("most copies of \"\(guess.title)\" by \"\(guess.artist)\" are \(Int(full)) s long")
+                _ = try await look(guess.title, guess.artist, full, guessed: true)
+                if worth(best?.result.record) >= 2 { return answer() }
+            }
         }
 
         // By its name, wherever that stands in the line.
@@ -462,11 +466,13 @@ extension LyricsProvider {
     }
 
     /// How long most copies of a song are in the lyric database.
-    private func usualLength(of song: ListedSong) async -> Double? {
-        let asked = TrackQuery(title: SpeedVariant.plainTitle(song.title), artist: song.artist, album: "", duration: 0).cleaned()
+    private func usualLength(of title: String, by artist: String) async -> Double? {
+        // Of "中山美穂&WANDS" one is enough to ask for.
+        let singer = artist.components(separatedBy: CharacterSet(charactersIn: "&,、，/＆")).first?.trimmingCharacters(in: .whitespaces) ?? artist
+        let asked = TrackQuery(title: SpeedVariant.plainTitle(title), artist: singer, album: "", duration: 0).cleaned()
         guard let found = try? await client.search(title: asked.title, artist: asked.artist, query: nil) else { return nil }
         let wanted = ChineseScript.matchKey(asked.title)
-        let lengths = found.filter { $0.hasSynced && !Self.isBySomeoneElse($0, than: song.artist) && ChineseScript.matchKey($0.trackName ?? "").hasPrefix(wanted) }
+        let lengths = found.filter { $0.hasSynced && !Self.isBySomeoneElse($0, than: singer) && ChineseScript.matchKey($0.trackName ?? "").hasPrefix(wanted) }
             .compactMap(\.duration).filter { $0 > 60 }
         func near(_ length: Double) -> Int { lengths.filter { abs($0 - length) <= 2 }.count }
         return lengths.max { near($0) < near($1) }
@@ -484,16 +490,21 @@ extension LyricsProvider {
         return Double(a.intersection(b).count) < 0.3 * Double(min(a.count, b.count))
     }
 
+    /// "Jhené Aiko" and "Jhene Aiko" are one singer.
+    static func nameKey(_ name: String) -> String {
+        ChineseScript.matchKey(name.folding(options: [.diacriticInsensitive, .widthInsensitive], locale: Locale(identifier: "en_US")))
+    }
+
     /// Whether a record names a plainly different singer. One name in Chinese characters and the other in Latin letters
     /// says nothing: many singers have both.
     static func isBySomeoneElse(_ record: LRCLIBRecord, than artist: String) -> Bool {
         guard let by = record.artistName, !by.isEmpty else { return false }
-        let wanted = ChineseScript.matchKey(artist), name = ChineseScript.matchKey(by)
+        let wanted = Self.nameKey(artist), name = Self.nameKey(by)
         guard wanted.count >= 2, name.count >= 2, !wanted.contains(name), !name.contains(wanted) else { return false }
         func isPlainLatin(_ text: String) -> Bool { text.unicodeScalars.allSatisfy { $0.value < 0x250 } }
         func isHan(_ text: String) -> Bool { text.unicodeScalars.allSatisfy { (0x4E00...0x9FFF).contains($0.value) } }
         guard isPlainLatin(wanted) && isPlainLatin(name) || isHan(wanted) && isHan(name) else { return false }
-        let ours = AMLLIndex.artistKeys(artist), theirs = AMLLIndex.artistKeys(by)
+        let ours = AMLLIndex.artistKeys(artist).map(Self.nameKey), theirs = AMLLIndex.artistKeys(by).map(Self.nameKey)
         return !ours.contains { a in a.count >= 2 && theirs.contains { b in b.count >= 2 && (a.contains(b) || b.contains(a)) } }
     }
 
