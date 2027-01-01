@@ -106,6 +106,12 @@ extension LyricsProvider {
             run.trace.append("  the title sets the song's name apart and most copies of that name have the same words: \(VideoSearch.describe(shared))")
             return LookupResult(record: shared, failure: nil, trace: run.trace, candidates: run.seen, studioOnly: true)
         }
+        // Words without times are still the song's words; hearing the song can give them their times.
+        if let text = run.seen.filter({ !$0.hasSynced && YouTubeTitle.isText($0, of: video, duration: duration) })
+            .min(by: { abs(($0.duration ?? 0) - duration) < abs(($1.duration ?? 0) - duration) }) {
+            run.trace.append("  only lyrics without times: \(VideoSearch.describe(text))")
+            return LookupResult(record: text, failure: nil, trace: run.trace, candidates: run.seen)
+        }
         return LookupResult(record: nil, failure: run.firstFailure, trace: run.trace, candidates: run.seen)
     }
 
@@ -120,18 +126,18 @@ extension LyricsProvider {
     ) async throws -> LookupResult {
         var asked = query
         var result = try await lookupVideo(video, duration: query.duration, tried: [query, query.cleaned()], seen: seen)
-        if result.record == nil, result.failure == nil, let names {
-            for other in await names.names(for: query, isVideo: true) {
-                result.trace.append("also known as \"\(other.title)\" by \"\(other.artist)\":")
-                let text = YouTubeTitle.VideoText(title: "\(other.artist) - \(other.title)", channel: other.artist)
+        if result.record?.hasSynced != true, result.failure == nil, let names {
+            for name in await names.names(for: query, isVideo: true) {
+                result.trace.append("also known as \"\(name.title)\" by \"\(name.artist)\":")
+                let text = YouTubeTitle.VideoText(title: "\(name.artist) - \(name.title)", channel: name.artist)
                 let again = try await lookupVideo(text, duration: query.duration)
                 result.trace += again.trace
-                guard again.record != nil else { continue }
+                guard let other = again.record, other.hasSynced || result.record == nil else { continue }
                 let trace = result.trace
                 result = again
                 result.trace = trace
-                asked = other
-                break
+                asked = name
+                if other.hasSynced { break }
             }
         }
         guard let found = result.record, found.hasSynced, !WordTimingUpgrade.hasWords(found), !words.isEmpty else { return result }
@@ -216,6 +222,6 @@ private struct VideoSearch {
 
     static func describe(_ r: LRCLIBRecord) -> String {
         let length = r.duration.map { "\(Int($0.rounded())) s" } ?? "unknown length"
-        return "#\(r.id) \"\(r.trackName ?? "?")\" by \"\(r.artistName ?? "?")\", timed, \(length)"
+        return "#\(r.id) \"\(r.trackName ?? "?")\" by \"\(r.artistName ?? "?")\", \(r.hasSynced ? "timed" : "text only"), \(length)"
     }
 }

@@ -226,8 +226,19 @@ public enum ChineseScript {
     public static func matchKey(_ text: String) -> String {
         var t = text.replacingOccurrences(
             of: "\\s*[\\(\\[（【][^\\)\\]）】]*[\\)\\]）】]", with: "", options: .regularExpression)
-        t = convert(t, .toSimplified).lowercased()
+        t = plainLatin(convert(t, .toSimplified).lowercased())
         return String(t.unicodeScalars.filter { CharacterSet.alphanumerics.contains($0) })
+    }
+
+    /// "L'éternel" as "l'eternel": some write accents and some do not. Only in Latin letters; in Japanese they make another letter.
+    static func plainLatin(_ text: String) -> String {
+        guard text.unicodeScalars.contains(where: { (0x00C0...0x024F).contains($0.value) || (0x1E00...0x1EFF).contains($0.value) || (0x0300...0x036F).contains($0.value) }) else { return text }
+        var out = ""
+        for character in text {
+            let value = character.unicodeScalars.first?.value ?? 0
+            out += value < 0x0250 || (0x1E00...0x1EFF).contains(value) ? String(character).folding(options: .diacriticInsensitive, locale: nil) : String(character)
+        }
+        return out
     }
 }
 

@@ -516,7 +516,7 @@ enum JapaneseStrings {
         ("Dots in breaks", "間奏中のドット"),
         ("Three dots fill up while nobody is singing, so you can see when the next line comes.", "誰も歌っていない間は 3 つのドットが順に埋まり、次の行がいつ来るか分かります。"),
         ("Use the video's own captions", "動画自身の字幕を使う"),
-        ("When a person wrote captions for the video, they become the timed lyrics, so live and fan versions match. YouTube's automatic captions are never used as the lyrics.", "動画に人が書いた字幕があれば、それをタイミング付きの歌詞として使うので、ライブ版やファン投稿の動画でも合います。YouTube の自動字幕は歌詞としては使いません。"),
+        ("When a person wrote captions for the video, they become the timed lyrics, so live and fan versions match. YouTube's automatic captions have a switch of their own.", "人が書いた字幕がある動画では、それを時間付きの歌詞として使うので、ライブ版やカバーにも合います。YouTube の自動字幕には別のスイッチがあります。"),
         ("Looking…", "探しています…"),
         ("A music app is playing, so LyricBar follows that. The browser is read when it isn't.", "音楽アプリが再生中なので、LyricBar はそちらに合わせます。再生していないときにブラウザを読み取ります。"),
         ("No browser open", "開いているブラウザがありません"),
@@ -1012,5 +1012,8 @@ enum JapaneseStrings {
         ("Heard what this is: %@", "曲がわかりました：%@"),
         ("Listen when no lyrics are found", "歌詞が見つからないときは曲を聴く"),
         ("Finds out which song it is by how the words sound, also in long videos without a list of songs. Compares it with songs of that name, the singer's songs and lyrics saved on this Mac.", "歌われている言葉の響きから曲を見つけます。曲目リストのない長い動画でも使えます。同名の曲、その歌手の曲、この Mac に保存された歌詞と照らし合わせます。"),
+        ("Automatic captions when no lyrics are found", "歌詞が見つからないときは自動字幕を使う"),
+        ("They say which song it is, also in long videos. When that leads to no lyrics either, the captions are shown instead. YouTube's computer wrote them, so some words are wrong.", "自動字幕からどの曲かがわかります（長い動画でも）。それでも歌詞が見つからないときは字幕を表示します。YouTube のコンピューターが書いたものなので、間違った言葉もあります。"),
+        ("No lyrics found. These are YouTube's automatic captions, so some words are wrong.", "歌詞が見つかりません。YouTube の自動字幕なので、間違った言葉もあります。"),
     ]
 }

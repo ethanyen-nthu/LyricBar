@@ -356,6 +356,8 @@ struct Preferences: Codable, Equatable {
     var youTubeCaptions = true
     /// Compare the lyrics with the video's captions and move them when the video starts with an intro.
     var youTubeAlign = true
+    /// A video's automatic captions when no lyrics are found anywhere: to find out which song it is, and to show.
+    var youTubeAutoLyrics = true
     /// On unless turned off (macOS asks for System Audio Recording and Speech Recognition the first time). Listen to the music itself (on this Mac, with Apple's speech recognition) and start or move the lyrics to when the words are really sung.
     var listenToAlign = true
     /// Hear the words with the large network too (Macs with an Apple chip). It is 78 MB to fetch, so only who asks for it gets it.
@@ -645,6 +647,7 @@ extension Preferences {
         youTubeEnabled = c.value(.youTubeEnabled, youTubeEnabled)
         youTubeCaptions = c.value(.youTubeCaptions, youTubeCaptions)
         youTubeAlign = c.value(.youTubeAlign, youTubeAlign)
+        youTubeAutoLyrics = c.value(.youTubeAutoLyrics, youTubeAutoLyrics)
         listenToAlign = c.value(.listenToAlign, listenToAlign)
         getSpeechModel = c.value(.getSpeechModel, getSpeechModel)
         hearWhenMissing = c.value(.hearWhenMissing, hearWhenMissing)

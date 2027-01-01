@@ -802,11 +802,13 @@ final class BrowserVideoMonitor: ObservableObject {
     var songEstimator: ((_ names: [String], _ title: String, _ duration: Double) async -> (entries: [TrackList.Entry]?, note: String))?
     /// Where the song now showing starts in its video. Zero for a video that is one song.
     private var songStart: Double = 0
+    private var useAutoLyrics = true
     private var scans = 0
     /// The self-test and the screenshots show one fixed status instead of reading a browser.
     private var pinnedStatus: BrowserVideoStatus?
 
-    func configure(enabled newEnabled: Bool, captions: Bool, aligning: Bool = true, webPlayers: Bool = true, extraSites extra: [String] = [], songsOnly only: Bool = true) {
+    func configure(enabled newEnabled: Bool, captions: Bool, aligning: Bool = true, webPlayers: Bool = true, extraSites extra: [String] = [], songsOnly only: Bool = true, autoLyrics: Bool = true) {
+        useAutoLyrics = autoLyrics
         useCaptions = captions
         songsOnly = only
         useAlignment = aligning
@@ -1024,6 +1026,10 @@ final class BrowserVideoMonitor: ObservableObject {
             lastMusicID = id
         }
         if s.music == true, duration >= 600 { askForPage(of: id) }
+        // The songs of a long video have its captions too.
+        if fetchRequest?.id != id { fetchRequest = nil }
+        if let tracks = s.tr, !tracks.isEmpty { tracksSeen[id] = tracks }
+        if outcomes[id] != .pending { takeAlignment(from: s, id: id, now: now) }
         if s.music != true || watchPages[id] != nil, let list = songList(for: id, description: s.music == true ? watchPages[id] : s.desc, shelf: shelf, title: s.title ?? "", channel: s.author ?? "", duration: duration), !list.isEmpty,
            showListedSong(reading, id: id, list: list, position: position, duration: duration) {
             return
@@ -1078,10 +1084,10 @@ final class BrowserVideoMonitor: ObservableObject {
             if useCaptions { decideCaptions(id: id, tracks: s.tr ?? [], songText: [guess.title, guess.artist, s.title ?? "", s.author ?? ""].joined(separator: " "), now: now) }
         }
         candidate = nil
-        if fetchRequest?.id != id { fetchRequest = nil }
-        if let tracks = s.tr, !tracks.isEmpty { tracksSeen[id] = tracks }
-        takeCaptions(from: s, id: id, duration: duration, now: now)
-        takeAlignment(from: s, id: id, now: now)
+        if outcomes[id] == .pending {
+            takeCaptions(from: s, id: id, duration: duration, now: now)
+            takeAlignment(from: s, id: id, now: now)
+        }
 
         lastText = (id, s.music == true
             ? YouTubeTitle.VideoText(title: s.mt ?? "", channel: guess.artist)
@@ -1229,7 +1235,6 @@ final class BrowserVideoMonitor: ObservableObject {
     private func showHeardSong(_ reading: TabReading, id: String, song: HeardSpan, position: Double) {
         let s = reading.state
         candidate = nil
-        fetchRequest = nil
         lastText = nil
         songStart = song.origin
         lastVideo = "\(id) \"\(song.title)\" by \"\(song.artist)\", found by listening, \(reading.browser.displayName), \(String(format: "%.1f", position - song.origin)) of \(Int(song.end - song.origin)) s, \(s.paused == true ? "paused" : "playing")"
@@ -1270,7 +1275,6 @@ final class BrowserVideoMonitor: ObservableObject {
             EventLog.shared.note("YouTube: song \(index + 1) of \(list.count) in video \(id): \"\(guess.title)\" by \"\(guess.artist)\" (from \"\(entry.text)\", \(String(format: "%.0f", entry.start)) to \(String(format: "%.0f", entry.end)) s\(entry.estimated ? ", start guessed from the songs' lengths" : ""))")
         }
         candidate = nil
-        fetchRequest = nil
         lastText = nil
         songStart = entry.start
         let local = max(0, position - entry.start)
@@ -1347,10 +1351,18 @@ final class BrowserVideoMonitor: ObservableObject {
     /// Nothing happens when the option is off or the captions were already asked for. When the page is
     /// still busy with other captions, the request waits its turn.
     func requestAlignmentCaptions(for id: String) {
-        guard useAlignment, alignments[id] == nil, !alignmentWanted.contains(id) else { return }
+        guard useAlignment || useAutoLyrics, alignments[id] == nil, !alignmentWanted.contains(id) else { return }
         alignmentWanted.insert(id)
         alignmentWantedSince[id] = ProcessInfo.processInfo.systemUptime
-        pumpAlignment(current: snapshot.map { String($0.trackID.dropFirst("youtube:".count)) }, now: ProcessInfo.processInfo.systemUptime)
+        pumpAlignment(current: snapshot.flatMap { captionPlace(of: $0.trackID)?.video }, now: ProcessInfo.processInfo.systemUptime)
+    }
+
+    /// The video a song is in, and where in it the song starts.
+    func captionPlace(of trackID: String) -> (video: String, start: Double)? {
+        let parts = trackID.split(separator: ":", omittingEmptySubsequences: false).map(String.init)
+        if parts.count >= 2, parts[0] == "youtube" { return (parts.dropFirst().joined(separator: ":"), 0) }
+        guard parts.count == 3, parts[0] == "ytchapter", snapshot?.trackID == trackID else { return nil }
+        return (parts[1], songStart)
     }
 
     /// Starts the download for a wanted video once it is the one playing and the page is free.

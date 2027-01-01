@@ -238,15 +238,34 @@ public enum YouTubeTitle {
         var artistKnown: Bool
     }
 
-    private static func identity(of record: LRCLIBRecord, in video: VideoText) -> Identity? {
-        guard record.hasSynced, let length = record.duration else { return nil }
+    private static func identity(of record: LRCLIBRecord, in video: VideoText, textOnly: Bool = false) -> Identity? {
+        if let found = identity(of: record, named: record.trackName ?? "", in: video, textOnly: textOnly) { return found }
+        // A name in two languages ("夢 - Yume"): either will do when the singer is right as well.
+        for part in names(inTwoLanguages: record.trackName ?? "") {
+            if let found = identity(of: record, named: part, in: video, textOnly: textOnly), found.artistKnown { return found }
+        }
+        return nil
+    }
+
+    /// The two halves of a name that is given in Chinese, Japanese or Korean and in Latin letters, when it is.
+    static func names(inTwoLanguages name: String) -> [String] {
+        func isWide(_ text: String) -> Bool { text.unicodeScalars.contains { $0.value >= 0x1100 && CharacterSet.letters.contains($0) } }
+        for separator in [" - ", " – ", " / ", "/", " | "] {
+            let parts = name.components(separatedBy: separator).map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+            if parts.count == 2, isWide(parts[0]) != isWide(parts[1]) { return parts }
+        }
+        return []
+    }
+
+    private static func identity(of record: LRCLIBRecord, named trackName: String, in video: VideoText, textOnly: Bool) -> Identity? {
+        guard textOnly ? record.hasPlainText : record.hasSynced, let length = record.duration else { return nil }
         // An instrumental video has no sung lyrics, however well the name and the length fit the song's.
         if SongVersion.isInstrumental(video.title), !SongVersion.isInstrumental(record) { return nil }
-        let name = key(plainName(record.trackName ?? ""))
+        let name = key(plainName(trackName))
         let artist = key(record.artistName ?? "")
         let titleKey = key(video.title)
         let channelKey = key(cleanChannel(video.channel))
-        let han = ChineseScript.containsHan(record.trackName ?? "")
+        let han = ChineseScript.containsHan(trackName)
         // YouTube's own listing of the song in the video counts as much as the title does. A listed name that
         // only adds a note to the record's own ("Blinding Lights (Radio Edit)") is the same song.
         let listedName = video.music.contains { song in
@@ -419,6 +438,13 @@ public enum YouTubeTitle {
         return abs(difference) - Double(min(found.nameLength, 24)) * 0.15 - (found.artistKnown ? 1.5 : 0)
     }
 
+    /// Whether lyrics without times are those of the song in a video, going by its name, its singer and about its length.
+    static func isText(_ record: LRCLIBRecord, of video: VideoText, duration: TimeInterval) -> Bool {
+        guard duration > 0, let found = identity(of: record, in: video, textOnly: true), found.artistKnown, found.length >= 60 else { return false }
+        let difference = duration - found.length
+        return isPerformance(video.title) ? abs(difference) <= 0.65 * max(found.length, duration) : difference <= min(120, 0.5 * found.length) && -difference <= 0.4 * found.length
+    }
+
     /// True when the title says the video is a live performance, a cover or a television
     /// clip of a song, not the song's own recording.
     public static func isPerformance(_ title: String) -> Bool {
@@ -433,7 +459,7 @@ public enum YouTubeTitle {
     /// The same text whether it is written in Traditional or Simplified Chinese: lower case,
     /// letters and numbers only. Brackets are kept, because a song's name often stands in them.
     static func key(_ text: String) -> String {
-        let simplified = ChineseScript.convert(text, .toSimplified).lowercased()
+        let simplified = ChineseScript.plainLatin(ChineseScript.convert(text, .toSimplified).lowercased())
         return String(simplified.unicodeScalars.filter { CharacterSet.alphanumerics.contains($0) })
     }
 

@@ -288,8 +288,13 @@ private struct MusicOptions: View {
                 )
                 ToggleRow(
                     title: tr("Use the video's own captions"),
-                    detail: tr("When a person wrote captions for the video, they become the timed lyrics, so live and fan versions match. YouTube's automatic captions are never used as the lyrics."),
+                    detail: tr("When a person wrote captions for the video, they become the timed lyrics, so live and fan versions match. YouTube's automatic captions have a switch of their own."),
                     isOn: $store.prefs.youTubeCaptions
+                )
+                ToggleRow(
+                    title: tr("Automatic captions when no lyrics are found"),
+                    detail: tr("They say which song it is, also in long videos. When that leads to no lyrics either, the captions are shown instead. YouTube's computer wrote them, so some words are wrong."),
+                    isOn: $store.prefs.youTubeAutoLyrics
                 )
                 ToggleRow(
                     title: tr("Line the lyrics up with the video"),

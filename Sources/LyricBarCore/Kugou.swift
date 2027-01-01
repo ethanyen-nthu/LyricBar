@@ -370,6 +370,7 @@ public enum LyricSourceName {
         if id > 0 { return "LRCLIB #\(id)" }
         if id == DescriptionLyrics.recordID { return "the video's description" }
         if id == VocaDBSource.recordID { return "VocaDB" }
+        if id == AutoLyrics.recordID { return "YouTube's automatic captions" }
         if id == LyricsFolder.recordID { return "your lyrics folder" }
         if id <= (AMLL.baseID + betterLyricsBase) / 2 { return "AMLL TTML DB" }
         if id <= betterLyricsBase / 2 { return "Better Lyrics" }

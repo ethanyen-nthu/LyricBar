@@ -516,7 +516,7 @@ enum TraditionalChineseStrings {
         ("Dots in breaks", "間奏時顯示圓點"),
         ("Three dots fill up while nobody is singing, so you can see when the next line comes.", "沒人演唱時，三個圓點會逐一填滿，讓你知道下一句何時開始。"),
         ("Use the video's own captions", "使用影片本身的字幕"),
-        ("When a person wrote captions for the video, they become the timed lyrics, so live and fan versions match. YouTube's automatic captions are never used as the lyrics.", "如果影片有人工撰寫的字幕，就會直接當作對時的歌詞，因此現場版與粉絲上傳的版本也能對上。YouTube 自動產生的字幕不會被當作歌詞。"),
+        ("When a person wrote captions for the video, they become the timed lyrics, so live and fan versions match. YouTube's automatic captions have a switch of their own.", "影片有人工撰寫的字幕時，會直接當作有時間軸的歌詞，所以現場版和翻唱版也對得上。YouTube 的自動字幕有自己的開關。"),
         ("Looking…", "尋找中…"),
         ("A music app is playing, so LyricBar follows that. The browser is read when it isn't.", "音樂 App 正在播放，所以 LyricBar 跟隨它。沒有播放時才會讀取瀏覽器。"),
         ("No browser open", "沒有開啟的瀏覽器"),
@@ -1012,5 +1012,8 @@ enum TraditionalChineseStrings {
         ("Heard what this is: %@", "聽出這首歌了：%@"),
         ("Listen when no lyrics are found", "找不到歌詞時聽聽看是哪首歌"),
         ("Finds out which song it is by how the words sound, also in long videos without a list of songs. Compares it with songs of that name, the singer's songs and lyrics saved on this Mac.", "從唱出的字音認出是哪首歌，沒有歌單的長影片也可以。會和同名歌曲、這位歌手的歌，以及這台 Mac 存過的歌詞比對。"),
+        ("Automatic captions when no lyrics are found", "找不到歌詞時使用自動字幕"),
+        ("They say which song it is, also in long videos. When that leads to no lyrics either, the captions are shown instead. YouTube's computer wrote them, so some words are wrong.", "自動字幕能看出是哪首歌，長影片也可以。還是找不到歌詞時，就直接顯示字幕。字幕由 YouTube 的電腦產生，有些字會錯。"),
+        ("No lyrics found. These are YouTube's automatic captions, so some words are wrong.", "找不到歌詞。這是 YouTube 的自動字幕，有些字會錯。"),
     ]
 }

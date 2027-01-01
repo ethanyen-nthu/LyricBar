@@ -25,6 +25,7 @@ public struct HeardSongSearch: Sendable {
     private var names: [String]
     private let artist: String?
     private var asked: Set<Question> = []
+    private var spent = 0
     private var pool: [(record: LRCLIBRecord, lines: [(time: Double, text: String)], isTimed: Bool)] = []
     private var known: Set<Int> = []
 
@@ -44,6 +45,9 @@ public struct HeardSongSearch: Sendable {
         return pool.contains { ChineseScript.matchKey($0.record.trackName ?? "") == key }
     }
 
+    /// Another song may have begun: as many questions again.
+    public mutating func goOn() { spent = 0 }
+
     /// What to ask next, at most `limit` questions, each only once.
     public mutating func next(after heard: [CaptionWord], limit: Int = 4) -> [Question] {
         var wanted: [Question] = []
@@ -58,8 +62,9 @@ public struct HeardSongSearch: Sendable {
             wanted.append(Question(title: title))
         }
         var out: [Question] = []
-        for question in wanted where out.count < limit && asked.count < Self.mostQuestions && !asked.contains(question) {
+        for question in wanted where out.count < limit && spent < Self.mostQuestions && !asked.contains(question) {
             asked.insert(question)
+            spent += 1
             out.append(question)
         }
         return out
@@ -78,14 +83,14 @@ public struct HeardSongSearch: Sendable {
         }
     }
 
-    private func recent(_ heard: [CaptionWord]) -> [CaptionWord] {
+    private func recent(_ heard: [CaptionWord], _ reach: Double = reach) -> [CaptionWord] {
         guard let last = heard.last?.time else { return [] }
-        return heard.filter { $0.time > last - Self.reach }
+        return heard.filter { $0.time > last - reach }
     }
 
     /// The lyrics that say what was heard, if any surely do: the ones with the most words of it, and with times if those do as well.
-    public func found(in heard: [CaptionWord]) -> Found? {
-        let heard = recent(heard)
+    public func found(in heard: [CaptionWord], reach: Double = reach) -> Found? {
+        let heard = recent(heard, reach)
         guard heard.count >= 12 else { return nil }
         var best: Found?
         for (record, lines, isTimed) in pool {

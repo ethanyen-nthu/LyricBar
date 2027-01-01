@@ -516,7 +516,7 @@ enum KoreanStrings {
         ("Dots in breaks", "간주 중 점 표시"),
         ("Three dots fill up while nobody is singing, so you can see when the next line comes.", "아무도 부르지 않는 동안 점 세 개가 차례로 채워져 다음 줄이 언제 나오는지 알 수 있습니다."),
         ("Use the video's own captions", "영상 자체 자막 사용"),
-        ("When a person wrote captions for the video, they become the timed lyrics, so live and fan versions match. YouTube's automatic captions are never used as the lyrics.", "영상에 사람이 직접 쓴 자막이 있으면 그것을 타이밍이 맞는 가사로 사용하므로 라이브 버전이나 팬 영상에도 맞습니다. YouTube 자동 자막은 가사로는 사용하지 않습니다."),
+        ("When a person wrote captions for the video, they become the timed lyrics, so live and fan versions match. YouTube's automatic captions have a switch of their own.", "사람이 직접 쓴 자막이 있는 영상에서는 그 자막을 시간이 맞춰진 가사로 사용하므로 라이브나 커버 버전에도 맞습니다. YouTube의 자동 자막은 따로 켜고 끌 수 있습니다."),
         ("Looking…", "찾는 중…"),
         ("A music app is playing, so LyricBar follows that. The browser is read when it isn't.", "음악 앱이 재생 중이라 LyricBar가 그쪽을 따라갑니다. 재생 중이 아닐 때 브라우저를 읽습니다."),
         ("No browser open", "열려 있는 브라우저 없음"),
@@ -1012,5 +1012,8 @@ enum KoreanStrings {
         ("Heard what this is: %@", "무슨 노래인지 알아냈습니다: %@"),
         ("Listen when no lyrics are found", "가사를 찾지 못하면 노래 듣기"),
         ("Finds out which song it is by how the words sound, also in long videos without a list of songs. Compares it with songs of that name, the singer's songs and lyrics saved on this Mac.", "불리는 가사의 소리로 어떤 노래인지 알아냅니다. 곡 목록이 없는 긴 영상에서도 됩니다. 같은 이름의 노래, 그 가수의 노래, 이 Mac에 저장된 가사와 비교합니다."),
+        ("Automatic captions when no lyrics are found", "가사를 찾지 못하면 자동 자막 사용"),
+        ("They say which song it is, also in long videos. When that leads to no lyrics either, the captions are shown instead. YouTube's computer wrote them, so some words are wrong.", "자동 자막으로 어떤 노래인지 알아냅니다. 긴 영상에서도 됩니다. 그래도 가사가 없으면 자막을 대신 보여 줍니다. YouTube 컴퓨터가 쓴 것이라 틀린 단어가 있습니다."),
+        ("No lyrics found. These are YouTube's automatic captions, so some words are wrong.", "가사를 찾지 못했습니다. YouTube의 자동 자막이라 틀린 단어가 있습니다."),
     ]
 }

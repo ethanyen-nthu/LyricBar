@@ -149,6 +149,7 @@ final class SelfTestRunner {
         await check("YouTube", "lyrics are lined up with the video's captions when it starts with an intro") { await self.youTubeAlignment() }
         await check("YouTube", "a video without usable captions is looked up by name, and the report says why") { await self.youTubeLookup() }
         await check("YouTube", "real YouTube Music pages: the song is read right and its lyrics are timed") { await self.youTubeMusicPages() }
+        await check("YouTube", "a video without lyrics anywhere shows its automatic captions, and gives them up for lyrics that say the same") { await self.automaticCaptions() }
         await check("YouTube", "a song found by listening in a long video without a list gets its own place and lyrics, and can be taken back") { await self.heardInLongVideo() }
         await check("YouTube", "a video's own captions get the studio recording's word timing moved onto them") { await self.youTubeVideoWordTiming() }
         await check("YouTube", "a Mandarin song whose only captions are an English translation does not show the translation") { await self.youTubeTranslationIsNotLyrics() }
@@ -1013,6 +1014,40 @@ final class SelfTestRunner {
     }
 
     /// Pages of YouTube Music saved from a real browser go through the app as the browser would send them.
+    private func automaticCaptions() async -> Outcome {
+        // Made up, so that no database has it.
+        let lines = ["the copper lantern keeps a quiet watch", "over seven boats asleep along the quay", "we wrote our winter letters on the glass", "and let the morning carry them away",
+                     "turn the harbor wheel again for me", "turn the harbor wheel and let me go", "every rope remembers every hand", "every tide forgets the undertow"]
+        func json(_ lines: [String]) -> String {
+            let events: [[String: Any]] = lines.enumerated().map { n, text in
+                let segments: [[String: Any]] = text.split(separator: " ").enumerated().map { k, word in ["utf8": (k == 0 ? "" : " ") + word, "tOffsetMs": k * 400] }
+                return ["tStartMs": 12_000 + n * 9_000, "segs": segments]
+            }
+            return String(decoding: (try? JSONSerialization.data(withJSONObject: ["events": events])) ?? Data(), as: UTF8.self)
+        }
+        let id = "selftestauto"
+        controller.browser.setAlignmentForTesting(id: id, .ready(json3: json(lines)))
+        playYouTube(id, "Qorvane Undertow Ledger", "Nobody Yxq", seconds: 120, at: 24, captions: .unavailable("self-test: no written captions"))
+        defer { controller.browser.setForTesting(snapshot: nil) }
+        let end = Date().addingTimeInterval(45)
+        while Date() < end, controller.status != .synced { await settle(0.3) }
+        guard controller.status == .synced, controller.currentRecord?.id == AutoLyrics.recordID else {
+            return .fail("the captions were not shown (\(controller.statusText)); \(controller.diagnosticLines().first { $0.hasPrefix("Automatic captions") } ?? "no note")")
+        }
+        guard controller.lines.map(\.text).joined(separator: " ") == lines.joined(separator: " ") else { return .fail("the captions read: \(controller.lines.map(\.text))") }
+        let count = controller.lines.count
+        store.prefs.youTubeAutoLyrics = false
+        defer { store.prefs.youTubeAutoLyrics = true }
+        let other = id + "off"
+        controller.browser.setAlignmentForTesting(id: other, .ready(json3: json(lines)))
+        playYouTube(other, "Qorvane Undertow Ledger", "Nobody Yxq", seconds: 120, at: 24, captions: .unavailable("self-test: no written captions"))
+        let until = Date().addingTimeInterval(30)
+        while Date() < until, controller.status == .idle || controller.status == .loading { await settle(0.3) }
+        await settle(1.5)
+        guard controller.status == .notFound else { return .fail("with the switch off it still says \(controller.statusText)") }
+        return .pass("\(count) lines from the captions; none with the switch off")
+    }
+
     /// The words themselves cannot be heard on a test machine: what is heard is handed over.
     private func heardInLongVideo() async -> Outcome {
         let id = "heardmix001", video = "youtube:" + id

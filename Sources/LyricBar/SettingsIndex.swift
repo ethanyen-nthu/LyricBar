@@ -89,6 +89,7 @@ enum SettingsIndex {
             row("Skip videos that aren't music", "youtube podcast tutorial ignore", or: "Where you listen"),
             row("Read the comments for a song list", "youtube mix playlist tracklist timestamps pinned", or: "Where you listen"),
             row("Use the video's own captions", "youtube subtitles cc 字幕", or: "Where you listen"),
+            row("Automatic captions when no lyrics are found", "youtube subtitles cc missing not found generated 字幕 自動", or: "Where you listen"),
             row("Line the lyrics up with the video", "youtube sync timing intro mv", or: "Where you listen"),
         ]),
         on(.currentSong, nil, nil, [
