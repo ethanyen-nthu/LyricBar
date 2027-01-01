@@ -36,6 +36,8 @@ public struct HeardSongSearch: Sendable {
         self.artist = singer.isEmpty ? nil : singer
     }
 
+    public var count: Int { pool.count }
+
     /// The lyrics with times among them.
     public var timed: [LRCLIBRecord] { pool.filter(\.isTimed).map(\.record) }
 
