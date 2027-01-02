@@ -465,15 +465,14 @@ private struct PanelFooter: View {
                 .font(.system(size: 14))
                 .foregroundStyle(heard ? UI.accentInk : Color.primary)
                 .frame(width: 32, height: 30)
+                .background(RoundedRectangle(cornerRadius: UI.radius, style: .continuous).fill(heard ? UI.accent : Color.primary.opacity(0.08)))
                 .contentShape(Rectangle())
         }
-        .menuStyle(.borderlessButton)
+        // Drawn as a button, so that all of it can be clicked and not only the picture in it.
+        .menuStyle(.button)
+        .buttonStyle(PressScaleStyle())
         .menuIndicator(.hidden)
-        .tint(heard ? UI.accentInk : Color.primary)
         .fixedSize()
-        // A menu is only as large as its picture, whatever that is framed to.
-        .frame(width: 32, height: 30)
-        .background(RoundedRectangle(cornerRadius: UI.radius, style: .continuous).fill(heard ? UI.accent : Color.primary.opacity(0.08)))
         .help(tr("Sound"))
         .accessibilityLabel(tr("Sound"))
         .accessibilityValue(store.prefs.soundName ?? tr("Off"))

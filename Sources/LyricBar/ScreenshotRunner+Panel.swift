@@ -56,6 +56,7 @@ extension ScreenshotRunner {
         _ = controller.importLyrics(fileText: Self.panelSongLRC)
         controller.setArtworkForTesting(Self.panelCover())
         controller.setPanelWantsArtwork(true)
+        store.pick(.bass)
         await settle(0.8)
 
         for (name, appearance, background) in [
@@ -79,6 +80,7 @@ extension ScreenshotRunner {
         }
         store.prefs.uiAppearance = savedAppearance
         controller.setPanelWantsArtwork(false)
+        store.switchSoundOff()
         app.monitor.setSnapshotForTesting(nil)
     }
 }
