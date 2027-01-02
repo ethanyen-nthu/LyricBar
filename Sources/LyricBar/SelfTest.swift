@@ -119,6 +119,7 @@ final class SelfTestRunner {
         await check("Real song", "the menu bar panel: its buttons act on the song at once, it draws, and the icon opens the panel or the menu as set") { await self.menuBarPanel() }
         await check("Real song", "every song is moved to the key picked, and its own key is remembered") { await self.songKeys() }
         await check("Real song", "one switch turns every sound effect off and back on as it was") { await self.soundSwitch() }
+        await check("Real song", "a saved sound comes back with one tap, from the menu too") { await self.soundProfiles() }
         await check("Real song", "a song's timing, found by listening, is there from the first second the next time, and can be forgotten") { await self.rememberedTiming() }
         await check("Real song", "a time set by hand gives way to what is sung when it is far off, and stays when it was set after listening") { await self.ownTimeAgainstHearing() }
         await check("Real song", "hide when paused hides the window and the menu says why") { await self.pausedHides() }
@@ -2108,6 +2109,40 @@ final class SelfTestRunner {
         let on = app.store.prefs.audioEffects
         guard on.isHeard, on.asHeard.bassOn, on.bassAmount == 0.65 else { return .fail("on did not bring the effects back as they were") }
         return .pass("off and on with the bass still at 65%")
+    }
+
+    private func soundProfiles() async -> Outcome {
+        let store = app.store, before = store.prefs
+        defer { store.prefs = before }
+        store.prefs.soundProfiles = SoundProfiles()
+        store.pick(.cinema)
+        store.prefs.audioEffects.bassAmount = 0.45
+        store.prefs.soundProfiles.save(store.prefs.audioEffects, as: "Movie night")
+        let movies = store.prefs.audioEffects
+        store.switchSoundOff()
+        store.prefs.audioEffects.bassOn = true
+        store.prefs.audioEffects.bassAmount = 1
+        store.prefs.soundProfiles.save(store.prefs.audioEffects, as: "Loud")
+        guard store.prefs.soundName == "Loud" else { return .fail("the sound just saved is not the one in use") }
+        func entry(_ title: String, in menu: NSMenu?) -> NSMenuItem? {
+            for item in menu?.items ?? [] {
+                if item.title == title, item.action != nil { return item }
+                if let found = entry(title, in: item.submenu) { return found }
+            }
+            return nil
+        }
+        guard let item = entry("Movie night", in: app.testingMenu()), item.state == .off, let action = item.action else { return .fail("it is not in the menu") }
+        _ = item.target?.perform(action, with: item)
+        await settle(0.2)
+        guard store.prefs.audioEffects == movies, store.prefs.soundName == "Movie night" else { return .fail("the menu did not bring it back as it was") }
+        guard entry("Movie night", in: app.testingMenu())?.state == .on, entry("Loud", in: app.testingMenu())?.state == .off else { return .fail("the menu marks the wrong one") }
+        store.prefs.audioEffects.wideOn = true
+        guard store.prefs.soundProfiles.isChanged(store.prefs.audioEffects) else { return .fail("a change to it was not noticed") }
+        store.pick(.night)
+        guard store.prefs.soundProfileInUse == nil, store.prefs.soundProfiles.all.count == 2,
+              let saved = try? JSONEncoder().encode(store.prefs), let back = try? JSONDecoder().decode(Preferences.self, from: saved),
+              back.soundProfiles == store.prefs.soundProfiles else { return .fail("they were not kept with the settings") }
+        return .pass("two saved, one brought back from the menu, both kept")
     }
 
     private func songKeys() async -> Outcome {

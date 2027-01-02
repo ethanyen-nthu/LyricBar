@@ -19,7 +19,8 @@ struct SoundPage: View {
     var body: some View {
         SettingsPage(tr("Sound"), tr("Changes the sound of everything your Mac plays: music, films and games.")) {
             SoundStatusStrip(settings: settings)
-            QuickLooks(settings: settings)
+            SoundProfilesSection(store: store)
+            QuickLooks(store: store)
 
             VStack(alignment: .leading, spacing: 10) {
                 TableLabel(tr("Output"))
@@ -304,7 +305,7 @@ struct SoundPage: View {
 
 // MARK: - Quick looks
 
-private extension SoundLook {
+extension SoundLook {
     var title: String {
         switch self {
         case .cinema: return tr("Cinema")
@@ -346,26 +347,23 @@ private extension SoundLook {
 
 /// One tap sets several effects at once, for the sounds people ask for by name.
 private struct QuickLooks: View {
-    @Binding var settings: AudioEffectSettings
+    @ObservedObject var store: PreferencesStore
+
+    private var settings: AudioEffectSettings { store.prefs.audioEffects }
 
     private func chips(_ looks: [SoundLook], active: SoundLook?) -> some View {
         WrapLayout(spacing: 7) {
             ForEach(looks, id: \.self) { look in
-                ChipButton(title: look.title, selected: active == look) {
-                    withAnimation(.lbOut(0.28)) {
-                        // A second tap takes it off again.
-                        if active == look, !settings.paused { settings.switchAllOff(); return }
-                        var next = look.settings
-                        next.keepVolume = settings.keepVolume
-                        settings = next
-                    }
+                ChipButton(title: look.title, selected: active == look, hint: look.detail) {
+                    // A second tap takes it off again.
+                    withAnimation(.lbOut(0.28)) { active == look && !settings.paused ? store.switchSoundOff() : store.pick(look) }
                 }
             }
         }
     }
 
     var body: some View {
-        let active = SoundLook.matching(settings)
+        let active = store.prefs.soundProfileInUse == nil ? SoundLook.matching(settings) : nil
         VStack(alignment: .leading, spacing: 12) {
             TableLabel(tr("For films, shows and games"))
             chips(SoundLook.forWatching, active: active)
@@ -374,11 +372,11 @@ private struct QuickLooks: View {
             chips(SoundLook.forMusic, active: active)
             if active == nil, settings.isOn {
                 Button(tr("Switch every effect off")) {
-                    withAnimation(.lbOut(0.28)) { settings.switchAllOff() }
+                    withAnimation(.lbOut(0.28)) { store.switchSoundOff() }
                 }
                 .buttonStyle(PillButtonStyle())
             }
-            Text(active?.detail ?? tr("Pick one, tap it again to take it off. To change it, open a group under Make your own."))
+            Text(active?.detail ?? tr("Pick one, tap it again to take it off. To change it, open a group under Make your own, then save it as a profile."))
                 .font(.system(size: 11.5))
                 .foregroundStyle(UI.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)
@@ -1067,9 +1065,11 @@ private struct PresetChips: View {
     }
 }
 
-private struct ChipButton: View {
+struct ChipButton: View {
     let title: String
     let selected: Bool
+    /// What it does, shown while the pointer rests on it.
+    var hint: String?
     let action: () -> Void
     @State private var hovering = false
 
@@ -1088,6 +1088,7 @@ private struct ChipButton: View {
         .onHover { hovering = $0 }
         .animation(.lbOut(0.14), value: hovering)
         .animation(.lbOut(0.2), value: selected)
+        .help(hint ?? "")
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
 }

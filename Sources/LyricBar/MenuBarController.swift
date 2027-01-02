@@ -171,6 +171,7 @@ final class MenuBarController: NSObject, NSMenuDelegate, NSPopoverDelegate {
         return PlayerPanelActions(
             showMenu: { [weak self] in self?.popUpMenu() },
             openSettings: closing { $0.showSettings() },
+            openSound: closing { $0.showSettings(.sound) },
             toggleFullScreen: closing { $0.toggleFullScreen() },
             timeLyrics: closing { $0.showSyncEditor() },
             findLyrics: closing { $0.showLyricSearch() },
@@ -262,6 +263,7 @@ final class MenuBarController: NSObject, NSMenuDelegate, NSPopoverDelegate {
         let sound = item(tr("Sound Effects"), #selector(toggleSound), checked: p.audioEffects.isHeard, symbol: "waveform", hotKey: .toggleSound)
         sound.isEnabled = p.audioEffects.isOn
         menu.addItem(sound)
+        menu.addItem(soundChoices(p))
         menu.addItem(.separator())
 
         // Everything that corrects the lyrics for the song playing, in one place.
@@ -368,6 +370,39 @@ final class MenuBarController: NSObject, NSMenuDelegate, NSPopoverDelegate {
     }
 
     /// `hotKey` shows the action's current global shortcut beside the item, while hotkeys are on.
+    /// Every saved sound and quick look, to switch from one to another without opening Settings.
+    private func soundChoices(_ p: Preferences) -> NSMenuItem {
+        let parent = NSMenuItem(title: p.soundName.map { String(format: tr("Sound: %@"), $0) } ?? tr("Choose a Sound"), action: nil, keyEquivalent: "")
+        parent.image = Self.symbol("dial.medium")
+        let list = NSMenu()
+        let inUse = p.soundProfileInUse
+        func heading(_ text: String) {
+            if !list.items.isEmpty { list.addItem(.separator()) }
+            list.addItem(note(text))
+        }
+        if !p.soundProfiles.all.isEmpty {
+            heading(tr("Your profiles"))
+            for one in p.soundProfiles.all {
+                let entry = item(one.name, #selector(pickSoundProfile(_:)), checked: inUse?.id == one.id)
+                entry.representedObject = one.id
+                list.addItem(entry)
+            }
+        }
+        let active = inUse == nil ? SoundLook.matching(p.audioEffects) : nil
+        for (title, looks) in [(tr("For films, shows and games"), SoundLook.forWatching), (tr("For music"), SoundLook.forMusic)] {
+            heading(title)
+            for look in looks {
+                let entry = item(look.title, #selector(pickSoundLook(_:)), checked: active == look)
+                entry.representedObject = look.rawValue
+                list.addItem(entry)
+            }
+        }
+        list.addItem(.separator())
+        list.addItem(item(tr("Sound Settings…"), #selector(openSoundSettings)))
+        parent.submenu = list
+        return parent
+    }
+
     private func item(_ title: String, _ action: Selector, key: String = "", checked: Bool = false, symbol: String? = nil, hotKey: HotKeyAction? = nil) -> NSMenuItem {
         let entry = NSMenuItem(title: title, action: action, keyEquivalent: key)
         entry.target = self
@@ -415,6 +450,18 @@ final class MenuBarController: NSObject, NSMenuDelegate, NSPopoverDelegate {
     @objc private func toggleClickThrough() { app.store.prefs.clickThrough.toggle() }
     @objc private func toggleFullScreen() { app.toggleFullScreen() }
     @objc private func toggleSound() { app.toggleSound() }
+    @objc private func openSoundSettings() { app.showSettings(.sound) }
+
+    /// The one that is checked is taken off, as on the Sound page.
+    @objc private func pickSoundProfile(_ sender: NSMenuItem) {
+        guard let id = sender.representedObject as? String else { return }
+        sender.state == .on && app.store.prefs.audioEffects.isHeard ? app.store.switchSoundOff() : app.store.pickSoundProfile(id)
+    }
+
+    @objc private func pickSoundLook(_ sender: NSMenuItem) {
+        guard let look = (sender.representedObject as? String).flatMap(SoundLook.init(rawValue:)) else { return }
+        sender.state == .on && app.store.prefs.audioEffects.isHeard ? app.store.switchSoundOff() : app.store.pick(look)
+    }
     @objc private func toggleLock() { app.store.prefs.lockPosition.toggle() }
     @objc private func nudgeEarlier() { app.controller.nudgeOffset(by: -0.5) }
     @objc private func nudgeLater() { app.controller.nudgeOffset(by: 0.5) }

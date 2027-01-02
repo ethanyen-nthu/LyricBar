@@ -187,6 +187,9 @@ final class ScreenshotRunner {
         store.prefs.audioEffects.background = .rain
         store.prefs.audioEffects.bassOn = true
         store.prefs.audioEffects.harmonyOn = true
+        // Two saved sounds, the one in use changed since.
+        store.prefs.soundProfiles.save(SoundLook.cinema.settings, as: "Movies")
+        store.prefs.soundProfiles.save(SoundLook.party.settings, as: "Loud music")
         SoundEffects.shared.setSongKey(SongKey(tonic: 9, minor: true))
         for language in [UILanguage.english, UILanguage.traditionalChinese, UILanguage.japanese] {
             store.prefs.language = language
@@ -203,6 +206,18 @@ final class ScreenshotRunner {
         SoundEffects.shared.setSongKey(nil)
         store.prefs.language = .english
         store.prefs.audioEffects = AudioEffectSettings()
+        // A saved sound in use, for the pictures in the README.
+        store.pickSoundProfile(store.prefs.soundProfiles.all[0].id)
+        let profiles = AuxWindow(title: tr("LyricBar Settings"), size: CGSize(width: 840, height: 900)) {
+            SettingsView(store: store, controller: controller, router: router)
+        }
+        profiles.show()
+        router.tab = .sound
+        await settle(0.7)
+        if let w = profiles.nsWindow { snapshot(w, name: "settings-sound-profiles") }
+        profiles.close()
+        store.switchSoundOff()
+        store.prefs.soundProfiles = SoundProfiles()
 
         // The top bar's word-by-word modes, in the live preview (a sample line that fills and restarts).
         for mode in [TopBarWordMode.highlight, TopBarWordMode.reveal] {

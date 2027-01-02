@@ -102,6 +102,7 @@ enum SettingsIndex {
         ]),
         on(.sound, nil, nil, [
             row("Sound effects", "on off switch all compare original bypass master disable mute 開關 音效 原音"),
+            row("Your profiles", "profile profiles save saved own sound preset custom name movies music loud switch 設定檔 儲存 自訂"),
             row("Quick looks", "preset dreamy slowed reverb karaoke concert cinema movie film theater games podcast night party live effect one tap 效果"),
             row("Play the sound on", "output device airpods bluetooth speaker headphones earphones airplay display export audio 輸出 耳機 喇叭 藍牙"),
         ]),

@@ -427,6 +427,8 @@ struct Preferences: Codable, Equatable {
     var soundBars = SoundBarsMode.off
     /// An equalizer and "8D" for the sound of everything the Mac plays. Off, and untouched, until switched on.
     var audioEffects = AudioEffectSettings()
+    /// Sounds the person set up, named and saved, and which of them is in use.
+    var soundProfiles = SoundProfiles()
     var fullScreenFont = FontDesignChoice.standard
     /// 0 to 1: black laid over the background.
     var fullScreenDim = 0.0
@@ -732,6 +734,7 @@ extension Preferences {
         fullScreenLyricsAlign = c.value(.fullScreenLyricsAlign, fullScreenLyricsAlign)
         soundBars = c.value(.soundBars, soundBars)
         audioEffects = c.value(.audioEffects, audioEffects).clamped()
+        soundProfiles = c.value(.soundProfiles, soundProfiles)
         fullScreenFont = c.value(.fullScreenFont, fullScreenFont)
         fullScreenDim = min(max(c.value(.fullScreenDim, fullScreenDim), 0), 0.85)
         fullScreenUsesCover = c.value(.fullScreenUsesCover, fullScreenUsesCover)

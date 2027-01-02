@@ -367,7 +367,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     // MARK: Windows
 
-    func showSettings() {
+    func showSettings(_ tab: SettingsTab? = nil) {
+        if let tab { SettingsRouter.shared.tab = tab }
         if settingsWindow == nil {
             let window = AuxWindow(title: tr("LyricBar Settings"), size: CGSize(width: 840, height: 700)) { [weak self] in
                 if let self {

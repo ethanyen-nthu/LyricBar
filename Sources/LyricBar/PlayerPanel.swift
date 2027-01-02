@@ -10,6 +10,7 @@ import SwiftUI
 struct PlayerPanelActions {
     var showMenu: () -> Void = {}
     var openSettings: () -> Void = {}
+    var openSound: () -> Void = {}
     var toggleFullScreen: () -> Void = {}
     var timeLyrics: () -> Void = {}
     var findLyrics: () -> Void = {}
@@ -446,14 +447,34 @@ private struct PanelFooter: View {
             toggle("text.alignleft", tr("Floating Lyrics"), isOn: store.prefs.showOverlay) { store.prefs.showOverlay.toggle() }
             toggle("rectangle.topthird.inset.filled", tr("Top Bar Lyrics"), isOn: store.prefs.showTopBar) { store.prefs.showTopBar.toggle() }
             toggle("display", tr("Full-Screen Lyrics"), isOn: false, action: actions.toggleFullScreen)
-            if store.prefs.audioEffects.isOn {
-                toggle("waveform", tr("Sound Effects"), isOn: store.prefs.audioEffects.isHeard) { store.prefs.audioEffects.paused.toggle() }
-            }
+            soundMenu
             Spacer(minLength: 0)
             fixMenu
             button("gearshape", tr("Settings…"), action: actions.openSettings)
             button("ellipsis.circle", tr("All options"), action: actions.showMenu)
         }
+    }
+
+    /// Every saved sound and quick look, and the one switch for all effects.
+    private var soundMenu: some View {
+        let heard = store.prefs.audioEffects.isHeard
+        return Menu {
+            SoundMenuItems(store: store, openSettings: actions.openSound)
+        } label: {
+            Image(systemName: "waveform")
+                .font(.system(size: 14))
+                .foregroundStyle(heard ? UI.accentInk : Color.primary)
+                .frame(width: 32, height: 30)
+                .contentShape(Rectangle())
+        }
+        .menuStyle(.borderlessButton)
+        .menuIndicator(.hidden)
+        .tint(heard ? UI.accentInk : Color.primary)
+        .fixedSize()
+        .background(RoundedRectangle(cornerRadius: UI.radius, style: .continuous).fill(heard ? UI.accent : Color.primary.opacity(0.08)))
+        .help(tr("Sound"))
+        .accessibilityLabel(tr("Sound"))
+        .accessibilityValue(store.prefs.soundName ?? tr("Off"))
     }
 
     private var fixMenu: some View {
