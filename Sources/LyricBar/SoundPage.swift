@@ -370,7 +370,7 @@ private struct QuickLooks: View {
             TableLabel(tr("For music"))
                 .padding(.top, 8)
             chips(SoundLook.forMusic, active: active)
-            if active == nil, settings.isOn {
+            if active == nil, settings.isOn, store.prefs.soundProfileInUse == nil {
                 Button(tr("Switch every effect off")) {
                     withAnimation(.lbOut(0.28)) { store.switchSoundOff() }
                 }

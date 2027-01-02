@@ -1007,8 +1007,6 @@ They say which song it is, also in long videos. When that leads to no lyrics eit
 No lyrics found. These are YouTube's automatic captions, so some words are wrong.	找不到歌詞。這是 YouTube 的自動字幕，有些字會錯。	歌詞が見つかりません。YouTube の自動字幕なので、間違った言葉もあります。	가사를 찾지 못했습니다. YouTube의 자동 자막이라 틀린 단어가 있습니다.
 Your profiles	你的設定檔	自分のプロファイル	내 프로필
 Your own	自訂	カスタム	직접 만든 소리
-You changed “%@”. Save the changes to keep them.	你改了「%@」，要保留就儲存變更。	「%@」を変更しました。残すには変更を保存してください。	“%@”을(를) 바꿨어요. 유지하려면 변경 사항을 저장하세요.
-In it: %@. Tap it again to take it off.	包含：%@。再點一次就會關掉。	内容：%@。もう一度押すとオフになります。	포함된 효과: %@. 다시 누르면 꺼집니다.
 Keep the sound you hear now under a name, such as Movies or Loud music. One tap brings all of it back, here or from the menu bar.	把現在聽到的聲音取個名字存起來，例如「電影」或「大聲聽歌」。之後點一下就全部回來，在這裡或選單列都可以。	今聞こえている音に「映画」や「大音量の音楽」などの名前を付けて保存できます。ここでもメニューバーからでも、一度押すだけで元の音に戻ります。	지금 들리는 소리에 ‘영화’나 ‘크게 듣는 음악’ 같은 이름을 붙여 저장하세요. 여기서나 메뉴 막대에서 한 번만 누르면 그대로 돌아옵니다.
 Pick a quick look or make your own sound below, then save it here under a name, such as Movies or Loud music.	先在下面選一個快速效果或自己調整，再取個名字存在這裡，例如「電影」或「大聲聽歌」。	下でクイック設定を選ぶか自分で音を作り、「映画」や「大音量の音楽」などの名前でここに保存できます。	아래에서 빠른 효과를 고르거나 직접 소리를 만든 다음 ‘영화’나 ‘크게 듣는 음악’ 같은 이름으로 여기에 저장하세요.
 Tap one to hear it. They are in the menu bar too.	點一個就能聽。選單列裡也有。	押すとその音になります。メニューバーにもあります。	누르면 그 소리로 바뀝니다. 메뉴 막대에도 있어요.
@@ -1024,3 +1022,5 @@ Name of the sound	聲音的名稱	音の名前	소리 이름
 Sound Settings…	聲音設定…	サウンド設定…	소리 설정…
 Sound: %@	聲音：%@	サウンド：%@	소리: %@
 Choose a Sound	選擇聲音	サウンドを選ぶ	소리 선택
+Changed, not saved	已更改，尚未儲存	変更あり、未保存	바뀜, 저장 안 됨
+Tap it again to take it off.	再點一次就會關掉。	もう一度押すとオフになります。	다시 누르면 꺼집니다.

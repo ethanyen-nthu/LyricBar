@@ -16,8 +16,8 @@ mkdir -p "$OUT"
 "$APP" --screenshots "$OUT" &
 PID=$!
 
-# The app quits itself when it has finished; give it up to four minutes.
-for _ in $(seq 1 240); do
+# The app quits itself when it has finished; give it up to seven minutes.
+for _ in $(seq 1 420); do
   kill -0 "$PID" 2>/dev/null || break
   sleep 1
 done

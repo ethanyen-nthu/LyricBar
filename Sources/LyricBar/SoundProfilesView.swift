@@ -59,24 +59,31 @@ struct SoundProfilesSection: View {
         let inUse = store.prefs.soundProfileInUse
         VStack(alignment: .leading, spacing: 12) {
             TableLabel(tr("Your profiles"))
-            if !profiles.all.isEmpty {
-                WrapLayout(spacing: 7) {
+            if !profiles.all.isEmpty || settings.isOn {
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 168), spacing: 10)], alignment: .leading, spacing: 10) {
                     ForEach(profiles.all) { one in
-                        ChipButton(title: one.name, selected: inUse?.id == one.id, hint: one.settings.parts.joined(separator: ", ")) {
-                            withAnimation(.lbOut(0.28)) { tap(one, inUse: inUse) }
-                        }
+                        SoundProfileCard(
+                            name: one.name,
+                            detail: inUse?.id == one.id && profiles.isChanged(settings) ? tr("Changed, not saved") : one.settings.parts.joined(separator: ", "),
+                            selected: inUse?.id == one.id
+                        ) { withAnimation(.lbOut(0.28)) { tap(one, inUse: inUse) } }
+                    }
+                    if inUse == nil, settings.isOn, naming == nil {
+                        SoundProfileCard(name: tr("Save this sound…"), detail: settings.parts.joined(separator: ", "), selected: false, isNew: true) { start(.new, with: "") }
                     }
                 }
             }
             if let naming {
                 nameField(naming)
             } else {
-                buttons(inUse)
+                actions(inUse)
             }
-            Text(note(inUse))
-                .font(.system(size: 11.5))
-                .foregroundStyle(UI.textSecondary)
-                .fixedSize(horizontal: false, vertical: true)
+            if let note = note(inUse) {
+                Text(note)
+                    .font(.system(size: 11.5))
+                    .foregroundStyle(UI.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .settingsAnchor(tr("Your profiles"))
@@ -94,45 +101,32 @@ struct SoundProfilesSection: View {
         }
     }
 
-    private func note(_ inUse: SoundProfile?) -> String {
-        if let inUse, profiles.isChanged(settings) { return String(format: tr("You changed “%@”. Save the changes to keep them."), inUse.name) }
-        if let inUse { return String(format: tr("In it: %@. Tap it again to take it off."), inUse.settings.parts.joined(separator: ", ")) }
+    private func note(_ inUse: SoundProfile?) -> String? {
+        if inUse != nil { return nil }
         if settings.isOn { return tr("Keep the sound you hear now under a name, such as Movies or Loud music. One tap brings all of it back, here or from the menu bar.") }
         if profiles.all.isEmpty { return tr("Pick a quick look or make your own sound below, then save it here under a name, such as Movies or Loud music.") }
         return tr("Tap one to hear it. They are in the menu bar too.")
     }
 
     @ViewBuilder
-    private func buttons(_ inUse: SoundProfile?) -> some View {
-        WrapLayout(spacing: 8) {
-            if let inUse {
+    private func actions(_ inUse: SoundProfile?) -> some View {
+        if let inUse {
+            HStack(spacing: 18) {
                 if profiles.isChanged(settings) {
-                    Button(tr("Save changes")) { store.prefs.soundProfiles.update(with: settings) }
-                        .buttonStyle(PillButtonStyle(kind: .primary))
-                    Button(tr("Undo changes")) { withAnimation(.lbOut(0.28)) { store.pickSoundProfile(inUse.id) } }
-                        .buttonStyle(PillButtonStyle())
-                    Button(tr("Save as new…")) { start(.new, with: "") }
-                        .buttonStyle(PillButtonStyle())
+                    QuietButton(title: tr("Save changes"), isStrong: true) { withAnimation(.lbOut(0.28)) { store.prefs.soundProfiles.update(with: settings) } }
+                    QuietButton(title: tr("Undo changes")) { withAnimation(.lbOut(0.28)) { store.pickSoundProfile(inUse.id) } }
+                    QuietButton(title: tr("Save as new…")) { start(.new, with: "") }
                 } else {
-                    Button(tr("Rename…")) { start(.renaming(inUse.id), with: inUse.name) }
-                        .buttonStyle(PillButtonStyle())
-                    Button(tr("Delete")) {
-                        withAnimation(.lbOut(0.28)) { removed = store.prefs.soundProfiles.remove(inUse.id) }
-                    }
-                    .buttonStyle(PillButtonStyle())
+                    QuietButton(title: tr("Rename…")) { start(.renaming(inUse.id), with: inUse.name) }
+                    QuietButton(title: tr("Delete")) { withAnimation(.lbOut(0.28)) { removed = store.prefs.soundProfiles.remove(inUse.id) } }
                 }
-            } else if settings.isOn {
-                Button(tr("Save this sound…")) { start(.new, with: "") }
-                    .buttonStyle(PillButtonStyle(kind: .primary))
             }
-            if inUse == nil, let gone = removed {
-                Button(String(format: tr("Bring “%@” back"), gone.profile.name)) {
-                    withAnimation(.lbOut(0.28)) {
-                        store.prefs.soundProfiles.put(back: gone.profile, at: gone.place)
-                        removed = nil
-                    }
+        } else if let gone = removed {
+            QuietButton(title: String(format: tr("Bring “%@” back"), gone.profile.name), isStrong: true) {
+                withAnimation(.lbOut(0.28)) {
+                    store.prefs.soundProfiles.put(back: gone.profile, at: gone.place)
+                    removed = nil
                 }
-                .buttonStyle(PillButtonStyle())
             }
         }
     }
@@ -163,6 +157,78 @@ struct SoundProfilesSection: View {
             self.naming = nil
             removed = nil
         }
+    }
+}
+
+/// One saved sound, with what is in it; or the place where the next one goes.
+private struct SoundProfileCard: View {
+    let name: String
+    let detail: String
+    let selected: Bool
+    var isNew = false
+    let action: () -> Void
+    @State private var hovering = false
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: UI.radius, style: .continuous)
+        Button(action: action) {
+            VStack(alignment: .leading, spacing: 4) {
+                HStack(spacing: 6) {
+                    if isNew {
+                        Image(systemName: "plus")
+                            .font(.system(size: 11, weight: .semibold))
+                            .foregroundStyle(UI.textSecondary)
+                    }
+                    Text(name)
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(UI.textPrimary)
+                        .lineLimit(1)
+                    Spacer(minLength: 0)
+                    if selected {
+                        Image(systemName: "checkmark.circle.fill")
+                            .font(.system(size: 14))
+                            .foregroundStyle(UI.accent)
+                    }
+                }
+                Text(detail)
+                    .font(.system(size: 11.5))
+                    .foregroundStyle(UI.textSecondary)
+                    .lineLimit(2, reservesSpace: true)
+                    .multilineTextAlignment(.leading)
+            }
+            .padding(12)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(shape.fill(UI.ink.opacity(selected ? 0.1 : (hovering ? 0.06 : (isNew ? 0 : 0.03)))))
+            .overlay(shape.strokeBorder(selected ? UI.accent.opacity(0.7) : UI.ink.opacity(hovering ? 0.34 : 0.18), style: StrokeStyle(lineWidth: 1, dash: isNew ? [4, 4] : [])))
+            .contentShape(shape)
+        }
+        .buttonStyle(PressScaleStyle())
+        .onHover { hovering = $0 }
+        .animation(.lbOut(0.14), value: hovering)
+        .help(selected ? tr("Tap it again to take it off.") : detail)
+        .accessibilityLabel("\(name), \(detail)")
+        .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+}
+
+/// Something to do with what is above it: plain words, so it is not taken for one more thing to pick.
+private struct QuietButton: View {
+    let title: String
+    var isStrong = false
+    let action: () -> Void
+    @State private var hovering = false
+
+    var body: some View {
+        Button(action: action) {
+            Text(title)
+                .font(.system(size: 12, weight: isStrong ? .semibold : .medium))
+                .foregroundStyle(isStrong || hovering ? UI.textPrimary : UI.textSecondary)
+                .underline(hovering)
+                .padding(.vertical, 4)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .onHover { hovering = $0 }
     }
 }
 
