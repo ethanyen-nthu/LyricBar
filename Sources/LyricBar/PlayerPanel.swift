@@ -471,6 +471,8 @@ private struct PanelFooter: View {
         .menuIndicator(.hidden)
         .tint(heard ? UI.accentInk : Color.primary)
         .fixedSize()
+        // A menu is only as large as its picture, whatever that is framed to.
+        .frame(width: 32, height: 30)
         .background(RoundedRectangle(cornerRadius: UI.radius, style: .continuous).fill(heard ? UI.accent : Color.primary.opacity(0.08)))
         .help(tr("Sound"))
         .accessibilityLabel(tr("Sound"))

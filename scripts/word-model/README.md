@@ -86,6 +86,7 @@ At 58 MB the songs fell to 96.9% and Japanese to 76.2%. The figures below were m
 | The 16 songs above, the app's own code (8.1 MB and 78 MB) | 94.8% | 95.2% |
 | The same, lyrics with no times | 95.9% | 96.0% |
 | 28 songs, original programs | 94.3% | 95.9% |
+| 32 songs of the second and third fifth, the app's own code (5.0 MB and 78 MB, 0.7.79) | 95.7% | 97.2% |
 | Mandarin, 4 recordings of GTSinger | 94.8% | 97.2% |
 | Japanese, 4 recordings | 74.5% | 79.6% |
 | Korean, 4 recordings | 82.0% | 83.7% |
